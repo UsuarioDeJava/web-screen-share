@@ -425,7 +425,7 @@ const cleanColor = (raw) => (typeof raw === 'string' && /^#[0-9a-f]{6}$/i.test(r
 // Estilo do mouse e das marcações (setinha, efeito, rastro, clique, ping, pincel...). O
 // que cada valor quer dizer fica com a página (public/js/fx.js, que ignora o que não
 // conhece); aqui só confere o formato: chaves conhecidas, textos curtos.
-const STYLE_KEYS = ['skin', 'size', 'aura', 'trail', 'click', 'ping', 'emoji', 'pingSound', 'brush', 'width', 'outline'];
+const STYLE_KEYS = ['skin', 'size', 'aura', 'voice', 'trail', 'click', 'ping', 'emoji', 'pingSound', 'brush', 'width', 'outline'];
 function cleanStyle(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const out = {};

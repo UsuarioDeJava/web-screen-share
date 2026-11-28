@@ -426,6 +426,10 @@ const LOCAL_SHAPES = {
   text: { hot: [12, 12], svg: '<path d="M8.5 3.5H11M15.5 3.5H13M12 3.5v17M8.5 20.5H11M15.5 20.5H13" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/><path d="M8.5 3.5H11M15.5 3.5H13M12 3.5v17M8.5 20.5H11M15.5 20.5H13" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round"/>' },
   pointer: { hot: [9.5, 2], svg: '<path d="M8 3.6a1.6 1.6 0 0 1 3.2 0v6.6l.4-.2a1.6 1.6 0 0 1 2.9.9l.3-.1a1.6 1.6 0 0 1 2.9 1l.3-.1a1.6 1.6 0 0 1 2.5 1.4V17c0 3.1-2.4 5.4-5.4 5.4h-1.7c-1.9 0-3.6-1-4.6-2.6l-3.5-5.6a1.6 1.6 0 0 1 2.6-1.9L8 14z" fill="#fff" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/>' },
 };
+const voiceSmoother = Fx && Fx.createVoiceSmoother ? Fx.createVoiceSmoother((id, v) => {
+  const c = cursors.get(id) || cursors.get(`local:${id}`);
+  if (c) Fx.setVoice(c.node, v);
+}) : null;
 let localCursorEl = null;
 let localKey = null; // o mouse de quem controla desenhado como o dos outros (id dela)
 let localLook = null;
@@ -470,6 +474,11 @@ function localCursor({ x, y, shape, gone, id, look }) {
 window.overlayBridge.onEvent((event) => {
   if (!event || typeof event !== 'object') return;
   if (event.type === 'local-cursor') { localCursor(event); return; }
+  // Quem está falando na voz: o mouse dela reage (o efeito que ela escolheu no perfil).
+  if (event.type === 'voice-levels') {
+    if (voiceSmoother && event.levels && typeof event.levels === 'object') voiceSmoother.set(event.levels);
+    return;
+  }
   if (event.type === 'local-click') {
     const c = localKey && cursors.get(localKey);
     const kinds = ['left', 'middle', 'right', 'up', 'down', 'sleft', 'sright'];

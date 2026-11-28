@@ -116,6 +116,9 @@
 
   const SIZES = { s: { label: 'Pequena', px: 20 }, m: { label: 'Média', px: 26 }, l: { label: 'Grande', px: 34 }, xl: { label: 'Enorme', px: 44 } };
 
+  // Na chamada de voz, o mouse de quem está falando reage ao volume (pros outros: o seu
+  // próprio mouse é o do sistema e não anima).
+  const VOICES = { grow: 'Crescer', bounce: 'Pular', glow: 'Brilhar', shake: 'Tremer', none: 'Nenhuma' };
   const AURAS = { none: 'Nenhum', glow: 'Brilho', rainbow: 'Arco-íris', pulse: 'Pulsando', bounce: 'Pulinho', wiggle: 'Balançando', twinkle: 'Estrelinhas' };
   const TRAILS = { none: 'Nenhum', sparkles: 'Brilhinhos', rainbow: 'Arco-íris', hearts: 'Corações', bubbles: 'Bolhas', fire: 'Fogo', snow: 'Neve', notes: 'Notas musicais', smoke: 'Fumaça', pixels: 'Pixels' };
   const CLICKS = { mouse: 'Mini mouse', ripple: 'Ondinha', stars: 'Estrelinhas', hearts: 'Corações', confetti: 'Confete', rays: 'Raios', boom: 'Explosão', pop: 'Quadrinhos', none: 'Nenhuma' };
@@ -135,10 +138,10 @@
   const DEFAULTS = Object.freeze({
     skin: 'classic', size: 'm', aura: 'none', trail: 'none',
     click: 'mouse', ping: 'classic', emoji: 'eyes', pingSound: 'classic', brush: 'normal', width: 'm',
-    outline: 'w', hx: 0, hy: 0,
+    outline: 'w', hx: 0, hy: 0, voice: 'grow',
   });
   const CHOICES = {
-    size: SIZES, aura: AURAS, trail: TRAILS, click: CLICKS,
+    size: SIZES, aura: AURAS, voice: VOICES, trail: TRAILS, click: CLICKS,
     ping: PINGS, emoji: EMOJIS, pingSound: PING_SOUNDS, brush: BRUSHES, width: WIDTHS,
   };
   // Opções que saíram (eram repetidas): quem tinha escolhido fica com a parecida.
@@ -199,6 +202,46 @@
 
   const isDefault = (style) => Object.keys(DEFAULTS).every((key) => style[key] === DEFAULTS[key]);
 
+  // ---------- reação à voz ----------
+
+  // O volume (0 a 1) vai numa variável CSS do mouse; o efeito escolhido (wfx-voice-*) usa.
+  function setVoice(node, value) {
+    const v = Math.max(0, Math.min(1, Number(value) || 0));
+    if (v < 0.005) node.style.removeProperty('--wfx-voice');
+    else node.style.setProperty('--wfx-voice', v.toFixed(3));
+  }
+  // audioLevel do WebRTC (0 a 1, linear) -> 0 a 1 do efeito: fala normal fica no meio.
+  const voiceLevel = (audioLevel) => Math.max(0, Math.min(1, Math.sqrt(Math.max(0, (Number(audioLevel) || 0) - 0.015) / 0.35)));
+  // Os volumes chegam umas 15 vezes por segundo; aqui eles viram movimento suave (sobe
+  // rápido, desce devagar), a cada quadro, só enquanto alguém está falando.
+  function createVoiceSmoother(apply) {
+    const targets = new Map();
+    const current = new Map();
+    let raf = 0;
+    const frame = () => {
+      raf = 0;
+      let busy = false;
+      for (const id of new Set([...targets.keys(), ...current.keys()])) {
+        const target = targets.get(id) || 0;
+        const now = current.get(id) || 0;
+        const next = now + (target - now) * (target > now ? 0.55 : 0.18);
+        if (next < 0.004 && target === 0) { current.delete(id); targets.delete(id); apply(id, 0); continue; }
+        current.set(id, next);
+        apply(id, next);
+        busy = true;
+      }
+      if (busy) raf = requestAnimationFrame(frame);
+    };
+    return {
+      set(levels) {
+        for (const id of targets.keys()) if (!(id in levels)) targets.set(id, 0);
+        for (const [id, v] of Object.entries(levels)) targets.set(id, Math.max(0, Math.min(1, Number(v) || 0)));
+        if (!raf) raf = requestAnimationFrame(frame);
+      },
+      value: (id) => current.get(id) || 0,
+    };
+  }
+
   // ---------- setinha ----------
 
   const paint = (value, outline = '#ffffff') => (value === 'c' ? 'currentColor' : value === 'w' ? outline : value || 'none');
@@ -245,9 +288,9 @@
     const outline = outlineHex(style.outline);
     node.classList.add('wfx-cursor');
     for (const cls of [...node.classList]) {
-      if (/^wfx-(aura|skin|size)-/.test(cls)) node.classList.remove(cls);
+      if (/^wfx-(aura|skin|size|voice)-/.test(cls)) node.classList.remove(cls);
     }
-    node.classList.add(`wfx-aura-${style.aura}`, `wfx-skin-${style.skin}`, `wfx-size-${style.size}`);
+    node.classList.add(`wfx-aura-${style.aura}`, `wfx-skin-${style.skin}`, `wfx-size-${style.size}`, `wfx-voice-${style.voice}`);
     node.style.setProperty('--o', outline);
     // Onde fica a bolinha, em relação à ponta.
     let badgeAt;
@@ -1117,6 +1160,7 @@
     });
     outlineRow.classList.add('wfx-ed-outlines');
     group('Efeito na setinha', 'aura', Object.entries(AURAS), { onPick: () => demo('move') });
+    group('Reação à voz', 'voice', Object.entries(VOICES), { onPick: () => demo('voice') });
     const trailGlyph = { hearts: '♥', sparkles: '✦', snow: '❄', notes: '♪' };
     group('Rastro', 'trail', Object.entries(TRAILS), { icon: (id) => (id === 'none' ? null : el('span', `wfx-ed-icon wfx-ed-trail wfx-ed-trail-${id}`, trailGlyph[id] || '')), onPick: () => demo('trail') });
     group('Clique e rodinha', 'click', Object.entries(CLICKS), { onPick: () => demo('click') });
@@ -1355,6 +1399,19 @@
       const cx = r.width * 0.42;
       const cy = r.height * 0.5;
       if (what === 'ping' || what === 'all') showPing(r.width * 0.62, cy);
+      // Fala de mentira: o volume sobe e desce por 2 s, parado no meio.
+      if (what === 'voice') {
+        place(cx, cy);
+        let i = 0;
+        const step = () => {
+          const t = i * 0.06;
+          const v = i >= 34 ? 0 : Math.max(0, Math.sin(t * 9) * 0.5 + Math.sin(t * 23) * 0.3 + 0.35) * (1 - i / 40);
+          setVoice(fake, v);
+          i += 1;
+          if (i <= 34) scheduleDemo(step, 60);
+        };
+        step();
+      }
       if (what === 'draw' || what === 'all') {
         const view = startStroke();
         demoStrokes.add(view);
@@ -1415,6 +1472,7 @@
   const api = {
     DEFAULTS, SKINS, SIZES, AURAS, TRAILS, CLICKS, PINGS, EMOJIS, PING_SOUNDS, BRUSHES, WIDTHS, PACKS, OUTLINES, OUTLINE_COLORS,
     normalize, isDefault, outlineHex, scrollKind, skinMarkup, applyCursor, cursorImage, customBox, trail, click, ping, playPing, brush, editor,
+    setVoice, voiceLevel, createVoiceSmoother,
   };
   if (typeof window !== 'undefined') window.WssFx = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

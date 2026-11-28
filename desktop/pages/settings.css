@@ -131,10 +131,16 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 #problem-report textarea { width: 100%; box-sizing: border-box; margin: 6px 0 12px; resize: vertical; }
 #report-send { margin-top: 12px; }
 
-.profile-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; }
+/* Perfil: a foto e a cor lado a lado; nick, moldura e mouse no cartão de personalização. */
+.profile-top { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:16px; align-items:start; margin-bottom:16px; }
+.profile-top > .card { margin-bottom:0; min-width:0; }
+.profile-color .color-picker { max-width:none; }
+.look-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; }
+.card h3 { margin:22px 0 4px; font-size:15px; }
+@media (max-width:900px) { .profile-top { grid-template-columns:1fr; } }
+@media (max-width:560px) { .look-row { grid-template-columns:1fr; gap:0; } }
 .log-options > summary { cursor:pointer; font-weight:700; }
 .log-options[open] > summary { margin-bottom:14px; }
-@media (max-width:660px) { .profile-layout { grid-template-columns:1fr; gap:16px; } }
 /* Atualizações: o switch e o botão na mesma linha. */
 .update-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
 .update-card #update-status { margin: 10px 0 0; }

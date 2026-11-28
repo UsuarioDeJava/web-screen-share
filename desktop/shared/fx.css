@@ -9,6 +9,16 @@
   color: var(--c);
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6));
 }
+/* Reação à voz: o mouse inteiro (setinha e foto), em volta da ponta, conforme o volume. */
+.wfx-cursor.wfx-voice-grow { scale: calc(1 + var(--wfx-voice, 0) * 0.7); }
+.wfx-cursor.wfx-voice-bounce { translate: 0 calc(var(--wfx-voice, 0) * -18px); }
+.wfx-cursor.wfx-voice-glow { filter: drop-shadow(0 0 calc(var(--wfx-voice, 0) * 6px) var(--c)) drop-shadow(0 0 calc(var(--wfx-voice, 0) * 16px) var(--c)); }
+.wfx-cursor.wfx-voice-shake { animation: wfx-voice-shake 0.16s linear infinite; }
+@keyframes wfx-voice-shake {
+  0%, 100% { rotate: 0deg; }
+  25% { rotate: calc(var(--wfx-voice, 0) * -16deg); }
+  75% { rotate: calc(var(--wfx-voice, 0) * 16deg); }
+}
 .wfx-aura-glow > .wfx-arrow { filter: drop-shadow(0 0 3px var(--c)) drop-shadow(0 0 8px var(--c)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
 .wfx-aura-rainbow > .wfx-arrow,
 .wfx-aura-pulse > .wfx-arrow { animation: wfx-pulse 1.1s ease-in-out infinite; }
@@ -397,6 +407,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .wfx-cursor.wfx-voice-shake { animation: none; }
   .wfx-p { display: none; }
   .wfx-aura-rainbow > .wfx-arrow, .wfx-aura-pulse > .wfx-arrow, .wfx-aura-bounce > .wfx-arrow, .wfx-aura-wiggle > .wfx-arrow, .wfx-tw, .wfx-flag-cloth { animation: none !important; }
   .wfx-ping { animation: wfx-life-long 3s linear forwards !important; }

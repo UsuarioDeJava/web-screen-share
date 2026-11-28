@@ -5,6 +5,15 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 2.7.0 — 2026-11-28
+
+- **Mouse que reage à voz**: na chamada de voz, o mouse de quem está falando reage ao
+  volume, na tela de quem transmite (pelo app) e nas transmissões da sala. Cada um escolhe
+  o efeito em Perfil > Personalização > Reação à voz: Crescer (o padrão), Pular, Brilhar,
+  Tremer ou Nenhuma. O seu próprio mouse não anima pra você (é o cursor do sistema).
+- Perfil: a foto e a cor ficam lado a lado; estilo do nick e moldura da foto foram pra
+  Personalização, junto do mouse e dos efeitos.
+
 ## 2.6.0 — 2026-11-28
 
 - **Janela de início**: o app abre com uma janelinha (como a do Discord) que procura

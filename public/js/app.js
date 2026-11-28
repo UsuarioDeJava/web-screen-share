@@ -4133,6 +4133,34 @@
 
   const speakingTicker = createVisibleTicker({ document, interval: 120, run: pollSpeaking,
     active: () => voice.joined || speakingPainted });
+
+  // ---- reação à voz: o mouse de quem está falando reage ao volume dela (o efeito é o
+  // que a pessoa escolheu no perfil). Nos quadros da sala e, transmitindo pelo app, na
+  // sua tela de verdade (a camada), mesmo com o app minimizado.
+  const voiceSmoother = Fx.createVoiceSmoother((id, v) => {
+    for (const [key, c] of peerCursors) if (key.endsWith(`|${id}`)) Fx.setVoice(c.node, v);
+  });
+  let voiceLevelsSent = false;
+  function pollVoiceLevels() {
+    if (!voice.joined && !voiceLevelsSent) return;
+    const levels = {};
+    if (voice.joined) {
+      for (const [id, peer] of voicePeers) {
+        let level = 0;
+        for (const receiver of peer.pc.getReceivers()) {
+          if (!receiver.track || receiver.track.kind !== 'audio' || !receiver.getSynchronizationSources) continue;
+          for (const src of receiver.getSynchronizationSources()) if (freshSource(src)) level = Math.max(level, src.audioLevel || 0);
+        }
+        const v = Fx.voiceLevel(level);
+        if (v > 0.02) levels[id] = Math.round(v * 1000) / 1000;
+      }
+    }
+    voiceSmoother.set(levels);
+    const any = Object.keys(levels).length > 0;
+    if (desktop && me && (desktopOverlay || obsOverlay) && (any || voiceLevelsSent)) desktop.overlay({ type: 'voice-levels', levels });
+    voiceLevelsSent = any;
+  }
+  setInterval(pollVoiceLevels, 66);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) { renderUptimes(); pollSpeaking(); speakingTicker.sync(); }
   });
