@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('desktopSettings', {
   exportLog: () => ipcRenderer.invoke('settings:export-log'),
   checkUpdate: () => ipcRenderer.invoke('settings:check-update'),
   setAutoUpdate: (value) => ipcRenderer.invoke('settings:auto-update', value === true),
+  setCloseToTray: (value) => ipcRenderer.invoke('settings:close-to-tray', value === true),
   cameraPairing: () => ipcRenderer.invoke('settings:camera-pairing'),
   cameraDevices: () => ipcRenderer.invoke('settings:camera-devices'),
   cameraRemove: (id) => ipcRenderer.invoke('settings:camera-remove', String(id || '')),

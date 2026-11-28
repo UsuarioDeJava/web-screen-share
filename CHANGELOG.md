@@ -5,6 +5,17 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 2.6.0 — 2026-11-28
+
+- **Janela de início**: o app abre com uma janelinha (como a do Discord) que procura
+  atualização antes de abrir. Com versão nova (e as atualizações automáticas ligadas), ela
+  baixa mostrando o progresso e instala; depois avisa "Atualizado para a versão X".
+- Reiniciar pra aplicar uma atualização mostra o instalador com o progresso (antes o app
+  sumia e voltava do nada).
+- **Fechar minimiza na bandeja** (Configurações > Aplicativo, ligado por padrão): o X
+  esconde o app na bandeja do Windows. A voz continua e as transmissões que você assiste
+  param de chegar até abrir de novo. Pra sair, o menu do ícone na bandeja.
+
 ## 2.5.0 — 2026-11-28
 
 - **Alguém controlando o seu PC**: o seu mouse fica com o mouse do perfil de quem controla

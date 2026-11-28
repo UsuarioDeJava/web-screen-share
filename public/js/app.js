@@ -2510,10 +2510,29 @@
     layoutGrid();
   }
 
+  // O app foi pra bandeja: quem você assiste para de chegar (continua "assistindo"); ao
+  // voltar, reconecta. A voz continua.
+  let backgrounded = false;
+  function setBackgrounded(on) {
+    backgrounded = on;
+    for (const s of streams.values()) {
+      if (s.mine || !s.watching) continue;
+      if (on) {
+        if (s.kind !== 'obs' && s.pc) send(s.id, { stream: s.id, type: 'unwatch' });
+        closeIncoming(s);
+        s.frozen = true;
+      } else if (s.frozen) {
+        s.frozen = false;
+        requestWatch(s);
+      }
+    }
+  }
+
   function requestWatch(s) {
     closeIncoming(s);
     s.watching = true;
     s.prefs.watching = true;
+    if (backgrounded && !s.mine) { s.frozen = true; return; }
     setStatus(s, 'Conectando…', true);
     const attempt = s.attempt;
     if (s.kind === 'obs') { startWhep(s);obsRoutes.watch(s); }
@@ -5312,6 +5331,7 @@
     if (s && other && other !== s.tile) deactivateCursor();
   }, true);
   if (desktop && typeof desktop.onAppFocus === 'function') desktop.onAppFocus((on) => { if (!on) deactivateCursor(); });
+  if (desktop && typeof desktop.onBackground === 'function') desktop.onBackground(setBackgrounded);
   else {
     window.addEventListener('blur', () => {
       setTimeout(() => { if (!document.hasFocus()) deactivateCursor(); }, 0);

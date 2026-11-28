@@ -29,6 +29,8 @@ const { pathToFileURL } = require('node:url');
 const networkDiagnostics = require('./shared/network-diagnostics').createNetworkDiagnostics();
 const gpuTelemetry = require('./gpu-telemetry').createGpuTelemetry();
 const { createUpdates } = require('./updates');
+const { createSplash } = require('./splash');
+const { createTrayIcon } = require('./tray');
 const { createKeyHook } = require('./keyhook');
 const { createBorderlessFullscreen } = require('./borderless-fullscreen');
 const { resolveCaptureDisplay, findSelectedDisplay, snapshotInputDisplay } = require('./capture-display');
@@ -125,6 +127,30 @@ const updates = createUpdates({
   icon: ICON,
   getAuto: () => autoUpdateOn(),
 });
+// Fechar minimiza na bandeja (Configurações > Aplicativo): ligado se nunca mexeram. Só no
+// Windows (no Linux, sem bandeja garantida, a janela sumiria). WSS_TRAY=1: testes.
+const TRAY_SUPPORTED = process.platform === 'win32' || process.env.WSS_TRAY === '1';
+function closeToTrayOn() { return TRAY_SUPPORTED && config.closeToTray !== false; }
+let quitting = false; // Sair de verdade (menu da bandeja, atualização, fim do Windows)
+app.on('before-quit', () => { quitting = true; });
+const tray = createTrayIcon({
+  icon: ICON,
+  onOpen: () => showMainWindow(),
+  onQuit: () => { quitting = true; app.quit(); },
+});
+function showMainWindow() {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+function setCloseToTray(value) {
+  const previous = config.closeToTray;
+  config.closeToTray = value === true;
+  if (!saveConfig()) { config.closeToTray = previous; return { ok: false, on: closeToTrayOn(), error: 'Não foi possível salvar.' }; }
+  if (closeToTrayOn()) tray.show(); else tray.hide();
+  return { ok: true, on: closeToTrayOn() };
+}
 // Atualizações automáticas (Configurações > Aplicativo): ligadas se nunca mexeram.
 function autoUpdateOn() { return config.autoUpdate !== false; }
 function setAutoUpdate(value) {
@@ -367,7 +393,19 @@ function createMainWindow() {
   });
 
   mainWindow.on('focus', () => mainWindow.flashFrame(false));
-  mainWindow.on('close', () => {
+  // Na bandeja: a sala para de receber as transmissões (continua "assistindo") e volta ao abrir.
+  mainWindow.on('hide', () => toPage('desktop:background', true));
+  mainWindow.on('show', () => toPage('desktop:background', false));
+  // O Windows desligando ou saindo da conta: fecha de verdade (esconder travaria o desligar).
+  mainWindow.on('query-session-end', () => { quitting = true; });
+  mainWindow.on('session-end', () => { quitting = true; });
+  mainWindow.on('close', (event) => {
+    // Fechar minimiza na bandeja: só esconde (a voz continua). Sair é pelo menu da bandeja.
+    if (!quitting && closeToTrayOn() && tray.show()) {
+      event.preventDefault();
+      mainWindow.hide();
+      return;
+    }
     const restore = borderlessFullscreen && borderlessFullscreen.restoreState;
     config.maximized = restore ? restore.maximized : mainWindow.isMaximized();
     if (restore) config.bounds = restore.bounds;
@@ -452,6 +490,7 @@ function settingsState() {
     gamepadClientPath: path.join(app.getPath('userData'), 'gamepad', process.arch, 'ViGEmClient.dll'),
     preferences: pendingPreferences, active: activePreferences, restartRequired, log: activity.snapshot(), shortcuts: shortcutState(),
     update: { mode: updates.mode, auto: autoUpdateOn() },
+    tray: { supported: TRAY_SUPPORTED, on: closeToTrayOn() },
     environment: {
       app: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome,
       platform: `${process.platform} ${process.arch}`,
@@ -1477,11 +1516,7 @@ app.on('certificate-error', (event, webContents, url, error, certificate, callba
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
-  });
+  app.on('second-instance', () => showMainWindow());
 
   app.whenReady().then(() => {
     // Fechou (ou caiu) da última vez com o mouse escondido por um controle: devolve já.
@@ -1513,6 +1548,7 @@ if (!app.requestSingleInstanceLock()) {
         return { message: (UPDATE_MESSAGES[found.result] || UPDATE_MESSAGES.error)(found) };
       },
       setAutoUpdate,
+      setCloseToTray,
     });
     log('system', `App ${app.getVersion()} iniciado · Electron ${process.versions.electron} · tela cheia ${activePreferences.fullscreen} · aceleração ${activePreferences.hardwareAcceleration ? 'ativada' : 'desativada'}.`);
     if (SELF_TEST) {
@@ -1564,9 +1600,36 @@ if (!app.requestSingleInstanceLock()) {
       if (overlay && overlay.displayId === display.id) closeOverlay();
     });
 
-    createMainWindow();
-    if (!SELF_TEST) updates.start();
+    startApp().catch((err) => { console.error('Início:', err); if (!mainWindow) createMainWindow(); });
   });
+
+  // Janela de início (app instalado; WSS_SPLASH=1 nos testes): procura atualização antes
+  // de abrir e mostra quando acabou de atualizar. Rodando do código-fonte, abre direto.
+  async function startApp() {
+    const useSplash = !SELF_TEST && (app.isPackaged || process.env.WSS_SPLASH === '1') && process.env.WSS_SPLASH !== '0';
+    const version = app.getVersion();
+    const splash = useSplash ? createSplash({ icon: ICON, pages: PAGES, version, onSkip: () => updates.skipStartup() }) : null;
+    if (splash) {
+      const updated = config.lastVersion && config.lastVersion !== version;
+      if (config.lastVersion !== version) { config.lastVersion = version; saveConfig(); }
+      if (updated) {
+        splash.set({ step: 'updated', version });
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+      const result = await updates.startup((state) => splash.set(state));
+      if (result === 'install') return; // o app fecha pra instalar
+      splash.set({ step: 'open' });
+    }
+    createMainWindow();
+    if (closeToTrayOn()) tray.show();
+    if (splash) {
+      const done = () => splash.close();
+      mainWindow.once('show', done);
+      mainWindow.once('closed', done);
+      setTimeout(done, 20000); // nunca fica presa
+    }
+    if (!SELF_TEST) updates.start();
+  }
 
   let inputQuitReady = false;
   app.on('before-quit', event => {

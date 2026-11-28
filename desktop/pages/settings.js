@@ -185,6 +185,10 @@ async function load() {
     $('auto-update').disabled = value.update.mode !== 'install';
     $('auto-update').closest('.switch').title = value.update.mode === 'install' ? '' : 'Só na versão instalada';
   }
+  if (value.tray) {
+    $('tray-card').hidden = !value.tray.supported;
+    $('close-to-tray').checked = value.tray.on;
+  }
   $('environment').textContent = `Electron ${value.environment.electron} · Chromium ${value.environment.chrome}\n${value.environment.platform}\nModo ativo: ${value.active.fullscreen} · aceleração ${value.active.hardwareAcceleration ? 'habilitada' : 'desabilitada'}\nServidor ativo: ${value.activeServer || 'não configurado'}\n${value.environment.displays.join('\n')}`;
   snapshot = value.log;
   $('log-count').textContent = snapshot.total;
@@ -320,6 +324,13 @@ $('auto-update').addEventListener('change', async () => {
   try { const value = await api.setAutoUpdate(input.checked); input.checked = value.auto; if (value.error) $('update-status').textContent = value.error; }
   catch (error) { $('update-status').textContent = error.message; input.checked = !input.checked; }
   finally { input.disabled = runtime?.update?.mode !== 'install'; }
+});
+// Fechar minimiza na bandeja: salva na hora.
+$('close-to-tray').addEventListener('change', async () => {
+  const input = $('close-to-tray'); input.disabled = true;
+  try { const value = await api.setCloseToTray(input.checked); input.checked = value.on; $('tray-status').textContent = value.error || ''; }
+  catch (error) { $('tray-status').textContent = error.message; input.checked = !input.checked; }
+  finally { input.disabled = false; }
 });
 let roomReadGeneration = 0;
 async function refreshRoom() {
