@@ -722,7 +722,60 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .user-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
 .user-text .user-name { flex: none; line-height: 18px; }
 .user-meta { display: flex; align-items: center; gap: 6px; min-width: 0; line-height: 14px; }
-.user-meta .tag-obs { padding: 0 5px; border-radius: 4px; font-size: 9.5px; line-height: 13px; }
+.user-meta .tag-bot {
+  flex: none;
+  border: 1px solid rgb(var(--ok-rgb) / 0.45);
+  background: rgb(var(--ok-rgb) / 0.14);
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+.user-meta .tag-bot { padding: 0 5px; border-radius: 4px; font-size: 9.5px; line-height: 13px; }
+.chat-meta .tag-bot { padding: 0 5px; border-radius: 4px; font-size: 9.5px; line-height: 14px; }
+
+/* Tocando agora (bot de música): a capa de fundo, desfocada; o tempo na barrinha de baixo. */
+.now-playing {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 12px;
+  margin: 12px 16px 0;
+  padding: 7px 16px 9px 7px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: calc(12px * var(--radius-scale));
+  background: rgb(var(--surface-rgb) / 0.75);
+}
+.now-playing[hidden] { display: none; }
+/* A capa inteira esticada e bem desfocada: vira um degradê com as cores do álbum. */
+.np-bg { position: absolute; inset: -40px; z-index: -1; background: var(--np-cover) center / 100% 100% no-repeat; filter: blur(30px) saturate(1.5) brightness(0.5); }
+.np-cover {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--grad) center / cover no-repeat;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.45);
+  color: #fff;
+  font-size: 16px;
+}
+.np-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.np-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.np-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
+.now-playing.has-cover .np-text span { color: rgb(255 255 255 / 0.75); }
+.np-time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.now-playing.has-cover .np-time { color: rgb(255 255 255 / 0.8); }
+.now-playing.paused .np-time::before { content: "❚❚ "; font-size: 9px; }
+.np-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgb(255 255 255 / 0.12); }
+.np-bar span { display: block; width: 0; height: 100%; background: var(--grad); transition: width 1s linear; }
+@media (max-width: 760px) { .now-playing { margin: 8px 12px 0; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 0 10px; padding: 6px 12px 8px 6px; } .np-cover { width: 34px; height: 34px; } .np-text b { font-size: 13px; } .np-text span { font-size: 12px; } .np-time { font-size: 11px; } }
+
+.tag-obs { padding: 0 5px; border-radius: 4px; font-size: 9.5px; line-height: 13px; }
 .user-meta .watch-btn { gap: 3px; padding: 0 7px 0 5px; font-size: 10px; line-height: 15px; }
 .user-meta .watch-btn .icon svg { width: 12px; height: 12px; }
 .user:has(.watch-btn) .user-text { gap: 2px; }

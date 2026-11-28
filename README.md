@@ -397,6 +397,12 @@ O painel permite configurar a sala, ver e desconectar participantes e limpar o c
 configurações ficam em `settings.json` na pasta de dados. As variáveis `ROOM_ACCESS_KEY`
 e `ROOM_ACCOUNT_KEYS` deixam de controlar a entrada.
 
+### Bots
+
+Bots entram na sala com um token criado no painel (aba **Bots**): falam no chat, tocam na
+voz, transmitem e mostram o que está tocando. Tem um bot de música pronto em `bots/`. Veja o
+[BOTS.md](BOTS.md).
+
 ### Câmera do celular (WSS Câmera)
 
 O app Android **WSS Câmera** (`WSS-Camera-<versão>.apk`, nos releases do app de desktop)

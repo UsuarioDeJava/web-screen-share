@@ -47,6 +47,7 @@ const DISPLAY_PORT = PUBLIC_PORT || PORT;
 // Pasta de dados (no container, /data): configurações da sala e, com contas, as contas.
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const accounts = ACCOUNTS_ON ? createAccounts({ file: process.env.ACCOUNTS_FILE || path.join(DATA_DIR, 'accounts.json') }) : null;
+const bots = require('./bots').createBots({ file: process.env.BOTS_FILE || path.join(DATA_DIR, 'bots.json') });
 const roomConfig = createRoomConfig({ file: process.env.SETTINGS_FILE || path.join(DATA_DIR, 'settings.json') });
 const MEDIAMTX_WEBRTC_URL = process.env.MEDIAMTX_WEBRTC_URL;
 const MEDIAMTX_API_URL = process.env.MEDIAMTX_API_URL;
@@ -404,9 +405,11 @@ function uniqueName(name) {
 // só entende o tom).
 // cursorImg/pingImg: as imagens próprias da setinha e do ping (no mesmo lugar das fotos).
 const profileLook = require('../desktop/shared/profile-look');
-const publicUser = ({ id, name, sharing, kind, stream, ownerId, since, startedAt, voice, hue, color, avatar, style, look, cursorImg, pingImg }) => {
+const publicUser = ({ id, name, sharing, kind, stream, ownerId, since, startedAt, voice, hue, color, avatar, style, look, cursorImg, pingImg, bot, nowPlaying }) => {
   const user = kind ? { id, name, sharing, kind, stream } : { id, name, sharing };
   if (kind === 'obs') user.ownerId = ownerId || null;
+  if (bot) user.bot = true;
+  if (nowPlaying) user.nowPlaying = nowPlaying;
   if (sharing) user.since = since || startedAt || null;
   if (voice) user.voice = voice;
   if (Number.isInteger(hue)) user.hue = hue;
@@ -537,7 +540,25 @@ const obs = MEDIAMTX_WEBRTC_URL && MEDIAMTX_API_URL && LOCAL_TURN_SECRET
     // Com contas, o Bearer do endereço antigo (/obs/<nick>) é a chave da conta
     // (authorizePublish); sem contas, o OBS_PUBLISH_TOKEN, se houver.
     publicationAuth: accounts ? (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); } : obsAuth.middleware,
-    publicationInfo: (path, nick) => (path.startsWith('pub_') ? obsPublishers.info(path) : accountObsOwner(nick)),
+    publicationInfo: (path, nick) => (path.startsWith('pub_') ? obsPublishers.info(path)
+      : path.startsWith('bot_') ? botStreamInfo(path.slice(4)) : accountObsOwner(nick)),
+    botAuth(req, res, next) {
+      res.set('Cache-Control', 'no-store');
+      const token = /^Bearer (\S+)$/.exec(req.get('authorization') || '')?.[1];
+      const bot = token && bots.verify(token);
+      if (!bot) return res.status(401).set('WWW-Authenticate', 'Bearer realm="bot"').json({ error: 'Token de bot inválido.' });
+      if (req.params.pathId && !req.params.pathId.endsWith(`_${bot.id}`)) return res.status(403).json({ error: 'Sessão de outro bot.' });
+      req.bot = bot;
+      next();
+    },
+    onBotVoice(botId, live) {
+      if (live) botVoices.add(botId); else botVoices.delete(botId);
+      const user = botUser(botId);
+      if (!user) return;
+      user.voice = live ? botVoiceState(botId) : null;
+      logEvent(`Bot ${user.name} ${live ? 'entrou na' : 'saiu da'} voz`);
+      io.to(ROOM).emit('user:updated', publicUser(user));
+    },
     publisherAuth(req, res, next) {
       res.set('Cache-Control', 'no-store');
       const path = req.params.publisherId ? 'pub_' + req.params.publisherId : req.params.pathId;
@@ -566,6 +587,14 @@ const obs = MEDIAMTX_WEBRTC_URL && MEDIAMTX_API_URL && LOCAL_TURN_SECRET
     },
   })
   : null;
+
+// A transmissão de um bot: com o nome dele e, se estiver na sala, dele (a etiqueta BOT).
+function botStreamInfo(id) {
+  const bot = bots.get(id);
+  if (!bot) return null;
+  const user = botUser(id);
+  return { name: user ? user.name : bot.name, ownerId: user ? user.id : null, bot: true };
+}
 
 // ---------- contas e configurações da sala ----------
 
@@ -661,10 +690,115 @@ async function checkServices() {
 }
 const accountAuth = accounts ? createAccountAuth({ io, accounts, users, removeUser, logEvent, allow, clientAddress }) : null;
 createAdmin({ guided,checkServices,router: adminRouter, password: process.env.ADMIN_PASSWORD, io, users, config: roomConfig, diagnostics,
-  removeUser, clearChat, onSettings: applySettings, logEvent, version: VERSION, obsAvailable: Boolean(obs), accounts, accountAuth });
+  removeUser, clearChat, onSettings: applySettings, logEvent, version: VERSION, obsAvailable: Boolean(obs), accounts, accountAuth,
+  bots, botControl: { online: (id) => Boolean(botUser(id)), kick: kickBot } });
 const revokeControlFor = remoteControl.revokeFor;
 const assetUploads = require('./asset-uploads').createAssetUploads({ getOwner: socket => users.get(socket.id) });
 app.post('/asset-upload', assetUploads.http);
+
+function sendChat(socket, raw, ack) {
+  const reply = typeof ack === 'function' ? ack : () => {};
+  const user = users.get(socket.id);
+  if (!user) return reply({ error: 'Você não está na sala.' });
+  const text = cleanChatText(raw);
+  if (!text) return reply({ error: 'Mensagem vazia.' });
+  if (!allow(socket, 'chat', 5, 5000)) return reply({ error: 'Calma aí: muitas mensagens seguidas.' });
+  lastChatId = Math.max(lastChatId + 1, Date.now());
+  const message = { id: lastChatId, name: user.name, text, at: Date.now() };
+  if (Number.isInteger(user.hue)) message.hue = user.hue; // a cor fica no histórico
+  if (user.color) message.color = user.color;
+  if (user.bot) message.bot = true;
+  if (chatLimit()) chatHistory.push(message);
+  while (chatHistory.length > chatLimit()) chatHistory.shift();
+  chatStore.changed();
+  io.to(ROOM).emit('chat:message', message);
+  reply({ ok: true });
+}
+
+// ---------- bots (BOTS.md) ----------
+// Um bot entra com o token da administração (Socket.IO, auth.bot): aparece na lista
+// com a etiqueta BOT, fala no chat e mostra o que está tocando. A voz (botv_) e a
+// transmissão (bot_) chegam por WHIP no MediaMTX (obs.js).
+const botVoices = new Set(); // ids dos bots com a voz no ar
+const botVoiceState = (id) => ({ muted: false, deafened: false, path: `botv_${id}` });
+function botUser(botId) {
+  for (const u of users.values()) if (u.botId === botId) return u;
+  return null;
+}
+function kickBot(botId) {
+  const user = botUser(botId);
+  const socket = user && io.sockets.sockets.get(user.id);
+  if (socket) { removeUser(socket); socket.disconnect(true); }
+  if (obs) { obs.kickPath(`bot_${botId}`); obs.kickPath(`botv_${botId}`); }
+}
+// Capas mandadas como imagem (data:): ficam na memória e saem por /bot-cover/<hash>.
+const botCovers = new Map(); // hash -> { type, data }
+function storeCover(dataUrl) {
+  const m = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!m) return null;
+  const data = Buffer.from(m[2], 'base64');
+  const hash = require('crypto').createHash('sha256').update(data).digest('hex').slice(0, 32);
+  botCovers.delete(hash);
+  botCovers.set(hash, { type: m[1], data });
+  while (botCovers.size > 40) botCovers.delete(botCovers.keys().next().value);
+  return `/bot-cover/${hash}`;
+}
+app.get('/bot-cover/:hash([0-9a-f]{32})', (req, res) => {
+  const cover = botCovers.get(req.params.hash);
+  if (!cover) return res.status(404).end();
+  res.set({ 'Content-Type': cover.type, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' }).send(cover.data);
+});
+function cleanNowPlaying(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const text = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
+  const title = text(raw.title, 120);
+  if (!title) return null;
+  const num = (v) => (Number.isFinite(v) && v >= 0 && v <= 86400 ? Math.round(v * 10) / 10 : null);
+  let cover = null;
+  if (typeof raw.cover === 'string') {
+    if (/^https:\/\/[^\s"'<>\\]{1,2000}$/.test(raw.cover)) cover = raw.cover;
+    else if (raw.cover.length <= 400000) cover = storeCover(raw.cover);
+  }
+  return { title, artist: text(raw.artist, 120), album: text(raw.album, 120), cover, duration: num(raw.duration), position: num(raw.position) || 0,
+    paused: raw.paused === true, at: Date.now() };
+}
+io.use((socket, next) => {
+  const token = socket.handshake.auth && socket.handshake.auth.bot;
+  if (!token) return next();
+  const bot = bots.verify(token);
+  if (!bot) return next(new Error('Token de bot inválido.'));
+  socket.data.bot = bot;
+  next();
+});
+function connectBot(socket) {
+  const bot = socket.data.bot;
+  const previous = botUser(bot.id); // o mesmo bot conectou de novo: derruba o antigo
+  if (previous) {
+    const old = io.sockets.sockets.get(previous.id);
+    if (old) { removeUser(old); old.disconnect(true); }
+  }
+  const user = { id: socket.id, name: uniqueName(bot.name), sharing: false, bot: true, botId: bot.id, joinedAt: Date.now() };
+  if (botVoices.has(bot.id)) user.voice = botVoiceState(bot.id);
+  users.set(socket.id, user);
+  socket.join(ROOM);
+  socket.to(ROOM).emit('user:joined', publicUser(user));
+  bots.seen(bot.id);
+  logEvent(`Bot ${user.name} entrou na sala`);
+  if (obs) obs.refreshOwners();
+  socket.emit('bot:ready', { id: socket.id, name: user.name });
+  socket.on('chat:send', (raw, ack) => sendChat(socket, raw, ack));
+  socket.on('bot:now-playing', (info) => {
+    if (!users.has(socket.id) || !allow(socket, 'now-playing', 20, 10000)) return;
+    user.nowPlaying = cleanNowPlaying(info);
+    io.to(ROOM).emit('user:updated', publicUser(user));
+  });
+  socket.on('disconnect', () => {
+    if (!users.has(socket.id)) return;
+    removeUser(socket);
+    logEvent(`Bot ${user.name} saiu da sala`);
+    if (obs) obs.refreshOwners();
+  });
+}
 
 function removeUser(socket, revokePublication = true) {
   guided.cancel(socket.id);
@@ -699,6 +833,7 @@ function listLanAddresses() {
 }
 
 io.on('connection', (socket) => {
+  if (socket.data.bot) { connectBot(socket); return; }
   diagnostics.attach(socket);
   guided.attach(socket);
   if (accountAuth) accountAuth.attach(socket);
@@ -878,23 +1013,7 @@ io.on('connection', (socket) => {
     }));
   });
 
-  socket.on('chat:send', (raw, ack) => {
-    const reply = typeof ack === 'function' ? ack : () => {};
-    const user = users.get(socket.id);
-    if (!user) return reply({ error: 'Você não está na sala.' });
-    const text = cleanChatText(raw);
-    if (!text) return reply({ error: 'Mensagem vazia.' });
-    if (!allow(socket, 'chat', 5, 5000)) return reply({ error: 'Calma aí: muitas mensagens seguidas.' });
-    lastChatId = Math.max(lastChatId + 1, Date.now());
-    const message = { id: lastChatId, name: user.name, text, at: Date.now() };
-    if (Number.isInteger(user.hue)) message.hue = user.hue; // a cor fica no histórico
-    if (user.color) message.color = user.color;
-    if (chatLimit()) chatHistory.push(message);
-    while (chatHistory.length > chatLimit()) chatHistory.shift();
-    chatStore.changed();
-    io.to(ROOM).emit('chat:message', message);
-    reply({ ok: true });
-  });
+  socket.on('chat:send', (raw, ack) => sendChat(socket, raw, ack));
 
   const isLive = (id) => {
     if (typeof id !== 'string') return false;

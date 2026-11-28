@@ -10,3 +10,4 @@ desktop/**
 !desktop/shared/**
 !desktop/pages
 !desktop/pages/**
+bots/

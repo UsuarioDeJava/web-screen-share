@@ -5,6 +5,14 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.0.0 — 2026-11-28
+
+- **Bots**: programas que entram na sala com um token, com a etiqueta BOT: falam no chat,
+  tocam na voz (cada um ouve com o próprio volume) e transmitem. Vem um bot de música
+  pronto, com fila, pausa e um visualizador de áudio como transmissão. Veja o BOTS.md.
+- **Tocando agora**: com um bot de música tocando, uma faixa embaixo da barra de cima mostra
+  a música, o artista, a capa de fundo e o tempo correndo.
+
 ## 2.7.0 — 2026-11-28
 
 - **Mouse que reage à voz**: na chamada de voz, o mouse de quem está falando reage ao

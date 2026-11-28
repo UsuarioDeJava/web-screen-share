@@ -752,7 +752,9 @@
       loadChat(res.chat || []);
       if (voice.joined) {
         for (const u of users.values()) {
-          if (u.id !== me.id && u.voice && shouldOffer(u.id)) connectVoice(u.id);
+          if (u.id === me.id || !u.voice) continue;
+          if (u.voice.path) connectPathVoice(u.id);
+          else if (shouldOffer(u.id)) connectVoice(u.id);
         }
       }
       for (const u of users.values()) {
@@ -856,10 +858,11 @@
   socket.on('user:joined', (user) => {
     if (!me) return;
     users.set(user.id, user);
+    if (user.voice && user.voice.path) onVoiceJoined(user);
     // Quem entra pelo OBS já chega transmitindo.
     if (user.sharing) addStreamTile(user);
     renderUsers();
-    if (user.kind === 'obs') announceLive(user.name, ' pelo OBS');
+    if (user.kind === 'obs') announceLive(user.name, user.bot ? '' : ' pelo OBS');
     else announceJoin(user.name);
   });
 
@@ -927,10 +930,10 @@
       const entry = byId.get(u.ownerId);
       if (entry) {
         entry.live = true;
-        entry.obs = true;
+        if (u.bot) entry.botStream = true; else entry.obs = true;
         entry.streamIds.push(u.id);
       } else {
-        entries.push({ user: u, live: true, obs: true, streamIds: [u.id] });
+        entries.push({ user: u, live: true, obs: !u.bot, botStream: Boolean(u.bot), streamIds: [u.id] });
       }
     }
     return entries;
@@ -958,6 +961,7 @@
       label.append(nick);
       const tags = [];
       if (u.id === myId) tags.push(el('span', 'user-you', 'você'));
+      if (u.bot || entry.botStream) tags.push(el('span', 'tag tag-bot', 'BOT'));
       if (entry.obs) tags.push(el('span', 'tag tag-obs', u.kind === 'obs' && !u.ownerId ? 'OBS · sem vínculo' : 'OBS'));
       const tiles = entry.streamIds.map((id) => streams.get(id)).filter(Boolean);
       const watched = tiles.find((s) => s.watching);
@@ -1008,7 +1012,41 @@
       : 'Pessoas na sala';
     renderVoice();
     syncObsOverlay();
+    renderNowPlaying();
     if (controlDialog.open) renderControlPanel();
+  }
+
+  // ---- tocando agora (bot de música): capa, nome, artista e o tempo, no topo
+  const nowPlayingEl = $('now-playing');
+  let nowPlayingTimer = null;
+  const safeCover = (url) => (typeof url === 'string' && /^(https:\/\/[^\s"'<>\\()]{1,2000}|\/bot-cover\/[0-9a-f]{32})$/.test(url) ? url : null);
+  const clockText = (s) => { const t = Math.max(0, Math.floor(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  function renderNowPlaying() {
+    let bot = null;
+    for (const u of users.values()) if (u.bot && u.nowPlaying && (!bot || u.voice)) bot = u;
+    const np = me && bot ? bot.nowPlaying : null;
+    clearInterval(nowPlayingTimer);
+    nowPlayingTimer = null;
+    nowPlayingEl.hidden = !np;
+    if (!np) return;
+    $('np-title').textContent = np.title;
+    $('np-artist').textContent = np.artist || bot.name;
+    const cover = safeCover(np.cover);
+    const coverEl = $('np-cover');
+    coverEl.style.backgroundImage = cover ? `url("${cover}")` : '';
+    coverEl.textContent = cover ? '' : '♪';
+    nowPlayingEl.style.setProperty('--np-cover', cover ? `url("${cover}")` : 'none');
+    nowPlayingEl.classList.toggle('has-cover', Boolean(cover));
+    nowPlayingEl.classList.toggle('paused', Boolean(np.paused));
+    nowPlayingEl.title = `${np.title}${np.artist ? ` · ${np.artist}` : ''}${np.album ? ` · ${np.album}` : ''} (${bot.name})`;
+    const tick = () => {
+      const elapsed = np.paused ? np.position : np.position + Math.max(0, (Date.now() + serverOffset - np.at) / 1000);
+      const pos = np.duration ? Math.min(np.duration, elapsed) : elapsed;
+      $('np-time').textContent = np.duration ? `${clockText(pos)} / ${clockText(np.duration)}` : clockText(pos);
+      $('np-fill').style.width = np.duration ? `${(pos / np.duration) * 100}%` : '0%';
+    };
+    tick();
+    if (!np.paused) nowPlayingTimer = setInterval(tick, 1000);
   }
 
   function renderShareButton() {
@@ -1122,7 +1160,7 @@
 
   new ResizeObserver(layoutGrid).observe(gridEl);
 
-  function createTile(name, label, kind) {
+  function createTile(name, label, kind, bot = false) {
     const tile = el('div', 'tile');
     const media = el('div', 'tile-media');
     const video = el('video');
@@ -1136,7 +1174,7 @@
     const bar = el('div', 'tile-bar');
     const who = el('div', 'tile-who');
     who.append(avatar(name), el('span', 'tile-name', label));
-    if (kind === 'obs') who.append(el('span', 'tag tag-obs', 'OBS'));
+    if (kind === 'obs') who.append(bot ? el('span', 'tag tag-bot', 'BOT') : el('span', 'tag tag-obs', 'OBS'));
     const uptime = el('span', 'tile-uptime');
     uptime.title = 'Tempo ao vivo';
     who.append(el('span', 'live-badge', 'AO VIVO'), uptime);
@@ -2306,7 +2344,7 @@
     if (streams.has(user.id)) return;
     const isObs = user.kind === 'obs';
     const isMine = isObs && me && user.ownerId === me.id;
-    const base = createTile(user.name, isMine ? 'Você' : user.name, user.kind);
+    const base = createTile(user.name, isMine ? 'Você' : user.name, user.kind, Boolean(user.bot));
     const key = streamKey(user);
     // Toda transmissão nova começa tocando sem som (inclusive a sua do OBS, cujo som
     // voltaria pro OBS pelo áudio do PC); uma que voltou fica como você deixou. A sua do
@@ -3602,7 +3640,9 @@
       const meta = el('div', 'chat-meta');
       const name = el('span', 'chat-name', msg.name);
       paintName(name, msg, '75% 72%');
-      meta.append(avatar(msg.name), name, el('time', 'chat-time', chatTime(msg.at)));
+      meta.append(avatar(msg.name), name);
+      if (msg.bot) meta.append(el('span', 'tag tag-bot', 'BOT'));
+      meta.append(el('time', 'chat-time', chatTime(msg.at)));
       li.append(meta);
     }
     const body = el('div', 'chat-text');
@@ -3914,7 +3954,9 @@
     users.get(me.id).voice = voiceState();
     socket.emit('voice:join', voiceState());
     for (const u of users.values()) {
-      if (u.id !== me.id && u.voice && shouldOffer(u.id)) connectVoice(u.id);
+      if (u.id === me.id || !u.voice) continue;
+      if (u.voice.path) connectPathVoice(u.id);
+      else if (shouldOffer(u.id)) connectVoice(u.id);
     }
     sounds.play('voiceJoin');
     renderUsers();
@@ -3972,6 +4014,7 @@
     const peer = voicePeers.get(id);
     if (!peer) return;
     voicePeers.delete(id);
+    if (peer.whepUrl) fetch(peer.whepUrl, { method: 'DELETE', keepalive: true }).catch(() => {});
     peer.pending.length = 0;
     clearTimeout(peer.retryTimer);
     peer.pc.close();
@@ -4011,6 +4054,37 @@
       }
     };
     return peer;
+  }
+
+  // A voz de um bot vem do servidor (WHEP no MediaMTX), não de pessoa pra pessoa; o
+  // resto (volume de cada um, quem está falando) é igual.
+  async function connectPathVoice(id) {
+    closeVoicePeer(id);
+    const path = users.get(id)?.voice?.path;
+    if (!voice.joined || !me || typeof path !== 'string' || !/^botv_[0-9a-f]{32}$/.test(path)) return;
+    const iceServers = await getIceServers();
+    if (!voice.joined || voicePeers.has(id) || users.get(id)?.voice?.path !== path) return;
+    const peer = createVoicePeer(id, ++sidCounter, iceServers);
+    const current = () => voicePeers.get(id) === peer;
+    const retry = () => {
+      if (!current()) return;
+      clearTimeout(peer.retryTimer);
+      peer.retryTimer = setTimeout(() => { if (current() && voice.joined) connectPathVoice(id); }, 3000);
+    };
+    peer.pc.onicecandidate = null;
+    peer.pc.onconnectionstatechange = () => { if (current() && peer.pc.connectionState === 'failed') retry(); };
+    peer.pc.addTransceiver('audio', { direction: 'recvonly' });
+    try {
+      await peer.pc.setLocalDescription(await peer.pc.createOffer());
+      await iceGatheringDone(peer.pc, 3000);
+      if (!current()) return;
+      const res = await fetch(`/mtx/${path}/whep`, { method: 'POST', headers: { 'Content-Type': 'application/sdp', ...authHeaders() }, body: peer.pc.localDescription.sdp });
+      const location = res.status === 201 && res.headers.get('Location');
+      if (!current()) { if (location) fetch(location, { method: 'DELETE', keepalive: true }).catch(() => {}); return; }
+      if (!location) throw new Error(`WHEP ${res.status}`);
+      peer.whepUrl = location;
+      await peer.pc.setRemoteDescription({ type: 'answer', sdp: await res.text() });
+    } catch { retry(); }
   }
 
   async function connectVoice(id) {
@@ -4063,7 +4137,8 @@
     if (!voice.joined) return;
     const quiet = Date.now() < quietUntil || Date.now() - (rejoinedAt.get(user.name) || 0) < 15000;
     if (!quiet) sounds.play('voiceJoin');
-    if (shouldOffer(user.id)) connectVoice(user.id);
+    if (user.voice && user.voice.path) connectPathVoice(user.id);
+    else if (shouldOffer(user.id)) connectVoice(user.id);
   }
 
   function onVoiceLeft(id) {
@@ -4108,6 +4183,32 @@
   const SPEAKING_HOLD_MS = 400;
   let speakingPainted = false;
 
+  // Volume que chega de alguém na voz (0 a 1). A voz de um bot vem do servidor, sem o
+  // nível dentro do RTP: aí vale o das estatísticas (o áudio já decodificado).
+  function peerAudioLevel(peer) {
+    let level = 0;
+    let seen = false;
+    for (const receiver of peer.pc.getReceivers()) {
+      if (!receiver.track || receiver.track.kind !== 'audio' || !receiver.getSynchronizationSources) continue;
+      for (const src of receiver.getSynchronizationSources()) {
+        if (!freshSource(src)) continue;
+        if (typeof src.audioLevel === 'number') seen = true;
+        level = Math.max(level, src.audioLevel || 0);
+      }
+    }
+    if (seen || !peer.whepUrl) return level;
+    const now = performance.now();
+    if (!peer.statsBusy && now - (peer.statsAt || 0) > 60) {
+      peer.statsBusy = true;
+      peer.pc.getStats().then((stats) => {
+        let l = 0;
+        for (const s of stats.values()) if (s.type === 'inbound-rtp' && s.kind === 'audio') l = Math.max(l, s.audioLevel || 0);
+        peer.statsLevel = l;
+      }, () => {}).finally(() => { peer.statsBusy = false; peer.statsAt = performance.now(); });
+    }
+    return peer.statsLevel || 0;
+  }
+
   function pollSpeaking() {
     if (document.hidden || (!voice.joined && !speakingPainted)) return;
     const now = performance.now();
@@ -4116,12 +4217,7 @@
       if (micOn() && micLevel() > 0.03) voice.speakingAt = now;
       if (now - voice.speakingAt < SPEAKING_HOLD_MS) speaking.add(me.id);
       for (const [id, peer] of voicePeers) {
-        for (const receiver of peer.pc.getReceivers()) {
-          if (!receiver.track || receiver.track.kind !== 'audio' || !receiver.getSynchronizationSources) continue;
-          for (const src of receiver.getSynchronizationSources()) {
-            if (src.audioLevel > 0.03 && freshSource(src)) peer.speakingAt = now;
-          }
-        }
+        if (peerAudioLevel(peer) > 0.03) peer.speakingAt = now;
         if (now - peer.speakingAt < SPEAKING_HOLD_MS) speaking.add(id);
       }
     }
@@ -4146,12 +4242,7 @@
     const levels = {};
     if (voice.joined) {
       for (const [id, peer] of voicePeers) {
-        let level = 0;
-        for (const receiver of peer.pc.getReceivers()) {
-          if (!receiver.track || receiver.track.kind !== 'audio' || !receiver.getSynchronizationSources) continue;
-          for (const src of receiver.getSynchronizationSources()) if (freshSource(src)) level = Math.max(level, src.audioLevel || 0);
-        }
-        const v = Fx.voiceLevel(level);
+        const v = Fx.voiceLevel(peerAudioLevel(peer));
         if (v > 0.02) levels[id] = Math.round(v * 1000) / 1000;
       }
     }

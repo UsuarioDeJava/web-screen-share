@@ -1,0 +1,15 @@
+{
+  "name": "wss-bot",
+  "version": "1.0.0",
+  "description": "Kit de bot do Web Screen Share: chat, voz, transmissão e o que está tocando.",
+  "main": "wss-bot.js",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "node-datachannel": "0.33.6",
+    "socket.io-client": "4.8.1"
+  }
+}

@@ -5,7 +5,7 @@ const { createAdminSessions } = require('./admin-sessions');
 // accounts/accountAuth (só com ACCOUNTS=on): o painel abre com o nick e a senha de uma conta
 // com administração (no lugar do ADMIN_PASSWORD) e ganha as contas.
 function createAdmin({ router, password, io, users, config, diagnostics, removeUser, clearChat, onSettings, logEvent, version, obsAvailable, checkServices, guided,
-  accounts = null, accountAuth = null }) {
+  accounts = null, accountAuth = null, bots = null, botControl = null }) {
   let services=null, pendingCheck=null;
   const startedAt = Date.now();
   const sessions = createAdminSessions({
@@ -97,6 +97,7 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     online: [...users.values()].map(({ id, name, sharing, voice, joinedAt, admin }) => ({ id, name, sharing, voice: Boolean(voice), since: joinedAt,
       admin: Boolean(admin) })),
     server: { startedAt, version, obs: obsAvailable },
+    ...(bots ? { bots: bots.list().map((b) => ({ ...b, online: botControl.online(b.id) })) } : {}),
     ...(accounts ? { accounts: accountAuth.list(), me: { id: req.by.id, nick: req.by.nick, root: Boolean(req.by.root) } } : {}),
   }));
   router.post('/api/services',async(req,res)=>{
@@ -139,6 +140,31 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     logEvent(`${who(req)} apagou o histórico do chat.`);
     res.json({ ok: true });
   });
+
+  // ---------- bots (BOTS.md): nome e token; o token aparece só na hora ----------
+  if (bots) {
+    router.post('/api/bot-create', (req, res) => {
+      const result = bots.create(req.body?.name);
+      if (result.error) return res.status(400).json(result);
+      logEvent(`${who(req)} criou o bot ${result.bot.name}.`);
+      res.json(result);
+    });
+    router.post('/api/bot-token', (req, res) => {
+      const result = bots.rotate(String(req.body?.id || ''));
+      if (result.error) return res.status(400).json(result);
+      botControl.kick(result.bot.id);
+      logEvent(`${who(req)} gerou outro token pro bot ${result.bot.name}.`);
+      res.json(result);
+    });
+    router.post('/api/bot-delete', (req, res) => {
+      const id = String(req.body?.id || '');
+      const bot = bots.get(id);
+      if (!bot || !bots.remove(id)) return res.status(404).json({ error: 'Bot não encontrado.' });
+      botControl.kick(id);
+      logEvent(`${who(req)} apagou o bot ${bot.name}.`);
+      res.json({ ok: true });
+    });
+  }
 
   // ---------- contas (ACCOUNTS=on) ----------
   if (accounts) {

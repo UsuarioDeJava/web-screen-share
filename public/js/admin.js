@@ -39,6 +39,7 @@
     ['accounts', 'Contas', true],
     ['online', 'Na sala agora'],
     ['room', 'Sala'],
+    ['bots', 'Bots'],
     ['me', 'Minha conta', true],
     ['server', 'Servidor e contêiner'],
     ['streams', 'Transmissões'],
@@ -218,6 +219,88 @@
           tools.append(remove);
         }
         li.append(who, tools, editor);
+        return li;
+      }));
+    };
+  }
+
+  // Bots: o token aparece uma vez (criar ou gerar outro). Veja BOTS.md.
+  function buildBots(panel, view) {
+    const card = el('div', 'admin-card');
+    card.append(el('h2', null, 'Criar bot'));
+    card.append(el('p', 'admin-hint', 'Um bot entra na sala com um token: fala no chat, toca na voz, transmite e mostra o que está tocando. Veja o BOTS.md.'));
+    const row = el('div', 'admin-create admin-create-bot');
+    const name = input({ placeholder: 'Nome do bot', maxLength: 24, autocomplete: 'off' });
+    name.setAttribute('aria-label', 'Nome do bot novo');
+    const create = button('Criar', 'btn btn-primary');
+    row.append(name, create);
+    const msg = el('p', 'admin-msg');
+    msg.setAttribute('role', 'status');
+    const tokenBox = el('div', 'admin-token');
+    tokenBox.hidden = true;
+    card.append(row, msg, tokenBox);
+    // O token, com o botão de copiar: some quando recarrega.
+    function showToken(bot, token) {
+      tokenBox.replaceChildren();
+      const code = el('code', 'admin-token-value', token);
+      const copy = button('Copiar', 'btn btn-small', async () => {
+        try { await navigator.clipboard.writeText(token); copy.textContent = 'Copiado'; } catch { copy.textContent = 'Selecione e copie'; }
+      });
+      tokenBox.append(el('p', 'admin-hint', `Token do ${bot.name} (não aparece de novo):`), code, copy);
+      tokenBox.hidden = false;
+    }
+    create.addEventListener('click', async () => {
+      create.disabled = true;
+      const res = await ask('bot-create', { name: name.value });
+      create.disabled = false;
+      if (res.error) { message(msg, res.error); return; }
+      message(msg, '');
+      name.value = '';
+      showToken(res.bot, res.token);
+      view.refresh();
+    });
+    name.addEventListener('keydown', (e) => { if (e.key === 'Enter') create.click(); });
+
+    const listCard = el('div', 'admin-card');
+    listCard.append(el('h2', null, 'Bots'));
+    const list = el('ul', 'admin-list admin-bots');
+    const listMsg = el('p', 'admin-msg');
+    listMsg.setAttribute('role', 'status');
+    listCard.append(list, listMsg);
+    panel.append(card, listCard);
+
+    return function render(state) {
+      const rows = (state.bots || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+      if (!rows.length) { list.replaceChildren(el('li', 'admin-empty', 'Nenhum bot ainda.')); return; }
+      list.replaceChildren(...rows.map((b) => {
+        const li = el('li', 'admin-row');
+        li.dataset.bot = b.id;
+        const who = el('div', 'admin-who');
+        who.append(el('span', 'admin-avatar', [...b.name][0] || '?'));
+        const info = el('div', 'admin-name');
+        info.append(el('b', null, b.name));
+        const badges = el('span', 'admin-badges');
+        badges.append(el('span', 'admin-badge', 'BOT'));
+        if (b.online) badges.append(el('span', 'admin-badge is-online', 'Na sala'));
+        else if (b.seenAt) badges.append(el('span', 'admin-badge', `Visto em ${when(b.seenAt)}`));
+        info.append(badges);
+        who.append(info);
+        const tools = el('div', 'admin-tools');
+        tools.append(button('Gerar outro token', 'btn btn-small', async () => {
+          if (!window.confirm(`Gerar outro token pro ${b.name}? O de agora para de valer (e o bot sai da sala).`)) return;
+          const res = await ask('bot-token', { id: b.id });
+          if (res.error) { message(listMsg, res.error); return; }
+          showToken(res.bot, res.token);
+          view.refresh();
+        }));
+        tools.append(button('Apagar', 'btn btn-small btn-danger-soft', async () => {
+          if (!window.confirm(`Apagar o ${b.name}? Ele sai da sala e o token para de valer.`)) return;
+          const res = await ask('bot-delete', { id: b.id });
+          if (res.error) { message(listMsg, res.error); return; }
+          message(listMsg, `${b.name} apagado.`, true);
+          view.refresh();
+        }));
+        li.append(who, tools);
         return li;
       }));
     };
@@ -414,6 +497,7 @@
       ...(me ? [buildAccounts(ui.panels.accounts, view, me), buildMe(ui.panels.me, me)] : []),
       buildOnline(ui.panels.online, view, me),
       buildRoom(ui.panels.room, view, me),
+      buildBots(ui.panels.bots, view),
       buildServer(ui.panels.server),
       window.WssAdminDiagnostics({panels:ui.panels, el, button, ask, when, refresh:()=>view.refresh()}),
     ];

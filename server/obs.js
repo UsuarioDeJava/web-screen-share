@@ -4,7 +4,10 @@ const express = require('express');
 const { createObsHttp } = require('./obs-http');
 
 const PATH_PREFIX = 'obs_';
-const PATH_ID = /^(?:obs_(?:[0-9a-f]{2})+|pub_[0-9a-f]{32})$/;
+// bot_<id>: transmissão de um bot (vira um quadro na sala); botv_<id>: a voz dele (só
+// áudio, quem está na voz ouve).
+const PATH_ID = /^(?:obs_(?:[0-9a-f]{2})+|pub_[0-9a-f]{32}|bot_[0-9a-f]{32}|botv_[0-9a-f]{32})$/;
+const BOT_VOICE = /^botv_([0-9a-f]{32})$/;
 const SESSION_ID = /^[0-9a-f-]{36}$/;
 const POLL_INTERVAL_MS = 2000;
 const busyError = () => Object.assign(Error('Monitor de mídia ocupado'), { code: 'OBS_BUSY' });
@@ -21,6 +24,7 @@ const nickFor = (pathId) => Buffer.from(pathId.slice(PATH_PREFIX.length), 'hex')
 function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStreamsChanged,
   credentialLimit = (_req, _res, next) => next(), publicationAuth = (_req, _res, next) => next(),
   publisherAuth = (_req, res) => res.status(401).end(), publicationInfo = () => null,
+  botAuth = (_req, res) => res.status(404).end(), onBotVoice = () => {},
   onStreamUpdated = () => {}, httpClient = createObsHttp(),
   authorizePublish = (req, nick) => ({ nick }), authorizeView = () => true }) {
   const sdpBody = express.text({ type: ['application/sdp', 'application/trickle-ice-sdpfrag'], limit: '512kb' });
@@ -81,6 +85,11 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
     forward(req, res, `/pub_${req.params.publisherId}/whip`, { Link: turnLink(req) });
   });
 
+  // Bots (token da administração): voz e transmissão, cada uma num caminho do MediaMTX.
+  app.post('/bot/:kind(voice|stream)', credentialLimit, botAuth, sdpBody, (req, res) => {
+    forward(req, res, `/${req.params.kind === 'voice' ? 'botv_' : 'bot_'}${req.bot.id}/whip`, { Link: turnLink(req) });
+  });
+
   app.post('/mtx/:pathId/whep', sdpBody, (req, res) => {
     if (!PATH_ID.test(req.params.pathId)) {
       res.status(404).end();
@@ -102,7 +111,8 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
     forward(req, res, `/${pathId}/${kind}/${id}`);
   };
   const sessionAuth = (req, res, next) => req.params.kind === 'whip'
-    ? credentialLimit(req, res, () => (req.params.pathId.startsWith('pub_') ? publisherAuth : publicationAuth)(req, res, next)) : next();
+    ? credentialLimit(req, res, () => (req.params.pathId.startsWith('pub_') ? publisherAuth
+      : /^botv?_/.test(req.params.pathId) ? botAuth : publicationAuth)(req, res, next)) : next();
   app.patch('/mtx/:pathId/:kind(whip|whep)/:id', sessionAuth, sdpBody, session);
   app.delete('/mtx/:pathId/:kind(whip|whep)/:id', sessionAuth, session);
 
@@ -164,6 +174,7 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
   }
 
   const streams = new Map(); // pathId -> participante virtual da sala
+  const botVoices = new Set(); // botv_ no ar
 
   async function poll() {
     let items;
@@ -174,14 +185,19 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
       return; // MediaMTX ainda subindo ou reiniciando
     }
     if (closed) return;
-    const live = new Set(items.filter((p) => p && PATH_ID.test(p.name) && p.available).map((p) => p.name));
+    const all = new Set(items.filter((p) => p && PATH_ID.test(p.name) && p.available).map((p) => p.name));
+    // A voz dos bots não vira quadro: quem está na voz ouve.
+    const voices = new Set([...all].filter((p) => BOT_VOICE.test(p)));
+    for (const pathId of voices) if (!botVoices.has(pathId)) { botVoices.add(pathId); onBotVoice(BOT_VOICE.exec(pathId)[1], true); }
+    for (const pathId of [...botVoices]) if (!voices.has(pathId)) { botVoices.delete(pathId); onBotVoice(BOT_VOICE.exec(pathId)[1], false); }
+    const live = new Set([...all].filter((p) => !voices.has(p)));
     const added = [];
     const removed = [];
     for (const pathId of live) {
       if (streams.has(pathId)) continue;
       const info = ownerInfo(pathId);
       const stream = { id: `obs:${pathId}`, name: info?.name || (pathId.startsWith('obs_') ? cleanName(nickFor(pathId)) : '') || 'OBS',
-        ownerId: info?.ownerId || null, sharing: true, kind: 'obs', stream: pathId, startedAt: Date.now() };
+        ownerId: info?.ownerId || null, sharing: true, kind: 'obs', stream: pathId, startedAt: Date.now(), ...(info?.bot ? { bot: true } : {}) };
       streams.set(pathId, stream);
       added.push(stream);
     }
@@ -195,7 +211,7 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
 
   // De quem é a transmissão: pub_ pela credencial individual; obs_ (o endereço antigo) só
   // com contas, pela conta do nick (a chave dela abriu o endereço).
-  const ownerInfo = (pathId) => (pathId.startsWith('pub_') ? publicationInfo(pathId)
+  const ownerInfo = (pathId) => (pathId.startsWith('pub_') || pathId.startsWith('bot_') ? publicationInfo(pathId)
     : pathId.startsWith('obs_') ? publicationInfo(pathId, cleanName(nickFor(pathId))) : null);
 
   let polling = false;
@@ -210,6 +226,16 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
 
   return {
     list: () => [...streams.values()],
+    // Derruba quem está publicando nesse caminho (bot apagado ou com token novo).
+    async kickPath(pathId) {
+      if (!PATH_ID.test(pathId) || closed) return;
+      try {
+        const path = await api(`/v3/paths/get/${pathId}`);
+        const id = path && path.source && path.source.type === 'webRTCSession' && path.source.id;
+        if (typeof id !== 'string' || id.length > 128) return;
+        await fetch(`${apiUrl}/v3/webrtcsessions/kick/${encodeURIComponent(id)}`, { method: 'POST', headers: apiHeaders, signal: AbortSignal.timeout(5000) });
+      } catch { /* já tinha saído */ }
+    },
     ready: async () => {
       try {
         return Array.isArray((await api('/v3/paths/list?itemsPerPage=1000')).items);

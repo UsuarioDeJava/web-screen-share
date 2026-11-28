@@ -91,7 +91,8 @@ turnserver -c "$TURN_CONF" >> /tmp/turnserver.log 2>&1 &
 # Só escuta em 127.0.0.1: o HTTP passa pelo Node e a mídia chega pelo TURN, então ele
 # anuncia apenas 127.0.0.1:8189 como endereço. Os outros protocolos ficam desligados.
 # A API (que muda a configuração e pode rodar comandos) exige uma senha gerada a
-# cada início, que só o Node conhece; publicar e assistir só nos caminhos obs_*.
+# cada início, que só o Node conhece; publicar e assistir só nos caminhos obs_*, pub_* e
+# dos bots (bot_* transmissão, botv_* voz).
 MTX_API_PASS="$(openssl rand -hex 24)"
 MTX_CONF="$(mktemp)"
 # Opcional: UDP direto ao MediaMTX. O padrão continua restrito ao loopback/TURN.
@@ -119,9 +120,9 @@ authInternalUsers:
     ips: ["127.0.0.1"]
     permissions:
       - action: publish
-        path: ~^(obs_|pub_)
+        path: ~^(obs_|pub_|bot_|botv_)
       - action: read
-        path: ~^(obs_|pub_)
+        path: ~^(obs_|pub_|bot_|botv_)
   - user: web-screen-share
     pass: $MTX_API_PASS
     ips: ["127.0.0.1"]
