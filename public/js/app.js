@@ -1016,15 +1016,56 @@
     if (controlDialog.open) renderControlPanel();
   }
 
-  // ---- tocando agora (bot de música): capa, nome, artista e o tempo, no topo
+  // ---- tocando agora (bot de música): capa, nome, artista e o tempo. Onde fica é escolha
+  // de cada um (Configurações > Aplicativo): na barra de cima (o padrão), numa faixa
+  // embaixo dela, flutuando no canto das transmissões ou escondido.
   const nowPlayingEl = $('now-playing');
   let nowPlayingTimer = null;
+  const NP_PLACES = ['top', 'strip', 'float', 'off'];
+  let nowPlayingPlace = (() => {
+    try { const saved = localStorage.getItem('wss-now-playing-place'); return NP_PLACES.includes(saved) ? saved : 'top'; } catch { return 'top'; }
+  })();
+  const narrowTopbar = window.matchMedia('(max-width: 760px)');
+  const topbarEl = document.querySelector('.topbar');
+  // Espaço livre na barra de cima (sem contar o próprio banner).
+  function topbarRoom() {
+    const bar = getComputedStyle(topbarEl);
+    let used = topbarEl.querySelector('.topbar-actions').scrollWidth + parseFloat(bar.paddingLeft) + parseFloat(bar.paddingRight) + 12;
+    for (const child of topbarEl.querySelector('.topbar-title').children) {
+      if (child === nowPlayingEl || child.hidden || getComputedStyle(child).display === 'none') continue;
+      used += child.scrollWidth + 10;
+    }
+    return topbarEl.clientWidth - used;
+  }
+  let nowPlayingAt = null;
+  function placeNowPlaying(force = true) {
+    // Sem espaço na barra de cima (celular, janela estreita, muitos botões): vira a faixa.
+    const place = nowPlayingPlace === 'top' && (narrowTopbar.matches || topbarRoom() < 200) ? 'strip' : nowPlayingPlace;
+    if (!force && place === nowPlayingAt) return;
+    nowPlayingAt = place;
+    if (place === 'top') document.querySelector('.topbar-title').insertBefore(nowPlayingEl, $('topbar-conn'));
+    else if (place === 'float') document.querySelector('.stage').append(nowPlayingEl);
+    else document.querySelector('.main').insertBefore(nowPlayingEl, document.querySelector('.content'));
+    for (const p of ['top', 'strip', 'float']) nowPlayingEl.classList.toggle(`np-${p}`, place === p);
+    document.querySelector('.topbar').classList.toggle('np-in-top', place === 'top');
+    renderNowPlaying();
+  }
+  function setNowPlayingPlace(place) {
+    if (!NP_PLACES.includes(place)) return;
+    nowPlayingPlace = place;
+    try { localStorage.setItem('wss-now-playing-place', place); } catch {}
+    placeNowPlaying();
+  }
+  narrowTopbar.addEventListener('change', () => placeNowPlaying());
+  new ResizeObserver(() => { if (nowPlayingPlace === 'top') placeNowPlaying(false); }).observe(topbarEl);
+  new ResizeObserver(() => { if (nowPlayingPlace === 'top') placeNowPlaying(false); }).observe(topbarEl.querySelector('.topbar-actions'));
+  placeNowPlaying();
   const safeCover = (url) => (typeof url === 'string' && /^(https:\/\/[^\s"'<>\\()]{1,2000}|\/bot-cover\/[0-9a-f]{32})$/.test(url) ? url : null);
   const clockText = (s) => { const t = Math.max(0, Math.floor(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   function renderNowPlaying() {
     let bot = null;
     for (const u of users.values()) if (u.bot && u.nowPlaying && (!bot || u.voice)) bot = u;
-    const np = me && bot ? bot.nowPlaying : null;
+    const np = me && bot && nowPlayingPlace !== 'off' ? bot.nowPlaying : null;
     clearInterval(nowPlayingTimer);
     nowPlayingTimer = null;
     nowPlayingEl.hidden = !np;
@@ -6517,7 +6558,7 @@
       return { available: true, name: me.name, photo: photo ? new URL(photo, location.href).href : null, photoColors, color: myColor, legacyHue: myHue, style: absoluteStyle(myFull), styleImages: true,
         look: myLookSettings, autoFill: `hsl(${autoHue(me.name)} 45% 42%)`, markColor: markFill(toneOf(me.name)), recent: recentColors(),
         // shareCursor: o padrão das transmissões (o seu mouse agora liga em cada uma).
-        shareCursor: cursorDefault, cursorPerStream: true, showCursors, sounds: sounds.enabled, presets: [...COLOR_PRESETS], controlsAvailable: true,
+        shareCursor: cursorDefault, cursorPerStream: true, showCursors, sounds: sounds.enabled, nowPlayingPlace, presets: [...COLOR_PRESETS], controlsAvailable: true,
         experiments: transportExperiments.snapshot(),
         gamepad: desktopCaps?.gamepad, gamepadOnly:Boolean(myControlStream() && myControlStream()===myObsStreamId() && !obsOverlay), controlNote: problem, controlPeople: [...users.values()].filter((u) => u.kind !== 'obs' && u.id !== me.id)
           .map((u) => ({ name: u.name, active: controlGrants.has(u.id), devices: controlGrants.get(u.id)?.devices || { keyboard: false, mouse: false, gamepad: false }, disabled: Boolean(problem) })),
@@ -6552,6 +6593,7 @@
         }
         if (controlDialog.open) renderControlPanel();
       } else if (command.type === 'sounds') { sounds.enabled = command.enabled; }
+      else if (command.type === 'now-playing-place') { setNowPlayingPlace(command.place); }
       else if (command.type === 'style') { setMyStyle(command.style); }
       else if (command.type === 'fx-image') {
         const bytes = Uint8Array.from(atob(command.data), (c) => c.charCodeAt(0));

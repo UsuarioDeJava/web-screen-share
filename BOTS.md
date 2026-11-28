@@ -27,8 +27,8 @@ arquivos (padrão: `./musicas`); fora dela o bot não abre nada.
 
 No chat da sala: `!tocar <link ou arquivo>`, `!pular`, `!parar`, `!fila`, `!pausar`,
 `!continuar`. Quem está na voz ouve a música (com o volume de cada um, como as pessoas), o
-visualizador aparece como uma transmissão e a faixa embaixo da barra de cima mostra a
-música atual.
+visualizador aparece como uma transmissão e a barra de cima mostra a música atual (o
+lugar muda em Configurações > Aplicativo > Tocando agora).
 
 ## Usar no seu bot (Node)
 

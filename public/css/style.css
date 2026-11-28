@@ -734,10 +734,13 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .user-meta .tag-bot { padding: 0 5px; border-radius: 4px; font-size: 9.5px; line-height: 13px; }
 .chat-meta .tag-bot { padding: 0 5px; border-radius: 4px; font-size: 9.5px; line-height: 14px; }
 
-/* Tocando agora (bot de música): a capa de fundo, desfocada; o tempo na barrinha de baixo. */
+/* Tocando agora (bot de música): a capa de fundo, desfocada; o tempo na barrinha de baixo.
+   Três lugares (Configurações > Aplicativo): np-top (na barra de cima, compacto), np-strip
+   (faixa embaixo da barra) e np-float (cartão no canto das transmissões). */
 .now-playing {
   position: relative;
   isolation: isolate;
+  container-type: inline-size;
   flex: none;
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) auto;
@@ -750,6 +753,35 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   border-radius: calc(12px * var(--radius-scale));
   background: rgb(var(--surface-rgb) / 0.75);
 }
+.now-playing.np-top {
+  flex: 0 1 360px;
+  min-width: 0;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  gap: 0 10px;
+  margin: 0 0 0 6px;
+  padding: 4px 12px 6px 4px;
+  border-radius: calc(10px * var(--radius-scale));
+}
+.np-top .np-cover { width: 30px; height: 30px; border-radius: 6px; font-size: 14px; }
+.np-top .np-text b { font-size: 12.5px; }
+.np-top .np-text span { font-size: 11.5px; }
+.np-top .np-time { font-size: 11px; }
+.np-top .np-bar { height: 2px; }
+/* Na barra de cima, quem encolhe é o banner (o título e os botões ficam inteiros). */
+.topbar.np-in-top .topbar-title { flex: 1 1 0; }
+.topbar.np-in-top .topbar-title > h2, .topbar.np-in-top .live-count { flex-shrink: 0; }
+.topbar.np-in-top .topbar-actions { flex-shrink: 0; }
+.now-playing.np-float {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 6;
+  width: min(360px, calc(100% - 32px));
+  margin: 0;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+}
+@container (max-width: 250px) { .np-time { display: none; } }
+@container (max-width: 130px) { .np-text { display: none; } }
 .now-playing[hidden] { display: none; }
 /* A capa inteira esticada e bem desfocada: vira um degradê com as cores do álbum. */
 .np-bg { position: absolute; inset: -40px; z-index: -1; background: var(--np-cover) center / 100% 100% no-repeat; filter: blur(30px) saturate(1.5) brightness(0.5); }
@@ -773,7 +805,14 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .now-playing.paused .np-time::before { content: "❚❚ "; font-size: 9px; }
 .np-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgb(255 255 255 / 0.12); }
 .np-bar span { display: block; width: 0; height: 100%; background: var(--grad); transition: width 1s linear; }
-@media (max-width: 760px) { .now-playing { margin: 8px 12px 0; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 0 10px; padding: 6px 12px 8px 6px; } .np-cover { width: 34px; height: 34px; } .np-text b { font-size: 13px; } .np-text span { font-size: 12px; } .np-time { font-size: 11px; } }
+@media (max-width: 760px) {
+  .now-playing { margin: 8px 12px 0; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 0 10px; padding: 6px 12px 8px 6px; }
+  .np-cover { width: 34px; height: 34px; }
+  .np-text b { font-size: 13px; }
+  .np-text span { font-size: 12px; }
+  .np-time { font-size: 11px; }
+  .now-playing.np-float { left: 12px; right: 12px; bottom: 12px; width: auto; margin: 0; }
+}
 
 .tag-obs { padding: 0 5px; border-radius: 4px; font-size: 9.5px; line-height: 13px; }
 .user-meta .watch-btn { gap: 3px; padding: 0 7px 0 5px; font-size: 10px; line-height: 15px; }

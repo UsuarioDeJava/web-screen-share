@@ -132,12 +132,20 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 #report-send { margin-top: 12px; }
 
 /* Perfil: a foto e a cor lado a lado; nick, moldura e mouse no cartão de personalização. */
-.profile-top { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:16px; align-items:start; margin-bottom:16px; }
-.profile-top > .card { margin-bottom:0; min-width:0; }
+/* Perfil: um cartão só. Foto, nick e moldura de um lado; a cor do outro. */
+.profile-top { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:0; }
+.profile-main, .profile-color { min-width:0; }
+.profile-main { display:flex; flex-direction:column; padding-right:24px; }
+.profile-color { padding-left:24px; border-left:1px solid #252a3c; }
+.profile-look { margin-top:18px; padding-top:18px; border-top:1px solid #252a3c; }
 .profile-color .color-picker { max-width:none; }
 .look-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; }
 .card h3 { margin:22px 0 4px; font-size:15px; }
-@media (max-width:900px) { .profile-top { grid-template-columns:1fr; } }
+@media (max-width:900px) {
+  .profile-top { grid-template-columns:1fr; }
+  .profile-main { padding-right:0; }
+  .profile-color { margin-top:22px; padding:22px 0 0; border-left:0; border-top:1px solid #252a3c; }
+}
 @media (max-width:560px) { .look-row { grid-template-columns:1fr; gap:0; } }
 .log-options > summary { cursor:pointer; font-weight:700; }
 .log-options[open] > summary { margin-bottom:14px; }

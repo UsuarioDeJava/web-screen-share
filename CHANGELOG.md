@@ -5,6 +5,13 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.1.0 — 2026-11-28
+
+- **Tocando agora**: agora fica na barra de cima, compacto. Em Configurações > Aplicativo
+  dá pra escolher outro lugar: faixa embaixo da barra, flutuando no canto das transmissões
+  ou não mostrar. Sem espaço na barra (janela estreita, celular), vira a faixa sozinho.
+- Perfil: foto e cor num cartão só; estilo do nick e moldura embaixo da foto.
+
 ## 3.0.1 — 2026-11-28
 
 - **API.md**: a referência completa dos bots (cada chamada, o que volta, limites, erros

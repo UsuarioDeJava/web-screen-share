@@ -155,8 +155,9 @@ sem, com a posição.
 
 ## Tocando agora
 
-`nowPlaying(info)` mostra a faixa embaixo da barra de cima da sala (pra todo mundo), com a
-capa de fundo e o tempo correndo. Se mais de um bot mandar, vale o que está na voz.
+`nowPlaying(info)` mostra a música pra todo mundo na sala, com a capa de fundo e o tempo
+correndo: na barra de cima, por padrão (cada pessoa escolhe o lugar em Configurações >
+Aplicativo > Tocando agora). Se mais de um bot mandar, vale o que está na voz.
 
 | Campo | Tipo | Regra |
 |---|---|---|

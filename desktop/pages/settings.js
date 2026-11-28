@@ -375,6 +375,7 @@ async function refreshRoom() {
   $('remove-photo').disabled = !roomState.photo;
   $('show-cursors').checked = roomState.showCursors;
   $('room-sounds').checked = roomState.sounds;
+  $('now-playing-place').value = roomState.nowPlayingPlace || 'top';
   $('show-cursors').disabled = !roomState.controlsAvailable;
   renderColor();
   const keys = document.createDocumentFragment();
@@ -433,6 +434,7 @@ async function roomAction(command) {
 }
 $('show-cursors').addEventListener('change', () => roomAction({ type: 'cursor', field: 'show', enabled: $('show-cursors').checked }));
 $('room-sounds').addEventListener('change', () => roomAction({ type: 'sounds', enabled: $('room-sounds').checked }));
+$('now-playing-place').addEventListener('change', () => roomAction({ type: 'now-playing-place', place: $('now-playing-place').value }));
 function renderExperiments() {
   const experiments = roomState.available ? roomState.experiments || null : null;
   updateRestartButton();
