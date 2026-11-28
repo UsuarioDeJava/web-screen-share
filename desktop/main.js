@@ -103,6 +103,8 @@ let controller = null; // quem está controlando agora: { name }
 // mouse dele com o formato do seu (seta, texto, mãozinha...).
 let systemCursor; // undefined até a primeira vez; null fora do Windows
 const controlModes = new Set(); // quem está no modo controle agora (ids da sala)
+const controlLooks = new Map(); // quem controla -> o mouse do perfil dela (vira o seu na camada)
+let lastMouseFrom = null; // quem mexeu no mouse por último
 let remoteCursorTimer = null;
 let localCursorDrawn = ''; // o que a camada está desenhando agora ('' = nada)
 let lastCursorShape = null;
@@ -1011,7 +1013,7 @@ function setController(next) {
     localPaused = false;
     shortcuts.setActive(['revoke'], false);
   }
-  for (const id of [...controlModes]) if (!controller || !controlPeople.get(id)?.mouse) controlModes.delete(id);
+  for (const id of [...controlModes]) if (!controller || !controlPeople.get(id)?.mouse) { controlModes.delete(id); controlLooks.delete(id); }
   updateRemoteCursorTimer();
   renderControlBanner();
   publishShortcutState();
@@ -1025,6 +1027,29 @@ function getSystemCursor() {
   return systemCursor;
 }
 const mouseControllers = () => [...controlModes].filter((id) => controlPeople.get(id)?.mouse);
+// Com mais de uma pessoa no mouse, o desenho é o de quem mexeu por último.
+function activeMouseController() {
+  const list = mouseControllers();
+  return list.includes(lastMouseFrom) ? lastMouseFrom : list[list.length - 1] || null;
+}
+function cleanLook(look) {
+  if (!look || typeof look !== 'object') return null;
+  const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : null);
+  let style = null;
+  try { const raw = JSON.stringify(look.style); if (raw && raw.length <= 20000) style = JSON.parse(raw); } catch {}
+  return { name: str(look.name, 40), letter: str(look.letter, 2), hue: Number.isFinite(look.hue) ? look.hue : 0,
+    color: str(look.color, 9), style, avatar: str(look.avatar, 2048) };
+}
+// O clique/rolagem de quem controla, no mouse dela na sua tela (o mesmo efeito da sala).
+let lastWheelFx = 0;
+function localClick(kind) {
+  if (!localCursorDrawn) return;
+  if (!['left', 'middle', 'right'].includes(kind)) { // rodinha: um efeito a cada 150 ms, como na sala
+    if (Date.now() - lastWheelFx < 150) return;
+    lastWheelFx = Date.now();
+  }
+  toOverlay({ type: 'local-click', kind });
+}
 function sharedDisplay() {
   if (overlayOwner !== 'share' || !overlay || overlay.isDestroyed()) return null;
   return screen.getAllDisplays().find((d) => d.id === overlay.displayId) || null;
@@ -1052,11 +1077,13 @@ function syncRemoteCursor() {
       toPage('desktop:cursor-shape', shape);
     }
   }
-  // Na camada (fora da captura): o mouse, pra você ver onde ele está.
-  const drawn = hide ? `${Math.round(p.x)}|${Math.round(p.y)}|${lastCursorShape}` : '';
+  // Na camada (fora da captura): o mouse, pra você ver onde ele está. Com o perfil de quem
+  // controla, o mouse dela (setinha, foto, rastro); sem (sala de antes), a seta do Windows.
+  const who = hide ? activeMouseController() : null;
+  const drawn = hide ? `${Math.round(p.x)}|${Math.round(p.y)}|${lastCursorShape}|${who}` : '';
   if (drawn === localCursorDrawn) return;
   localCursorDrawn = drawn;
-  if (hide) toOverlay({ type: 'local-cursor', x: (p.x - b.x) / b.width, y: (p.y - b.y) / b.height, shape: lastCursorShape || 'default' });
+  if (hide) toOverlay({ type: 'local-cursor', x: (p.x - b.x) / b.width, y: (p.y - b.y) / b.height, shape: lastCursorShape || 'default', id: who, look: controlLooks.get(who) || null });
   else toOverlay({ type: 'local-cursor', gone: true });
 }
 function updateRemoteCursorTimer() {
@@ -1147,8 +1174,11 @@ ipcMain.on('desktop:control-mode', (event, data) => {
   if (!fromServer(event) || !data || typeof data.from !== 'string') return;
   if (data.on === true && controller && controlPeople.get(data.from)?.mouse) {
     controlModes.add(data.from);
+    const look = cleanLook(data.look);
+    if (look) controlLooks.set(data.from, look); else controlLooks.delete(data.from);
     lastCursorShape = null; // manda o formato de novo pra quem entrou
-  } else controlModes.delete(data.from);
+    localCursorDrawn = ''; // e redesenha com o mouse dela
+  } else { controlModes.delete(data.from); controlLooks.delete(data.from); }
   updateRemoteCursorTimer();
 });
 
@@ -1209,10 +1239,15 @@ function receiveControl(msg) {
     recentMoves.push({ x: point.x, y: point.y, at: Date.now() });
     if (recentMoves.length > 64) recentMoves.shift();
   }
-  if (msg.kind === 'button') device.button(Number(msg.button), Boolean(msg.down));
-  else if (msg.kind === 'wheel') {
+  if (kind === 'mouse') lastMouseFrom = msg.from;
+  if (msg.kind === 'button') {
+    device.button(Number(msg.button), Boolean(msg.down));
+    if (msg.down) localClick(['left', 'middle', 'right'][Number(msg.button)] || 'left');
+  } else if (msg.kind === 'wheel') {
     if (Number.isFinite(msg.dy) && msg.dy) device.wheel(msg.dy);
     if (Number.isFinite(msg.dx) && msg.dx) device.hwheel(msg.dx); // pros lados
+    const sideways = Number.isFinite(msg.dx) && Math.abs(msg.dx) > Math.abs(msg.dy || 0);
+    localClick(sideways ? (msg.dx < 0 ? 'sleft' : 'sright') : msg.dy < 0 ? 'up' : 'down');
   }
   else if (msg.kind === 'key' && typeof msg.code === 'string') device.key(msg.code, Boolean(msg.down));
 }
@@ -1357,6 +1392,13 @@ ipcMain.handle('desktop:displays', (event) => {
     displays: displays.map((d) => ({ id: String(d.id), label: displayLabel(d, displays) })),
   };
 });
+
+// Trocou de programa (Alt+Tab, outra janela): a sala desativa a transmissão ativa. Entre
+// as janelas do próprio app (Configurações, seletor, camada) não conta.
+app.on('browser-window-blur', () => {
+  setTimeout(() => { if (!BrowserWindow.getFocusedWindow()) toPage('desktop:app-focus', false); }, 50);
+});
+app.on('browser-window-focus', () => toPage('desktop:app-focus', true));
 
 ipcMain.on('desktop:overlay', (event, data) => {
   if (fromServer(event) && overlay && !overlay.isDestroyed() && data && typeof data === 'object') {

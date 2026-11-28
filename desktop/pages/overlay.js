@@ -427,22 +427,40 @@ const LOCAL_SHAPES = {
   pointer: { hot: [9.5, 2], svg: '<path d="M8 3.6a1.6 1.6 0 0 1 3.2 0v6.6l.4-.2a1.6 1.6 0 0 1 2.9.9l.3-.1a1.6 1.6 0 0 1 2.9 1l.3-.1a1.6 1.6 0 0 1 2.5 1.4V17c0 3.1-2.4 5.4-5.4 5.4h-1.7c-1.9 0-3.6-1-4.6-2.6l-3.5-5.6a1.6 1.6 0 0 1 2.6-1.9L8 14z" fill="#fff" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/>' },
 };
 let localCursorEl = null;
-function localCursor({ x, y, shape, gone }) {
-  if (gone || shape === 'none') {
+let localKey = null; // o mouse de quem controla desenhado como o dos outros (id dela)
+let localLook = null;
+function hideLocal() {
+  if (localCursorEl) localCursorEl.hidden = true;
+  if (localKey) removeCursor(localKey);
+  localKey = null;
+  localLook = null;
+}
+function localCursor({ x, y, shape, gone, id, look }) {
+  if (gone || shape === 'none') { hideLocal(); return; }
+  // Com o perfil de quem controla: o mouse dela (setinha, foto, rastro), que não some sozinho.
+  if (look && typeof look === 'object' && typeof id === 'string') {
+    const key = `local:${id}`;
+    if (localKey && localKey !== key) removeCursor(localKey);
     if (localCursorEl) localCursorEl.hidden = true;
+    localKey = key;
+    localLook = look;
+    cursor({ id: key, x, y, letter: look.letter, hue: look.hue, avatar: look.avatar, color: look.color, style: look.style, name: look.name });
+    const c = cursors.get(key);
+    if (c) { clearTimeout(c.timer); c.timer = null; c.node.classList.add('local'); }
     return;
   }
-  const look = LOCAL_SHAPES[shape] || LOCAL_SHAPES.default;
+  if (localKey) { removeCursor(localKey); localKey = null; localLook = null; }
+  const arrow = LOCAL_SHAPES[shape] || LOCAL_SHAPES.default;
   if (!localCursorEl) {
     localCursorEl = el('div', 'local-cursor');
     document.body.append(localCursorEl);
   }
   if (localCursorEl.dataset.shape !== (LOCAL_SHAPES[shape] ? shape : 'default')) {
     localCursorEl.dataset.shape = LOCAL_SHAPES[shape] ? shape : 'default';
-    localCursorEl.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${look.svg}</svg>`;
+    localCursorEl.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${arrow.svg}</svg>`;
     const svg = localCursorEl.firstElementChild;
-    svg.style.left = `${-look.hot[0]}px`;
-    svg.style.top = `${-look.hot[1]}px`;
+    svg.style.left = `${-arrow.hot[0]}px`;
+    svg.style.top = `${-arrow.hot[1]}px`;
   }
   localCursorEl.style.left = `${unit(x) * 100}%`;
   localCursorEl.style.top = `${unit(y) * 100}%`;
@@ -452,6 +470,15 @@ function localCursor({ x, y, shape, gone }) {
 window.overlayBridge.onEvent((event) => {
   if (!event || typeof event !== 'object') return;
   if (event.type === 'local-cursor') { localCursor(event); return; }
+  if (event.type === 'local-click') {
+    const c = localKey && cursors.get(localKey);
+    const kinds = ['left', 'middle', 'right', 'up', 'down', 'sleft', 'sright'];
+    if (c && localLook && kinds.includes(event.kind)) {
+      const custom = HEX_COLOR.test(localLook.color || '') ? localLook.color : null;
+      showClick(c.node.style.left, c.node.style.top, event.kind, localLook.style, custom || color(c.hue));
+    }
+    return;
+  }
   if (event.type === 'cursor') cursor(event);
   else if (event.type === 'control') control(event);
   if (event.type === 'ping') ping(event);

@@ -167,6 +167,8 @@ body.drawing::after {
 }
 .cursor-badge.has-photo { background-color: var(--c); background-size: cover; background-position: center; background-repeat: no-repeat; }
 .cursor.gone { opacity: 0; }
+/* O mouse de quem controla o seu PC (é o seu mouse de verdade): sem suavizar, por cima. */
+.cursor.local { z-index: 50; transition: opacity 0.3s; }
 
 /* ---------- alguém controlando ---------- */
 

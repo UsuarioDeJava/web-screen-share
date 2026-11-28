@@ -346,7 +346,7 @@
         }
         ctx.drawImage(frame, pad, pad, box.w, box.h);
       }
-      return { url: canvas.toDataURL('image/png'), box: Math.max(w, h), hotX: Math.round(pad + box.hotX), hotY: Math.round(pad + box.hotY) };
+      return { url: canvas.toDataURL('image/png'), box: Math.max(w, h), w, h, hotX: Math.round(pad + box.hotX), hotY: Math.round(pad + box.hotY) };
     }
     const skin = skinOf(style);
     const outline = outlineHex(style.outline);
@@ -389,7 +389,7 @@
       }
       ctx.restore();
     });
-    return { url: canvas.toDataURL('image/png'), box, hotX: Math.round(pad + skin.hot[0] * k), hotY: Math.round(pad + skin.hot[1] * k) };
+    return { url: canvas.toDataURL('image/png'), box, w: box, h: box, hotX: Math.round(pad + skin.hot[0] * k), hotY: Math.round(pad + skin.hot[1] * k) };
   }
 
   // ---------- rastro ----------

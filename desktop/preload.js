@@ -186,8 +186,11 @@ if (receiverPage) {
       return () => ipcRenderer.removeListener('desktop:window-audio-pcm', listener);
     },
     // Um mouse só: quem controla entrou/saiu do modo controle; o formato do seu mouse.
-    controlMode: (data) => ipcRenderer.send('desktop:control-mode', { from: String((data && data.from) || ''), on: Boolean(data && data.on === true) }),
+    controlMode: (data) => ipcRenderer.send('desktop:control-mode', { from: String((data && data.from) || ''), on: Boolean(data && data.on === true),
+      look: data && data.look && typeof data.look === 'object' ? data.look : null }),
     onCursorShape: (callback) => { ipcRenderer.on('desktop:cursor-shape', (_event, shape) => callback(String(shape))); },
+    // O app (qualquer janela dele) ganhou/perdeu o foco do Windows.
+    onAppFocus: (callback) => { ipcRenderer.on('desktop:app-focus', (_event, on) => callback(on === true)); },
     onControlRevoke: (callback) => { ipcRenderer.on('desktop:control-revoke', () => callback()); },
     onControlBlocked: (callback) => { ipcRenderer.on('desktop:control-blocked', (_event, value) => callback(value)); },
     // Controlando alguém: o app pega todas as teclas (Win, Alt+Tab...) e manda pra cá.

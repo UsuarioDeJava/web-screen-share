@@ -5,6 +5,19 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 2.5.0 — 2026-11-28
+
+- **Alguém controlando o seu PC**: o seu mouse fica com o mouse do perfil de quem controla
+  (setinha, foto, rastro e efeito de clique), então dá pra saber quem está mexendo. Na tela
+  de quem controla, continua o mouse custom dela.
+- Mouse grande perto da borda da tela (em tela cheia, por exemplo): não vira mais o mouse
+  normal do sistema.
+- A transmissão ativa (onde o seu mouse aparece pros outros) só fica inativa ao clicar em
+  outra transmissão ou trocar de programa. Clicar no chat ou nas Configurações não conta mais.
+- O app guarda o nick e entra sozinho na próxima vez (até clicar em Sair).
+- Lista de pessoas: "Ao vivo" virou um anel vermelho na foto; "você", "OBS" e "Assistir"
+  foram pra baixo do nick, que não fica mais cortado.
+
 ## 2.4.4 — 2026-11-28
 
 - **OBS em tela preta com "RTP packets lost" no servidor**: o OBS manda cada quadro de

@@ -377,6 +377,14 @@
   // ---------- login / sala ----------
 
   try { nickInput.value = localStorage.getItem('wss-nick') || ''; } catch {}
+  // No app, quem entrou pelo nick entra sozinho da próxima vez (até clicar em Sair).
+  const AUTO_JOIN = 'wss-auto-join';
+  function setAutoJoin(on) {
+    try { if (on) localStorage.setItem(AUTO_JOIN, '1'); else localStorage.removeItem(AUTO_JOIN); } catch {}
+  }
+  function autoJoinWanted() {
+    try { return localStorage.getItem(AUTO_JOIN) === '1'; } catch { return false; }
+  }
 
   function setPageVersion(version) {
     if (pageVersion || !version) return;
@@ -614,6 +622,7 @@
     leaveVoice();
     stopSharing();
     wantedName = null;
+    setAutoJoin(false);
     saveSession(null);
     account = null;
     if (me) leaveRoomLocally();
@@ -693,6 +702,7 @@
     socket.emit('join', { name: wantedName, clientId, look:myLookSettings, hue: myColor ? hexHue(myColor) : myHue, color: myColor, style: Fx.isDefault(myStyle) ? null : myStyle }, (res) => {
       if (!res || res.error) {
         wantedName = null;
+        setAutoJoin(false);
         stopSharing();
         // Com contas: sem sessão (expirou), ou a conta ainda precisa de senha nova.
         if (res && res.auth && account && account.mustChange) { showNewPass(); return; }
@@ -701,6 +711,7 @@
         return;
       }
       me = { id: res.me.id, name: res.me.name, admin: Boolean(res.me.admin) };
+      if (desktop && !accountsMode) setAutoJoin(true);
       btnAdmin.hidden = !me.admin;
       if (res.settings) applyRoomSettings(res.settings);
       stopRelayProbe?.();
@@ -807,6 +818,7 @@
     chatSeenId = null;
     joinedBefore = false;
     stopSharing();
+    setAutoJoin(false);
     if (accountsMode) {
       logout();
       return;
@@ -933,16 +945,20 @@
     userListEl.replaceChildren(...list.map((entry) => {
       const u = entry.user;
       const li = el('li', entry.live ? 'user is-live' : 'user');
-      const face = avatar(u.name);
-      if (u.voice) face.dataset.voiceId = u.id;
+      // Ao vivo: anel vermelho na foto e "AO VIVO" embaixo dela. "você" e "OBS" vão numa
+      // linha pequena embaixo do nick, sem tirar espaço do nome.
+      const face = el('span', entry.live ? 'user-face is-live' : 'user-face');
+      const photo = avatar(u.name);
+      if (u.voice) photo.dataset.voiceId = u.id;
+      face.append(photo);
+      if (entry.live) face.append(el('span', 'live-mark', 'AO VIVO'));
       const nick = el('span', 'user-name', u.name);
       nick.dataset.nickStyle = profileLooks.get(u.name)?.nick || 'normal';
-      li.append(face, nick);
-      if (u.voice) li.append(voiceIndicator(u));
-      if (u.id === myId) li.append(el('span', 'user-you', 'você'));
-      if (entry.obs) li.append(el('span', 'tag tag-obs', u.kind === 'obs' && !u.ownerId ? 'OBS · sem vínculo' : 'OBS'));
-      const grant = controlGrantButton(u);
-      if (grant) li.append(grant);
+      const label = el('span', 'user-text');
+      label.append(nick);
+      const tags = [];
+      if (u.id === myId) tags.push(el('span', 'user-you', 'você'));
+      if (entry.obs) tags.push(el('span', 'tag tag-obs', u.kind === 'obs' && !u.ownerId ? 'OBS · sem vínculo' : 'OBS'));
       const tiles = entry.streamIds.map((id) => streams.get(id)).filter(Boolean);
       const watched = tiles.find((s) => s.watching);
       const unwatched = tiles.filter((s) => !s.watching);
@@ -957,10 +973,17 @@
           e.stopPropagation();
           resume();
         });
-        li.append(btn);
-      } else if (entry.live) {
-        li.append(el('span', 'live-badge', 'AO VIVO'));
+        tags.push(btn);
       }
+      if (tags.length) {
+        const meta = el('span', 'user-meta');
+        meta.append(...tags);
+        label.append(meta);
+      }
+      li.append(face, label);
+      if (u.voice) li.append(voiceIndicator(u));
+      const grant = controlGrantButton(u);
+      if (grant) li.append(grant);
       if (tiles.length) {
         li.tabIndex = 0;
         li.title = watched ? `Ir para a tela de ${u.name}` : u.id === myId ? 'Ver a sua própria transmissão do OBS' : `Assistir a tela de ${u.name}`;
@@ -5280,13 +5303,20 @@
     renderCursorToggle(s);
   }
 
-  // Clicou fora da transmissão ativa (os botões dela, como a barra de título de uma
-  // janela, não contam), trocou de programa ou escondeu a página: fica inativa.
+  // Fica ativa até clicar em outra transmissão ou trocar de programa (Alt+Tab, outra
+  // janela); clicar no chat, na lista ou nas Configurações não muda nada. A janela das
+  // Configurações é outra página dentro desta: o foco ir pra ela não é trocar de programa.
   document.addEventListener('pointerdown', (e) => {
     const s = activeStream && streams.get(activeStream);
-    if (s && !s.tile.contains(e.target)) deactivateCursor();
+    const other = e.target instanceof Element && e.target.closest('.tile');
+    if (s && other && other !== s.tile) deactivateCursor();
   }, true);
-  window.addEventListener('blur', () => deactivateCursor());
+  if (desktop && typeof desktop.onAppFocus === 'function') desktop.onAppFocus((on) => { if (!on) deactivateCursor(); });
+  else {
+    window.addEventListener('blur', () => {
+      setTimeout(() => { if (!document.hasFocus()) deactivateCursor(); }, 0);
+    });
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) deactivateCursor();
   });
@@ -5298,7 +5328,7 @@
     setIcon(s.btnCursorShare, on ? 'pointer' : 'pointerOff', !on
       ? `O seu mouse está desligado nesta transmissão. Clique pra ligar (ele aparece quando você clica na transmissão de ${s.name}).`
       : live
-        ? `O seu mouse aparece nesta transmissão agora. Clique fora dela pra ele sumir, ou aqui pra desligar só nesta.`
+        ? `O seu mouse aparece nesta transmissão agora. Clique aqui pra desligar só nesta.`
         : `O seu mouse aparece aqui quando você clica na transmissão de ${s.name}. Clique pra desligar só nesta.`);
     s.btnCursorShare.classList.toggle('cursor-off', !on);
     s.btnCursorShare.classList.toggle('active', live);
@@ -5331,6 +5361,9 @@
   function enableCursorShare(s) {
     let inside = false;
     const live = () => Boolean(me && socket.connected && streams.get(s.id) === s && cursorLive(s));
+    // Controlando o mouse de lá: a posição vai pelo controle, mas aqui continua o seu mouse
+    // (setinha, foto e rastro), como em qualquer transmissão ativa.
+    const visual = () => live() || Boolean(me && streams.get(s.id) === s && controlling === s.id && controlAllowed.get(s.id)?.devices.mouse);
     const positions = window.WssInputPacing.createLatest({ interval: 50, canSend: live,
       deliver(e) {
         const point = videoPoint(s.video, e.clientX, e.clientY);
@@ -5339,7 +5372,7 @@
       } });
     // O cursor nativo continua imediato. Só o enfeite visual acompanha o último
     // evento do frame; não depende dele o envio de posição/clique ou controle.
-    const visuals = window.WssInputPacing.createFrameLatest({ canSend: live,
+    const visuals = window.WssInputPacing.createFrameLatest({ canSend: visual,
       deliver(e) {
         const point = videoPoint(s.video, e.clientX, e.clientY);
         mirrorCursor(s, point && !e.target.closest(TILE_CONTROLS) ? e : null);
@@ -5352,8 +5385,10 @@
       if (me && socket.connected) socket.emit('cursor', { stream: s.id, gone: true });
     };
     const update = (e, immediate = true) => {
-      if (!live() || e.pointerType === 'touch') { hide(); return; }
-      positions.offer(e); visuals.offer(e);
+      if (!visual() || e.pointerType === 'touch') { hide(); return; }
+      if (live()) positions.offer(e);
+      else if (inside) { inside = false; positions.clear(); if (socket.connected) socket.emit('cursor', { stream: s.id, gone: true }); }
+      visuals.offer(e);
       if (immediate) visuals.flush(); // Ativação por clique mantém o cursor imediato.
     };
     s.cursorShare = { update, hide, close() { positions.clear(); visuals.clear(); } };
@@ -5369,8 +5404,9 @@
     s.media.addEventListener('pointercancel', hide);
     // Clique e rolagem viram a animaçãozinha no seu mouse, pros outros (e no seu, aqui).
     const sendClick = (e, click) => {
-      if (!cursorLive(s) || e.pointerType === 'touch' || !me) return;
-      if (e.target.closest(TILE_CONTROLS)) return;
+      if (e.pointerType === 'touch' || !me || e.target.closest(TILE_CONTROLS)) return;
+      // Controlando: o efeito aparece aqui (lá, o app de quem transmite desenha no mouse de verdade).
+      if (!cursorLive(s)) { if (visual() && videoPoint(s.video, e.clientX, e.clientY)) showMyClick(s, e, click); return; }
       const point = videoPoint(s.video, e.clientX, e.clientY);
       if (!point) return;
       positions.clear(); visuals.clear(); // Movimento anterior não reaparece após o clique.
@@ -5409,29 +5445,75 @@
   // quadros depois do mouse (ficava "pesado") e pulava quando a página engasgava. O
   // efeito e o rastro continuam desenhados pela página, seguindo o mouse com uma
   // folguinha; a sua foto, só os outros veem (aqui ela vinha atrasada). O Chromium só mostra cursor
-  // personalizado que cabe inteiro na janela: colado na borda, volta o mouse normal.
+  // personalizado maior que 32 px se ele couber inteiro na janela: colado na borda, ele
+  // voltaria pro mouse normal. Ali o cursor de verdade some e a página desenha a mesma
+  // imagem no lugar (edge), até o mouse voltar pra dentro.
   // frames: com imagem própria animada (GIF, .ani...), um cursor por quadro; troca de
   // quadro só enquanto o seu mouse está numa transmissão ativa.
-  const myCursor = { key: '', css: null, frames: null, frame: 0, timer: null, load: 0 };
+  const myCursor = { key: '', css: null, image: null, frames: null, frame: 0, timer: null, load: 0 };
+  const cursorImages = new Map(); // css -> { set, w, h, hotX, hotY } (o desenho pra borda)
+  const CHROMIUM_CURSOR_MAX = 32;
 
   function cursorCss(style, color, frame = null) {
     const scales = [1, 2];
     if (window.devicePixelRatio > 2) scales.push(3);
     let hot = null;
+    let base = null;
     const images = scales.map((scale) => {
       hot = Fx.cursorImage(style, color, scale, frame);
+      if (scale === 1) base = hot;
       return `url("${hot.url}") ${scale}x`;
     });
-    return `image-set(${images.join(', ')}) ${hot.hotX} ${hot.hotY}, auto`;
+    const css = `image-set(${images.join(', ')}) ${hot.hotX} ${hot.hotY}, auto`;
+    if (cursorImages.size > 64) cursorImages.clear();
+    cursorImages.set(css, { set: `image-set(${images.join(', ')})`, w: base.w || base.box, h: base.h || base.box, hotX: hot.hotX, hotY: hot.hotY });
+    return css;
   }
 
   function setMyCursorCss(css) {
     myCursor.css = css;
+    myCursor.image = cursorImages.get(css) || null;
     for (const s of streams.values()) {
       if (!s.mirrorOn) continue;
       s.mirrorCss = css;
-      s.media.style.cursor = css;
+      if (!s.edgeOn) s.media.style.cursor = css;
+      else if (s.edgeCursor && myCursor.image) s.edgeCursor.style.backgroundImage = myCursor.image.set;
     }
+  }
+
+  // Perto da borda da janela, o cursor grande não cabe: a página desenha ele (só ali).
+  function placeEdgeCursor(s, e, x, y) {
+    const img = myCursor.image;
+    const big = img && (img.w > CHROMIUM_CURSOR_MAX || img.h > CHROMIUM_CURSOR_MAX);
+    const left = e.clientX - (img ? img.hotX : 0);
+    const top = e.clientY - (img ? img.hotY : 0);
+    const out = big && (left < 1 || top < 1 || left + img.w > window.innerWidth - 1 || top + img.h > window.innerHeight - 1);
+    if (!out) {
+      if (s.edgeOn) {
+        s.edgeOn = false;
+        s.media.style.cursor = s.mirrorCss || '';
+        if (s.edgeCursor) s.edgeCursor.hidden = true;
+      }
+      return;
+    }
+    if (!s.edgeCursor) {
+      s.edgeCursor = el('div', 'edge-cursor');
+      s.media.append(s.edgeCursor);
+    }
+    const node = s.edgeCursor;
+    if (!s.edgeOn) {
+      s.edgeOn = true;
+      s.media.style.cursor = 'none';
+    }
+    node.style.width = `${img.w}px`;
+    node.style.height = `${img.h}px`;
+    node.style.backgroundImage = img.set;
+    node.style.transform = `translate(${x - img.hotX}px, ${y - img.hotY}px)`;
+    node.hidden = false;
+  }
+  function hideEdgeCursor(s) {
+    if (s.edgeCursor) s.edgeCursor.hidden = true;
+    s.edgeOn = false;
   }
 
   function buildMyCursor() {
@@ -5515,15 +5597,19 @@
   function mirrorCursor(s, e) {
     const on = Boolean(e && me);
     if (on) buildMyCursor();
-    const css = on ? myCursor.css : null;
+    // Controlando: o programa de lá escondeu o mouse (jogo em primeira pessoa): aqui também.
+    const hidden = on && controlling === s.id && remoteCursors.get(s.id) === 'none';
+    const css = on ? (hidden ? 'none' : myCursor.css) : null;
     if (css !== (s.mirrorCss || null)) {
       s.mirrorCss = css;
-      s.mirrorOn = Boolean(css);
-      s.media.classList.toggle('mirror-cursor', s.mirrorOn);
+      s.mirrorOn = Boolean(css) && !hidden;
+      s.media.classList.toggle('mirror-cursor', Boolean(css));
+      hideEdgeCursor(s);
       s.media.style.cursor = css || '';
     }
     if (!s.mirrorOn) {
       if (s.myBadge) s.myBadge.hidden = true;
+      hideEdgeCursor(s);
       return;
     }
     if (myCursor.frames && myCursor.frames.length > 1 && !myCursor.timer) tickCursorFrames();
@@ -5534,6 +5620,7 @@
     // Só transform: mexer a bolinha não refaz o layout nem redesenha nada.
     badge.style.transform = `translate(${x}px, ${y}px)`;
     badge.hidden = false;
+    placeEdgeCursor(s, e, x, y);
     Fx.trail(s.media, s, x, y, myFull, markFill(toneOf(me.name)), 'px');
   }
 
@@ -5945,8 +6032,19 @@
   // Um mouse só (app no Windows): quem controla entrou/saiu do modo controle; o formato do
   // seu mouse vai pra quem pode mexer nele.
   socket.on('control:mode', (msg) => {
-    if (desktop && msg && controlGrants.has(msg.from) && typeof desktop.controlMode === 'function') desktop.controlMode({ from: msg.from, on: msg.on === true });
+    if (desktop && msg && controlGrants.has(msg.from) && typeof desktop.controlMode === 'function') {
+      desktop.controlMode({ from: msg.from, on: msg.on === true, look: msg.on === true ? controlLook(msg.from) : null });
+    }
   });
+  // O mouse do perfil de quem controla: vira o seu mouse na sua tela enquanto ela controla
+  // (o do Windows fica escondido pra não aparecer na transmissão).
+  function controlLook(id) {
+    const name = users.get(id)?.name;
+    if (!name) return null;
+    const photo = profileAvatars.get(name);
+    return { name, letter: [...name][0] || '?', hue: nameHue(name), color: toneOf(name).color || null, style: overlayStyle(name),
+      avatar: photo ? new URL(photo, window.location.href).href : null };
+  }
   if (desktop && typeof desktop.onCursorShape === 'function') {
     desktop.onCursorShape((shape) => { if (me) socket.emit('control:cursor', { shape }); });
   }
@@ -6399,5 +6497,8 @@
       playVideo(s);renderAudio(s);setStatus(s,'');startVideoHealth(s,r.pc);
     },fallback:requestWatch});
   socket.connect();
-  loadServerStatus();
+  loadServerStatus().then(() => {
+    // Com contas, a sessão guardada já entra sozinha; pelo nick, o app entra com o último.
+    if (desktop && !accountsMode && !me && !wantedName && autoJoinWanted() && nickInput.value.trim()) loginForm.requestSubmit();
+  });
 })();

@@ -584,6 +584,11 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
    outros continuam vendo. */
 .mouse-cursor.my-badge .cursor-badge { display: none; }
 .tile:fullscreen.is-idle .my-badge { visibility: hidden; } /* parado em tela cheia: some junto */
+/* Colado na borda da janela, o cursor grande não cabe e o Chromium mostraria o normal: a
+   mesma imagem, desenhada pela página (app.js). */
+.edge-cursor { position: absolute; left: 0; top: 0; z-index: 21; pointer-events: none; background: no-repeat 0 0 / 100% 100%; will-change: transform; }
+.edge-cursor[hidden] { display: none; }
+.tile:fullscreen.is-idle .edge-cursor { visibility: hidden; }
 .mouse-cursor { position: absolute; z-index: 20; width: 0; height: 0; pointer-events: none; }
 .mouse-cursor.peer-cursor { z-index: 4; transition: left 70ms linear, top 70ms linear; }
 /* A setinha (o modelo, o tamanho e o lugar vêm do js/fx.js); só a filha direta, pra não
@@ -711,6 +716,60 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 }
 
 .user-you { color: var(--faint); font-size: 11px; }
+
+/* Nick em cima; "você" e "OBS" numa linha pequena embaixo (antes ficavam do lado e
+   comiam o nome: "U."). */
+.user-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.user-text .user-name { flex: none; line-height: 18px; }
+.user-meta { display: flex; align-items: center; gap: 6px; min-width: 0; line-height: 14px; }
+.user-meta .tag-obs { padding: 0 5px; border-radius: 4px; font-size: 9.5px; line-height: 13px; }
+.user-meta .watch-btn { gap: 3px; padding: 0 7px 0 5px; font-size: 10px; line-height: 15px; }
+.user-meta .watch-btn .icon svg { width: 12px; height: 12px; }
+.user:has(.watch-btn) .user-text { gap: 2px; }
+
+/* Ao vivo: anel vermelho na foto e um "AO VIVO" pequeno embaixo dela (com o ponto
+   piscando), no lugar da etiqueta do lado do nome. A moldura do perfil volta quando a
+   transmissão acaba. */
+.user-face { position: relative; flex: none; display: grid; }
+.user-face.is-live::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--live);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.user-face.is-live .avatar { outline: none; }
+.user-face.is-live .avatar:not(.speaking) { box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / 0.14); }
+.live-mark {
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 0 3px;
+  border-radius: 999px;
+  background: var(--live);
+  box-shadow: 0 0 0 2px var(--bg);
+  color: #fff;
+  font-size: 7.5px;
+  font-weight: 800;
+  line-height: 11px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.live-mark::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.user.is-live { padding-top: 8px; padding-bottom: 10px; }
 
 /* Transmissão que a pessoa parou de assistir: o quadro sai da tela e o botão fica aqui. */
 .watch-btn {
@@ -1838,8 +1897,12 @@ kbd {
     border-radius: 999px;
     background: rgb(var(--ink-rgb) / 0.05);
   }
-  .user.is-live { border-color: rgb(var(--live-rgb) / 0.35); }
+  .user.is-live { border-color: rgb(var(--live-rgb) / 0.35); padding-top: 3px; padding-bottom: 3px; }
   .user .avatar { width: 24px; height: 24px; font-size: 11px; }
+  /* Na faixa de cima do celular: só o anel; o OBS fica do lado do nick. */
+  .live-mark { display: none; }
+  .user-face.is-live::before { inset: -2px; }
+  .user-text { flex-direction: row; align-items: center; gap: 6px; }
 
   .me {
     gap: 4px;
