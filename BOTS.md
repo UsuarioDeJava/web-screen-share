@@ -2,7 +2,8 @@
 
 Um bot é um programa que entra na sala com um token: fala no chat, entra na voz com áudio,
 transmite vídeo e mostra o que está tocando (capa, nome, artista e o tempo) pra todo mundo.
-O exemplo pronto é um bot de música (`bots/exemplos/musica.js`).
+O exemplo pronto é um bot de música (`bots/exemplos/musica.js`). A referência completa
+está no [API.md](API.md).
 
 ## Criar o bot
 
@@ -73,16 +74,7 @@ bot.nowPlaying({ title, artist, cover: thumbnail, duration, position: posicao })
 Serve com `@discordjs/voice` ou com Lavalink (aí a `url` é a da faixa que o Lavalink está
 tocando). Os comandos podem vir dos dois chats: o do Discord e o da sala (`bot.on('chat')`).
 
-## A API por baixo (outras linguagens)
+## Referência
 
-- **Sala e chat**: Socket.IO no endereço da sala, com `auth: { bot: "<token>" }`. Chega
-  `bot:ready` (`{ id, name }`) e as mensagens em `chat:message`; manda com `chat:send` (o
-  texto) e `bot:now-playing` (o objeto acima, ou `null`).
-- **Voz**: WHIP em `POST /bot/voice` com `Authorization: Bearer <token>` (só áudio Opus).
-- **Transmissão**: WHIP em `POST /bot/stream` (vídeo H.264 ou AV1, áudio Opus opcional).
-- Pra sair: `DELETE` no `Location` que o WHIP devolveu.
-- O servidor espera o primeiro pacote de cada trilha por uns 2 s depois de conectar; sem
-  nada pra mandar ainda, mande silêncio (Opus `f8 ff fe` a cada 20 ms).
-
-Os ICE servers (TURN da sala) vêm de `GET /ice-servers`. Qualquer cliente WHIP serve (o OBS,
-o `whipsink` do GStreamer, aiortc no Python…).
+Tudo o que o kit faz, o que cada chamada devolve, os limites, os erros comuns e o protocolo
+pra fazer o bot em outra linguagem: [API.md](API.md).

@@ -720,15 +720,17 @@ function sendChat(socket, raw, ack) {
 // com a etiqueta BOT, fala no chat e mostra o que está tocando. A voz (botv_) e a
 // transmissão (bot_) chegam por WHIP no MediaMTX (obs.js).
 const botVoices = new Set(); // ids dos bots com a voz no ar
+const BOOT_ID = require('crypto').randomBytes(8).toString('hex'); // muda a cada início: o bot refaz a mídia
 const botVoiceState = (id) => ({ muted: false, deafened: false, path: `botv_${id}` });
 function botUser(botId) {
   for (const u of users.values()) if (u.botId === botId) return u;
   return null;
 }
-function kickBot(botId) {
+// reason (vai pro bot em bot:removed antes de cair): token, deleted ou replaced.
+function kickBot(botId, reason = 'deleted') {
   const user = botUser(botId);
   const socket = user && io.sockets.sockets.get(user.id);
-  if (socket) { removeUser(socket); socket.disconnect(true); }
+  if (socket) { socket.emit('bot:removed', { reason }); removeUser(socket); socket.disconnect(true); }
   if (obs) { obs.kickPath(`bot_${botId}`); obs.kickPath(`botv_${botId}`); }
 }
 // Capas mandadas como imagem (data:): ficam na memória e saem por /bot-cover/<hash>.
@@ -775,7 +777,7 @@ function connectBot(socket) {
   const previous = botUser(bot.id); // o mesmo bot conectou de novo: derruba o antigo
   if (previous) {
     const old = io.sockets.sockets.get(previous.id);
-    if (old) { removeUser(old); old.disconnect(true); }
+    if (old) { old.emit('bot:removed', { reason: 'replaced' }); removeUser(old); old.disconnect(true); }
   }
   const user = { id: socket.id, name: uniqueName(bot.name), sharing: false, bot: true, botId: bot.id, joinedAt: Date.now() };
   if (botVoices.has(bot.id)) user.voice = botVoiceState(bot.id);
@@ -785,12 +787,19 @@ function connectBot(socket) {
   bots.seen(bot.id);
   logEvent(`Bot ${user.name} entrou na sala`);
   if (obs) obs.refreshOwners();
-  socket.emit('bot:ready', { id: socket.id, name: user.name });
+  const everyone = [...users.values(), ...(obs ? obs.list() : [])].filter((u) => u.id !== socket.id);
+  socket.emit('bot:ready', { id: socket.id, name: user.name, users: everyone.map(publicUser), now: Date.now(), boot: BOOT_ID });
   socket.on('chat:send', (raw, ack) => sendChat(socket, raw, ack));
-  socket.on('bot:now-playing', (info) => {
-    if (!users.has(socket.id) || !allow(socket, 'now-playing', 20, 10000)) return;
-    user.nowPlaying = cleanNowPlaying(info);
+  // Resposta: { ok: true, nowPlaying } (o que a sala mostra) ou { error }.
+  socket.on('bot:now-playing', (info, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    if (!users.has(socket.id)) return reply({ error: 'O bot não está na sala.' });
+    if (!allow(socket, 'now-playing', 20, 10000)) return reply({ error: 'Muitas atualizações seguidas: no máximo 20 a cada 10 s.' });
+    const next = info ? cleanNowPlaying(info) : null;
+    if (info && !next) return reply({ error: 'Falta o title (o nome da música).' });
+    user.nowPlaying = next;
     io.to(ROOM).emit('user:updated', publicUser(user));
+    reply({ ok: true, nowPlaying: next });
   });
   socket.on('disconnect', () => {
     if (!users.has(socket.id)) return;

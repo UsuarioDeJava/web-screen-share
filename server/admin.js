@@ -152,7 +152,7 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     router.post('/api/bot-token', (req, res) => {
       const result = bots.rotate(String(req.body?.id || ''));
       if (result.error) return res.status(400).json(result);
-      botControl.kick(result.bot.id);
+      botControl.kick(result.bot.id, 'token');
       logEvent(`${who(req)} gerou outro token pro bot ${result.bot.name}.`);
       res.json(result);
     });
@@ -160,7 +160,7 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
       const id = String(req.body?.id || '');
       const bot = bots.get(id);
       if (!bot || !bots.remove(id)) return res.status(404).json({ error: 'Bot não encontrado.' });
-      botControl.kick(id);
+      botControl.kick(id, 'deleted');
       logEvent(`${who(req)} apagou o bot ${bot.name}.`);
       res.json({ ok: true });
     });

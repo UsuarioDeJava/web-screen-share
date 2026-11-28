@@ -401,7 +401,7 @@ e `ROOM_ACCOUNT_KEYS` deixam de controlar a entrada.
 
 Bots entram na sala com um token criado no painel (aba **Bots**): falam no chat, tocam na
 voz, transmitem e mostram o que está tocando. Tem um bot de música pronto em `bots/`. Veja o
-[BOTS.md](BOTS.md).
+[BOTS.md](BOTS.md) (guia) e o [API.md](API.md) (referência).
 
 ### Câmera do celular (WSS Câmera)
 

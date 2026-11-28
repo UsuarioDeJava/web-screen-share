@@ -5,6 +5,15 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.0.1 — 2026-11-28
+
+- **API.md**: a referência completa dos bots (cada chamada, o que volta, limites, erros
+  comuns e o protocolo pra outras linguagens).
+- Bots voltam sozinhos quando o servidor reinicia (uma atualização, por exemplo): voz,
+  transmissão e o "tocando agora" continuam, sem reiniciar o bot.
+- O bot recebe quem está na sala e na voz, a resposta do "tocando agora" (ou o erro) e o
+  motivo quando é tirado da sala.
+
 ## 3.0.0 — 2026-11-28
 
 - **Bots**: programas que entram na sala com um token, com a etiqueta BOT: falam no chat,

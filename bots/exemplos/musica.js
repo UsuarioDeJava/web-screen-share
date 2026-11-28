@@ -129,8 +129,13 @@ bot.on('chat', async ({ text }) => {
   if (!m || !commands[m[1]]) return;
   try { await commands[m[1]](m[2].trim()); } catch (e) { bot.say(`Erro: ${e.message}`); }
 });
-bot.on('ready', () => publishNowPlaying()); // reconectou: o banner volta
-setInterval(() => { if (current && !current.pausedAt) publishNowPlaying(); }, 15000); // corrige o relógio de quem entrou depois
+// Caiu e voltou: o kit refaz a voz, a transmissão e o "tocando agora" sozinho.
+bot.on('media', ({ kind, state, error }) => { if (state !== 'connected') console.log(`${kind}: ${state}${error ? ` (${error.message})` : ''}`); });
+bot.on('removed', (reason) => {
+  console.error(reason === 'replaced' ? 'O mesmo bot entrou de outro lugar.' : 'Tirado da sala: o token mudou ou o bot foi apagado.');
+  if (current && current.ffmpeg) current.ffmpeg.kill('SIGKILL');
+  process.exit(1);
+});
 
 bot.connect().then((me) => console.log(`Na sala como ${me.name}.`), (e) => { console.error(e.message); process.exit(1); });
 process.on('SIGINT', async () => { if (current && current.ffmpeg) current.ffmpeg.kill('SIGKILL'); await bot.close(); process.exit(0); });
