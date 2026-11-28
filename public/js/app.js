@@ -1027,20 +1027,19 @@
   })();
   const narrowTopbar = window.matchMedia('(max-width: 760px)');
   const topbarEl = document.querySelector('.topbar');
-  // Espaço livre na barra de cima (sem contar o próprio banner).
-  function topbarRoom() {
-    const bar = getComputedStyle(topbarEl);
-    let used = topbarEl.querySelector('.topbar-actions').scrollWidth + parseFloat(bar.paddingLeft) + parseFloat(bar.paddingRight) + 12;
-    for (const child of topbarEl.querySelector('.topbar-title').children) {
-      if (child === nowPlayingEl || child.hidden || getComputedStyle(child).display === 'none') continue;
-      used += child.scrollWidth + 10;
-    }
-    return topbarEl.clientWidth - used;
+  // Sem espaço na barra de cima (celular, janela estreita, voz e muitos botões), o banner
+  // vira a faixa e volta quando abre espaço. Medido direto: na barra, a largura dele; na
+  // faixa, o vão entre o título e os botões (a folga entre 190 e 200 evita ficar pulando).
+  const topbarGap = () => topbarEl.querySelector('.topbar-actions').getBoundingClientRect().left
+    - topbarEl.querySelector('.topbar-title').getBoundingClientRect().right - 28;
+  function nowPlayingFits() {
+    if (narrowTopbar.matches) return false;
+    if (nowPlayingAt !== 'top') return topbarGap() >= 200;
+    return nowPlayingEl.hidden || nowPlayingEl.getBoundingClientRect().width >= 190;
   }
   let nowPlayingAt = null;
   function placeNowPlaying(force = true) {
-    // Sem espaço na barra de cima (celular, janela estreita, muitos botões): vira a faixa.
-    const place = nowPlayingPlace === 'top' && (narrowTopbar.matches || topbarRoom() < 200) ? 'strip' : nowPlayingPlace;
+    const place = nowPlayingPlace === 'top' && !nowPlayingFits() ? 'strip' : nowPlayingPlace;
     if (!force && place === nowPlayingAt) return;
     nowPlayingAt = place;
     if (place === 'top') document.querySelector('.topbar-title').insertBefore(nowPlayingEl, $('topbar-conn'));
@@ -1088,6 +1087,7 @@
     };
     tick();
     if (!np.paused) nowPlayingTimer = setInterval(tick, 1000);
+    if (nowPlayingAt === 'top' && !nowPlayingFits()) placeNowPlaying();
   }
 
   function renderShareButton() {
