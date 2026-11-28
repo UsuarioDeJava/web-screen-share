@@ -234,6 +234,8 @@ async function applyRoomAction(command) {
       } finally { if (panel?.open && !wasOpen) panel.close(); }
     } else if (command.type === 'style') {
       throw new Error('Atualize o servidor da sala pra escolher o estilo do mouse e das marcações.');
+    } else if (command.type === 'now-playing-place') {
+      throw new Error('Atualize o servidor da sala pra escolher onde fica o tocando agora.');
     } else throw new Error('Configuração não reconhecida.');
     return { ok: true };
   } finally {
@@ -255,6 +257,7 @@ function validateRoomAction(value) {
     && typeof value.description === 'string' && value.description.trim() && value.description.length <= 600)
     return { type:value.type, id:value.id, description:value.description };
   if (value.type === 'sounds' && typeof value.enabled === 'boolean') return { type: value.type, enabled: value.enabled };
+  if (value.type === 'now-playing-place' && ['top', 'strip', 'float', 'off'].includes(value.place)) return { type: value.type, place: value.place };
   if (value.type === 'experiment' && typeof value.key === 'string' && Object.hasOwn(require('./shared/experiments').DEFAULTS, value.key) && typeof value.enabled === 'boolean') return { type: value.type, key: value.key, enabled: value.enabled };
   if (value.type === 'obs-display' && typeof value.value === 'string' && (value.value === 'off' || /^-?\d{1,20}$/.test(value.value))) return { type: value.type, value: value.value };
   if (value.type === 'control' && typeof value.name === 'string' && value.name.length > 0 && value.name.length <= 80 && typeof value.grant === 'boolean') return { type: value.type, name: value.name, grant: value.grant, ...(value.devices ? { devices: require('./shared/gamepad').permissions(value.devices) } : {}) };
@@ -278,7 +281,8 @@ function validateRoomAction(value) {
     && Buffer.from(value.data, 'base64').length > 0 && Buffer.from(value.data, 'base64').length <= 5 * 1024 * 1024) {
     return { type: value.type, data: value.data, name: String(value.name || 'foto').slice(0, 120), mime: value.mime };
   }
-  throw new Error('Configuração inválida. Fotos devem ser PNG, JPG, WebP ou GIF com até 5 MB.');
+  if (value.type === 'photo') throw new Error('Fotos devem ser PNG, JPG, WebP ou GIF com até 5 MB.');
+  throw new Error('Configuração inválida.');
 }
 
 const { normalize: normalizeStyle } = require('./shared/fx');

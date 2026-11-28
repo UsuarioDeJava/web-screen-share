@@ -79,3 +79,18 @@ test('ações da sala aceitam só comandos conhecidos e fotos limitadas', () => 
   assert.deepEqual(validateRoomAction({ type: 'obs-display', value: 'off' }), { type: 'obs-display', value: 'off' });
   assert.throws(() => validateRoomAction({ type: 'obs-display', value: 'qualquer monitor' }));
 });
+
+test('toda ação que as Configurações mandam passa no filtro do app (senão: "Configuração inválida")', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const page = fs.readFileSync(path.join(__dirname, '..', 'pages', 'settings.js'), 'utf8');
+  const filter = fs.readFileSync(path.join(__dirname, '..', 'room-settings.js'), 'utf8').split('function validateRoomAction')[1];
+  const sent = new Set([...page.matchAll(/roomAction\(\{\s*type:\s*'([a-z-]+)'/g)].map((m) => m[1]));
+  const known = new Set([...filter.matchAll(/value\.type === '([a-z-]+)'/g)].map((m) => m[1]));
+  for (const list of filter.matchAll(/\[([^\]]+)\]\.includes\(value\.type\)/g)) for (const t of list[1].matchAll(/'([a-z-]+)'/g)) known.add(t[1]);
+  assert.ok(sent.size > 10, `achou as ações (${[...sent]})`);
+  assert.deepEqual([...sent].filter((type) => !known.has(type)), []);
+  assert.deepEqual(validateRoomAction({ type: 'now-playing-place', place: 'float' }), { type: 'now-playing-place', place: 'float' });
+  assert.throws(() => validateRoomAction({ type: 'now-playing-place', place: 'meio' }), /^Error: Configuração inválida\.$/);
+  assert.throws(() => validateRoomAction({ type: 'photo', mime: 'text/html', data: 'YQ==' }), /Fotos devem ser/);
+});
