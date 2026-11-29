@@ -150,6 +150,10 @@
   const captureFields = { profile: $('capture-profile'), priority: $('capture-priority'), codec: $('capture-codec'),
     uploadMbps: $('capture-upload'), adaptive: $('capture-adaptive'), preview: $('capture-preview') };
   let selfTile = null;
+  // A prévia da própria transmissão (captura do navegador) escondida, como "parar de
+  // assistir": sobra espaço pras outras. Fica lembrado; a transmissão segue igual.
+  let selfPreviewHidden = false;
+  try { selfPreviewHidden = localStorage.getItem('wss-self-preview') === 'off'; } catch {}
   let uptimeTicker;
   const outgoing = new Map(); // viewerId -> { pc, sid, quality, pending }
   const streams = new Map(); // broadcasterId -> estado do tile de quem está transmitindo
@@ -957,11 +961,12 @@
       const tiles = entry.streamIds.map((id) => streams.get(id)).filter(Boolean);
       const watched = tiles.find((s) => s.watching);
       const unwatched = tiles.filter((s) => !s.watching);
-      const resume = () => unwatched.forEach(resumeWatching);
-      if (unwatched.length) {
+      const selfHidden = u.id === myId && Boolean(localStream) && selfPreviewHidden;
+      const resume = () => { unwatched.forEach(resumeWatching); if (selfHidden) setSelfPreview(true); };
+      if (unwatched.length || selfHidden) {
         const btn = el('button', 'watch-btn');
         btn.type = 'button';
-        btn.title = u.id === myId ? 'Ver a sua própria transmissão do OBS' : `Assistir a tela de ${u.name}`;
+        btn.title = u.id === myId ? 'Ver a sua própria transmissão' : `Assistir a tela de ${u.name}`;
         btn.setAttribute('aria-label', btn.title);
         btn.append(icon('eye'), 'Assistir');
         btn.addEventListener('click', (e) => {
@@ -979,9 +984,9 @@
       if (u.voice) li.append(voiceIndicator(u));
       const grant = controlGrantButton(u);
       if (grant) li.append(grant);
-      if (tiles.length) {
+      if (tiles.length || selfHidden) {
         li.tabIndex = 0;
-        li.title = watched ? `Ir para a tela de ${u.name}` : u.id === myId ? 'Ver a sua própria transmissão do OBS' : `Assistir a tela de ${u.name}`;
+        li.title = watched ? `Ir para a tela de ${u.name}` : u.id === myId ? 'Ver a sua própria transmissão' : `Assistir a tela de ${u.name}`;
         const go = () => (watched ? focusTile(watched.id) : resume());
         li.addEventListener('click', go);
         li.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
@@ -1119,9 +1124,10 @@
     if ([...streams.values()].some((s) => !s.watching && !s.mine)) {
       emptyTitle.textContent = 'Você não está assistindo nenhuma transmissão';
       emptyHint.textContent = 'Tem transmissão no ar: abra a lista de pessoas e clique em Assistir.';
-    } else if ([...streams.values()].some((s) => s.mine)) {
-      emptyTitle.textContent = 'A sua transmissão do OBS está no ar';
-      emptyHint.textContent = 'Pra ver como ela está chegando, clique em Assistir ao lado do seu nome, na lista da sala.';
+    } else if ((localStream && selfPreviewHidden) || [...streams.values()].some((s) => s.mine)) {
+      const obs = [...streams.values()].some((s) => s.mine && !users.get(s.id)?.source);
+      emptyTitle.textContent = obs && !localStream ? 'A sua transmissão do OBS está no ar' : 'A sua transmissão está no ar';
+      emptyHint.textContent = 'Pra ver, clique em Assistir ao lado do seu nome, na lista da sala.';
     } else {
       emptyTitle.textContent = defaultEmptyTitle;
       if (canShare) emptyHint.innerHTML = defaultEmptyHint;
@@ -1261,15 +1267,25 @@
       overlayTag.hidden = true;
       meta.prepend(overlayTag);
       base.bar.append(meta);
+      // × como nas outras transmissões: esconde a prévia (volta pelo Assistir na lista).
+      const tools = el('div', 'tile-tools');
+      const btnClose = iconButton('close', 'Parar de assistir');
+      btnClose.addEventListener('click', () => setSelfPreview(false));
+      tools.append(btnClose);
+      base.media.append(tools);
       selfTile = { ...base, viewers, overlayTag };
       base.video.addEventListener('resize', () => captureMonitor?.refresh());
       // Quem transmite também pode apontar na própria tela, pra quem está assistindo.
       enableMarkup(base, () => me && me.id);
+      base.tile.hidden = selfPreviewHidden;
       gridInner.prepend(base.tile);
       layoutGrid();
       renderUptimes();
     }
-    if (captureOptions.preview) {
+    if (selfTile.tile.hidden !== selfPreviewHidden) { selfTile.tile.hidden = selfPreviewHidden; layoutGrid(); }
+    if (selfPreviewHidden) {
+      selfTile.video.pause(); selfTile.video.srcObject = null;
+    } else if (captureOptions.preview) {
       if (selfTile.video.srcObject !== localStream) { selfTile.video.srcObject = localStream; selfTile.video.play().catch(() => {}); }
       selfTile.video.hidden = false;
       setStatus(selfTile, captureState?.muted ? 'Captura temporariamente pausada; aguardando a fonte.' : '');
@@ -1285,6 +1301,14 @@
     selfTile.overlayTag.hidden = !desktopOverlay;
     selfTile.viewers.replaceChildren(icon('eye'), String(names.length));
     selfTile.viewers.title = names.length ? `Assistindo: ${names.join(', ')}` : 'Ninguém assistindo ainda';
+  }
+
+  function setSelfPreview(show) {
+    selfPreviewHidden = !show;
+    try { localStorage.setItem('wss-self-preview', show ? 'on' : 'off'); } catch {}
+    renderSelfTile();
+    layoutGrid();
+    renderUsers();
   }
 
   // ---------- transmitir ----------

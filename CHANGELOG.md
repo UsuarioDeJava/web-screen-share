@@ -5,6 +5,12 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.4.1 — 2026-11-29
+
+- A **prévia da sua transmissão** agora tem o × de "Parar de assistir", como as outras: some
+  e sobra espaço pras transmissões dos outros. Volta pelo **Assistir** ao lado do seu nome na
+  lista. Fica lembrado, e quem assiste continua vendo normal.
+
 ## 3.4.0 — 2026-11-29
 
 - **Captura nativa pra tela e janela**, não só pra jogo: a imagem fica na placa de vídeo e
