@@ -235,6 +235,10 @@ internal static class GameCaptureWorker {
       capture = new WgcCaptureSource(device, item, 60);
       report["width"] = capture.Width; report["height"] = capture.Height;
       if (!capture.WaitForContent(5000)) throw new HookException("wgc", "Nenhuma imagem em 5 s.");
+      // O primeiro quadro pode ser de antes (a tela parada até o Windows mandar a próxima): lê o
+      // mais novo, meio segundo depois.
+      Thread.Sleep(500);
+      capture.WaitForContent(100);
       report["pixel"] = CenterPixel(device, context, capture.CurrentTexture, capture.Width, capture.Height, WgcCaptureSource.Format).ToString("x8", CultureInfo.InvariantCulture);
       // --resize: muda o tamanho da janela; a captura segue e, 1 s depois, pede pra religar.
       if (option == "--resize" && source.Kind == "window") {

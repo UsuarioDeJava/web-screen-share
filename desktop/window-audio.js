@@ -25,9 +25,19 @@ function createWindowAudio({ send, log = () => {} }) {
 
   // sourceId: o id da janela no seletor ("window:<hwnd>:0").
   function start(sourceId) {
-    stop();
     const match = /^window:(\d+):/.exec(String(sourceId || ''));
-    if (!SUPPORTED || !match) return false;
+    if (!match) { stop(); return false; }
+    return launch({ hwnd: match[1] });
+  }
+
+  // O som do PC inteiro menos o deste processo e dos filhos (o app: a voz da sala não volta).
+  function startSystem(excludePid = process.pid) {
+    return launch({ excludePid: Number(excludePid) });
+  }
+
+  function launch(target) {
+    stop();
+    if (!SUPPORTED) return false;
     // Processo Node comum (ELECTRON_RUN_AS_NODE): no utilityProcess do Electron, a ativação do
     // som do programa (COM com retorno de outra thread) derrubava o processo (código 134).
     const child = fork(path.join(__dirname, 'window-audio-worker.js'), [], {
@@ -65,13 +75,14 @@ function createWindowAudio({ send, log = () => {} }) {
       });
     });
     current = entry;
-    child.send({ start: { hwnd: match[1] } }, () => {});
+    child.send({ start: target }, () => {});
     return true;
   }
 
   return {
     supported: SUPPORTED,
     start,
+    startSystem,
     stop,
     // Pra página: o som do programa está vindo? { wanted: false } quando não foi pedido.
     async status() {

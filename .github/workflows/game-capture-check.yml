@@ -272,6 +272,12 @@ jobs:
           $electronCode = $LASTEXITCODE
           Pop-Location
           Write-Host "exit: $electronCode"
+          Write-Host '--- som do PC menos o app, dentro do Electron'
+          Push-Location desktop
+          npx electron test/helpers/window-audio-electron.cjs system | Out-Host
+          $systemCode = $LASTEXITCODE
+          Pop-Location
+          Write-Host "exit: $systemCode"
           Write-Host '--- com o serviço de áudio ligado'
           Set-Service Audiosrv -StartupType Automatic -ErrorAction SilentlyContinue
           Start-Service AudioEndpointBuilder -ErrorAction SilentlyContinue
@@ -281,4 +287,5 @@ jobs:
           Write-Host "exit: $LASTEXITCODE"
           Stop-Process -Id $game.Id -Force -ErrorAction SilentlyContinue
           if ($electronCode -ne 0) { throw 'O som só do programa não funcionou dentro do Electron.' }
+          if ($systemCode -ne 0) { throw 'O som do PC menos o app não funcionou dentro do Electron.' }
           exit 0

@@ -4,7 +4,8 @@
 //
 // Roda num processo separado (filho do app): se algo der errado aqui, o app
 // continua e a transmissão fica com o som do PC. Conversa com o app por mensagens:
-//   recebe { start: { hwnd } } e { stop: true }
+//   recebe { start: { hwnd } } (o som do programa da janela), { start: { excludePid } } (o som
+//   do PC menos o desse processo e dos filhos: a tela sem a voz da sala) e { stop: true }
 //   manda  { ready: { rate, channels } }, { error: '...' } e { pcm } (PCM 16 bits, estéreo
 //   intercalado, em pedaços de ~20 ms)
 // Com WSS_FAKE_WINDOW_AUDIO=1 (testes fora do Windows), manda um tom de 440 Hz; com
@@ -57,7 +58,7 @@ function guid(text) {
   return b;
 }
 
-async function windowsCapture(hwnd) {
+async function windowsCapture(target) {
   const koffi = require('koffi');
   const PTR = koffi.sizeof('void *');
   const ole32 = koffi.load('ole32.dll');
@@ -102,11 +103,15 @@ async function windowsCapture(hwnd) {
     return hr;
   };
 
-  // O processo dono da janela (o som dele e dos filhos dele).
-  const pidOut = [0];
-  GetWindowThreadProcessId(BigInt(hwnd), pidOut);
-  const pid = pidOut[0];
-  if (!pid) throw new Error('janela não encontrada');
+  // O processo dono da janela (o som dele e dos filhos dele), ou o que fica de fora.
+  const exclude = Boolean(target.excludePid);
+  let pid = exclude ? Number(target.excludePid) : 0;
+  if (!exclude) {
+    const pidOut = [0];
+    GetWindowThreadProcessId(BigInt(target.hwnd), pidOut);
+    pid = pidOut[0];
+    if (!pid) throw new Error('janela não encontrada');
+  }
   CoInitializeEx(null, 0); // COINIT_MULTITHREADED (já iniciado também serve)
 
   // Quem recebe o "pronto" da ativação: um objeto COM mínimo (IUnknown + IAgileObject +
@@ -136,7 +141,7 @@ async function windowsCapture(hwnd) {
   const params = Buffer.alloc(12);
   params.writeInt32LE(1, 0); // AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK
   params.writeUInt32LE(pid, 4);
-  params.writeInt32LE(0, 8); // PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE
+  params.writeInt32LE(exclude ? 1 : 0, 8); // PROCESS_LOOPBACK_MODE_EXCLUDE_ / INCLUDE_TARGET_PROCESS_TREE
   const variant = Buffer.alloc(24);
   variant.writeUInt16LE(65, 0); // VT_BLOB
   variant.writeUInt32LE(params.length, 8);
@@ -238,7 +243,8 @@ port.on('message', async (event) => {
         running = fakeCapture();
       }
       else if (process.env.WSS_FAKE_WINDOW_AUDIO === 'error') throw new Error('teste: o Windows recusou');
-      else if (process.platform === 'win32' && /^\d+$/.test(String(msg.start.hwnd))) running = await windowsCapture(String(msg.start.hwnd));
+      else if (process.platform === 'win32' && /^\d+$/.test(String(msg.start.hwnd))) running = await windowsCapture({ hwnd: String(msg.start.hwnd) });
+      else if (process.platform === 'win32' && Number.isSafeInteger(msg.start.excludePid) && msg.start.excludePid > 0) running = await windowsCapture({ excludePid: msg.start.excludePid });
       else throw new Error('só no Windows');
     } catch (err) {
       send({ error: err.message || String(err) });
