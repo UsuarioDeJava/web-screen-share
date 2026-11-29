@@ -8,6 +8,8 @@ using System.Threading;
 // Run below generates synthetic bars/readback only for probe validation.
 internal static class GpuConversionProbe {
   internal static uint InputWidth=1280,InputHeight=720;
+  // Formato DXGI da imagem de entrada: 87 BGRA (janela), ou o do jogo (28 RGBA, 24 10 bits).
+  internal static uint InputFormat=87;
   [StructLayout(LayoutKind.Sequential)] private struct TextureDesc {
     public uint width, height, mips, arrays, format, samples, quality, usage, bind, cpu, misc;
   }
@@ -55,14 +57,14 @@ internal static class GpuConversionProbe {
     internal int Conversions {get;private set;}
     internal bool RectanglesConfirmed {get;private set;}
     internal Reusable(IntPtr device,uint width=1280,uint height=720) {
-      if(!((width==1280&&height==720)||(width==640&&height==360)))throw new ArgumentException("unsupported conversion size");
+      if(!MftTextureEncodeProbe.SizeAllowed(width,height))throw new ArgumentException("unsupported conversion size");
       try {
         deviceIdentity=Query(device,"00000000-0000-0000-c000-000000000046");
         Slot<ContextFn>(device,40)(device,out context);
         videoDevice=Query(device,"10ec4d5b-975a-4689-b9e4-d0aac30fe333");videoContext=Query(context,"61f21c45-3c0e-4a74-9cea-67100d9ad5e4");
         ContentDesc content=new ContentDesc{inN=60,inD=1,inW=InputWidth,inH=InputHeight,outN=60,outD=1,outW=width,outH=height,usage=1};
         Check(Slot<EnumeratorFn>(videoDevice,10)(videoDevice,ref content,out enumerator));
-        uint inputFlags,outputFlags;Check(Slot<FormatFn>(enumerator,8)(enumerator,87,out inputFlags));Check(Slot<FormatFn>(enumerator,8)(enumerator,103,out outputFlags));
+        uint inputFlags,outputFlags;Check(Slot<FormatFn>(enumerator,8)(enumerator,InputFormat,out inputFlags));Check(Slot<FormatFn>(enumerator,8)(enumerator,103,out outputFlags));
         if((inputFlags&1)==0 || (outputFlags&2)==0)throw new InvalidOperationException("required conversion formats unavailable");
         Check(Slot<ProcessorFn>(videoDevice,4)(videoDevice,enumerator,0,out processor));
         TextureDesc desc=new TextureDesc{width=width,height=height,mips=1,arrays=1,format=103,samples=1,bind=32};OutputDesc view=new OutputDesc{dimension=1};
@@ -89,7 +91,7 @@ internal static class GpuConversionProbe {
     internal IntPtr ConvertTexture(IntPtr input,int slot) {
       if(slot<0 || slot>=2)throw new ArgumentOutOfRangeException("slot");
       TextureDesc desc;Slot<DescFn>(input,10)(input,out desc);
-      if(desc.width<InputWidth || desc.height<InputHeight || desc.format!=87 || desc.samples!=1 || desc.mips!=1 || desc.arrays!=1)throw new InvalidOperationException("captured texture layout changed");
+      if(desc.width<InputWidth || desc.height<InputHeight || desc.format!=InputFormat || desc.samples!=1 || desc.mips!=1 || desc.arrays!=1)throw new InvalidOperationException("captured texture layout changed");
       IntPtr owner=IntPtr.Zero,identity=IntPtr.Zero,view=IntPtr.Zero;
       try {
         Slot<ContextFn>(input,3)(input,out owner);identity=Query(owner,"00000000-0000-0000-c000-000000000046");

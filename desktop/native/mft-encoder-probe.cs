@@ -56,7 +56,7 @@ internal static class MftEncoderProbe {
       Set64(type, "c459a2e8-3d2c-4e44-b132-fee5156c7bb0", ((ulong)60 << 32) | 1);
       Set64(type, "c6376a1e-8d0a-4027-be45-6d9a0ad39bb6", ((ulong)1 << 32) | 1);
       Set32(type, "e2724bb8-e676-4806-b4b2-a8d6efb44ccd", 2);
-      if (encoded) { Set32(type, "20332624-fb0d-4d9e-bd0d-cbf6786c102e", 4000000); Set32(type, "ad76a80b-2d5c-4e0b-b375-64e520137036", 66); }
+      if (encoded) { Set32(type, "20332624-fb0d-4d9e-bd0d-cbf6786c102e", InitialBitRate); Set32(type, "ad76a80b-2d5c-4e0b-b375-64e520137036", 66); }
       IntPtr result = type; type = IntPtr.Zero; return result;
     } finally { if (type != IntPtr.Zero) Marshal.Release(type); }
   }
@@ -85,10 +85,14 @@ internal static class MftEncoderProbe {
       Check(Slot<CurrentTypeFn>(transform, 17)(transform, 0, out current)); entry["currentInputType"] = DescribeType(current);
     } finally { foreach (IntPtr p in new IntPtr[] { current, input, output }) if (p != IntPtr.Zero) Marshal.Release(p); }
   }
+  // Buffer do codificador (bytes): pequeno = latência baixa; a captura de jogo aumenta pra
+  // o quadro-chave de 1080p não sair borrado.
+  internal static uint ApplicationHrdBytes=50000;
+  internal static uint InitialBitRate=4000000;
   internal static Dictionary<string,object> Execute(ulong luid,string mode,Action<D3D11ProbeDevice,IntPtr,Dictionary<string,object>,List<Action>> external=null,uint width=1280,uint height=720,D3D11ProbeDevice borrowedDevice=null,bool longGop=false) {
     bool started = false; IntPtr attributes = IntPtr.Zero, array = IntPtr.Zero; uint count = 0; D3D11ProbeDevice device = null;
     try {
-      if(!((width==1280&&height==720)||(width==640&&height==360)))throw new ArgumentException("unsupported encoder size");
+      if(!MftTextureEncodeProbe.SizeAllowed(width,height))throw new ArgumentException("unsupported encoder size");
       bool probeControls = mode == "--controls", probeConversion = mode == "--conversion";
       bool probeEncode = mode == "--encode";
       if(borrowedDevice==null){Check(MFStartup(0x20070,1));started=true;}else if(borrowedDevice.AdapterLuid!=luid.ToString("x16"))throw new InvalidOperationException("borrowed device adapter differs");
@@ -139,7 +143,7 @@ internal static class MftEncoderProbe {
                 if(mode=="external-sequence-hrd"){Dictionary<string,object> hrd=new Dictionary<string,object>();entry["hrdInitial"]=hrd;CodecProbeControls.SetHrdBuffer(transform,50000,hrd);}
                 if(MftTextureEncodeProbe.ApplicationMode){
                   Dictionary<string,object> hrd=new Dictionary<string,object>();entry["applicationHrd"]=hrd;
-                  try{CodecProbeControls.SetHrdBuffer(transform,50000,hrd);hrd["acceptedBeforeTypes"]=true;}
+                  try{CodecProbeControls.SetHrdBuffer(transform,ApplicationHrdBytes,hrd);hrd["acceptedBeforeTypes"]=true;}
                   catch(InvalidOperationException error){hrd["acceptedBeforeTypes"]=false;hrd["error"]=error.Message;}
                 }
                 if(longGop){Dictionary<string,object> gop=new Dictionary<string,object>();entry["gopBeforeTypes"]=gop;CodecProbeControls.ConfigureGopSize(transform,120,gop,true);}
@@ -148,7 +152,7 @@ internal static class MftEncoderProbe {
                 if(mode=="external-sequence"||mode=="external-sequence-hrd"){
                   Dictionary<string,object> controls=new Dictionary<string,object>();entry["lowLatencyAfterTypes"]=controls;CodecProbeControls.ApplyOrRead(transform,false,controls,false);
                   Dictionary<string,object> rates=CodecProbeControls.ReadRateState(transform);entry["rateStateAfterTypes"]=rates;if(mode=="external-sequence-hrd"){Dictionary<string,object> hrd=(Dictionary<string,object>)rates["hrdBufferBytes"];if(!hrd.ContainsKey("value")||Convert.ToUInt32(hrd["value"])!=50000)throw new InvalidOperationException("HRD buffer changed during type negotiation");}
-                  if(MftTextureEncodeProbe.ApplicationMode){Dictionary<string,object> hrd=(Dictionary<string,object>)rates["hrdBufferBytes"];entry["applicationHrdReadbackConfirmed"]=hrd.ContainsKey("value")&&Convert.ToUInt32(hrd["value"])==50000;}
+                  if(MftTextureEncodeProbe.ApplicationMode){Dictionary<string,object> hrd=(Dictionary<string,object>)rates["hrdBufferBytes"];entry["applicationHrdReadbackConfirmed"]=hrd.ContainsKey("value")&&Convert.ToUInt32(hrd["value"])==ApplicationHrdBytes;}
                 }
                 if(external!=null) external(device,transform,entry,afterShutdown);
                 if (probeConversion || probeEncode) {

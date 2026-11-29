@@ -1,9 +1,10 @@
 const assert=require('node:assert/strict'),{units}=require('./h264-slices');
 // RFC 6184 single-NAL/FU-A/STAP-A packetizer. Never aggregates across frames.
 class H264Packetizer{
-  constructor(ssrc,sequence=0,{aggregate=false}={}){assert.ok(Number.isInteger(ssrc)&&ssrc>0&&ssrc<=0xffffffff);assert.ok(Number.isInteger(sequence)&&sequence>=0&&sequence<=65535);assert.equal(typeof aggregate,'boolean');this.ssrc=ssrc;this.sequence=sequence;this.aggregate=aggregate;this.counts={frames:0,nals:0,packets:0,aggregationPackets:0,aggregationNals:0,rtpBytes:0,unaggregatedPackets:0,unaggregatedRtpBytes:0};}
+  // maxBytes/maxPackets: o motor da janela fica em 256 KB e 512 pacotes; a captura de jogo aceita quadros maiores.
+  constructor(ssrc,sequence=0,{aggregate=false,maxBytes=262144,maxPackets=512}={}){assert.ok(Number.isInteger(ssrc)&&ssrc>0&&ssrc<=0xffffffff);assert.ok(Number.isInteger(sequence)&&sequence>=0&&sequence<=65535);assert.equal(typeof aggregate,'boolean');assert.ok(Number.isInteger(maxBytes)&&maxBytes>=262144&&maxBytes<=8388608&&Number.isInteger(maxPackets)&&maxPackets>=512&&maxPackets<=8192);this.ssrc=ssrc;this.sequence=sequence;this.aggregate=aggregate;this.maxBytes=maxBytes;this.maxPackets=maxPackets;this.counts={frames:0,nals:0,packets:0,aggregationPackets:0,aggregationNals:0,rtpBytes:0,unaggregatedPackets:0,unaggregatedRtpBytes:0};}
   pack(bytes,timestamp){
-    assert.ok(Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=262144);assert.ok(Number.isInteger(timestamp)&&timestamp>=0&&timestamp<=0xffffffff);
+    assert.ok(Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=this.maxBytes);assert.ok(Number.isInteger(timestamp)&&timestamp>=0&&timestamp<=0xffffffff);
     const{nals}=units(bytes);for(const nal of nals)assert.ok(nal.length>0&&!(nal[0]&128)&&(nal[0]&31)>0&&(nal[0]&31)<24);
     this.lastIsKey=nals.some(n=>(n[0]&31)===5);
     const payloads=[];let group=[],groupBytes=1,aggregationPackets=0,aggregationNals=0;
@@ -19,7 +20,7 @@ class H264Packetizer{
         else for(let at=1;at<nal.length;at+=1098){const end=Math.min(at+1098,nal.length),p=Buffer.alloc(2+end-at);p[0]=(nal[0]&0xe0)|28;p[1]=(nal[0]&31)|(at===1?128:0)|(end===nal.length?64:0);nal.copy(p,2,at,end);payloads.push(p);}}
     }
     flush();
-    assert.ok(payloads.length>0&&payloads.length<=512);
+    assert.ok(payloads.length>0&&payloads.length<=this.maxPackets);
     this.counts.frames++;this.counts.nals+=nals.length;this.counts.packets+=payloads.length;this.counts.aggregationPackets+=aggregationPackets;this.counts.aggregationNals+=aggregationNals;this.counts.rtpBytes+=payloads.reduce((sum,p)=>sum+12+p.length,0);
     for(const nal of nals){const count=nal.length<=1100?1:Math.ceil((nal.length-1)/1098);this.counts.unaggregatedPackets+=count;this.counts.unaggregatedRtpBytes+=count*12+(count===1?nal.length:nal.length-1+count*2);}
     return payloads.map((p,i)=>{const b=Buffer.alloc(12+p.length);b[0]=128;b[1]=96|(i===payloads.length-1?128:0);b.writeUInt16BE(this.sequence,2);this.sequence=(this.sequence+1)&65535;b.writeUInt32BE(timestamp,4);b.writeUInt32BE(this.ssrc,8);p.copy(b,12);return b;});

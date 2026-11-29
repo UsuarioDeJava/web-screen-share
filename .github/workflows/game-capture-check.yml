@@ -1,0 +1,89 @@
+name: Game capture check
+
+# Captura de jogo no Windows do GitHub: compila o motor nativo, baixa o gancho do OBS
+# (conferido), abre um "jogo" D3D11 de teste e liga o gancho nele (textura e memória). Também
+# confere que um jogo da lista de bloqueio não recebe o gancho.
+on:
+  push:
+    branches:
+      - 'claude/**'
+    paths:
+      - desktop/native/**
+      - desktop/test/native/**
+      - scripts/build-wgc-encode-probe.ps1
+      - scripts/fetch-obs-capture.ps1
+      - .github/workflows/game-capture-check.yml
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build native workers
+        shell: pwsh
+        run: ./scripts/build-wgc-encode-probe.ps1 -OutputDirectory desktop/native/bin -Application
+
+      - name: OBS hook files
+        shell: pwsh
+        run: ./scripts/fetch-obs-capture.ps1 -OutputDirectory desktop/native/obs-capture
+
+      - name: Test game
+        shell: pwsh
+        run: |
+          $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+          & (Join-Path $framework 'csc.exe') /nologo /target:winexe /platform:x64 /optimize+ /out:desktop/native/bin/test-game.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll desktop/test/native/game-capture-test-game.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Compilação do jogo de teste falhou.' }
+          Copy-Item desktop/native/bin/test-game.exe desktop/native/bin/VALORANT-Win64-Shipping.exe
+
+      - name: Probe
+        shell: pwsh
+        run: |
+          $bin = (Resolve-Path desktop/native/bin).Path
+          $hook = (Resolve-Path desktop/native/obs-capture).Path
+          $worker = Join-Path $bin 'game-capture-worker.exe'
+          function Open-Game($name) {
+            $p = Start-Process -FilePath (Join-Path $bin $name) -ArgumentList 300 -PassThru
+            for ($i = 0; $i -lt 40 -and -not $p.MainWindowHandle.ToInt64(); $i++) { Start-Sleep -Milliseconds 250; $p.Refresh() }
+            if (-not $p.MainWindowHandle.ToInt64()) { throw "$name sem janela" }
+            Start-Sleep -Seconds 2
+            return $p
+          }
+          function Probe($hwnd, $extra) {
+            $arguments = @('--probe', "$hwnd", $hook) + $extra
+            $out = & $worker @arguments
+            $code = $LASTEXITCODE
+            Write-Host "--probe $extra -> $code"
+            $out | ForEach-Object { Write-Host $_ }
+            $json = $out | Select-Object -Last 1
+            return @{ code = $code; report = ($json | ConvertFrom-Json) }
+          }
+          function Check-Color($pixel) {
+            $v = [Convert]::ToUInt32($pixel, 16)
+            $r = ($v -shr 16) -band 255; $g = ($v -shr 8) -band 255; $b = $v -band 255
+            if ([Math]::Abs($r - 0x33) -gt 2 -or [Math]::Abs($g - 0x66) -gt 2 -or [Math]::Abs($b - 0x99) -gt 2) { throw "Cor errada no meio: $pixel" }
+          }
+          $game = Open-Game 'test-game.exe'
+          try {
+            $hwnd = $game.MainWindowHandle.ToInt64()
+            # Textura compartilhada (o gancho carrega agora), depois pela memória (gancho já carregado).
+            $first = Probe $hwnd @()
+            if ($first.code -ne 0 -or -not $first.report.ok) { throw 'O gancho não ligou (textura).' }
+            Check-Color $first.report.pixel
+            $second = Probe $hwnd @('--memory')
+            if ($second.code -ne 0 -or -not $second.report.ok) { throw 'O gancho não ligou de novo (memória).' }
+            if (-not $second.report.game.existingHook) { throw 'A segunda vez devia reaproveitar o gancho.' }
+            Check-Color $second.report.pixel
+          } finally { Stop-Process -Id $game.Id -Force -ErrorAction SilentlyContinue }
+          # Lista de bloqueio: nem tenta (código 3, etapa "blocked").
+          $blocked = Open-Game 'VALORANT-Win64-Shipping.exe'
+          try {
+            $result = Probe $blocked.MainWindowHandle.ToInt64() @()
+            if ($result.code -ne 3 -or $result.report.stage -ne 'blocked') { throw 'O jogo bloqueado recebeu o gancho.' }
+          } finally { Stop-Process -Id $blocked.Id -Force -ErrorAction SilentlyContinue }
+          Write-Host 'Captura de jogo: ok'

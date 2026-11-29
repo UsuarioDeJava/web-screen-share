@@ -10,6 +10,7 @@ local-server/*.log
 # Contas e configurações do servidor rodando local (fora do container)
 data/
 desktop/native/bin/
+desktop/native/obs-capture/
 
 # Arquivos de investigação, testes e documentação histórica organizados fora do app
 /testes/

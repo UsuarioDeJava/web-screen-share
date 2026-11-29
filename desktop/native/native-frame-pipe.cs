@@ -8,6 +8,8 @@ using System.Threading;
 // IPC privado do worker: um access unit por vez, ACK por sequência.
 // Nunca descarta P-frames silenciosamente; consumidor parado encerra a sessão.
 internal sealed class NativeFramePipe {
+  // Limites (o motor da janela usa os padrões; a captura de jogo sobe pra 1080p+ e mais taxa).
+  internal static int MaxPayloadBytes=262144;internal static uint MaxBitRate=4000000;
   private readonly Stream output=Console.OpenStandardOutput(),input=Console.OpenStandardInput();
   internal bool Continuous;private readonly Queue<long> keyTimes=new Queue<long>();
   private uint sequence;private bool faulted;private int acknowledged;private Task pending;
@@ -22,7 +24,7 @@ internal sealed class NativeFramePipe {
   internal NativeFramePipe(bool feedbackEnabled=false,Func<Dictionary<string,object>> requester=null,Func<uint,Dictionary<string,object>> rateChanger=null,Action drainer=null,int segmentId=-1,int maximumRateChanges=8,bool prepareNextEncoder=false){if(maximumRateChanges!=8&&maximumRateChanges!=48)throw new ArgumentException("invalid rate budget");rateChangeBudget=maximumRateChanges;if(segmentId< -1||segmentId>15||segmentId>=0&&drainer==null||prepareNextEncoder&&segmentId<0)throw new ArgumentException("invalid native segment");prepareNext=prepareNextEncoder;segment=segmentId;feedback=feedbackEnabled;requestKeyFrame=requester;changeBitRate=rateChanger;requestDrain=drainer;if(rateChanger!=null&&!feedbackEnabled||drainer!=null&&rateChanger==null)throw new ArgumentException("invalid native feedback configuration");}
   internal void Send(byte[] payload,Dictionary<string,object> packet){
     if(faulted)throw new InvalidOperationException("native pipe already faulted");
-    if(!BitConverter.IsLittleEndian || payload.Length<1 || payload.Length>262144)throw new InvalidOperationException("invalid native frame payload");
+    if(!BitConverter.IsLittleEndian || payload.Length<1 || payload.Length>MaxPayloadBytes)throw new InvalidOperationException("invalid native frame payload");
     // Stream de bytes com um único produtor/ACK: o parser já admite fragmentação.
     // A closure mantém payload vivo inclusive se a escrita ficar bloqueada após timeout.
     byte[] frame=new byte[scatterWrite?32:32+payload.Length];
@@ -43,7 +45,7 @@ internal sealed class NativeFramePipe {
         while(at<ack.Length){int read=input.Read(ack,at,ack.Length-at);if(read==0)throw new EndOfStreamException("native frame ACK pipe ended");at+=read;}
         if(BitConverter.ToUInt32(ack,0)!=expected)throw new InvalidDataException("native frame ACK sequence differs");
         if(feedback){flags=BitConverter.ToUInt32(ack,4);uint allowed=requestDrain!=null?7u:changeBitRate!=null?3u:1u;if((flags&~allowed)!=0)throw new InvalidDataException("unsupported native feedback flags");}
-        if(changeBitRate!=null){bitRate=BitConverter.ToUInt32(ack,8);bool needsRate=(flags&2u)!=0||prepareNext&&(flags&4u)!=0;if(needsRate?bitRate<64000||bitRate>4000000:bitRate!=0)throw new InvalidDataException("invalid native feedback bitrate");if(prepareNext&&(flags&6u)==6u)throw new InvalidDataException("ambiguous native drain rate");}
+        if(changeBitRate!=null){bitRate=BitConverter.ToUInt32(ack,8);bool needsRate=(flags&2u)!=0||prepareNext&&(flags&4u)!=0;if(needsRate?bitRate<64000||bitRate>MaxBitRate:bitRate!=0)throw new InvalidDataException("invalid native feedback bitrate");if(prepareNext&&(flags&6u)==6u)throw new InvalidDataException("ambiguous native drain rate");}
       });
       if(!pending.Wait(sequence==0?1000:250))throw new TimeoutException("native frame pipe ACK deadline");
       if((flags&2u)!=0){

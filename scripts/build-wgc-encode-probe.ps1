@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$OutputDirectory,[switch]$TestCadence,[switch]$TestPipe,[switch]$Application)
+param([Parameter(Mandatory=$true)][string]$OutputDirectory,[switch]$TestCadence,[switch]$TestPipe,[switch]$Application,[switch]$GameCapture)
 $ErrorActionPreference='Stop'
 $framework=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $metadata=Join-Path $env:WINDIR 'System32\WinMetadata'
@@ -16,6 +16,14 @@ $references+=@('Windows.Foundation.winmd','Windows.Graphics.winmd') | ForEach-Ob
 & (Join-Path $framework 'csc.exe') /nologo /target:exe /platform:x64 /optimize+ ('/main:'+$entry) ('/out:'+$output) $references $sources
 if ($LASTEXITCODE -ne 0) { throw 'Compilação do probe WGC/encoder falhou.' }
 Get-Item -LiteralPath $output | Select-Object FullName,Length
+# Captura de jogo (gancho do OBS): o mesmo codificador, com a imagem vinda do jogo.
+if ($Application -or $GameCapture) {
+  $gameOutput=Join-Path (Resolve-Path -LiteralPath $OutputDirectory).Path 'game-capture-worker.exe'
+  $gameSources=@($sources | Where-Object { $_ -notlike '*native-video-worker.cs' })+(@('obs-game-hook.cs','game-compatibility.cs','game-capture-source.cs','game-capture-worker.cs') | ForEach-Object { Join-Path $PSScriptRoot ('..\desktop\native\'+$_) })
+  & (Join-Path $framework 'csc.exe') /nologo /target:exe /platform:x64 /optimize+ /main:GameCaptureWorker ('/out:'+$gameOutput) $references $gameSources
+  if ($LASTEXITCODE -ne 0) { throw 'Compilação da captura de jogo falhou.' }
+  Get-Item -LiteralPath $gameOutput | Select-Object FullName,Length
+}
 if ($TestCadence) {
   $cadenceOutput=Join-Path (Resolve-Path -LiteralPath $OutputDirectory).Path 'frame-cadence-test.exe'
   $cadenceSources=@('frame-cadence.cs','frame-cadence-test.cs') | ForEach-Object { if ($_ -eq 'frame-cadence-test.cs') { Join-Path $PSScriptRoot '..\desktop\test\native\frame-cadence-test.cs' } else { Join-Path $PSScriptRoot ('..\desktop\native\'+$_) } }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 internal static class CodecProbeControls {
+  internal static uint MaxBitRate=4000000; // a captura de jogo sobe (1080p60)
   // VARIANT x64 inclui a união de dois ponteiros de VT_RECORD (24 bytes).
   [StructLayout(LayoutKind.Explicit, Size=24)] private struct Variant {
     [FieldOffset(0)] public ushort type;
@@ -29,7 +30,7 @@ internal static class CodecProbeControls {
     }finally{if(api!=IntPtr.Zero)Marshal.Release(api);}
   }
   internal static Dictionary<string,object> SetBitRate(IntPtr transform,uint bitsPerSecond){
-    if(bitsPerSecond<64000 || bitsPerSecond>4000000)throw new ArgumentOutOfRangeException("bitsPerSecond");
+    if(bitsPerSecond<64000 || bitsPerSecond>MaxBitRate)throw new ArgumentOutOfRangeException("bitsPerSecond");
     IntPtr api=IntPtr.Zero;Variant value=new Variant(),current=new Variant();
     try{
       Guid iid=new Guid("901db4c7-31ce-41a2-85dc-8fa0bf41b8da");Marshal.ThrowExceptionForHR(Marshal.QueryInterface(transform,ref iid,out api));

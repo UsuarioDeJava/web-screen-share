@@ -9,6 +9,12 @@ using System.Threading;
 // Polling limitado só neste harness de teste.
 internal static class MftTextureEncodeProbe {
   internal static bool ApplicationMode;
+  // Captura de jogo: qualquer tamanho par de saída (até 4K), não só 1280x720/640x360.
+  internal static bool AnyOutputSize;
+  internal static bool SizeAllowed(uint width,uint height){
+    if((width==1280&&height==720)||(width==640&&height==360))return true;
+    return AnyOutputSize&&width%2==0&&height%2==0&&width>=320&&height>=180&&width<=3840&&height<=2160;
+  }
   [StructLayout(LayoutKind.Sequential)] private struct OutputInfo { public uint flags, size, alignment; }
   [StructLayout(LayoutKind.Sequential)] private struct OutputData { public uint stream; public IntPtr sample; public uint status; public IntPtr events; }
   [DllImport("mfplat.dll")] private static extern int MFCreateDXGISurfaceBuffer(ref Guid iid, IntPtr surface, uint subresource, [MarshalAs(UnmanagedType.Bool)] bool bottomUp, out IntPtr buffer);
@@ -82,7 +88,7 @@ internal static class MftTextureEncodeProbe {
       if(count==1)Check(Slot<BufferAtFn>(sample,40)(sample,0,out buffer),"GetBufferByIndex(encoded)");
       else Check(Slot<BufferFn>(sample,41)(sample,out buffer),"ConvertToContiguousBuffer(encoded)");
       IntPtr bytes; uint capacity,length; Check(Slot<LockFn>(buffer,3)(buffer,out bytes,out capacity,out length),"Lock(encoded)"); locked=true;
-      if(bytes==IntPtr.Zero || length==0 || length>262144 || length>capacity) throw new InvalidOperationException("invalid encoded output size");
+      if(bytes==IntPtr.Zero || length==0 || length>NativeFramePipe.MaxPayloadBytes || length>capacity) throw new InvalidOperationException("invalid encoded output size");
       byte[] copy=new byte[(int)length]; Marshal.Copy(bytes,copy,0,copy.Length);
       encoded=copy;
       Dictionary<string,object> packet=new Dictionary<string,object>();
