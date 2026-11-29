@@ -10,7 +10,7 @@ using System.Threading;
 internal static class MftTextureEncodeProbe {
   internal static bool ApplicationMode;
   // Captura de jogo: qualquer tamanho par de saída (até 4K), não só 1280x720/640x360.
-  internal static bool AnyOutputSize;
+  internal static bool AnyOutputSize = false;
   internal static bool SizeAllowed(uint width,uint height){
     if((width==1280&&height==720)||(width==640&&height==360))return true;
     return AnyOutputSize&&width%2==0&&height%2==0&&width>=320&&height>=180&&width<=3840&&height<=2160;

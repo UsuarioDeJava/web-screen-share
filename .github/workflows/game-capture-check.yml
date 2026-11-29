@@ -37,7 +37,7 @@ jobs:
         shell: pwsh
         run: |
           $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
-          & (Join-Path $framework 'csc.exe') /nologo /target:winexe /platform:x64 /optimize+ /out:desktop/native/bin/test-game.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll desktop/test/native/game-capture-test-game.cs
+          & (Join-Path $framework 'csc.exe') /nologo /target:winexe /platform:x64 /optimize+ /out:desktop\native\bin\test-game.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll desktop\test\native\game-capture-test-game.cs
           if ($LASTEXITCODE -ne 0) { throw 'Compilação do jogo de teste falhou.' }
           Copy-Item desktop/native/bin/test-game.exe desktop/native/bin/VALORANT-Win64-Shipping.exe
 
