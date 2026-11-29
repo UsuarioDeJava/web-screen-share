@@ -330,7 +330,7 @@ function createMainWindow() {
   webContents.on('did-start-navigation', (details) => {
     if (!details.isMainFrame || details.isSameDocument) return;
     gameCapture.stop();obsLocal.stop();cameraLocal.close();nativeVideo.stop();
-    gamePage = false; gameFallback = null;
+    gamePage = false; nativeFallback = null;
     lastInputBatch.delete(webContents);
     updates.pageGone();
     roomSettings?.cancel();
@@ -496,6 +496,7 @@ function settingsState() {
     || pendingPreferences.hardwareAcceleration !== activePreferences.hardwareAcceleration;
   return {
     nativeVideo: nativeVideo.caps(),
+    nativeCapture: gameCapture.available(),
     server: config.pendingServer || config.server, activeServer: config.server,
     gamepadClientPath: path.join(app.getPath('userData'), 'gamepad', process.arch, 'ViGEmClient.dll'),
     preferences: pendingPreferences, active: activePreferences, restartRequired, log: activity.snapshot(), shortcuts: shortcutState(),
@@ -572,18 +573,20 @@ const cameraLocal=require('./camera-local').createCameraLocal({
   },
   onChange:()=>settingsPanel?.cameraChanged?.(),
 });
-// Captura de jogo (gancho do OBS): publica pelo mesmo repasse. gameChoice: a janela escolhida,
-// pra captura normal dela se o gancho não pegar (a sala pede de novo, sem abrir o seletor).
-// gamePage: a sala carregada sabe lidar com a captura de jogo (servidor novo).
-let gameChoice=null,gameFallback=null,gamePage=false;
+// Captura nativa (tela, janela e jogo pela placa): publica pelo mesmo repasse do OBS.
+// nativeChoice: o que foi escolhido, pra ir pela captura do navegador se não ligar (a sala
+// pede de novo, sem abrir o seletor). gamePage: a sala carregada sabe lidar com a captura
+// nativa (servidor novo).
+let nativeChoice=null,nativeFallback=null,gamePage=false;
 const gameCapture=require('./game-capture').createGameCapture({
   obs:obsLocal,
+  quality:()=>pendingPreferences.captureQuality,
   log:(message)=>log('stream',message,'info'),
   notify:(value)=>{
     // Deu certo nesse programa: na próxima, ele já aparece em Jogos (mesmo em janela).
-    if(value.type==='live' && gameChoice?.exePath && !gameList('notGameExes').includes(gameChoice.exePath.toLowerCase()) && !gameList('gameExes').includes(gameChoice.exePath.toLowerCase()))rememberGame(gameChoice.exePath,true);
-    if(value.type==='fallback' && gameChoice){gameFallback={choice:gameChoice,at:Date.now()};log('stream',`Captura de jogo não pegou (${value.stage||'?'}): ${value.error||''}. Usando a captura da janela.`,'warn');}
-    if(['fallback','ended','error','stopped'].includes(value.type))gameChoice=null;
+    if(value.type==='live' && nativeChoice?.exePath && !gameList('notGameExes').includes(nativeChoice.exePath.toLowerCase()) && !gameList('gameExes').includes(nativeChoice.exePath.toLowerCase()))rememberGame(nativeChoice.exePath,true);
+    if(value.type==='fallback' && nativeChoice){nativeFallback={choice:nativeChoice,at:Date.now()};log('stream',`Captura nativa não ligou (${value.stage||'?'}): ${value.error||''}. Usando a captura do navegador.`,'warn');}
+    if(['fallback','ended','error','stopped'].includes(value.type))nativeChoice=null;
     toPage('desktop:game-capture',value);
   },
 });
@@ -648,6 +651,15 @@ function pickSource(options = {}) {
   });
 }
 
+// O meio da tela em pixels de verdade (o worker acha o monitor por esse ponto).
+function screenCenter(display) {
+  if (!display) return null;
+  const b = display.bounds;
+  const dip = { x: b.x + Math.floor(b.width / 2), y: b.y + Math.floor(b.height / 2) };
+  const point = process.platform === 'win32' && screen.dipToScreenPoint ? screen.dipToScreenPoint(dip) : dip;
+  return { x: Math.round(point.x), y: Math.round(point.y) };
+}
+
 // "Tela 2 (2560×1440, principal)", em pixels de verdade (sem a escala do Windows).
 function displayLabel(display, displays) {
   const width = Math.round(display.size.width * display.scaleFactor);
@@ -664,8 +676,11 @@ function screenLabel(source, displays) {
 
 // Captura de jogo disponível neste seletor (app no Windows, sala do servidor novo, na sala).
 const gameOffered = () => Boolean(picker) && !picker.nativeWindow && gamePage && obsLocal.ready() && gameCapture.available();
-ipcMain.handle('picker:info', () => ({ systemAudio: SYSTEM_AUDIO && !picker?.nativeWindow, windowAudio: windowAudio.supported && !picker?.nativeWindow,
-  overlay: OVERLAY_SUPPORTED, nativeWindow: !!picker?.nativeWindow, gameCapture: gameOffered() }));
+// Tela e janela também pela captura nativa: precisa do som do PC sem o app (Windows 10 2004+);
+// o experimental "captura do navegador" volta pro jeito antigo.
+const nativeOffered = () => gameOffered() && windowAudio.supported && !pendingPreferences.browserCapture;
+ipcMain.handle('picker:info', () => ({ systemAudio: (SYSTEM_AUDIO || nativeOffered()) && !picker?.nativeWindow, windowAudio: windowAudio.supported && !picker?.nativeWindow,
+  overlay: OVERLAY_SUPPORTED, nativeWindow: !!picker?.nativeWindow, gameCapture: gameOffered(), nativeCapture: nativeOffered() }));
 
 // Janela ou jogo: o que o usuário marcou (pelo caminho do programa) vale mais que o reconhecido.
 const GAME_LIST_MAX = 200;
@@ -752,7 +767,7 @@ ipcMain.on('picker:choose', (event, choice) => {
   const game = kind === 'window' && !picker.nativeWindow && gameOffered() && picker.kinds.get(source.id) === 'game';
   const hwnd = /^window:(\d+):/.exec(source.id)?.[1];
   picker.finish({ source, kind, displayId: source.display_id, audio: Boolean(choice.audio), windowAudio: kind === 'window' && choice.windowAudio === true && !picker.nativeWindow,
-    gameCapture: game, exePath: game ? picker.games.get(hwnd)?.path || null : null });
+    gameCapture: game, native: game || nativeOffered(), exePath: game ? picker.games.get(hwnd)?.path || null : null });
 });
 
 ipcMain.on('picker:cancel', (event) => {
@@ -1656,31 +1671,37 @@ if (!app.requestSingleInstanceLock()) {
       const origin = request.securityOrigin || (request.frame ? request.frame.url : '');
       let choice = null;
       if (isServerUrl(origin)) {
-        // A captura de jogo não pegou: a mesma janela, na captura normal.
-        if (gameFallback && Date.now() - gameFallback.at < 60000) choice = gameFallback.choice;
+        // A captura nativa não ligou: a mesma tela ou janela, na captura do navegador.
+        if (nativeFallback && Date.now() - nativeFallback.at < 60000) choice = nativeFallback.choice;
         else choice = await pickSource();
-        gameFallback = null;
+        nativeFallback = null;
       }
       if (!choice || !mainWindow) {
         callback({});
         return;
       }
-      // Captura de jogo: o app publica sozinho (a sala recebe "started"); aqui não sai vídeo.
-      if (choice.gameCapture) {
+      const display = resolveCaptureDisplay(choice, screen.getAllDisplays());
+      picked = { kind: choice.kind, displayId: display ? String(display.id) : choice.displayId || null };
+      // Captura nativa (tela, janela, jogo): o app publica sozinho (a sala recebe "started");
+      // aqui não sai vídeo. Som: o do programa, ou o do PC menos o app (sem a voz da sala).
+      if (choice.native) {
+        const kind = choice.gameCapture ? 'game' : choice.kind;
         try {
-          const started = gameCapture.start({ sourceId: choice.source.id, name: choice.source.name, audio: choice.windowAudio });
-          gameChoice = { ...choice, gameCapture: false };
+          const busy = obsLocal.session();
+          if (busy && busy.source !== 'game') throw Error(busy.source === 'camera' ? 'A câmera do celular já está transmitindo.' : 'O OBS já está transmitindo.');
+          const sound = choice.windowAudio ? 'window' : choice.audio ? 'system' : null;
+          const started = gameCapture.start({ sourceId: choice.source.id, kind, point: kind === 'screen' ? screenCenter(display) : null,
+            name: kind === 'screen' ? 'a tela' : choice.source.name, sound });
+          nativeChoice = { ...choice, native: false, gameCapture: false };
           toPage('desktop:game-capture', { type: 'started', ...started });
         } catch (e) {
-          gameChoice = null;
-          gameFallback = { choice: { ...choice, gameCapture: false }, at: Date.now() };
-          toPage('desktop:game-capture', { type: 'fallback', error: e.message });
+          nativeChoice = null;
+          nativeFallback = { choice: { ...choice, native: false, gameCapture: false }, at: Date.now() };
+          toPage('desktop:game-capture', { type: 'fallback', kind, error: e.message });
         }
         callback({});
         return;
       }
-      const display = resolveCaptureDisplay(choice, screen.getAllDisplays());
-      picked = { kind: choice.kind, displayId: display ? String(display.id) : choice.displayId || null };
       const streams = { video: choice.source };
       if (choice.audio && SYSTEM_AUDIO) streams.audio = 'loopback';
       // "Só o som deste programa": o app pega o som do programa da janela e a sala troca o

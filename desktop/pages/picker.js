@@ -51,6 +51,9 @@ audioBox.addEventListener('change', () => renderAudio());
 function renderAudio() {
   const gameSound = gameOn() && info.windowAudio;
   audioPcLabel.hidden = gameSound;
+  // Pela captura nativa o som vai sem a voz da sala: sem eco, sem o aviso do fone.
+  const echo = audioPcLabel.querySelector('small');
+  if (echo) echo.hidden = Boolean(info.nativeCapture);
   audioGameLabel.hidden = !gameSound;
   // Sem o som da janela (Windows antigo), a captura de jogo vai sem som.
   audioRow.hidden = !info.systemAudio || (gameOn() && !info.windowAudio);

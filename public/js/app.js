@@ -140,7 +140,7 @@
   const users = new Map(); // id -> { id, name, sharing }
   let localStream = null;
   let localNative = null;
-  let localGame = null; // captura de jogo do app (gancho do OBS): { token, name, live }
+  let localGame = null; // captura nativa do app (tela, janela ou jogo pela placa): { token, name, kind, live }
   let nativeSnapshot = null;
   window.wssDesktop?.onNativeVideo?.(event => {
     if(!localNative || event.token!==localNative.token)return;
@@ -1386,37 +1386,46 @@
     else startSharing();
   });
 
-  // Captura de jogo (app no Windows): o app publica sozinho pelo repasse do OBS. Se o
-  // gancho não pegar, a mesma janela vai pela captura normal (o app não abre o seletor de novo).
+  // Captura nativa (app no Windows): tela, janela e jogo pela placa; o app publica sozinho
+  // pelo repasse do OBS. Se não ligar, vai pela captura do navegador (sem abrir o seletor de novo).
   function stopGameCapture() {
     const game = localGame;
     localGame = null;
     if (game) window.wssDesktop?.gameCaptureStop?.(game.token);
+    if (game?.live) stopDesktopOverlay();
     renderShareButton();
   }
   window.wssDesktop?.onGameCapture?.((value) => {
     if (!value || typeof value !== 'object') return;
     if (value.type === 'started') {
-      localGame = { token: value.token, name: value.name || '', live: false };
-      showToast('Ligando a captura de jogo…');
+      localGame = { token: value.token, name: value.name || '', kind: value.kind || 'game', live: false };
+      if (localGame.kind === 'game') showToast('Ligando a captura de jogo…');
       renderShareButton();
       return;
     }
     if (value.type === 'fallback' && (!value.token || localGame?.token === value.token)) {
+      const kind = value.kind || localGame?.kind || 'game';
       localGame = null;
       renderShareButton();
-      showToast(value.stage === 'encoder' ? 'A placa de vídeo não aceitou a captura de jogo: indo pela captura normal da janela.'
-        : 'A captura de jogo não pegou nesse jogo: indo pela captura normal da janela.', 8000);
+      showToast(kind === 'game'
+        ? (value.stage === 'encoder' ? 'A placa de vídeo não aceitou a captura de jogo: indo pela captura normal da janela.'
+          : 'A captura de jogo não pegou nesse jogo: indo pela captura normal da janela.')
+        : `${value.stage === 'encoder' ? 'A placa de vídeo não aceitou a captura' : 'A captura não ligou'}: indo pela captura do navegador.`, 8000);
       startSharing();
       return;
     }
     if (!localGame || value.token !== localGame.token) return;
-    if (value.type === 'live') { localGame.live = true; showToast('Captura de jogo ao vivo.'); }
-    else if (['ended', 'error', 'stopped'].includes(value.type)) {
+    if (value.type === 'live') {
+      localGame.live = true;
+      if (localGame.kind === 'game') showToast('Captura de jogo ao vivo.');
+      startDesktopOverlay();
+    } else if (['ended', 'error', 'stopped'].includes(value.type)) {
+      const { kind, live } = localGame;
       localGame = null;
+      if (live) stopDesktopOverlay();
       renderShareButton();
-      if (value.type === 'ended') showToast('O jogo fechou: transmissão encerrada.');
-      else if (value.type === 'error') showToast(`Captura de jogo parou: ${value.error || 'erro'}`, 8000);
+      if (value.type === 'ended') showToast(kind === 'game' ? 'O jogo fechou: transmissão encerrada.' : kind === 'window' ? 'A janela fechou: transmissão encerrada.' : 'Transmissão encerrada.');
+      else if (value.type === 'error') showToast(`A transmissão parou: ${value.error || 'erro'}`, 8000);
     }
   });
 
@@ -4610,7 +4619,7 @@
   function startDesktopOverlay() {
     if (!desktop) return;
     desktop.sharing(true).then((result) => {
-      desktopOverlay = Boolean(result && result.overlay) && Boolean(localStream);
+      desktopOverlay = Boolean(result && result.overlay) && Boolean(localStream || localGame?.live);
       renderSelfTile();
       checkControlTargets();
     }).catch(() => {});
@@ -4624,7 +4633,7 @@
 
   if (desktop && typeof desktop.onOverlayState === 'function') {
     desktop.onOverlayState((state) => {
-      desktopOverlay = Boolean(localStream && state.share);
+      desktopOverlay = Boolean((localStream || localGame?.live) && state.share);
       obsOverlay = Boolean(obsOverlayWanted && state.obs);
       renderSelfTile();
       renderObsOverlayTag();
@@ -6141,7 +6150,8 @@
   // camada ligada (é ela que sabe em qual monitor cada ponto cai).
   function myControlStream() {
     if (desktopOverlay && localStream && me) return me.id;
-    if (obsOverlay || localObsEndpoint) return myObsStreamId();
+    // Captura nativa: a transmissão sai pelo repasse (como a do OBS), com a camada na tela.
+    if (obsOverlay || localObsEndpoint || (desktopOverlay && localGame?.live)) return myObsStreamId();
     return null;
   }
 
@@ -6237,7 +6247,7 @@
   function grantControl(user, done = () => {}, devices = { keyboard: true, mouse: true, gamepad: false }) {
     const stream = myControlStream();
     if (!stream) return done({ error: 'Não há transmissão disponível para controle.' });
-    if(stream===myObsStreamId() && !obsOverlay && (devices.keyboard || devices.mouse))
+    if(stream===myObsStreamId() && !obsOverlay && !(desktopOverlay && localGame?.live) && (devices.keyboard || devices.mouse))
       return done({error:'Ative as marcações para liberar teclado ou mouse. O gamepad pode ser liberado sozinho.'});
     const protocol = desktop?.controlReset && desktop?.controlPulse ? 1 : 0;
     socket.emit('control:grant', { stream, to: user.id, devices, protocol }, (res) => {

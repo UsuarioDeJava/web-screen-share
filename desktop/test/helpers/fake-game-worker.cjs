@@ -7,7 +7,8 @@ const fs = require('node:fs');
 const args = process.argv.slice(2);
 const report = { fake: true, args, frames: 0, keyRequests: 0 };
 const done = (code, extra = {}) => { process.stderr.write(JSON.stringify({ ...report, ...extra }) + '\n'); process.exit(code); };
-if (args[0] !== '--run' || args.length !== 8 || Number(args[2]) !== process.ppid) done(1, { error: 'invalid game capture invocation' });
+if (args[0] !== '--run' || args.length !== 8 || Number(args[2]) !== process.ppid
+  || !/^(?:(?:game|window):\d+|screen:-?\d+,-?\d+)$/.test(args[1])) done(1, { error: 'invalid game capture invocation' });
 if (process.env.WSS_FAKE_GAME_FAIL === 'hook') setTimeout(() => done(3, { error: 'O gancho não carregou no jogo (anti-cheat ou permissão).', stage: 'load', fallback: true }), 300);
 else {
   const bytes = fs.readFileSync(process.env.WSS_FAKE_GAME_H264);

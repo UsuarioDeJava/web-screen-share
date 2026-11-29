@@ -6,7 +6,7 @@ let initialized = false;
 let pendingRestart = false;
 let dirty = false;
 let savedForm, runtime, saving=false;
-const preferenceFields=['server','fullscreen','hardware','overlay','visual-mode','native-video','logging','log-limit'];
+const preferenceFields=['server','fullscreen','hardware','overlay','visual-mode','capture-quality','browser-capture','logging','log-limit'];
 function formValues(){
   return Object.fromEntries(preferenceFields.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value]));
 }
@@ -19,7 +19,7 @@ function updateSaveActions(){
   if(!savedForm)return;
   const values=formValues(), changed=preferenceFields.filter(id=>values[id]!==savedForm[id]);
   dirty=changed.length>0;
-  for(const [id,show] of [['app-save',dirty],['server-save',changed.includes('server')],['log-save',changed.some(k=>k==='logging'||k==='log-limit')],['native-video-save',changed.includes('native-video')]]){
+  for(const [id,show] of [['app-save',dirty],['server-save',changed.includes('server')],['log-save',changed.some(k=>k==='logging'||k==='log-limit')],['browser-capture-save',changed.includes('browser-capture')]]){
     const button=$(id);
     button.hidden=!show;button.disabled=saving;
     button.textContent=needsRestart(values)?'Salvar e reiniciar':'Salvar';
@@ -166,12 +166,14 @@ async function load() {
     $('hardware').checked = value.preferences.hardwareAcceleration;
     $('overlay').checked = value.preferences.overlay;
     $('visual-mode').value = value.preferences.visualMode || 'normal';
-    $('native-video').checked = value.preferences.nativeVideo === true;
-    $('native-video').disabled = !value.nativeVideo?.available;
+    $('capture-quality').value = value.preferences.captureQuality || '1080p60';
+    $('browser-capture').checked = value.preferences.browserCapture === true;
     $('logging').checked = value.preferences.logging;
     $('log-limit').value = value.preferences.logLimit;
     savedForm=formValues();
   }
+  // Captura nativa (tela, janela e jogo pela placa): só no app do Windows.
+  $('capture-card').hidden = $('browser-capture-card').hidden = !value.nativeCapture;
   // Os modos "sem bordas" e "vídeo ampliado na janela" só existem no Windows.
   const windows = /^win32/.test(value.environment.platform);
   $('gamepad-install').hidden = value.environment.platform !== 'win32 x64';
@@ -242,7 +244,7 @@ $('settings-form').addEventListener('submit', async (event) => {
       fullscreen: $('fullscreen').value, hardwareAcceleration: $('hardware').checked,
       overlay: $('overlay').checked, logging: $('logging').checked, logLimit: Number($('log-limit').value),
       visualMode: $('visual-mode').value,
-      nativeVideo: $('native-video').checked,
+      captureQuality: $('capture-quality').value, browserCapture: $('browser-capture').checked,
     } });
     if (!result.ok) throw new Error(result.error);
     dirty = false;

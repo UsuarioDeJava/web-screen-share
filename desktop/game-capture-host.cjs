@@ -1,5 +1,5 @@
-// Processo da captura de jogo (ELECTRON_RUN_AS_NODE). Roda o game-capture-worker.exe (gancho do
-// OBS + codificador H.264 da placa), empacota em RTP e publica pelo repasse local do OBS
+// Processo da captura nativa (ELECTRON_RUN_AS_NODE). Roda o game-capture-worker.exe (jogo pelo
+// gancho do OBS, janela ou tela pela WGC + codificador H.264 da placa), empacota em RTP e publica pelo repasse local do OBS
 // (obs-local.js), que leva pra sala no ritmo e com reenvio. O som (Opus, já codificado pelo
 // app) chega por mensagem; sem som, vai silêncio (o servidor espera as duas trilhas).
 // Mensagens do app: initialize, answer, audio, stop. Pro app: offer, connected, live,
@@ -97,7 +97,7 @@ function keyAllowed(now){
 function worker(){
   parser=new NativeFrameParser({version:4,maxPayload:MAX_FRAME});
   stderr='';drainSent=false;
-  const args=['--run',config.hwnd,String(process.pid),config.hookDir,String(config.fps),String(config.maxWidth),String(config.maxHeight),String(config.bitrate)];
+  const args=['--run',config.source,String(process.pid),config.hookDir,String(config.fps),String(config.maxWidth),String(config.maxHeight),String(config.bitrate)];
   const proc=child=spawn(config.executable,args,{windowsHide:true,env:{...process.env,WSS_NATIVE_STOP_EVENT:stopEvent.name},stdio:['pipe','pipe','pipe']});
   proc.stderr.on('data',bytes=>{stderr=(stderr+bytes.toString()).slice(-262144);});
   proc.stdin.on('error',()=>{});
@@ -138,17 +138,18 @@ function worker(){
     try{report=JSON.parse(stderr.trim().split('\n').at(-1));}catch{}
     lastReport=report;
     if(closing){post({type:'stopped',frames,restarts,report});finish(0);return;}
-    // O jogo mudou de tamanho (ou de tela cheia pra janela): liga de novo, mesma publicação.
+    // Mudou de tamanho (o jogo, de tela cheia pra janela; a janela): liga de novo, mesma publicação.
     if(code===EXIT_RESIZED && restarts<20){restarts++;needKey=true;post({type:'restarting',report});worker();return;}
-    // Nunca saiu imagem: o gancho não pegou nesse jogo (ou não tem codificador da placa).
-    if(received===0 && code!==0){post({type:'fallback',error:report?.error||'A captura de jogo não ligou.',stage:report?.stage||null,report});closing=true;finish(0);return;}
+    // Nunca saiu imagem: não deu pra capturar (ou não tem codificador da placa).
+    if(received===0 && code!==0){post({type:'fallback',error:report?.error||'A captura não ligou.',stage:report?.stage||null,report});closing=true;finish(0);return;}
     if(code===0){post({type:'ended',report});closing=true;finish(0);return;}
-    post({type:'error',error:report?.error||'A captura de jogo parou.',report});closing=true;finish(1);
+    post({type:'error',error:report?.error||'A captura parou.',report});closing=true;finish(1);
   });
 }
 
 function initialize(value){
   if(config)throw Error('Já iniciou.');
+  if(!/^(?:(?:game|window):\d+|screen:-?\d+,-?\d+)$/.test(String(value.source||'')))throw Error('Fonte inválida.');
   config=value;
   // Fora do Windows (só nos testes, com o worker de mentira): parar = SIGTERM.
   stopEvent=process.platform==='win32'?createStopEvent():{name:'Local\\WSS-Native-Stop-test',signal(){child?.kill('SIGTERM');},close(){}};

@@ -1,7 +1,8 @@
-// Captura de jogo (Windows): o gancho do OBS pega a imagem na hora em que o jogo desenha, até
-// em tela cheia exclusiva. Liga o processo game-capture-host.cjs, o som só do jogo (Opus,
-// codificado numa janela escondida) e publica pelo repasse local do OBS (obs-local.js).
-// Se o gancho não pegar, avisa a sala (fallback) pra usar a captura normal da janela.
+// Captura nativa (Windows): jogo pelo gancho do OBS (pega a imagem na hora em que o jogo
+// desenha, até em tela cheia exclusiva), janela e tela pela Windows Graphics Capture. Liga o
+// processo game-capture-host.cjs, o som (do programa, ou do PC menos o app; Opus, codificado
+// numa janela escondida) e publica pelo repasse local do OBS (obs-local.js).
+// Se não ligar, avisa a sala (fallback) pra usar a captura do navegador.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -10,9 +11,17 @@ const { BrowserWindow, ipcMain } = require('electron');
 const { createWindowAudio } = require('./window-audio');
 
 const unpacked = (p) => p.replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
-const FPS = 60, MAX_WIDTH = 1920, MAX_HEIGHT = 1080, BITRATE = 8_000_000;
+// Qualidade da transmissão (Configurações > Aplicativo), a mesma pra todo mundo que assiste.
+const QUALITIES = {
+  '1440p60': { fps: 60, maxWidth: 2560, maxHeight: 1440, bitrate: 14_000_000 },
+  '1080p60': { fps: 60, maxWidth: 1920, maxHeight: 1080, bitrate: 8_000_000 },
+  '1080p30': { fps: 30, maxWidth: 1920, maxHeight: 1080, bitrate: 5_000_000 },
+  '720p60': { fps: 60, maxWidth: 1280, maxHeight: 720, bitrate: 5_000_000 },
+  '720p30': { fps: 30, maxWidth: 1280, maxHeight: 720, bitrate: 2_500_000 },
+};
+const DEFAULT_QUALITY = '1080p60';
 
-function createGameCapture({ obs, notify, log = () => {},
+function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAULT_QUALITY,
   executable = unpacked(path.join(__dirname, 'native/bin/game-capture-worker.exe')),
   hookDir = unpacked(path.join(__dirname, 'native/obs-capture')) }) {
   let active = null;
@@ -26,8 +35,8 @@ function createGameCapture({ obs, notify, log = () => {},
       && fs.existsSync(path.join(hookDir, 'graphics-hook64.dll')) && fs.existsSync(path.join(hookDir, 'inject-helper64.exe'));
   }
 
-  // Som do jogo: o som da janela (processo do jogo) vira Opus na janela escondida.
-  function startAudio(row, sourceId) {
+  // Som: o da janela (processo do programa) ou o do PC menos o app vira Opus na janela escondida.
+  function startAudio(row, sound) {
     const win = new BrowserWindow({ show: false, width: 200, height: 100, webPreferences: {
       preload: path.join(__dirname, 'game-audio-preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
     row.audioWin = win;
@@ -36,12 +45,12 @@ function createGameCapture({ obs, notify, log = () => {},
       log: (message) => log(message),
     });
     win.loadFile(path.join(__dirname, 'pages/game-audio.html')).then(async () => {
-      if (active !== row || !row.audio.start(sourceId)) return;
+      if (active !== row || !(sound.system ? row.audio.startSystem() : row.audio.start(sound.window))) return;
       const status = await row.audio.status();
       if (active !== row || win.isDestroyed()) return;
-      if (!status.ok) { log(`Captura de jogo sem o som do jogo: ${status.error || 'indisponível'}`); return; }
+      if (!status.ok) { log(`Captura nativa sem som: ${status.error || 'indisponível'}`); return; }
       win.webContents.send('game-audio:start', { rate: status.rate, channels: status.channels });
-    }).catch((e) => log(`Captura de jogo sem o som do jogo: ${e.message}`));
+    }).catch((e) => log(`Captura nativa sem som: ${e.message}`));
   }
 
   ipcMain.on('game-audio:ready', (event) => {
@@ -54,7 +63,7 @@ function createGameCapture({ obs, notify, log = () => {},
     if (packets.length) row.child.send({ type: 'audio', packets }, () => {});
   });
   ipcMain.on('game-audio:error', (event, error) => {
-    if (active?.audioWin?.webContents === event.sender) log(`Captura de jogo: codificador de som falhou (${String(error).slice(0, 200)})`);
+    if (active?.audioWin?.webContents === event.sender) log(`Captura nativa: codificador de som falhou (${String(error).slice(0, 200)})`);
   });
 
   function cleanup(row) {
@@ -67,28 +76,41 @@ function createGameCapture({ obs, notify, log = () => {},
     if (active === row) active = null;
   }
 
-  // sourceId: "window:<hwnd>:0" do seletor. audio: levar o som só do jogo.
-  function start({ sourceId, name, audio }) {
-    const match = /^window:(\d+):/.exec(String(sourceId || ''));
-    if (!match) throw Error('Escolha uma janela pra captura de jogo.');
-    if (!available()) throw Error('Captura de jogo indisponível neste app.');
+  // kind: game | window (sourceId "window:<hwnd>:0" do seletor) | screen (point: o centro da
+  // tela, em pixels de verdade). sound: 'window' (o som do programa), 'system' (o do PC menos o
+  // app) ou nada.
+  function start({ sourceId, kind = 'game', point = null, name, sound = null }) {
+    let source;
+    if (kind === 'screen') {
+      if (!point || !Number.isSafeInteger(point.x) || !Number.isSafeInteger(point.y)) throw Error('A tela não foi encontrada.');
+      source = `screen:${point.x},${point.y}`;
+    } else {
+      const match = /^window:(\d+):/.exec(String(sourceId || ''));
+      if (!match || !['game', 'window'].includes(kind)) throw Error('Escolha uma janela.');
+      source = `${kind}:${match[1]}`;
+    }
+    if (!available()) throw Error('Captura nativa indisponível neste app.');
     if (!obs.ready()) throw Error('Entre na sala pra transmitir.');
+    const settings = QUALITIES[quality()] || QUALITIES[DEFAULT_QUALITY];
     stop();
     const child = fork(path.join(__dirname, 'game-capture-host.cjs'), [], {
       execPath: process.execPath, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
       windowsHide: true, stdio: ['ignore', 'ignore', 'pipe', 'ipc'], serialization: 'advanced' });
-    const row = { child, token: crypto.randomUUID(), name: String(name || ''), sourceId, session: null, cleaned: false };
+    const row = { child, token: crypto.randomUUID(), name: String(name || ''), kind, sourceId, session: null, cleaned: false };
     active = row;
     const tell = (value) => notify({ ...value, token: row.token });
     let stderr = '';
     child.stderr.on('data', (b) => { stderr = (stderr + b).slice(-4096); });
     child.on('error', (e) => { if (!row.cleaned) { tell({ type: 'error', error: e.message }); cleanup(row); } });
     child.on('exit', (code) => {
-      if (!row.cleaned && !row.done) tell({ type: 'error', error: 'A captura de jogo parou.' + (stderr ? ' ' + stderr.trim().split('\n').at(-1).slice(0, 200) : '') });
+      if (!row.cleaned && !row.done) tell({ type: 'error', error: 'A captura parou.' + (stderr ? ' ' + stderr.trim().split('\n').at(-1).slice(0, 200) : '') });
       cleanup(row);
     });
     child.on('message', async (msg) => {
-      if (!msg || typeof msg !== 'object' || row.cleaned) return;
+      if (!msg || typeof msg !== 'object') return;
+      // O relatório do worker vai pro log mesmo depois de parar (é o que diz o que aconteceu).
+      if (msg.report) log(`Captura nativa, ${kind} (${msg.type}): ${JSON.stringify(msg.report).slice(0, 4000)}`);
+      if (row.cleaned) return;
       if (msg.type === 'offer') {
         try {
           const started = await obs.game(String(msg.sdp || ''));
@@ -99,7 +121,6 @@ function createGameCapture({ obs, notify, log = () => {},
         } catch (e) { row.done = true; tell({ type: 'error', error: e.message }); stop(); }
         return;
       }
-      if (msg.report) log(`Captura de jogo (${msg.type}): ${JSON.stringify(msg.report).slice(0, 4000)}`);
       if (msg.type === 'live') tell({ type: 'live' });
       else if (msg.type === 'restarting') tell({ type: 'restarting' });
       else if (['fallback', 'ended', 'error', 'stopped'].includes(msg.type)) {
@@ -108,9 +129,10 @@ function createGameCapture({ obs, notify, log = () => {},
         cleanup(row);
       }
     });
-    child.send({ type: 'initialize', executable, hookDir, hwnd: match[1], fps: FPS, maxWidth: MAX_WIDTH, maxHeight: MAX_HEIGHT, bitrate: BITRATE });
-    if (audio) startAudio(row, sourceId);
-    return { token: row.token, name: row.name };
+    child.send({ type: 'initialize', executable, hookDir, source, ...settings });
+    if (sound === 'window' && kind !== 'screen') startAudio(row, { window: sourceId });
+    else if (sound === 'system') startAudio(row, { system: true });
+    return { token: row.token, name: row.name, kind };
   }
 
   function stop(token) {
@@ -151,7 +173,7 @@ function createGameCapture({ obs, notify, log = () => {},
     });
   }
 
-  return { available, start, stop, classify, active: () => (active ? { token: active.token, name: active.name } : null) };
+  return { available, start, stop, classify, active: () => (active ? { token: active.token, name: active.name, kind: active.kind } : null) };
 }
 
-module.exports = { createGameCapture };
+module.exports = { createGameCapture, QUALITIES, DEFAULT_QUALITY };

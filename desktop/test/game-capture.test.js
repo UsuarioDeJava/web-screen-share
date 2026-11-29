@@ -68,3 +68,21 @@ test('nenhum arquivo do app usa koffi.view', () => {
   const offenders = files.filter((f) => fs.existsSync(path.join(root, f)) && /koffi\.view\(/.test(fs.readFileSync(path.join(root, f), 'utf8')));
   assert.deepEqual(offenders, []);
 });
+
+test('captura nativa: tela e janela pelo mesmo worker, com a qualidade escolhida', () => {
+  const root = path.join(__dirname, '..');
+  const { QUALITIES, DEFAULT_QUALITY } = require('../game-capture');
+  const { normalizePreferences, CAPTURE_QUALITIES } = require('../preferences');
+  assert.deepEqual(Object.keys(QUALITIES), CAPTURE_QUALITIES);
+  assert.equal(normalizePreferences().captureQuality, DEFAULT_QUALITY);
+  assert.equal(normalizePreferences({ captureQuality: '4k' }).captureQuality, DEFAULT_QUALITY);
+  assert.equal(normalizePreferences({ captureQuality: '720p30', browserCapture: true }).browserCapture, true);
+  for (const q of Object.values(QUALITIES)) assert.ok([30, 60].includes(q.fps) && q.bitrate >= 500000 && q.bitrate <= 50000000 && q.maxWidth <= 3840);
+  const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+  assert.match(main, /native: game \|\| nativeOffered\(\)/);
+  assert.match(main, /const nativeOffered = \(\) => gameOffered\(\) && windowAudio\.supported && !pendingPreferences\.browserCapture/);
+  const host = fs.readFileSync(path.join(root, 'game-capture-host.cjs'), 'utf8');
+  assert.match(host, /\['--run',config\.source,/);
+  const settings = fs.readFileSync(path.join(root, 'pages/settings.html'), 'utf8');
+  assert.deepEqual([...settings.matchAll(/<option value="(\d+p\d+)"/g)].map((m) => m[1]), CAPTURE_QUALITIES);
+});
