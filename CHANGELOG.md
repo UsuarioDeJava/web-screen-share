@@ -5,6 +5,20 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.4.0 — 2026-11-29
+
+- **Captura nativa pra tela e janela**, não só pra jogo: a imagem fica na placa de vídeo e
+  sai um vídeo só, repassado pelo servidor pra todo mundo que assiste. Fica mais leve pro PC
+  de quem transmite e não perde qualidade quando mais gente assiste.
+- **Qualidade da transmissão** em Configurações > Aplicativo: de 1440p60 a 720p30.
+- O **som do PC** na tela vai sem a voz da sala: quem assiste não ouve o próprio eco.
+- Janela que muda de tamanho continua transmitindo.
+- Jogo em que a captura de jogo não pega vai pela captura da janela, ainda pela placa.
+- Na sala, a transmissão pela captura nativa aparece como a da pessoa (sem a etiqueta OBS);
+  a de jogo leva a etiqueta **Jogo**.
+- Em Experimental, **Usar a captura do navegador** volta tela e janela pro jeito antigo. Sai
+  o motor nativo experimental antigo.
+
 ## 3.3.2 — 2026-11-29
 
 - O **log do app** (Configurações > Log) fica salvo no PC: se o app travar e for reaberto, a

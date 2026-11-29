@@ -297,16 +297,27 @@ TURN_CREDENTIAL=senha \
 npm start
 ```
 
-### Captura de jogo (app no Windows)
+### Captura nativa (app no Windows)
 
-No seletor do app, os jogos abertos aparecem na seção **Jogos** (depois de Telas e Janelas):
-é só escolher. O app reconhece o que está na biblioteca da Steam, Epic, GOG, Xbox, EA, Ubisoft,
-Riot ou itch e o que roda em tela cheia com a placa de vídeo; no cartão, **É jogo** e **Não é
-jogo** corrigem (fica lembrado). A imagem é pega
-na hora em que o jogo desenha (também em tela cheia exclusiva), codificada em H.264 na
-placa de vídeo e publicada na sala como a transmissão OBS, com o som só do jogo. Onde não
-pega (anti-cheat que bloqueia o gancho, jogo da Microsoft Store, sem codificador na placa),
-o app usa a captura normal da janela.
+No app do Windows, a tela, a janela e o jogo escolhidos no seletor vão pela captura nativa:
+a imagem fica na placa de vídeo, é codificada uma vez em H.264 e o servidor repassa o mesmo
+vídeo pra todo mundo que assiste, na qualidade escolhida em **Configurações → Aplicativo →
+Qualidade da transmissão** (1440p60 a 720p30). O som da tela é o do PC sem a voz da sala (sem
+eco); o de uma janela pode ser só o do programa.
+
+- **Tela e janela**: pela Windows Graphics Capture (o mesmo método do OBS no Windows 10 e
+  11). Janela que muda de tamanho segue transmitindo e se ajusta sozinha.
+- **Jogos**: aparecem na seção **Jogos** do seletor (depois de Telas e Janelas). O app
+  reconhece o que está na biblioteca da Steam, Epic, GOG, Xbox, EA, Ubisoft, Riot ou itch e o
+  que roda em tela cheia com a placa de vídeo; no cartão, **É jogo** e **Não é jogo**
+  corrigem (fica lembrado). A imagem é pega na hora em que o jogo desenha (também em tela
+  cheia exclusiva), com o som só do jogo. Onde o gancho não pega (anti-cheat, jogo da
+  Microsoft Store), vai pela captura da janela.
+- Sem codificador na placa (ou com o OBS no ar), o app usa a captura do navegador. Em
+  **Configurações → Experimental**, **Usar a captura do navegador** volta tela e janela pro
+  jeito antigo.
+
+Na sala, a transmissão aparece como a da pessoa; a de jogo leva a etiqueta **Jogo**.
 
 Usa, sem alteração, o gancho de captura de jogo do [OBS Studio](https://obsproject.com/)
 32.2.2 (`graphics-hook`, `inject-helper` e `get-graphics-offsets`, GPL-2.0), baixado do
@@ -731,15 +742,8 @@ que o navegador não faz:
   transmissões, conexões e erros, com busca, filtros e exportação em JSON; nada de
   conteúdo do chat ou da mídia) e **Atalhos**. A sala continua conectada enquanto
   você mexe; servidor, tela cheia e aceleração valem depois de **Salvar e reiniciar**.
-- **Motor nativo experimental** (Configurações → Experimental): no app Windows x64,
-  permite compartilhar uma janela em H.264/720p, com proporção preservada, um
-  espectador e sem áudio do sistema. A opção fica desligada por padrão; salve
-  antes de iniciar a transmissão. Requer app/servidor atualizados e navegador
-  receptor compatível. Fechar ou redimensionar a janela encerra a captura.
-  Reduções de bitrate são preservadas na recuperação, que mantém a captura e
-  usa tentativas limitadas. Perdas ainda podem causar pausas e menor qualidade.
-  Admissão, pacing, cópias de IPC e recuperação foram verificados localmente; detalhes e
-  limitações estão em [DEVELOPMENT.md](DEVELOPMENT.md).
+- **Captura do navegador** (Configurações → Experimental): volta a tela e a janela pra
+  captura do Chromium (a antiga). Jogos continuam pela captura de jogo.
 - **Vídeo experimental** (Configurações → Experimental): a adaptação de bitrate
   mais rápida pode ser ligada no PC que transmite pelo app, com a adaptação
   automática habilitada. Ela reduz o envio sob congestionamento grave mesmo sem
@@ -755,7 +759,7 @@ que o navegador não faz:
   Usa telemetria NVIDIA quando disponível ou evidência recente de sobrecarga do
   encoder por hardware. Dados ausentes não indicam capacidade livre. O diagnóstico
   mostra sessões do driver e VRAM globais, incluindo outros apps; não informa um
-  máximo de sessões presumido. Não se aplica ao OBS ou motor nativo experimental.
+  máximo de sessões presumido. Não se aplica ao OBS nem à captura nativa.
 - **Recuperação de vídeo experimental**: quem assiste pode ativar a renovação da
   mídia quando o atraso persiste após congestionamento. Vem desligada, aplica após
   reiniciar e pode pausar áudio/vídeo sem melhorar o atraso; comandos preservam seu
