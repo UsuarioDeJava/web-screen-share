@@ -101,7 +101,7 @@ function createSettingsPanel({ getParent, getInset = () => 0, getState, readGame
         filters: [{ name: 'JSON', extensions: ['json'] }],
       });
       if (result.canceled || !result.filePath) return { saved: false };
-      await fs.writeFile(result.filePath, JSON.stringify({ exportedAt: new Date().toISOString(), ...activity.snapshot() }, null, 2), 'utf8');
+      await fs.writeFile(result.filePath, JSON.stringify({ exportedAt: new Date().toISOString(), ...activity.exported() }, null, 2), 'utf8');
       return { saved: true };
     },
     'settings:close': () => { setImmediate(close); return { ok: true }; },

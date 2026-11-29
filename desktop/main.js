@@ -36,6 +36,7 @@ const { createBorderlessFullscreen } = require('./borderless-fullscreen');
 const { resolveCaptureDisplay, findSelectedDisplay, snapshotInputDisplay } = require('./capture-display');
 const { normalizePreferences, startupPreferences } = require('./preferences');
 const { createActivityLog } = require('./activity-log');
+const { createHealthLog } = require('./health-log');
 const { createSettingsPanel } = require('./settings-panel');
 const { createShortcuts } = require('./shortcuts');
 const { createRoomSettings } = require('./room-settings');
@@ -50,9 +51,15 @@ const startupWarnings = [];
 loadConfig();
 const activePreferences = startupPreferences(config.desktop);
 if (!activePreferences.hardwareAcceleration) app.disableHardwareAcceleration();
-const activity = createActivityLog({ enabled: activePreferences.logging, limit: activePreferences.logLimit });
+const activity = createActivityLog({ enabled: activePreferences.logging, limit: activePreferences.logLimit,
+  file: path.join(app.getPath('userData'), 'activity-log.json'), version: app.getVersion() });
 const log = (category, message, level = 'info', direction = 'local') => activity.add({ category, message, level, direction });
+const healthLog = createHealthLog({ app, log });
 for (const warning of startupWarnings) log('error', warning, 'warn');
+if (activity.previousEndedAbruptly()) {
+  const last = activity.previousSummary();
+  log('error', `Da última vez o app não foi fechado normalmente (travou ou foi encerrado à força; último registro em ${last.savedAt || 'horário desconhecido'}). O log dessa sessão vai junto ao exportar.`, 'warn');
+}
 
 const PAGES = path.join(__dirname, 'pages');
 const ICON = path.join(PAGES, 'icon.png');
@@ -375,6 +382,7 @@ function createMainWindow() {
       pendingDiagnosticFault = { code:'renderer_crash', at:Date.now(), detail:`Motivo: ${details.reason}, código ${details.exitCode}.` };
     shareWanted = false;
     log('error', `Processo da interface encerrado: ${details.reason}, código ${details.exitCode}.`, 'error');
+    healthLog.now('Logo depois da queda da interface');
     if (borderlessFullscreen) borderlessFullscreen.exit();
     obsWanted = false;
     closeOverlay();
@@ -385,6 +393,7 @@ function createMainWindow() {
     if (diagnosticOrigin === config.server && isServerUrl(webContents.getURL()))
       pendingDiagnosticFault = { code:'interface_stalled', at:Date.now(), detail:'O Electron avisou que a janela parou de responder.' };
     log('error', 'A interface deixou de responder.', 'warn');
+    healthLog.now('Com a interface sem responder');
   });
   mainWindow.on('responsive', () => log('system', 'A interface voltou a responder.'));
   webContents.on('console-message', (event) => {
@@ -1624,7 +1633,8 @@ if (!app.requestSingleInstanceLock()) {
       setAutoUpdate,
       setCloseToTray,
     });
-    log('system', `App ${app.getVersion()} iniciado · Electron ${process.versions.electron} · tela cheia ${activePreferences.fullscreen} · aceleração ${activePreferences.hardwareAcceleration ? 'ativada' : 'desativada'}.`);
+    log('system', `App ${app.getVersion()} iniciado · Electron ${process.versions.electron} · ${process.platform} ${require('node:os').release()} · tela cheia ${activePreferences.fullscreen} · aceleração ${activePreferences.hardwareAcceleration ? 'ativada' : 'desativada'}.`);
+    healthLog.start();
     if (SELF_TEST) {
       setTimeout(() => {
         console.log('SELF-TEST FAIL: a janela não carregou');
@@ -1741,11 +1751,18 @@ if (!app.requestSingleInstanceLock()) {
     try { require('node-datachannel').cleanup(); } catch {}
     restoreSystemCursor();
     windowAudio.stop();
+    healthLog.stop();
+    activity.close();
     shortcuts.dispose();
     gamepads.close();
     if (input) input.close();
     if (keyHook) keyHook.stop();
   });
-  app.on('child-process-gone', (_event, details) => log('error', `Processo ${details.type}: ${details.reason}, código ${details.exitCode}.`, 'error'));
+  app.on('child-process-gone', (_event, details) => {
+    log('error', `Processo ${details.type}${details.serviceName ? ` (${details.serviceName})` : ''}: ${details.reason}, código ${details.exitCode}.`, 'error');
+    healthLog.now(`Logo depois da queda do processo ${details.type}`);
+    // Sem o processo da placa, o Chromium pode ter passado a decodificar pelo processador.
+    if (details.type === 'GPU') setTimeout(() => healthLog.gpu(), 3000).unref?.();
+  });
   app.on('window-all-closed', () => app.quit());
 }

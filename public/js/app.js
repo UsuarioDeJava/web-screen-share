@@ -1871,6 +1871,10 @@
 
   function onIncomingState(s, pc) {
     if (s.pc !== pc) return;
+    if ((pc.connectionState === 'failed' || pc.connectionState === 'disconnected') && s.decodeLog?.pc === pc) {
+      const last = s.decodeLog.lastFrameAt ? `, último quadro há ${Math.round((Date.now() - s.decodeLog.lastFrameAt) / 1000)} s` : '';
+      appLog(`${watchName(s)}: conexão ${pc.connectionState === 'failed' ? 'caiu' : 'instável'}${last}.`, 'warn');
+    }
     if (pc.connectionState === 'failed') {
       setStatus(s, 'A conexão falhou. Tentando de novo…', true);
       scheduleRetry(s);
@@ -1898,6 +1902,7 @@
         const codec = video && stats.get(video.codecId)?.mimeType;
         checkBlackVideo(s, pc, video, codec);
         if (!video) return;
+        logDecoding(s, pc, video, codec);
         // AV1 que chega e não decodifica nunca (10 bits, que o navegador não decodifica, ou
         // perda no caminho de quem transmite; o app de quem transmite avisa qual): mostra e
         // não fica reconectando à toa.
@@ -1936,6 +1941,55 @@
     };
     s.healthTimer = setInterval(tick, 2000);
     tick();
+  }
+
+  // ---------- log do app: como cada transmissão assistida está sendo decodificada ----------
+  // No app, vai pro log (Configurações > Log), que fica salvo mesmo se o PC travar. Diz se o
+  // vídeo é decodificado pela placa ou pelo processador e, de tempos em tempos (ou logo, se
+  // algo piora), quantos quadros por segundo e quanto tempo cada quadro leva pra decodificar.
+  const appLog = (message, level = 'info') => { try { window.wssDesktop?.activity?.({ category: 'stream', direction: 'in', level, message }); } catch {} };
+  const watchName = (s) => `Transmissão de ${s.name || 'alguém'}${s.kind === 'obs' ? ' (OBS)' : ''}`;
+  // O Chromium só informa o decodificador com o microfone ou a câmera em uso (na voz, por exemplo).
+  const decoderName = (video) => (video.decoderImplementation ? `decodificador ${video.decoderImplementation}`
+    + `${video.powerEfficientDecoder === true ? ' (placa de vídeo)' : video.powerEfficientDecoder === false ? ' (processador)' : ''}` : '');
+  function logDecoding(s, pc, video, codec) {
+    if (!window.wssDesktop?.activity) return;
+    const now = Date.now();
+    const sample = { at: now, decoded: video.framesDecoded || 0, dropped: video.framesDropped || 0, freezes: video.freezeCount || 0,
+      freezeTime: video.totalFreezesDuration || 0, decodeTime: video.totalDecodeTime || 0, lost: video.packetsLost || 0 };
+    let log = s.decodeLog;
+    if (!log || log.pc !== pc) {
+      if (!sample.decoded) return;
+      log = s.decodeLog = { pc, decoder: decoderName(video), last: sample, loggedAt: now, lastFrameAt: now };
+      appLog(`${watchName(s)}: ${String(codec || '?').replace(/^video\//, '')} ${video.frameWidth || '?'}x${video.frameHeight || '?'}${log.decoder ? `, ${log.decoder}` : ''}.`);
+      return;
+    }
+    if (sample.decoded > log.last.decoded) log.lastFrameAt = now;
+    const decoder = decoderName(video);
+    if (decoder && decoder !== log.decoder) {
+      appLog(log.decoder ? `${watchName(s)}: trocou do ${log.decoder} pro ${decoder}.` : `${watchName(s)}: ${decoder}.`, log.decoder ? 'warn' : 'info');
+      log.decoder = decoder;
+    }
+    const seconds = (now - log.last.at) / 1000;
+    if (seconds < 60) return;
+    // Ficou um tempo sem medir (janela escondida, vídeo pausado): recomeça a conta.
+    if (seconds > 120) { log.last = sample; return; }
+    const frames = sample.decoded - log.last.decoded;
+    const fps = frames / seconds;
+    const decodeMs = frames > 0 ? ((sample.decodeTime - log.last.decodeTime) * 1000) / frames : 0;
+    const dropped = sample.dropped - log.last.dropped;
+    const freezes = sample.freezes - log.last.freezes;
+    const freezeTime = sample.freezeTime - log.last.freezeTime;
+    const lost = sample.lost - log.last.lost;
+    log.fps = Math.max(log.fps || 0, fps);
+    const bad = fps < log.fps * 0.6 || decodeMs > 25 || freezes > 0 || dropped > frames * 0.05;
+    if (bad || now - log.loggedAt >= 5 * 60000) {
+      log.loggedAt = now;
+      appLog(`${watchName(s)}: ${Math.round(fps)} fps, ${decodeMs.toFixed(1).replace('.', ',')} ms por quadro pra decodificar, `
+        + `${dropped} quadros descartados, ${freezes} travadas (${freezeTime.toFixed(1).replace('.', ',')} s), ${lost} pacotes perdidos `
+        + `(último minuto, ${video.frameWidth || '?'}x${video.frameHeight || '?'}).`, bad ? 'warn' : 'info');
+    }
+    log.last = sample;
   }
 
   // ---------- tela preta: conectado, mas sem quadros ----------

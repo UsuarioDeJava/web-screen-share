@@ -5,6 +5,14 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.3.2 — 2026-11-29
+
+- O **log do app** (Configurações > Log) fica salvo no PC: se o app travar e for reaberto, a
+  exportação leva junto o log da vez anterior.
+- O log registra mais pistas de travamento: a placa de vídeo, como cada transmissão assistida
+  está sendo decodificada, o uso de processador e memória do app e quando o app (ou o PC)
+  fica parado.
+
 ## 3.3.1 — 2026-11-29
 
 - **Captura de jogo** volta a transmitir pela placa de vídeo: o codificador era recusado e

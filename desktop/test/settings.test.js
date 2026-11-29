@@ -94,3 +94,71 @@ test('toda ação que as Configurações mandam passa no filtro do app (senão: 
   assert.throws(() => validateRoomAction({ type: 'now-playing-place', place: 'meio' }), /^Error: Configuração inválida\.$/);
   assert.throws(() => validateRoomAction({ type: 'photo', mime: 'text/html', data: 'YQ==' }), /Fotos devem ser/);
 });
+
+test('log salvo no disco: a sessão seguinte exporta a anterior e sabe se ela travou', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-log-'));
+  const file = path.join(dir, 'activity-log.json');
+  try {
+    const first = createActivityLog({ file, version: '3.3.2', saveDelay: 5, errorDelay: 1 });
+    first.add({ message: 'Assistindo', level: 'info' });
+    first.add({ message: 'Processo GPU caiu', level: 'error', category: 'error' });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    // Sem fechar (o PC travou): a próxima abertura acha a sessão sem `closed`.
+    const second = createActivityLog({ file, version: '3.3.2' });
+    assert.equal(second.previousEndedAbruptly(), true);
+    const exported = second.exported();
+    assert.deepEqual(exported.previous.rows.map((row) => row.message), ['Assistindo', 'Processo GPU caiu']);
+    assert.equal(exported.previous.closed, false);
+    assert.deepEqual(exported.rows, []);
+    second.add({ message: 'Abriu de novo' });
+    second.close();
+    const third = createActivityLog({ file });
+    assert.equal(third.previousEndedAbruptly(), false);
+    assert.deepEqual(third.exported().previous.rows.map((row) => row.message), ['Abriu de novo']);
+    third.clear();
+    assert.equal(third.exported().previous, null);
+    // Arquivo estragado não impede o app de abrir.
+    fs.writeFileSync(file, '{ quebrado');
+    assert.equal(createActivityLog({ file }).exported().previous, null);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('uso do app no log: junta processos por tipo e registra na hora quando pedido', () => {
+  const { summarize, createHealthLog, describeGpu } = require('../health-log');
+  const usage = summarize([
+    { type: 'GPU', cpu: { percentCPUUsage: 12.4 }, memory: { workingSetSize: 350 * 1024 } },
+    { type: 'Tab', cpu: { percentCPUUsage: 3 }, memory: { workingSetSize: 200 * 1024 } },
+    { type: 'Tab', cpu: { percentCPUUsage: 5 }, memory: { workingSetSize: 220 * 1024 } },
+    { type: 'Utility', serviceName: 'audio.mojom.AudioService', cpu: { percentCPUUsage: 1 }, memory: { workingSetSize: 30 * 1024 } },
+  ]);
+  assert.equal(usage.text, 'interface (2) 8% · 420 MB; GPU 12% · 350 MB; AudioService 1% · 30 MB');
+  assert.equal(usage.total, 800);
+  assert.match(describeGpu({ gpuDevice: [{ vendorId: 0x1002, deviceId: 0x744c, driverVersion: '32.0.1', active: true }] }, { video_decode: 'enabled' }),
+    /^Placa de vídeo: AMD 0x744c, driver 32\.0\.1 \(em uso\) · decodificação de vídeo enabled/);
+  const lines = [];
+  let clock = 1000;
+  const app = { getAppMetrics: () => [{ type: 'GPU', cpu: { percentCPUUsage: 1 }, memory: { workingSetSize: 1024 } }] };
+  const health = createHealthLog({ app, log: (category, message, level) => lines.push({ message, level }), now: () => clock });
+  health.now('Com a interface sem responder');
+  assert.match(lines[0].message, /^Com a interface sem responder\. Uso do app: GPU 1% · 1 MB; total 1 MB · PC com/);
+  assert.equal(lines[0].level, 'warn');
+});
+
+test('uso do app no log: o relógio do app atrasado vira uma linha (o PC travou)', async () => {
+  const { createHealthLog } = require('../health-log');
+  const lines = [];
+  const app = { getAppMetrics: () => [], getGPUFeatureStatus: () => ({ video_decode: 'enabled' }), getGPUInfo: async () => ({ gpuDevice: [] }) };
+  const health = createHealthLog({ app, log: (category, message) => lines.push(message), tick: 10, stallAfter: 80 });
+  await health.start();
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const until = Date.now() + 150;
+    while (Date.now() < until); // o processo parado
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  } finally { health.stop(); }
+  assert.match(lines[0], /^Placa de vídeo: não informada · decodificação de vídeo enabled/);
+  assert.ok(lines.some((line) => /^O app ficou 0,\d s sem conseguir rodar \(o PC travou\?\)\. Uso do app: ; total 0 MB/.test(line)), lines.join('\n'));
+});
