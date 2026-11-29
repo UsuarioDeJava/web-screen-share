@@ -53,8 +53,16 @@ const pickedWindow = () => {
 };
 const audioOn = () => !info.systemAudio || audioBox.checked;
 const gameOn = () => info.gameCapture && pickedWindow() && gameBox.checked;
+// Na captura de jogo, o som que vai é só o do jogo (o do programa da janela).
+const audioPcLabel = document.getElementById('audio-pc');
+const audioGameLabel = document.getElementById('audio-game');
 function renderAudio() {
   gameRow.hidden = !info.gameCapture || !pickedWindow();
+  const gameSound = gameOn() && info.windowAudio;
+  audioPcLabel.hidden = gameSound;
+  audioGameLabel.hidden = !gameSound;
+  // Sem o som da janela (Windows antigo), a captura de jogo vai sem som.
+  audioRow.hidden = !info.systemAudio || (gameOn() && !info.windowAudio);
   windowAudioRow.hidden = !info.windowAudio || !pickedWindow() || gameOn();
   windowAudioBox.disabled = !audioOn();
 }
@@ -174,7 +182,6 @@ document.addEventListener('keydown', (event) => {
 (async () => {
   info = await window.picker.info();
   if(info.nativeWindow){setKind('window');for(const tab of tabs)tab.hidden=tab.dataset.kind==='screen';}
-  audioRow.hidden = !info.systemAudio;
   renderHint();
   renderAudio();
   render();

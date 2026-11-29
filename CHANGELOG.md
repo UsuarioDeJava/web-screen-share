@@ -5,6 +5,11 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.2.1 — 2026-11-29
+
+- Captura de jogo: no seletor, a opção de som agora diz **Compartilhar o som do jogo** (vai só
+  o som do jogo, não o do PC inteiro).
+
 ## 3.2.0 — 2026-11-29
 
 - **Captura de jogo** (app no Windows): no seletor, escolhendo uma janela, marque **Captura
