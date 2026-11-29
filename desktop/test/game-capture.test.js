@@ -44,11 +44,17 @@ test('captura de jogo: o leitor de quadros aceita até o limite pedido', () => {
 test('captura de jogo: seletor e sala ligados ao app', () => {
   const root = path.join(__dirname, '..');
   const picker = fs.readFileSync(path.join(root, 'pages/picker.js'), 'utf8');
-  assert.match(picker, /window\.picker\.choose\(selected,[\s\S]*?, game\);/);
+  assert.match(picker, /window\.picker\.choose\(selected,/);
+  assert.match(picker, /window\.picker\.markGame\(id, game\)/);
+  const html = fs.readFileSync(path.join(root, 'pages/picker.html'), 'utf8');
+  // Telas, depois Janelas, depois Jogos; sem abas.
+  assert.deepEqual([...html.matchAll(/class="group" data-kind="(\w+)"/g)].map((m) => m[1]), ['screen', 'window', 'game']);
+  assert.doesNotMatch(html, /role="tablist"/);
   const preload = fs.readFileSync(path.join(root, 'picker-preload.js'), 'utf8');
-  assert.match(preload, /gameCapture: Boolean\(gameCapture\)/);
+  assert.match(preload, /markGame: \(id, game\) => ipcRenderer\.invoke\('picker:mark-game'/);
   const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-  assert.match(main, /gameCapture: kind === 'window' && choice\.gameCapture === true/);
+  // A escolha de jogo vem da classificação do app, não da página.
+  assert.match(main, /const game = kind === 'window' && !picker\.nativeWindow && gameOffered\(\) && picker\.kinds\.get\(source\.id\) === 'game'/);
   const files = require('../package.json').build;
   for (const f of ['game-capture.js', 'game-capture-host.cjs', 'game-audio-preload.js', 'native/bin/game-capture-worker.exe', 'native/obs-capture/**']) assert.ok(files.files.includes(f), f);
   assert.ok(files.asarUnpack.includes('native/obs-capture/**'));

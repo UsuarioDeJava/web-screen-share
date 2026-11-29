@@ -5,6 +5,16 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.3.0 — 2026-11-29
+
+- **Seletor novo**: sem abas, numa lista só: **Telas**, depois **Janelas**, depois **Jogos**.
+  Jogo aberto aparece sozinho em Jogos e vai pela captura de jogo, sem caixinha pra marcar.
+- O app reconhece como jogo o que está na biblioteca da Steam, Epic, GOG, Xbox, EA,
+  Ubisoft, Riot ou itch, e o que roda em tela cheia com a placa de vídeo. O que já foi
+  transmitido como jogo continua aparecendo em Jogos.
+- Errou? Passe o mouse no cartão: **É jogo** leva a janela pra Jogos e **Não é jogo** traz de
+  volta. Fica lembrado.
+
 ## 3.2.1 — 2026-11-29
 
 - Captura de jogo: no seletor, a opção de som agora diz **Compartilhar o som do jogo** (vai só

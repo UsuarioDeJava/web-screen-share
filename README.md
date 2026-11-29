@@ -299,7 +299,10 @@ npm start
 
 ### Captura de jogo (app no Windows)
 
-No seletor do app, escolha a janela do jogo e marque **Captura de jogo**. A imagem é pega
+No seletor do app, os jogos abertos aparecem na seção **Jogos** (depois de Telas e Janelas):
+é só escolher. O app reconhece o que está na biblioteca da Steam, Epic, GOG, Xbox, EA, Ubisoft,
+Riot ou itch e o que roda em tela cheia com a placa de vídeo; no cartão, **É jogo** e **Não é
+jogo** corrigem (fica lembrado). A imagem é pega
 na hora em que o jogo desenha (também em tela cheia exclusiva), codificada em H.264 na
 placa de vídeo e publicada na sala como a transmissão OBS, com o som só do jogo. Onde não
 pega (anti-cheat que bloqueia o gancho, jogo da Microsoft Store, sem codificador na placa),

@@ -1,23 +1,24 @@
-// Seletor de tela/janela do app: miniaturas atualizando sozinhas, abas Telas/Janelas,
-// som do PC (no Windows). Dois cliques numa opção já compartilham.
-const grid = document.getElementById('grid');
+// Seletor de tela/janela do app: Telas, Janelas e Jogos numa lista só, com miniaturas
+// atualizando sozinhas. O app decide como captura: jogo vai pela captura de jogo. Dois cliques
+// numa opção já compartilham.
+const list = document.getElementById('list');
 const empty = document.getElementById('empty');
 const shareBtn = document.getElementById('share');
 const audioRow = document.getElementById('audio-row');
 const audioBox = document.getElementById('audio');
 const windowAudioRow = document.getElementById('window-audio-row');
 const windowAudioBox = document.getElementById('window-audio');
-const gameRow = document.getElementById('game-row');
-const gameBox = document.getElementById('game');
+const audioPcLabel = document.getElementById('audio-pc');
+const audioGameLabel = document.getElementById('audio-game');
 const hint = document.getElementById('hint');
-const tabs = [...document.querySelectorAll('.tab')];
+const KINDS = ['screen', 'window', 'game'];
+const groups = Object.fromEntries([...document.querySelectorAll('.group')].map((g) => [g.dataset.kind, { section: g, grid: g.querySelector('.grid') }]));
 
 let info = { systemAudio: false, windowAudio: false, overlay: false, gameCapture: false };
 let sources = [];
-let kind = 'screen';
 let selected = null;
 let loaded = false;
-const cards = new Map(); // id -> { card, img }
+const cards = new Map(); // id -> { wrap, card, img, mark }
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -26,44 +27,34 @@ function el(tag, className, text) {
   return node;
 }
 
+const current = () => sources.find((s) => s.id === selected) || null;
+const pickedWindow = () => ['window', 'game'].includes(current()?.kind);
+const gameOn = () => current()?.kind === 'game';
+const audioOn = () => !info.systemAudio || audioBox.checked;
+
 function renderHint() {
-  const source = sources.find((s) => s.id === selected);
-  const screenPicked = source ? source.kind === 'screen' : kind === 'screen';
+  const source = current();
+  const screenPicked = source ? source.kind === 'screen' : true;
   hint.classList.toggle('on', info.overlay && screenPicked);
   if (!info.overlay) hint.textContent = 'Quando alguém apontar ou desenhar na sua transmissão, aparece pra quem assiste.';
   else if (screenPicked) hint.textContent = 'Quando alguém apontar ou desenhar na sua transmissão, aparece aqui na sua tela também.';
   else hint.textContent = 'Compartilhando só uma janela, as marcações aparecem só pra quem assiste (pra ver na sua tela, escolha a tela inteira).';
 }
 
-// "Só o som deste programa": só pra janelas (e com o som ligado). Fica lembrado.
+// "Só o som deste programa": só pra janelas (e com o som ligado). Fica lembrado. Num jogo, o
+// som que vai é o do jogo.
 try { windowAudioBox.checked = localStorage.getItem('wss-window-audio') === '1'; } catch {}
 windowAudioBox.addEventListener('change', () => {
   try { localStorage.setItem('wss-window-audio', windowAudioBox.checked ? '1' : '0'); } catch {}
 });
-// Captura de jogo (gancho do OBS): só pra janelas. Fica lembrado. O som vai o do próprio jogo.
-try { gameBox.checked = localStorage.getItem('wss-game-capture') === '1'; } catch {}
-gameBox.addEventListener('change', () => {
-  try { localStorage.setItem('wss-game-capture', gameBox.checked ? '1' : '0'); } catch {}
-  renderAudio();
-});
 audioBox.addEventListener('change', () => renderAudio());
-const pickedWindow = () => {
-  const source = sources.find((s) => s.id === selected);
-  return source ? source.kind === 'window' : kind === 'window';
-};
-const audioOn = () => !info.systemAudio || audioBox.checked;
-const gameOn = () => info.gameCapture && pickedWindow() && gameBox.checked;
-// Na captura de jogo, o som que vai é só o do jogo (o do programa da janela).
-const audioPcLabel = document.getElementById('audio-pc');
-const audioGameLabel = document.getElementById('audio-game');
 function renderAudio() {
-  gameRow.hidden = !info.gameCapture || !pickedWindow();
   const gameSound = gameOn() && info.windowAudio;
   audioPcLabel.hidden = gameSound;
   audioGameLabel.hidden = !gameSound;
   // Sem o som da janela (Windows antigo), a captura de jogo vai sem som.
   audioRow.hidden = !info.systemAudio || (gameOn() && !info.windowAudio);
-  windowAudioRow.hidden = !info.windowAudio || !pickedWindow() || gameOn();
+  windowAudioRow.hidden = !info.windowAudio || current()?.kind !== 'window';
   windowAudioBox.disabled = !audioOn();
 }
 
@@ -82,56 +73,80 @@ function share() {
   if (!selected) return;
   const game = gameOn();
   window.picker.choose(selected, info.systemAudio && audioBox.checked && !game,
-    info.windowAudio && pickedWindow() && audioOn() && (game || windowAudioBox.checked), game);
+    info.windowAudio && pickedWindow() && audioOn() && (game || windowAudioBox.checked));
+}
+
+// "É jogo" / "Não é jogo": muda de seção na hora; o app lembra pelo programa.
+async function toggleGame(id) {
+  const source = sources.find((s) => s.id === id);
+  if (!source || !source.markable) return;
+  const game = source.kind !== 'game';
+  if (!(await window.picker.markGame(id, game))) return;
+  source.kind = game ? 'game' : 'window';
+  render();
+  if (selected === id) { renderHint(); renderAudio(); }
+}
+
+function cardFor(source) {
+  let entry = cards.get(source.id);
+  if (!entry) {
+    const wrap = el('div', 'item');
+    const card = el('button', 'source');
+    card.type = 'button';
+    const thumb = el('div', 'thumb');
+    const img = el('img');
+    img.alt = '';
+    thumb.append(img);
+    const label = el('div', 'label');
+    if (source.icon) {
+      const iconImg = el('img');
+      iconImg.src = source.icon;
+      iconImg.alt = '';
+      label.append(iconImg);
+    }
+    label.append(el('span', null, source.name));
+    card.title = source.name;
+    card.append(thumb, label);
+    card.addEventListener('click', () => select(source.id));
+    card.addEventListener('dblclick', () => {
+      select(source.id);
+      share();
+    });
+    const mark = el('button', 'mark');
+    mark.type = 'button';
+    mark.addEventListener('click', (event) => { event.stopPropagation(); toggleGame(source.id); });
+    wrap.append(card, mark);
+    entry = { wrap, card, img, mark };
+    cards.set(source.id, entry);
+  }
+  if (source.thumbnail && entry.img.getAttribute('src') !== source.thumbnail) entry.img.src = source.thumbnail;
+  entry.mark.hidden = !source.markable;
+  entry.mark.textContent = source.kind === 'game' ? 'Não é jogo' : 'É jogo';
+  return entry;
 }
 
 function render() {
-  const list = sources.filter((s) => s.kind === kind);
-  empty.hidden = list.length > 0;
-  if (!loaded) empty.textContent = 'Procurando telas e janelas…';
-  else empty.textContent = kind === 'screen' ? 'Nenhuma tela encontrada.' : 'Nenhuma janela aberta pra compartilhar.';
-  const wanted = new Set(list.map((s) => s.id));
-  for (const [id, { card }] of cards) {
+  const wanted = new Set(sources.map((s) => s.id));
+  for (const [id, { wrap }] of cards) {
     if (!wanted.has(id)) {
-      card.remove();
+      wrap.remove();
       cards.delete(id);
     }
   }
-  for (const source of list) {
-    let entry = cards.get(source.id);
-    if (!entry) {
-      const card = el('button', 'source');
-      card.type = 'button';
-      const thumb = el('div', 'thumb');
-      const img = el('img');
-      img.alt = '';
-      thumb.append(img);
-      const label = el('div', 'label');
-      if (source.icon) {
-        const iconImg = el('img');
-        iconImg.src = source.icon;
-        iconImg.alt = '';
-        label.append(iconImg);
-      }
-      label.append(el('span', null, source.name));
-      card.title = source.name;
-      card.append(thumb, label);
-      card.addEventListener('click', () => select(source.id));
-      card.addEventListener('dblclick', () => {
-        select(source.id);
-        share();
-      });
-      entry = { card, img };
-      cards.set(source.id, entry);
-    }
-    if (source.thumbnail && entry.img.getAttribute('src') !== source.thumbnail) entry.img.src = source.thumbnail;
+  for (const kind of KINDS) {
+    const items = sources.filter((s) => (KINDS.includes(s.kind) ? s.kind : 'window') === kind);
+    const { section, grid } = groups[kind];
+    section.hidden = items.length === 0;
+    // Só mexe na ordem se ela mudou (mexer nos cartões atrapalharia um clique duplo).
+    const order = items.map((s) => cardFor(s).wrap);
+    const same = order.length === grid.children.length && order.every((wrap, i) => grid.children[i] === wrap);
+    if (!same) grid.replaceChildren(...order);
   }
-  // Só mexe na ordem se ela mudou (mexer nos cartões atrapalharia um clique duplo).
-  const order = list.map((s) => cards.get(s.id).card);
-  const same = order.length === grid.children.length && order.every((card, i) => grid.children[i] === card);
-  if (!same) grid.replaceChildren(...order);
-  if (selected && !sources.some((s) => s.id === selected)) select(null);
-  if (!selected && kind === 'screen' && list.length === 1) select(list[0].id);
+  empty.hidden = sources.length > 0;
+  empty.textContent = loaded ? 'Nada aberto pra compartilhar.' : 'Procurando telas e janelas…';
+  if (selected && !wanted.has(selected)) select(null);
+  const screens = sources.filter((s) => s.kind === 'screen');
+  if (!selected && screens.length === 1) select(screens[0].id);
 }
 
 // Miniaturas "ao vivo": busca de novo 3 s depois da última busca terminar (cada busca
@@ -152,36 +167,21 @@ async function refresh() {
   finally { refreshing = false; }
   if (closed || document.hidden) return;
   render();
+  if (selected) renderAudio();
   refreshTimer = setTimeout(refresh, loaded ? 3000 : 500);
 }
 document.addEventListener('visibilitychange', refresh);
 window.addEventListener('pagehide', () => { closed = true; clearTimeout(refreshTimer); refreshTimer = null; }, { once: true });
 
-function setKind(next) {
-  kind = next;
-  for (const tab of tabs) {
-    const on = tab.dataset.kind === kind;
-    tab.classList.toggle('active', on);
-    tab.setAttribute('aria-selected', String(on));
-  }
-  const current = sources.find((s) => s.id === selected);
-  if (current && current.kind !== kind) select(null);
-  render();
-  renderHint();
-  renderAudio();
-}
-
-tabs.forEach((tab) => tab.addEventListener('click', () => setKind(tab.dataset.kind)));
 shareBtn.addEventListener('click', share);
 document.getElementById('cancel').addEventListener('click', () => window.picker.cancel());
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') window.picker.cancel();
-  else if (event.key === 'Enter' && selected) share();
+  else if (event.key === 'Enter' && selected && !event.target.closest?.('.mark')) share();
 });
 
 (async () => {
   info = await window.picker.info();
-  if(info.nativeWindow){setKind('window');for(const tab of tabs)tab.hidden=tab.dataset.kind==='screen';}
   renderHint();
   renderAudio();
   render();

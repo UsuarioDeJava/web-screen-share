@@ -5,7 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { fork } = require('node:child_process');
+const { fork, spawn } = require('node:child_process');
 const { BrowserWindow, ipcMain } = require('electron');
 const { createWindowAudio } = require('./window-audio');
 
@@ -124,7 +124,34 @@ function createGameCapture({ obs, notify, log = () => {},
     return true;
   }
 
-  return { available, start, stop, active: () => (active ? { token: active.token, name: active.name } : null) };
+  // Quais janelas do seletor são jogos. list: [{ hwnd, name }]. Devolve Map hwnd -> { game,
+  // reason, path, blocked }. Sem resposta (ou erro): Map vazio, e tudo fica como janela.
+  function classify(list) {
+    if (!list.length) return Promise.resolve(new Map());
+    if (fake) {
+      const games = new RegExp(process.env.WSS_FAKE_GAMES || '^$');
+      return Promise.resolve(new Map(list.map((w) => [w.hwnd, { game: games.test(w.name), reason: games.test(w.name) ? 'fake' : null, path: `C:\\Jogos\\${w.name}.exe`, blocked: null }])));
+    }
+    if (!available()) return Promise.resolve(new Map());
+    return new Promise((resolve) => {
+      let out = '', done = false;
+      const finish = (value) => { if (!done) { done = true; clearTimeout(timer); resolve(value); } };
+      const child = spawn(executable, ['--classify', hookDir, list.map((w) => w.hwnd).join(',')], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+      const timer = setTimeout(() => { child.kill(); finish(new Map()); }, 5000);
+      child.stdout.on('data', (b) => { out += b; if (out.length > 1048576) child.kill(); });
+      child.on('error', () => finish(new Map()));
+      child.on('exit', () => {
+        try {
+          const rows = JSON.parse(out);
+          finish(new Map(rows.filter((r) => r && typeof r.hwnd === 'string').map((r) => [r.hwnd, {
+            game: r.game === true, reason: typeof r.reason === 'string' ? r.reason : null,
+            path: typeof r.path === 'string' ? r.path : null, blocked: typeof r.blocked === 'string' ? r.blocked : null }])));
+        } catch { finish(new Map()); }
+      });
+    });
+  }
+
+  return { available, start, stop, classify, active: () => (active ? { token: active.token, name: active.name } : null) };
 }
 
 module.exports = { createGameCapture };

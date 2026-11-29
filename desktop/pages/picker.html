@@ -11,13 +11,13 @@
   <main class="picker">
     <header class="head">
       <h1>Escolha o que compartilhar</h1>
-      <div class="tabs" role="tablist">
-        <button class="tab active" type="button" role="tab" data-kind="screen" aria-selected="true">Telas</button>
-        <button class="tab" type="button" role="tab" data-kind="window" aria-selected="false">Janelas</button>
-      </div>
     </header>
-    <section id="grid" class="grid" aria-label="Opções"></section>
-    <p id="empty" class="empty" hidden>Nada pra mostrar aqui.</p>
+    <div id="list" class="list" aria-label="Opções">
+      <section class="group" data-kind="screen" hidden><h2>Telas</h2><div class="grid"></div></section>
+      <section class="group" data-kind="window" hidden><h2>Janelas</h2><div class="grid"></div></section>
+      <section class="group" data-kind="game" hidden><h2>Jogos</h2><div class="grid"></div></section>
+      <p id="empty" class="empty" hidden>Nada pra mostrar aqui.</p>
+    </div>
     <footer class="foot">
       <div class="options">
         <label id="audio-row" class="check" hidden>
@@ -28,10 +28,6 @@
         <label id="window-audio-row" class="check check-sub" hidden>
           <input id="window-audio" type="checkbox" />
           <span>Só o som deste programa <small>(experimental: em vez do som do PC inteiro, vai só o do programa da janela escolhida)</small></span>
-        </label>
-        <label id="game-row" class="check" hidden>
-          <input id="game" type="checkbox" />
-          <span>Captura de jogo</span>
         </label>
         <p id="hint" class="hint"></p>
       </div>

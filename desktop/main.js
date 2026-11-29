@@ -571,6 +571,8 @@ const gameCapture=require('./game-capture').createGameCapture({
   obs:obsLocal,
   log:(message)=>log('stream',message,'info'),
   notify:(value)=>{
+    // Deu certo nesse programa: na próxima, ele já aparece em Jogos (mesmo em janela).
+    if(value.type==='live' && gameChoice?.exePath && !gameList('notGameExes').includes(gameChoice.exePath.toLowerCase()) && !gameList('gameExes').includes(gameChoice.exePath.toLowerCase()))rememberGame(gameChoice.exePath,true);
     if(value.type==='fallback' && gameChoice){gameFallback={choice:gameChoice,at:Date.now()};log('stream',`Captura de jogo não pegou (${value.stage||'?'}): ${value.error||''}. Usando a captura da janela.`,'warn');}
     if(['fallback','ended','error','stopped'].includes(value.type))gameChoice=null;
     toPage('desktop:game-capture',value);
@@ -629,7 +631,8 @@ function pickSource(options = {}) {
       resolve(result);
       if (!win.isDestroyed()) win.close();
     };
-    picker = { win, finish, nativeWindow: options.nativeWindow === true };
+    // games: hwnd -> ficha do jogo (game-capture.js classify), uma vez por janela por seletor.
+    picker = { win, finish, nativeWindow: options.nativeWindow === true, games: new Map(), kinds: new Map() };
     win.on('closed', () => finish(null));
     win.once('ready-to-show', () => win.show());
     win.loadFile(path.join(PAGES, 'picker.html'));
@@ -650,8 +653,31 @@ function screenLabel(source, displays) {
   return display ? displayLabel(display, displays) : 'Tela';
 }
 
+// Captura de jogo disponível neste seletor (app no Windows, sala do servidor novo, na sala).
+const gameOffered = () => Boolean(picker) && !picker.nativeWindow && gamePage && obsLocal.ready() && gameCapture.available();
 ipcMain.handle('picker:info', () => ({ systemAudio: SYSTEM_AUDIO && !picker?.nativeWindow, windowAudio: windowAudio.supported && !picker?.nativeWindow,
-  overlay: OVERLAY_SUPPORTED, nativeWindow: !!picker?.nativeWindow, gameCapture: !picker?.nativeWindow && gamePage && obsLocal.ready() && gameCapture.available() }));
+  overlay: OVERLAY_SUPPORTED, nativeWindow: !!picker?.nativeWindow, gameCapture: gameOffered() }));
+
+// Janela ou jogo: o que o usuário marcou (pelo caminho do programa) vale mais que o reconhecido.
+const GAME_LIST_MAX = 200;
+const gameList = (key) => (Array.isArray(config[key]) ? config[key].filter((v) => typeof v === 'string') : []);
+function windowKind(info) {
+  if (!info || info.blocked) return 'window';
+  const key = info.path ? info.path.toLowerCase() : null;
+  if (key && gameList('notGameExes').includes(key)) return 'window';
+  if (key && gameList('gameExes').includes(key)) return 'game';
+  if (typeof info.marked === 'boolean') return info.marked ? 'game' : 'window';
+  return info.game ? 'game' : 'window';
+}
+function rememberGame(path, game) {
+  if (!path) return;
+  const key = path.toLowerCase();
+  const add = (list) => [key, ...gameList(list).filter((v) => v !== key)].slice(0, GAME_LIST_MAX);
+  const drop = (list) => gameList(list).filter((v) => v !== key);
+  config.gameExes = game ? add('gameExes') : drop('gameExes');
+  config.notGameExes = game ? drop('notGameExes') : add('notGameExes');
+  saveConfig();
+}
 
 ipcMain.handle('picker:sources', async (event) => {
   if (!picker || event.sender !== picker.win.webContents) return [];
@@ -665,18 +691,46 @@ ipcMain.handle('picker:sources', async (event) => {
   // As janelas do próprio app ficam de fora.
   const own = new Set(BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId()));
   const displays = screen.getAllDisplays();
+  const list = sources.filter((s) => !own.has(s.id));
+  // Jogos: só as janelas que este seletor ainda não perguntou.
+  const offered = gameOffered();
+  if (offered) {
+    const fresh = list.map((s) => ({ hwnd: /^window:(\d+):/.exec(s.id)?.[1], name: s.name })).filter((w) => w.hwnd && !currentPicker.games.has(w.hwnd));
+    if (fresh.length) {
+      const found = await gameCapture.classify(fresh);
+      if (picker !== currentPicker) return [];
+      for (const w of fresh) currentPicker.games.set(w.hwnd, found.get(w.hwnd) || { game: false, reason: null, path: null, blocked: null });
+    }
+  }
   lastSources = new Map();
-  return sources.filter((s) => !own.has(s.id)).map((s) => {
+  return list.map((s) => {
     lastSources.set(s.id, s);
-    const kind = s.id.startsWith('screen:') ? 'screen' : 'window';
+    const hwnd = /^window:(\d+):/.exec(s.id)?.[1];
+    const info = hwnd ? currentPicker.games.get(hwnd) : null;
+    const kind = s.id.startsWith('screen:') ? 'screen' : offered ? windowKind(info) : 'window';
+    currentPicker.kinds.set(s.id, kind);
     return {
       id: s.id,
       kind,
+      markable: offered && kind !== 'screen' && Boolean(info) && !info.blocked,
       name: kind === 'screen' ? screenLabel(s, displays) : s.name,
       thumbnail: s.thumbnail && !s.thumbnail.isEmpty() ? s.thumbnail.toDataURL() : null,
       icon: s.appIcon && !s.appIcon.isEmpty() ? s.appIcon.toDataURL() : null,
     };
   });
+});
+
+// "É jogo" / "Não é jogo" num cartão: fica lembrado pelo caminho do programa.
+ipcMain.handle('picker:mark-game', (event, value) => {
+  if (!picker || event.sender !== picker.win.webContents || !gameOffered() || !value) return false;
+  const hwnd = /^window:(\d+):/.exec(String(value.id || ''))?.[1];
+  const info = hwnd ? picker.games.get(hwnd) : null;
+  if (!info || info.blocked) return false;
+  const game = value.game === true;
+  info.marked = game;
+  rememberGame(info.path, game);
+  picker.kinds.set(String(value.id), game ? 'game' : 'window');
+  return true;
 });
 
 ipcMain.on('picker:choose', (event, choice) => {
@@ -685,8 +739,11 @@ ipcMain.on('picker:choose', (event, choice) => {
   if (!source) return;
   const kind = source.id.startsWith('screen:') ? 'screen' : 'window';
   if(picker.nativeWindow && kind!=='window') return;
+  // Jogo (reconhecido ou marcado): captura de jogo. A escolha vem daqui, não da página.
+  const game = kind === 'window' && !picker.nativeWindow && gameOffered() && picker.kinds.get(source.id) === 'game';
+  const hwnd = /^window:(\d+):/.exec(source.id)?.[1];
   picker.finish({ source, kind, displayId: source.display_id, audio: Boolean(choice.audio), windowAudio: kind === 'window' && choice.windowAudio === true && !picker.nativeWindow,
-    gameCapture: kind === 'window' && choice.gameCapture === true && !picker.nativeWindow });
+    gameCapture: game, exePath: game ? picker.games.get(hwnd)?.path || null : null });
 });
 
 ipcMain.on('picker:cancel', (event) => {
