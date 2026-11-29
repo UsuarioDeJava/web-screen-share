@@ -186,7 +186,8 @@ jobs:
             $screen = Probe "screen:$x,$y" @('--grid')
             if ($screen.code -ne 0 -or -not $screen.report.ok) { throw 'A captura da tela não ligou.' }
             if ($screen.report.width -ne $bounds.Width -or $screen.report.height -ne $bounds.Height) { throw "Tamanho da tela errado: $($screen.report.width)x$($screen.report.height)" }
-            Check-Color $screen.report.pixel
+            # O meio exato é onde fica o cursor (a captura leva o cursor): confere as casas em volta.
+            foreach ($cell in 6, 7, 8, 11, 13, 16, 17, 18) { Check-Color ('ff' + $screen.report.grid[$cell]) }
           } finally { Stop-Process -Id $full.Id -Force -ErrorAction SilentlyContinue }
           # Jogo bloqueado no modo de transmissão: sem gancho, vai pela captura da janela (aqui
           # não tem codificador de placa, então para depois de ligar a captura).
