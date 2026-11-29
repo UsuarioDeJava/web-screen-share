@@ -13,6 +13,7 @@ on:
       - desktop/build-native.cjs
       - desktop/window-audio-worker.js
       - desktop/test/helpers/window-audio-harness.cjs
+      - desktop/test/helpers/window-audio-electron.cjs
       - scripts/build-wgc-encode-probe.ps1
       - scripts/fetch-obs-capture.ps1
       - .github/workflows/game-capture-check.yml
@@ -166,7 +167,7 @@ jobs:
         shell: pwsh
         run: |
           Push-Location desktop
-          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --no-audit --no-fund
           Pop-Location
           Get-Service Audiosrv, AudioEndpointBuilder -ErrorAction SilentlyContinue | Format-Table -AutoSize
           $bin = (Resolve-Path desktop/native/bin).Path
@@ -175,6 +176,9 @@ jobs:
           $hwnd = $game.MainWindowHandle.ToInt64()
           Write-Host '--- sem o serviço de áudio mexido'
           node desktop/test/helpers/window-audio-harness.cjs $hwnd 3000
+          Write-Host "exit: $LASTEXITCODE"
+          Write-Host '--- dentro do Electron (utilityProcess, como no app)'
+          & desktop/node_modules/electron/dist/electron.exe desktop/test/helpers/window-audio-electron.cjs $hwnd | Out-Host
           Write-Host "exit: $LASTEXITCODE"
           Write-Host '--- com o serviço de áudio ligado'
           Set-Service Audiosrv -StartupType Automatic -ErrorAction SilentlyContinue
