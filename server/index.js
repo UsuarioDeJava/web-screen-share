@@ -405,9 +405,11 @@ function uniqueName(name) {
 // só entende o tom).
 // cursorImg/pingImg: as imagens próprias da setinha e do ping (no mesmo lugar das fotos).
 const profileLook = require('../desktop/shared/profile-look');
-const publicUser = ({ id, name, sharing, kind, stream, ownerId, since, startedAt, voice, hue, color, avatar, style, look, cursorImg, pingImg, bot, nowPlaying }) => {
+const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, since, startedAt, voice, hue, color, avatar, style, look, cursorImg, pingImg, bot, nowPlaying }) => {
   const user = kind ? { id, name, sharing, kind, stream } : { id, name, sharing };
   if (kind === 'obs') user.ownerId = ownerId || null;
+  // Publicação pelo repasse do app: captura nativa (app), jogo ou câmera, no lugar de "OBS".
+  if (kind === 'obs' && ['app', 'game', 'camera'].includes(source)) user.source = source;
   if (bot) user.bot = true;
   if (nowPlaying) user.nowPlaying = nowPlaying;
   if (sharing) user.since = since || startedAt || null;
@@ -421,6 +423,8 @@ const publicUser = ({ id, name, sharing, kind, stream, ownerId, since, startedAt
   if (pingImg) user.pingImg = `/avatar/${pingImg}`;
   return user;
 };
+
+const relayLabel = (stream) => ({ app: 'App', game: 'Jogo', camera: 'Câmera' })[stream.source] || 'OBS';
 
 const cleanHue = (raw) => (Number.isInteger(raw) && raw >= 0 && raw < 360 ? raw : null);
 const cleanColor = (raw) => (typeof raw === 'string' && /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : null);
@@ -576,12 +580,12 @@ const obs = MEDIAMTX_WEBRTC_URL && MEDIAMTX_API_URL && LOCAL_TURN_SECRET
     },
     onStreamsChanged(added, removed) {
       for (const stream of added) {
-        logEvent(`OBS: ${stream.name} começou a transmitir`);
+        logEvent(`${relayLabel(stream)}: ${stream.name} começou a transmitir`);
         io.to(ROOM).emit('user:joined', publicUser(stream));
       }
       for (const stream of removed) {
         revokeControlFor(stream.id);
-        logEvent(`OBS: ${stream.name} parou de transmitir (ficou no ar ${formatDuration(Date.now() - stream.startedAt)})`);
+        logEvent(`${relayLabel(stream)}: ${stream.name} parou de transmitir (ficou no ar ${formatDuration(Date.now() - stream.startedAt)})`);
         io.to(ROOM).emit('user:left', { id: stream.id });
       }
     },

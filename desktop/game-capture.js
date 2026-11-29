@@ -113,7 +113,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
       if (row.cleaned) return;
       if (msg.type === 'offer') {
         try {
-          const started = await obs.game(String(msg.sdp || ''));
+          const started = await obs.game(String(msg.sdp || ''), kind);
           if (row.cleaned) { if (started) obs.endSession(started.row.id); return; }
           if (!started) throw Error('Já tem uma transmissão pelo OBS ou pela câmera.');
           row.session = started.row.id;

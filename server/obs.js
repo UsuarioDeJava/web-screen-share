@@ -81,8 +81,13 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
     }
     forward(req, res, `/${pathIdFor(nick)}/whip`, { Link: turnLink(req) });
   });
+  // O app manda de onde vem a publicação (X-WSS-Source: app, game ou camera); o OBS não manda.
+  const publishSources = new Map();
   app.post('/obs-publish/:publisherId([a-f0-9]{32})', credentialLimit, publisherAuth, sdpBody, (req, res) => {
-    forward(req, res, `/pub_${req.params.publisherId}/whip`, { Link: turnLink(req) });
+    const pathId = `pub_${req.params.publisherId}`, source = req.get('x-wss-source');
+    if (['app', 'game', 'camera'].includes(source)) publishSources.set(pathId, source);
+    else publishSources.delete(pathId);
+    forward(req, res, `/${pathId}/whip`, { Link: turnLink(req) });
   });
 
   // Bots (token da administração): voz e transmissão, cada uma num caminho do MediaMTX.
@@ -196,14 +201,17 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
     for (const pathId of live) {
       if (streams.has(pathId)) continue;
       const info = ownerInfo(pathId);
+      const source = publishSources.get(pathId);
       const stream = { id: `obs:${pathId}`, name: info?.name || (pathId.startsWith('obs_') ? cleanName(nickFor(pathId)) : '') || 'OBS',
-        ownerId: info?.ownerId || null, sharing: true, kind: 'obs', stream: pathId, startedAt: Date.now(), ...(info?.bot ? { bot: true } : {}) };
+        ownerId: info?.ownerId || null, sharing: true, kind: 'obs', stream: pathId, startedAt: Date.now(), ...(info?.bot ? { bot: true } : {}),
+        ...(source ? { source } : {}) };
       streams.set(pathId, stream);
       added.push(stream);
     }
     for (const [pathId, stream] of streams) {
       if (live.has(pathId)) continue;
       streams.delete(pathId);
+      publishSources.delete(pathId);
       removed.push(stream);
     }
     if (added.length || removed.length) onStreamsChanged(added, removed);

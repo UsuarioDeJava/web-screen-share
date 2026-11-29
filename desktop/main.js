@@ -22,7 +22,6 @@ const gamepadModel = require('./shared/gamepad');
 const controlWire = require('./shared/control-wire');
 const { createNativeInputBudget } = require('./shared/native-input-budget');
 const { createControlReceiver } = require('./control-receiver');
-const { createNativeVideo } = require('./native-video');
 const commandBatch = require('./shared/native-command-batch');
 const { installNativeRoomAssets } = require('./shared/native-room-assets');
 const { pathToFileURL } = require('node:url');
@@ -329,7 +328,7 @@ function createMainWindow() {
   });
   webContents.on('did-start-navigation', (details) => {
     if (!details.isMainFrame || details.isSameDocument) return;
-    gameCapture.stop();obsLocal.stop();cameraLocal.close();nativeVideo.stop();
+    gameCapture.stop();obsLocal.stop();cameraLocal.close();
     gamePage = false; nativeFallback = null;
     lastInputBatch.delete(webContents);
     updates.pageGone();
@@ -341,7 +340,7 @@ function createMainWindow() {
     if (borderlessFullscreen) borderlessFullscreen.exit();
     setKeyCapture(false); // a sala vai recarregar: o teclado volta a ser seu
   });
-  webContents.on('render-process-gone', () => { gameCapture.stop();obsLocal.stop();cameraLocal.close();nativeVideo.stop(); setKeyCapture(false); setController(null); });
+  webContents.on('render-process-gone', () => { gameCapture.stop();obsLocal.stop();cameraLocal.close(); setKeyCapture(false); setController(null); });
   webContents.on('did-fail-load', (event, code, description, url, isMainFrame) => {
     if (!isMainFrame || code === -3 || !isServerUrl(url)) return; // -3: carregamento interrompido
     serverLoadFailed = true;
@@ -495,7 +494,6 @@ function settingsState() {
     || pendingPreferences.fullscreen !== activePreferences.fullscreen
     || pendingPreferences.hardwareAcceleration !== activePreferences.hardwareAcceleration;
   return {
-    nativeVideo: nativeVideo.caps(),
     nativeCapture: gameCapture.available(),
     server: config.pendingServer || config.server, activeServer: config.server,
     gamepadClientPath: path.join(app.getPath('userData'), 'gamepad', process.arch, 'ViGEmClient.dll'),
@@ -545,7 +543,7 @@ const obsLocal=require('./obs-local').createObsLocal({
   onWarning:(value)=>{
     if(value.type==='av1')log('stream',`OBS mandando AV1 perfil ${value.profile}, ${value.bitDepth} bits: o navegador não decodifica (só 8 bits).`,'warn');
     else if(value.type==='av1-sequence'){log('stream','OBS mandando AV1 sem o cabeçalho de sequência nos quadros-chave: o app está colocando de volta (senão quem entra depois fica sem imagem).','info');return;}
-    else if(value.type==='loss')log('stream',`${value.source==='camera'?'Câmera':value.source==='game'?'Captura de jogo':'OBS'}: ${value.percent}% do vídeo se perde até o servidor, mesmo com o app espalhando os pacotes. Falta banda nesse caminho.`,'warn');
+    else if(value.type==='loss')log('stream',`${value.source==='camera'?'Câmera':value.source==='game'?'Captura de jogo':value.source==='app'?'Captura nativa':'OBS'}: ${value.percent}% do vídeo se perde até o servidor, mesmo com o app espalhando os pacotes. Falta banda nesse caminho.`,'warn');
     else log('stream',`OBS com quadro-chave a cada ${value.seconds?value.seconds+' s':'mais de 10 s'}: quem entra fica esse tempo sem imagem.`,'warn');
     toPage('desktop:obs-warning',value);
   },
@@ -607,11 +605,6 @@ ipcMain.handle('desktop:obs-direct',(event,value)=>{
   if(!fromServer(event))throw Error('Origem não autorizada.');
   return obsLocal.direct(value);
 });
-const nativeVideo = createNativeVideo({ pickSource, enabled: () => pendingPreferences.nativeVideo,
-  notify: value => { if(mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('desktop:native-video',value); } });
-ipcMain.handle('desktop:native-video-caps', event => fromServer(event) ? nativeVideo.caps() : {available:false,enabled:false});
-ipcMain.handle('desktop:native-video-prepare', event => { if(!fromServer(event))throw Error('Origem não autorizada.');return nativeVideo.prepare(); });
-ipcMain.handle('desktop:native-video-command', (event,value) => { if(!fromServer(event))throw Error('Origem não autorizada.');return nativeVideo.command(value); });
 
 function pickSource(options = {}) {
   if (picker) {
@@ -1688,7 +1681,7 @@ if (!app.requestSingleInstanceLock()) {
         const kind = choice.gameCapture ? 'game' : choice.kind;
         try {
           const busy = obsLocal.session();
-          if (busy && busy.source !== 'game') throw Error(busy.source === 'camera' ? 'A câmera do celular já está transmitindo.' : 'O OBS já está transmitindo.');
+          if (busy && !['game', 'app'].includes(busy.source)) throw Error(busy.source === 'camera' ? 'A câmera do celular já está transmitindo.' : 'O OBS já está transmitindo.');
           const sound = choice.windowAudio ? 'window' : choice.audio ? 'system' : null;
           const started = gameCapture.start({ sourceId: choice.source.id, kind, point: kind === 'screen' ? screenCenter(display) : null,
             name: kind === 'screen' ? 'a tela' : choice.source.name, sound });
@@ -1758,7 +1751,7 @@ if (!app.requestSingleInstanceLock()) {
 
   let inputQuitReady = false;
   app.on('before-quit', event => {
-    gameCapture.stop();obsLocal.stop();cameraLocal.close();nativeVideo.stop();
+    gameCapture.stop();obsLocal.stop();cameraLocal.close();
     if (process.platform !== 'linux' || !input?.settled || inputQuitReady) return;
     event.preventDefault();
     inputQuitting = true;

@@ -125,10 +125,6 @@ if (receiverPage) {
     // Uma linha no log do app (Configurações > Log), pra achar a causa de travamentos.
     activity: (entry) => ipcRenderer.send('desktop:activity', { category: String(entry?.category || 'stream'), level: String(entry?.level || 'info'),
       direction: String(entry?.direction || 'in'), message: String(entry?.message || '').slice(0, 1600) }),
-    nativeVideoCaps: () => ipcRenderer.invoke('desktop:native-video-caps'),
-    nativeVideoPrepare: () => ipcRenderer.invoke('desktop:native-video-prepare'),
-    nativeVideoCommand: value => ipcRenderer.invoke('desktop:native-video-command', value),
-    onNativeVideo: callback => ipcRenderer.on('desktop:native-video', (_event, value) => callback(value)),
     // Começou/parou de transmitir: abre/fecha a camada de marcações na tela escolhida.
     sharing: (on) => ipcRenderer.invoke('desktop:sharing', Boolean(on)),
     onOverlayState: (callback) => {

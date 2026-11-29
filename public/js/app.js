@@ -139,17 +139,7 @@
   let me = null; // { id, name } enquanto estiver na sala
   const users = new Map(); // id -> { id, name, sharing }
   let localStream = null;
-  let localNative = null;
   let localGame = null; // captura nativa do app (tela, janela ou jogo pela placa): { token, name, kind, live }
-  let nativeSnapshot = null;
-  window.wssDesktop?.onNativeVideo?.(event => {
-    if(!localNative || event.token!==localNative.token)return;
-    if(event.type==='error'){showToast(event.error);stopSharing();return;}
-    const o=outgoing.get(event.viewer);if(!o?.native)return;
-    if(event.type==='offer'){o.sid=event.sid;sidCounter=Math.max(sidCounter,event.sid);send(event.viewer,{stream:me.id,type:'offer',sid:event.sid,sdp:event.sdp,nativeVideo:true});}
-    else if(event.type==='state'){o.pc.connectionState=event.state;renderSelfTile();}
-    else if(event.type==='recovering'){o.pc.connectionState='connecting';renderSelfTile();}
-  });
   let capturePending = false, captureAttempt = 0, activeCapture = null;
   let captureMonitor = null, captureState = null;
   let captureHardware = null, captureCodecEstimates = null, captureProbePending = false;
@@ -863,7 +853,7 @@
     // Quem entra pelo OBS já chega transmitindo.
     if (user.sharing) addStreamTile(user);
     renderUsers();
-    if (user.kind === 'obs') announceLive(user.name, user.bot ? '' : ' pelo OBS');
+    if (user.kind === 'obs') announceLive(user.name, user.bot || user.source === 'app' ? '' : user.source === 'game' ? ' um jogo' : user.source === 'camera' ? ' pela câmera' : ' pelo OBS');
     else announceJoin(user.name);
   });
 
@@ -931,10 +921,10 @@
       const entry = byId.get(u.ownerId);
       if (entry) {
         entry.live = true;
-        if (u.bot) entry.botStream = true; else entry.obs = true;
+        if (u.bot) entry.botStream = true; else if (relayTag(u)) entry.obs = relayTag(u);
         entry.streamIds.push(u.id);
       } else {
-        entries.push({ user: u, live: true, obs: !u.bot, botStream: Boolean(u.bot), streamIds: [u.id] });
+        entries.push({ user: u, live: true, obs: !u.bot && relayTag(u), botStream: Boolean(u.bot), streamIds: [u.id] });
       }
     }
     return entries;
@@ -963,7 +953,7 @@
       const tags = [];
       if (u.id === myId) tags.push(el('span', 'user-you', 'você'));
       if (u.bot || entry.botStream) tags.push(el('span', 'tag tag-bot', 'BOT'));
-      if (entry.obs) tags.push(el('span', 'tag tag-obs', u.kind === 'obs' && !u.ownerId ? 'OBS · sem vínculo' : 'OBS'));
+      if (entry.obs) tags.push(el('span', 'tag tag-obs', entry.obs === 'OBS' && u.kind === 'obs' && !u.ownerId ? 'OBS · sem vínculo' : entry.obs));
       const tiles = entry.streamIds.map((id) => streams.get(id)).filter(Boolean);
       const watched = tiles.find((s) => s.watching);
       const unwatched = tiles.filter((s) => !s.watching);
@@ -1203,8 +1193,17 @@
 
   new ResizeObserver(layoutGrid).observe(gridEl);
 
-  function createTile(name, label, kind, bot = false) {
+  // A etiqueta de uma transmissão pelo repasse do app (o servidor diz de onde vem): nenhuma
+  // na captura nativa (é a transmissão da pessoa), "Jogo", "Câmera" ou "OBS".
+  function relayTag(u) {
+    return u.source === 'app' ? null : u.source === 'game' ? 'Jogo' : u.source === 'camera' ? 'Câmera' : 'OBS';
+  }
+
+  function createTile(name, label, kind, bot = false, source = null) {
     const tile = el('div', 'tile');
+    // Pelo repasse (OBS, câmera, captura nativa do app) ou direto do navegador.
+    tile.dataset.route = kind === 'obs' ? 'relay' : 'direct';
+    if (source) tile.dataset.source = source;
     const media = el('div', 'tile-media');
     const video = el('video');
     video.autoplay = true;
@@ -1217,7 +1216,9 @@
     const bar = el('div', 'tile-bar');
     const who = el('div', 'tile-who');
     who.append(avatar(name), el('span', 'tile-name', label));
-    if (kind === 'obs') who.append(bot ? el('span', 'tag tag-bot', 'BOT') : el('span', 'tag tag-obs', 'OBS'));
+    const tag = kind === 'obs' && !bot ? relayTag({ source }) : null;
+    if (kind === 'obs' && bot) who.append(el('span', 'tag tag-bot', 'BOT'));
+    else if (tag) who.append(el('span', 'tag tag-obs', tag));
     const uptime = el('span', 'tile-uptime');
     uptime.title = 'Tempo ao vivo';
     who.append(el('span', 'live-badge', 'AO VIVO'), uptime);
@@ -1268,13 +1269,13 @@
       layoutGrid();
       renderUptimes();
     }
-    if (captureOptions.preview && !localNative) {
+    if (captureOptions.preview) {
       if (selfTile.video.srcObject !== localStream) { selfTile.video.srcObject = localStream; selfTile.video.play().catch(() => {}); }
       selfTile.video.hidden = false;
       setStatus(selfTile, captureState?.muted ? 'Captura temporariamente pausada; aguardando a fonte.' : '');
     } else {
       selfTile.video.pause(); selfTile.video.srcObject = null; selfTile.video.hidden = true;
-      setStatus(selfTile, localNative ? 'Motor nativo ativo · janela em 720p · sem prévia local.' : 'Prévia desativada; a transmissão continua.');
+      setStatus(selfTile, 'Prévia desativada; a transmissão continua.');
     }
     const names = [...outgoing.entries()]
       .filter(([, o]) => o.pc.connectionState === 'connected')
@@ -1289,16 +1290,14 @@
   // ---------- transmitir ----------
 
   function captureSnapshot() {
-    const settings = localNative ? {width:1280,height:720,frameRate:nativeSnapshot?.session?.rate?.target<500000?30:60} : localStream?.getVideoTracks()[0]?.getSettings() || {};
+    const settings = localStream?.getVideoTracks()[0]?.getSettings() || {};
     return { active: Boolean(localStream), pending: capturePending, options: { ...captureOptions },
-      native: localNative ? {enabled:true,...nativeSnapshot} : null,
-      capacity: { enabled: transportExperiments.snapshot().active.gpuBudget && captureOptions.adaptive && !localNative, ...gpuCapacity.snapshot() },
+      capacity: { enabled: transportExperiments.snapshot().active.gpuBudget && captureOptions.adaptive, ...gpuCapacity.snapshot() },
       actual: { width: settings.width, height: settings.height, frameRate: settings.frameRate }, sourceState: captureState && { ...captureState }, hardware: captureHardware,
       senders: [...outgoing.entries()].map(([id, o]) => ({ id, name: users.get(id)?.name || 'Participante',
         state: o.pc.connectionState, quality: o.quality, codecPreference: o.codecPreference || 'auto', encoderCapabilities: o.encoderCapabilities || null,
         policy: o.policy || null, metrics: o.metrics || null,
-        native: o.native===true,
-        adaptation: o.native ? {strategy:'native-feedback',bitrateCeiling:nativeSnapshot?.session?.rate?.target??null} : { factor: o.rate.factor, bitrateCeiling: o.rate.maxBitrate ?? null, intervalMs: o.rate.intervalMs || 2000, strategy: o.rate.strategy || 'legacy' },
+        adaptation: { factor: o.rate.factor, bitrateCeiling: o.rate.maxBitrate ?? null, intervalMs: o.rate.intervalMs || 2000, strategy: o.rate.strategy || 'legacy' },
         error: o.qualityError || null })) };
   }
   function renderCaptureSettings(syncFields = true) {
@@ -1309,12 +1308,10 @@
         }
       }
       captureFields.profile.disabled = captureFields.codec.disabled = Boolean(localStream || capturePending || captureProbePending);
-      for(const key of ['priority','uploadMbps','adaptive','preview'])captureFields[key].disabled=!!localNative;
       $('capture-probe').disabled = Boolean(localStream || capturePending || captureProbePending);
     }
     if (!captureDialog.open) return;
     const state = captureSnapshot(), lines = [];
-    if(localNative)lines.push('Motor nativo: saída 1280×720, seleção até 60 FPS (30 em baixa taxa), uma janela e um receptor. Perfil e limite de upload do Chromium não se aplicam a este modo.', '');
     if (captureHardware) {
       lines.push(`Recursos gráficos do app: encode ${captureHardware.features?.video_encode || 'não informado'}; decode ${captureHardware.features?.video_decode || 'não informado'}.`);
       lines.push('Disponibilidade gráfica não comprova uso do encoder por hardware nesta transmissão.', '');
@@ -1344,8 +1341,7 @@
       for (const sender of state.senders) {
         lines.push('', `${sender.name}: ${sender.state}`);
         lines.push(`Preferência de codec: ${sender.codecPreference.toUpperCase()} (capacidades estimadas; confirme o codec efetivo abaixo)`);
-        if(sender.native)lines.push(`H.264 nativo · alvo ${((nativeSnapshot?.session?.rate?.target||4000000)/1e6).toFixed(2)} Mbps · ${nativeSnapshot?.recoveries||0} recuperações.`, 'Admissão: até 8 quadros/64 KiB sem recibo; fila interna do binding não observável.');
-        else if (sender.metrics) lines.push(...videoMetricLines(sender.metrics, true));
+        if (sender.metrics) lines.push(...videoMetricLines(sender.metrics, true));
         else lines.push('Aguardando estatísticas do encoder.');
         if (sender.error) lines.push(sender.error);
       }
@@ -1363,7 +1359,7 @@
     try { localStorage.setItem('wss-capture-options', JSON.stringify(next)); } catch {}
     const track = localStream?.getVideoTracks()[0];
     if (track) track.contentHint = next.priority === 'auto' ? Video.profiles[next.profile].hint : next.priority;
-    for (const o of outgoing.values()) { if (!o.native && !next.adaptive) o.rate.reset(); applyQuality(o); }
+    for (const o of outgoing.values()) { if (!next.adaptive) o.rate.reset(); applyQuality(o); }
     renderSelfTile(); renderCaptureSettings();
   }
   for (const field of Object.values(captureFields)) field.addEventListener('change', saveCaptureSettings);
@@ -1375,7 +1371,6 @@
   });
   $('btn-capture-settings').addEventListener('click', () => {
     captureDialog.showModal(); renderCaptureSettings();
-    if(localNative){const token=localNative.token;window.wssDesktop.nativeVideoCommand({token,type:'snapshot'}).then(value=>{if(localNative?.token===token){nativeSnapshot=value;renderCaptureSettings(false);}}).catch(()=>{});}
     desktop?.mediaCapabilities?.().then(info => { captureHardware = info; renderCaptureSettings(); }).catch(() => {});
   });
   captureDialog.addEventListener('click', event => { if (event.target === captureDialog) captureDialog.close(); });
@@ -1439,15 +1434,8 @@
     const attempt = ++captureAttempt, owner = me.id;
     const options = { ...captureOptions };
     renderShareButton();
-    let stream, preparedNative;
+    let stream;
     try {
-      const nativeCaps=await window.wssDesktop?.nativeVideoCaps?.();
-      if(nativeCaps?.enabled){
-        if(!nativeCaps.available)throw Error('Motor nativo indisponível neste app.');
-        preparedNative=await window.wssDesktop.nativeVideoPrepare();
-        if(!preparedNative)throw new DOMException('Seleção cancelada.','AbortError');
-        stream=new MediaStream();
-      }else{
       stream = await navigator.mediaDevices.getDisplayMedia({
         video: Video.captureConstraints(options, true),
         // Sem isso, o áudio do sistema leva junto a voz dos outros e o som das outras
@@ -1465,7 +1453,6 @@
       try { await track.applyConstraints(Video.captureConstraints(options)); }
       catch { showToast('A fonte não aceitou todos os limites de captura; o envio será limitado pelo app.'); }
       if (track.readyState !== 'live') throw new Error('A fonte foi encerrada antes de iniciar a transmissão. Escolha novamente.');
-      }
     } catch (err) {
       stream?.getTracks().forEach(t => t.stop());
       // Cancelar a escolha não é erro (no app de desktop, o cancelamento chega assim).
@@ -1477,7 +1464,6 @@
     }
     capturePending = false;
     if (!me || me.id !== owner || localStream || attempt !== captureAttempt) {
-      if(preparedNative)window.wssDesktop.nativeVideoCommand({token:preparedNative.token,type:'stop'}).catch(()=>{});
       stream.getTracks().forEach((t) => t.stop());
       renderShareButton();
       return;
@@ -1489,13 +1475,10 @@
       return;
     }
     localStream = stream;
-    localNative = preparedNative || null;
     activeCapture = options;
     shareStartedAt = Date.now();
     // Eventos pertencem a esta captura; uma track antiga nunca encerra a nova.
     try {
-      if(localNative){captureState={width:1280,height:720,frameRate:60,displaySurface:'window',readyState:'live',muted:false};}
-      else {
       captureMonitor = Video.observeCapture(stream.getVideoTracks()[0], {
         onChange(state, before) {
           if (localStream !== stream) return;
@@ -1509,7 +1492,6 @@
         onEnded() { if (localStream === stream) stopSharing(); },
       });
       captureState = captureMonitor.read();
-      }
     } catch {
       stopSharing(); showToast('A fonte foi encerrada antes de iniciar a transmissão. Escolha novamente.'); return;
     }
@@ -1576,9 +1558,6 @@
     }
     for (const id of [...outgoing.keys()]) closeOutgoing(id);
     localStream.getTracks().forEach((t) => t.stop());
-    if(localNative)window.wssDesktop.nativeVideoCommand({token:localNative.token,type:'stop'}).catch(()=>{});
-    localNative=null;
-    nativeSnapshot=null;
     localStream = null;
     activeCapture = null;
     shareStartedAt = null;
@@ -1591,7 +1570,7 @@
     socket.emit('signal', { to, data });
   }
 
-  async function startOutgoing(viewerId, quality, decoderCapabilities, nativeSupported=false) {
+  async function startOutgoing(viewerId, quality, decoderCapabilities) {
     const previousSource = localStream;
     let previousRate = captureOptions.adaptive && transportExperiments.videoOptions.realtime ? outgoing.get(viewerId)?.rate : null;
     closeOutgoing(viewerId);
@@ -1599,14 +1578,6 @@
     if (!localStream || !users.has(viewerId)) return;
     if (localStream !== previousSource) previousRate = null;
     previousRate?.restartSampling();
-    if(localNative){
-      const token=localNative.token,sid=++sidCounter;
-      const pc={connectionState:'connecting',close(){window.wssDesktop.nativeVideoCommand({token,type:'close-peer',viewer:viewerId}).catch(()=>{});}};
-      const o={native:true,pc,sid,pending:[],policyRevision:0};outgoing.set(viewerId,o);
-      try{await window.wssDesktop.nativeVideoCommand({token,type:'offer',viewer:viewerId,sid,iceServers,supported:nativeSupported});}
-      catch(error){if(outgoing.get(viewerId)===o){outgoing.delete(viewerId);renderSelfTile();}send(viewerId,{stream:me.id,sid,type:'native-unavailable',reason:!nativeSupported?'unsupported':[...outgoing.values()].some(x=>x.native)?'busy':'failed'});showToast(error.message);}
-      return;
-    }
     const source = localStream;
     const encoderCapabilities = codecProbe.rtp('encode');
     if (localStream !== source || !users.has(viewerId)) return;
@@ -1702,7 +1673,7 @@
     return o.applyingPolicy;
   }
   async function updateGpuCapacity() {
-    if (!captureOptions.adaptive || !transportExperiments.snapshot().active.gpuBudget || localNative) return;
+    if (!captureOptions.adaptive || !transportExperiments.snapshot().active.gpuBudget) return;
     const source = localStream;
     if (performance.now() - gpuHardwareAt >= 5000 && !gpuHardwarePending) {
       gpuHardwareAt = performance.now();
@@ -1713,7 +1684,7 @@
     await gpuHardwarePending;
     if (source !== localStream || !captureOptions.adaptive) return;
     const before = gpuCapacity.snapshot().level;
-    const level = gpuCapacity.sample(captureHardware, [...outgoing.values()].filter(o => !o.native), performance.now());
+    const level = gpuCapacity.sample(captureHardware, [...outgoing.values()], performance.now());
     if (level !== before) for (const sender of outgoing.values()) applyQuality(sender);
   }
   function startOutgoingHealth(o) {
@@ -1803,7 +1774,7 @@
 
   async function handleAsBroadcaster(viewerId, data, address) {
     if (data.type === 'watch') {
-      if (localStream) await startOutgoing(viewerId, data.quality, Video.cleanCapabilities(data.decoderCapabilities),data.nativeVideo===true);
+      if (localStream) await startOutgoing(viewerId, data.quality, Video.cleanCapabilities(data.decoderCapabilities));
       return;
     }
     if (data.type === 'unwatch') {
@@ -1817,10 +1788,6 @@
       applyQuality(o);
     }
     if (data.sid !== o.sid) return;
-    if(o.native){
-      if(data.type==='answer'||data.type==='candidate')await window.wssDesktop.nativeVideoCommand({token:localNative.token,viewer:viewerId,sid:o.sid,type:data.type,sdp:data.sdp?.sdp,candidate:data.candidate});
-      return;
-    }
     if (data.type === 'answer') {
       await o.pc.setRemoteDescription(data.sdp);
       await flushPending(o);
@@ -1833,7 +1800,6 @@
   async function handleAsViewer(broadcasterId, data, address) {
     const s = streams.get(broadcasterId);
     if (!s || !s.watching) return;
-    if(data.type==='native-unavailable'){closeIncoming(s);setStatus(s,data.reason==='busy'?'O motor nativo aceita um espectador por vez.':data.reason==='unsupported'?'Este navegador não suporta a recepção do motor nativo.':'Não foi possível iniciar o vídeo nativo.');return;}
     if (data.type === 'offer') {
       closeIncoming(s);
       const iceServers = await getIceServers();
@@ -1841,10 +1807,6 @@
       const pc = new RTCPeerConnection({ iceServers });
       s.pc = pc;
       s.sid = data.sid;
-      if(data.nativeVideo===true){
-        s.nativeReceiver=window.WssNativeVideo.attach(pc);
-        if(s.qualitySelect){s.nativeQualityOption=new Option('Nativo · 720p até 60 FPS','native720',true,true);s.qualitySelect.append(s.nativeQualityOption);s.qualitySelect.disabled=true;}
-      }
 
       pc.ontrack = (e) => {
         if (s.pc !== pc) return;
@@ -2049,7 +2011,7 @@
   }
 
   function configureReceiverBuffer(s, receiver) {
-    const target = Video.applyReceiverBuffer(receiver, transportExperiments.videoOptions.receiverBufferTargetMs ?? (s.nativeReceiver ? 0 : null));
+    const target = Video.applyReceiverBuffer(receiver, transportExperiments.videoOptions.receiverBufferTargetMs ?? null);
     if (target) (s.receiverTargets ||= {})[target.kind] = target;
   }
 
@@ -2427,7 +2389,6 @@
   function performanceReport() {
     if (performanceReportPending) return performanceReportPending;
     performanceReportPending = (async () => {
-      if(localNative){const token=localNative.token;const value=await desktop.nativeVideoCommand({token,type:'snapshot'}).catch(()=>null);if(localNative?.token===token)nativeSnapshot=value;}
       const capture = captureSnapshot(), controls = [...controlTransport.snapshot(),...await desktop?.receiverSnapshot?.()||[]];
       const hardwareTask = Promise.resolve(desktop?.mediaCapabilities?.()).catch(() => null);
       const incoming = [...streams.values()].map(s => ({ state: s.pc?.connectionState, watching: s.watching, metrics: s.videoMetrics, pc: s.pc,
@@ -2485,7 +2446,7 @@
     if (streams.has(user.id)) return;
     const isObs = user.kind === 'obs';
     const isMine = isObs && me && user.ownerId === me.id;
-    const base = createTile(user.name, isMine ? 'Você' : user.name, user.kind, Boolean(user.bot));
+    const base = createTile(user.name, isMine ? 'Você' : user.name, user.kind, Boolean(user.bot), user.source || null);
     const key = streamKey(user);
     // Toda transmissão nova começa tocando sem som (inclusive a sua do OBS, cujo som
     // voltaria pro OBS pelo áudio do PC); uma que voltou fica como você deixou. A sua do
@@ -2716,7 +2677,7 @@
     const attempt = s.attempt;
     if (s.kind === 'obs') { startWhep(s);obsRoutes.watch(s); }
     s.decoderCapabilities = codecProbe.rtp('decode');
-    if (s.attempt === attempt && s.kind !== 'obs') send(s.id, { stream: s.id, type: 'watch', quality: s.quality, decoderCapabilities: s.decoderCapabilities, nativeVideo: window.WssNativeVideo?.supported()===true });
+    if (s.attempt === attempt && s.kind !== 'obs') send(s.id, { stream: s.id, type: 'watch', quality: s.quality, decoderCapabilities: s.decoderCapabilities });
   }
 
   // Parar de assistir tira o quadro da tela (pra sobrar espaço pras outras
@@ -2751,8 +2712,6 @@
   function closeIncoming(s) {
     obsRoutes.stop(s);
     delete s.tile.dataset.obsRoute;
-    s.nativeReceiver?.close();s.nativeReceiver=null;
-    s.nativeQualityOption?.remove();s.nativeQualityOption=null;if(s.qualitySelect){s.qualitySelect.disabled=false;s.qualitySelect.value=s.quality;}
     clearInterval(s.healthTimer);
     s.healthTimer = null;
     s.healthStats = null;
@@ -6295,7 +6254,9 @@
   // O app repassando o OBS viu AV1 de 10 bits (ou 4:4:4): ninguém vai ver a imagem.
   desktop?.onObsWarning?.((value) => {
     if (value?.type === 'av1') showToast(`O OBS está mandando AV1 de ${value.bitDepth} bits${value.profile ? ' (4:4:4)' : ''}: ninguém vê a imagem. No OBS: Configurações > Avançado > Formato de cor: NV12.`, 20000);
-    else if (value?.type === 'loss') showToast(value.source === 'camera' ? `Perdendo ${value.percent}% do vídeo da câmera até o servidor: a conexão não aguenta essa qualidade.` : `Perdendo ${value.percent}% do vídeo do OBS até o servidor. Baixe o bitrate no OBS (Saída > Taxa de bits).`, 20000);
+    else if (value?.type === 'loss') showToast(value.source === 'camera' ? `Perdendo ${value.percent}% do vídeo da câmera até o servidor: a conexão não aguenta essa qualidade.`
+      : value.source === 'app' || value.source === 'game' ? `Perdendo ${value.percent}% do vídeo até o servidor. Baixe a qualidade em Configurações > Aplicativo.`
+      : `Perdendo ${value.percent}% do vídeo do OBS até o servidor. Baixe o bitrate no OBS (Saída > Taxa de bits).`, 20000);
     else if (value?.type === 'keyframe') showToast(`${value.seconds ? `O OBS manda quadro-chave a cada ${value.seconds} s` : 'O OBS passou mais de 10 s sem mandar quadro-chave'}: quem entra fica esse tempo sem imagem. No OBS: Saída > Intervalo de quadro-chave: 1.`, 20000);
   });
   desktop?.onControlBlocked?.(value => {
@@ -6745,7 +6706,7 @@
 
   renderShareButton();
   const reporting = window.WssDiagnosticClient({ socket, member: () => me, desktop,
-    capture: () => ({ ...captureOptions, nativeCapture: Boolean(localNative), experiments: transportExperiments.snapshot().active }),
+    capture: () => ({ ...captureOptions, nativeCapture: Boolean(localGame), experiments: transportExperiments.snapshot().active }),
     streams: () => [
       ...[...outgoing].map(([peer,s]) => ({ peer, direction:'envio', state:s.pc?.connectionState, route:s.diagnosticRoute, metrics:s.metrics })),
       ...[...streams.values()].filter(s=>s.watching).map(s=>({ peer:s.id, direction:'recepção', state:s.pc?.connectionState, route:s.diagnosticRoute, metrics:s.videoMetrics }))

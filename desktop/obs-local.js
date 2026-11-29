@@ -6,7 +6,7 @@ const LOSS_WARN=0.03; // perda média até o servidor, já no ritmo mais suave: 
 // Reenvio: o MediaMTX só espera uns 64 pacotes por um que faltou. Mais velho que isso não
 // adianta, e reenviar num caminho que já está no limite só aumenta a perda.
 const RESEND_KEEP=1024,RESEND_AGE=150;
-const {cleanIce}=require('./native-video');
+const {cleanIce}=require('./ice-servers');
 const {createSequenceHeaderRepeater}=require('./av1-info');
 const {createPacer}=require('./pacer');
 
@@ -85,7 +85,10 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
     const dest=destination(row,'server',ice);
     const sdp=await negotiate(dest.pc,'offer');
     if(current!==row)throw Error('Publicação encerrada.');
-    const res=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/sdp'},body:sdp,redirect:'error',signal:AbortSignal.timeout(15000)});
+    // De onde vem (a sala mostra "Jogo", "Câmera" ou nada no lugar de "OBS"); o OBS não manda.
+    const headers={Authorization:'Bearer '+token,'Content-Type':'application/sdp'};
+    if(row.source!=='obs')headers['X-WSS-Source']=row.source;
+    const res=await fetch(url,{method:'POST',headers,body:sdp,redirect:'error',signal:AbortSignal.timeout(15000)});
     if(res.status!==201)throw Error('Servidor recusou a publicação OBS ('+res.status+').');
     const location=new URL(res.headers.get('location'),url);
     if(location.origin!==new URL(url).origin || !location.pathname.startsWith('/mtx/'+row.info.path+'/whip/'))throw Error('Sessão WHIP inválida.');
@@ -226,8 +229,9 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
     // Câmera do celular (camera-local.js): a mesma publicação, entrando por outra porta.
     ready:()=>Boolean(settings),
     start:(body,input)=>start(body,input,settings,'camera'),
-    // Captura de jogo (game-capture.js): o mesmo caminho, vindo do próprio app.
-    game:(body)=>start(body,{bindAddress:'127.0.0.1'},settings,'game'),
+    // Captura nativa (game-capture.js): o mesmo caminho, vindo do próprio app. kind: game (jogo)
+    // ou screen/window (vai como "app").
+    game:(body,kind='game')=>start(body,{bindAddress:'127.0.0.1'},settings,kind==='game'?'game':'app'),
     session:()=>current?{id:current.id,source:current.source}:null,
     endSession:(id)=>{if(current && current.id===id){end(current);return true;}return false;}};
 }

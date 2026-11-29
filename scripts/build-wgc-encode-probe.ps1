@@ -5,21 +5,18 @@ $metadata=Join-Path $env:WINDIR 'System32\WinMetadata'
 $sources=@('wgc-encode-probe.cs','native-capture-policy.cs','wgc-persistent-probe.cs','wgc-live-capture.cs','native-frame-pipe.cs','frame-cadence.cs','encoder-events.cs','wgc-probe.cs','mft-encoder-probe.cs','d3d11-probe-device.cs','codec-probe-controls.cs','gpu-conversion-probe.cs','mft-texture-encode-probe.cs') | ForEach-Object { Join-Path $PSScriptRoot ('..\desktop\native\'+$_) }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $output=Join-Path (Resolve-Path -LiteralPath $OutputDirectory).Path 'wgc-encode-probe.exe'
-$entry='WgcEncodeProbe'
-if ($Application) {
-  $output=Join-Path (Resolve-Path -LiteralPath $OutputDirectory).Path 'native-video-worker.exe'
-  $entry='NativeVideoWorker'
-  $sources+=Join-Path $PSScriptRoot '..\desktop\native\native-video-worker.cs'
-}
 $references=@('System.Runtime.dll','System.Runtime.WindowsRuntime.dll','System.Runtime.InteropServices.WindowsRuntime.dll','System.Web.Extensions.dll') | ForEach-Object { '/reference:'+(Join-Path $framework $_) }
 $references+=@('Windows.Foundation.winmd','Windows.Graphics.winmd') | ForEach-Object { '/reference:'+(Join-Path $metadata $_) }
-& (Join-Path $framework 'csc.exe') /nologo /target:exe /platform:x64 /optimize+ ('/main:'+$entry) ('/out:'+$output) $references $sources
-if ($LASTEXITCODE -ne 0) { throw 'Compilação do probe WGC/encoder falhou.' }
-Get-Item -LiteralPath $output | Select-Object FullName,Length
-# Captura de jogo (gancho do OBS): o mesmo codificador, com a imagem vinda do jogo.
+# O probe de teste (WGC + codificador); o app só leva o worker da captura nativa.
+if (-not $Application) {
+  & (Join-Path $framework 'csc.exe') /nologo /target:exe /platform:x64 /optimize+ /main:WgcEncodeProbe ('/out:'+$output) $references $sources
+  if ($LASTEXITCODE -ne 0) { throw 'Compilação do probe WGC/encoder falhou.' }
+  Get-Item -LiteralPath $output | Select-Object FullName,Length
+}
+# Captura nativa (jogo pelo gancho do OBS, tela e janela pela WGC): o mesmo codificador.
 if ($Application -or $GameCapture) {
   $gameOutput=Join-Path (Resolve-Path -LiteralPath $OutputDirectory).Path 'game-capture-worker.exe'
-  $gameSources=@($sources | Where-Object { $_ -notlike '*native-video-worker.cs' })+(@('obs-game-hook.cs','game-compatibility.cs','game-detect.cs','game-capture-source.cs','wgc-capture-source.cs','game-capture-worker.cs') | ForEach-Object { Join-Path $PSScriptRoot ('..\desktop\native\'+$_) })
+  $gameSources=@($sources)+(@('obs-game-hook.cs','game-compatibility.cs','game-detect.cs','game-capture-source.cs','wgc-capture-source.cs','game-capture-worker.cs') | ForEach-Object { Join-Path $PSScriptRoot ('..\desktop\native\'+$_) })
   & (Join-Path $framework 'csc.exe') /nologo /target:exe /platform:x64 /optimize+ /main:GameCaptureWorker ('/out:'+$gameOutput) $references $gameSources
   if ($LASTEXITCODE -ne 0) { throw 'Compilação da captura de jogo falhou.' }
   Get-Item -LiteralPath $gameOutput | Select-Object FullName,Length

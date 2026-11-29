@@ -1,6 +1,6 @@
 const DEFAULT_PREFERENCES = Object.freeze({
   fullscreen: 'native', hardwareAcceleration: true, overlay: true,
-  logging: true, logLimit: 2000, visualMode: 'normal', nativeVideo: false,
+  logging: true, logLimit: 2000, visualMode: 'normal',
   // Captura nativa (tela, janela e jogo pela placa): a qualidade, a mesma pra quem assiste.
   // browserCapture: tela e janela pela captura do Chromium (a antiga).
   captureQuality: '1080p60', browserCapture: false,
@@ -13,7 +13,7 @@ function normalizePreferences(value = {}) {
   if (['native', 'borderless', 'windowed'].includes(value.fullscreen)) result.fullscreen = value.fullscreen;
   if (['normal', 'economy', 'auto'].includes(value.visualMode)) result.visualMode = value.visualMode;
   if (CAPTURE_QUALITIES.includes(value.captureQuality)) result.captureQuality = value.captureQuality;
-  for (const key of ['hardwareAcceleration', 'overlay', 'logging', 'nativeVideo', 'browserCapture']) {
+  for (const key of ['hardwareAcceleration', 'overlay', 'logging', 'browserCapture']) {
     if (typeof value[key] === 'boolean') result[key] = value[key];
   }
   if ([500, 1000, 2000, 5000].includes(value.logLimit)) result.logLimit = value.logLimit;

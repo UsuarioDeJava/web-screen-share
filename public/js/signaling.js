@@ -9,7 +9,6 @@
     if (data.voice != null && typeof data.voice !== 'boolean') return null;
     if (!voice && !id(data.stream)) return null;
     const out = { type: data.type, ...(voice ? { voice: true } : { stream: data.stream }) };
-    if(!voice && ['watch','offer'].includes(data.type) && data.nativeVideo===true)out.nativeVideo=true;
     if (['watch', 'unwatch', 'quality'].includes(data.type)) {
       if (voice) return null;
       if (data.quality != null) {
@@ -21,10 +20,6 @@
     }
     if (!Number.isSafeInteger(data.sid) || data.sid < 1) return null;
     out.sid = data.sid;
-    if(data.type==='native-unavailable'){
-      if(voice||!['unsupported','busy','failed'].includes(data.reason))return null;
-      out.reason=data.reason;return out;
-    }
     if (data.type === 'offer' || data.type === 'answer') {
       if (!data.sdp || data.sdp.type !== data.type || typeof data.sdp.sdp !== 'string' || data.sdp.sdp.length > 65536) return null;
       out.sdp = { type: data.type, sdp: data.sdp.sdp };
