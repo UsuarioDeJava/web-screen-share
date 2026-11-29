@@ -7,6 +7,7 @@ on:
     paths:
       - desktop/**
       - scripts/build-wgc-encode-probe.ps1
+      - scripts/fetch-obs-capture.ps1
       - .github/workflows/desktop.yml
   workflow_dispatch: {}
 

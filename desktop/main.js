@@ -323,6 +323,7 @@ function createMainWindow() {
   webContents.on('did-start-navigation', (details) => {
     if (!details.isMainFrame || details.isSameDocument) return;
     gameCapture.stop();obsLocal.stop();cameraLocal.close();nativeVideo.stop();
+    gamePage = false; gameFallback = null;
     lastInputBatch.delete(webContents);
     updates.pageGone();
     roomSettings?.cancel();
@@ -564,7 +565,8 @@ const cameraLocal=require('./camera-local').createCameraLocal({
 });
 // Captura de jogo (gancho do OBS): publica pelo mesmo repasse. gameChoice: a janela escolhida,
 // pra captura normal dela se o gancho não pegar (a sala pede de novo, sem abrir o seletor).
-let gameChoice=null,gameFallback=null;
+// gamePage: a sala carregada sabe lidar com a captura de jogo (servidor novo).
+let gameChoice=null,gameFallback=null,gamePage=false;
 const gameCapture=require('./game-capture').createGameCapture({
   obs:obsLocal,
   log:(message)=>log('stream',message,'info'),
@@ -574,6 +576,7 @@ const gameCapture=require('./game-capture').createGameCapture({
     toPage('desktop:game-capture',value);
   },
 });
+ipcMain.on('desktop:game-capture-ready',(event)=>{if(fromServer(event))gamePage=true;});
 ipcMain.on('desktop:game-capture-stop',(event,token)=>{if(fromServer(event))gameCapture.stop(String(token||''));});
 ipcMain.handle('desktop:obs-local',async(event,value)=>{
   if(!fromServer(event))throw Error('Origem não autorizada.');
@@ -648,7 +651,7 @@ function screenLabel(source, displays) {
 }
 
 ipcMain.handle('picker:info', () => ({ systemAudio: SYSTEM_AUDIO && !picker?.nativeWindow, windowAudio: windowAudio.supported && !picker?.nativeWindow,
-  overlay: OVERLAY_SUPPORTED, nativeWindow: !!picker?.nativeWindow, gameCapture: !picker?.nativeWindow && obsLocal.ready() && gameCapture.available() }));
+  overlay: OVERLAY_SUPPORTED, nativeWindow: !!picker?.nativeWindow, gameCapture: !picker?.nativeWindow && gamePage && obsLocal.ready() && gameCapture.available() }));
 
 ipcMain.handle('picker:sources', async (event) => {
   if (!picker || event.sender !== picker.win.webContents) return [];

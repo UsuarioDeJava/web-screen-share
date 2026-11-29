@@ -120,7 +120,7 @@ if (receiverPage) {
     obsDirect: value=>ipcRenderer.invoke('desktop:obs-direct',value),
     onObsWarning: (callback) => ipcRenderer.on('desktop:obs-warning', (_event, value) => callback(value)),
     // Captura de jogo: { type: started|live|restarting|fallback|ended|error|stopped, token, ... }.
-    onGameCapture: (callback) => ipcRenderer.on('desktop:game-capture', (_event, value) => callback(value)),
+    onGameCapture: (callback) => { ipcRenderer.on('desktop:game-capture', (_event, value) => callback(value)); ipcRenderer.send('desktop:game-capture-ready'); },
     gameCaptureStop: (token) => ipcRenderer.send('desktop:game-capture-stop', String(token || '')),
     nativeVideoCaps: () => ipcRenderer.invoke('desktop:native-video-caps'),
     nativeVideoPrepare: () => ipcRenderer.invoke('desktop:native-video-prepare'),

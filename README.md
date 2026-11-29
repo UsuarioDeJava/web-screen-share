@@ -297,6 +297,19 @@ TURN_CREDENTIAL=senha \
 npm start
 ```
 
+### Captura de jogo (app no Windows)
+
+No seletor do app, escolha a janela do jogo e marque **Captura de jogo**. A imagem é pega
+na hora em que o jogo desenha (também em tela cheia exclusiva), codificada em H.264 na
+placa de vídeo e publicada na sala como a transmissão OBS, com o som só do jogo. Onde não
+pega (anti-cheat que bloqueia o gancho, jogo da Microsoft Store, sem codificador na placa),
+o app usa a captura normal da janela.
+
+Usa, sem alteração, o gancho de captura de jogo do [OBS Studio](https://obsproject.com/)
+32.2.2 (`graphics-hook`, `inject-helper` e `get-graphics-offsets`, GPL-2.0), baixado do
+release oficial e conferido por SHA-256 e assinatura digital no build. A licença e o link
+do código-fonte vão junto no app (`resources/app.asar.unpacked/native/obs-capture`).
+
 ### Transmitindo pelo OBS Studio
 
 Na imagem Docker, além de compartilhar a tela pelo navegador, dá pra transmitir pelo

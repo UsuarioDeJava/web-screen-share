@@ -5,6 +5,16 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.2.0 — 2026-11-29
+
+- **Captura de jogo** (app no Windows): no seletor, escolhendo uma janela, marque **Captura
+  de jogo**. A imagem sai na hora em que o jogo desenha, até em tela cheia exclusiva, e é
+  codificada na placa de vídeo: o jogo não disputa com a transmissão. Vai com o som só do
+  jogo, pra todo mundo da sala. Usa o gancho de captura de jogo do OBS Studio, sem alteração.
+- Jogo em que o gancho não pega (anti-cheat que bloqueia, como Valorant e League of
+  Legends, ou sem codificador na placa): o app transmite a mesma janela pela captura normal,
+  sozinho.
+
 ## 3.1.1 — 2026-11-28
 
 - App: trocar onde fica o "tocando agora" nas Configurações dava "Configuração inválida".
