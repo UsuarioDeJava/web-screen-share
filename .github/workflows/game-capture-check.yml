@@ -178,7 +178,9 @@ jobs:
           node desktop/test/helpers/window-audio-harness.cjs $hwnd 3000
           Write-Host "exit: $LASTEXITCODE"
           Write-Host '--- dentro do Electron (utilityProcess, como no app)'
-          & desktop/node_modules/electron/dist/electron.exe desktop/test/helpers/window-audio-electron.cjs $hwnd | Out-Host
+          Push-Location desktop
+          npx electron test/helpers/window-audio-electron.cjs $hwnd | Out-Host
+          Pop-Location
           Write-Host "exit: $LASTEXITCODE"
           Write-Host '--- com o serviço de áudio ligado'
           Set-Service Audiosrv -StartupType Automatic -ErrorAction SilentlyContinue
