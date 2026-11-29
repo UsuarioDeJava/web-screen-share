@@ -67,6 +67,7 @@ internal static class GameCaptureWorker {
       CodecProbeControls.MaxBitRate = 50000000;
       MftEncoderProbe.InitialBitRate = bitRate;
       // Buffer do codificador: ~1/4 s da taxa (quadro-chave de 1080p sem borrar).
+      CodecProbeControls.MaxHrdBytes = 2000000;
       MftEncoderProbe.ApplicationHrdBytes = Math.Max(50000u, Math.Min(2000000u, bitRate / 32));
       Environment.SetEnvironmentVariable("WSS_TEST_NATIVE_EVENTS", "1"); Environment.SetEnvironmentVariable("WSS_TEST_NATIVE_SCATTER_WRITE", "1");
       Environment.SetEnvironmentVariable("WSS_TEST_NATIVE_EVENT_STOP_PENDING", "0"); Environment.SetEnvironmentVariable("WSS_TEST_NATIVE_POLL_STATS", "0"); Environment.SetEnvironmentVariable("WSS_TEST_NATIVE_STAGE_TIMING", "0");

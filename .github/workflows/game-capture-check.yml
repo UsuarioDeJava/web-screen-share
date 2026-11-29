@@ -11,6 +11,8 @@ on:
       - desktop/native/**
       - desktop/test/native/**
       - desktop/build-native.cjs
+      - desktop/window-audio-worker.js
+      - desktop/test/helpers/window-audio-harness.cjs
       - scripts/build-wgc-encode-probe.ps1
       - scripts/fetch-obs-capture.ps1
       - .github/workflows/game-capture-check.yml
@@ -155,4 +157,31 @@ jobs:
             if ($r[3].game -or -not $r[3].blocked) { throw 'O jogo bloqueado apareceu como jogo.' }
           } finally { $games | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue } }
           Write-Host 'Reconhecer jogos: ok'
+          exit 0
+
+      # Som só do programa (WASAPI, loopback por processo) contra a janela do jogo de teste:
+      # por enquanto só mostra o que acontece (o CI não tem placa de som).
+      - name: Window audio
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Push-Location desktop
+          npm ci --ignore-scripts --no-audit --no-fund
+          Pop-Location
+          Get-Service Audiosrv, AudioEndpointBuilder -ErrorAction SilentlyContinue | Format-Table -AutoSize
+          $bin = (Resolve-Path desktop/native/bin).Path
+          $game = Start-Process -FilePath (Join-Path $bin 'test-game.exe') -ArgumentList 300 -PassThru
+          for ($i = 0; $i -lt 40 -and -not $game.MainWindowHandle.ToInt64(); $i++) { Start-Sleep -Milliseconds 250; $game.Refresh() }
+          $hwnd = $game.MainWindowHandle.ToInt64()
+          Write-Host '--- sem o serviço de áudio mexido'
+          node desktop/test/helpers/window-audio-harness.cjs $hwnd 3000
+          Write-Host "exit: $LASTEXITCODE"
+          Write-Host '--- com o serviço de áudio ligado'
+          Set-Service Audiosrv -StartupType Automatic -ErrorAction SilentlyContinue
+          Start-Service AudioEndpointBuilder -ErrorAction SilentlyContinue
+          Start-Service Audiosrv -ErrorAction SilentlyContinue
+          Get-Service Audiosrv, AudioEndpointBuilder -ErrorAction SilentlyContinue | Format-Table -AutoSize
+          node desktop/test/helpers/window-audio-harness.cjs $hwnd 3000
+          Write-Host "exit: $LASTEXITCODE"
+          Stop-Process -Id $game.Id -Force -ErrorAction SilentlyContinue
           exit 0

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 
 internal static class CodecProbeControls {
   internal static uint MaxBitRate=4000000; // a captura de jogo sobe (1080p60)
+  internal static uint MaxHrdBytes=50000; // buffer do codificador: a captura de jogo também sobe
   // VARIANT x64 inclui a união de dois ponteiros de VT_RECORD (24 bytes).
   [StructLayout(LayoutKind.Explicit, Size=24)] private struct Variant {
     [FieldOffset(0)] public ushort type;
@@ -57,7 +58,7 @@ internal static class CodecProbeControls {
     }finally{VariantClear(ref value);VariantClear(ref current);if(api!=IntPtr.Zero)Marshal.Release(api);}
   }
   internal static Dictionary<string,object> SetHrdBuffer(IntPtr transform,uint bytes,Dictionary<string,object> diagnostic=null){
-    if(bytes<800 || bytes>50000)throw new ArgumentOutOfRangeException("bytes");
+    if(bytes<800 || bytes>MaxHrdBytes)throw new ArgumentOutOfRangeException("bytes");
     IntPtr api=IntPtr.Zero;Variant value=new Variant(),current=new Variant();
     try{
       Guid iid=new Guid("901db4c7-31ce-41a2-85dc-8fa0bf41b8da");Marshal.ThrowExceptionForHR(Marshal.QueryInterface(transform,ref iid,out api));

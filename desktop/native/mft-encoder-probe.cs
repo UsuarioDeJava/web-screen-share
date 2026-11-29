@@ -143,8 +143,9 @@ internal static class MftEncoderProbe {
                 if(mode=="external-sequence-hrd"){Dictionary<string,object> hrd=new Dictionary<string,object>();entry["hrdInitial"]=hrd;CodecProbeControls.SetHrdBuffer(transform,50000,hrd);}
                 if(MftTextureEncodeProbe.ApplicationMode){
                   Dictionary<string,object> hrd=new Dictionary<string,object>();entry["applicationHrd"]=hrd;
+                  // Codificador que recusa o buffer pedido segue com o dele (não é motivo pra desistir).
                   try{CodecProbeControls.SetHrdBuffer(transform,ApplicationHrdBytes,hrd);hrd["acceptedBeforeTypes"]=true;}
-                  catch(InvalidOperationException error){hrd["acceptedBeforeTypes"]=false;hrd["error"]=error.Message;}
+                  catch(Exception error){hrd["acceptedBeforeTypes"]=false;hrd["error"]=error.GetType().Name+": "+error.Message;}
                 }
                 if(longGop){Dictionary<string,object> gop=new Dictionary<string,object>();entry["gopBeforeTypes"]=gop;CodecProbeControls.ConfigureGopSize(transform,120,gop,true);}
                 Negotiate(transform, entry,width,height);
