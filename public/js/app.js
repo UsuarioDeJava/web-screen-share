@@ -140,6 +140,7 @@
   const users = new Map(); // id -> { id, name, sharing }
   let localStream = null;
   let localNative = null;
+  let localGame = null; // captura de jogo do app (gancho do OBS): { token, name, live }
   let nativeSnapshot = null;
   window.wssDesktop?.onNativeVideo?.(event => {
     if(!localNative || event.token!==localNative.token)return;
@@ -1100,11 +1101,12 @@
       return;
     }
     // No celular o texto some e fica só o ícone; o nome vai no title/aria-label.
-    const label = localStream ? 'Parar transmissão' : 'Compartilhar tela';
-    btnShare.replaceChildren(icon(localStream ? 'stop' : 'share'), el('span', 'btn-label', label));
+    const sharing = Boolean(localStream || localGame);
+    const label = sharing ? 'Parar transmissão' : 'Compartilhar tela';
+    btnShare.replaceChildren(icon(sharing ? 'stop' : 'share'), el('span', 'btn-label', label));
     btnShare.title = label;
     btnShare.setAttribute('aria-label', label);
-    btnShare.className = localStream ? 'btn btn-danger' : 'btn btn-primary';
+    btnShare.className = sharing ? 'btn btn-danger' : 'btn btn-primary';
     btnShare.disabled = !me || capturePending || captureProbePending;
     $('btn-capture-settings').disabled = !me;
     renderCaptureSettings();
@@ -1379,12 +1381,46 @@
   captureDialog.addEventListener('click', event => { if (event.target === captureDialog) captureDialog.close(); });
 
   btnShare.addEventListener('click', () => {
-    if (localStream) stopSharing();
+    if (localGame) stopGameCapture();
+    else if (localStream) stopSharing();
     else startSharing();
   });
 
+  // Captura de jogo (app no Windows): o app publica sozinho pelo repasse do OBS. Se o
+  // gancho não pegar, a mesma janela vai pela captura normal (o app não abre o seletor de novo).
+  function stopGameCapture() {
+    const game = localGame;
+    localGame = null;
+    if (game) window.wssDesktop?.gameCaptureStop?.(game.token);
+    renderShareButton();
+  }
+  window.wssDesktop?.onGameCapture?.((value) => {
+    if (!value || typeof value !== 'object') return;
+    if (value.type === 'started') {
+      localGame = { token: value.token, name: value.name || '', live: false };
+      showToast('Ligando a captura de jogo…');
+      renderShareButton();
+      return;
+    }
+    if (value.type === 'fallback' && (!value.token || localGame?.token === value.token)) {
+      localGame = null;
+      renderShareButton();
+      showToast('A captura de jogo não pegou nesse jogo: indo pela captura normal da janela.', 8000);
+      startSharing();
+      return;
+    }
+    if (!localGame || value.token !== localGame.token) return;
+    if (value.type === 'live') { localGame.live = true; showToast('Captura de jogo ao vivo.'); }
+    else if (['ended', 'error', 'stopped'].includes(value.type)) {
+      localGame = null;
+      renderShareButton();
+      if (value.type === 'ended') showToast('O jogo fechou: transmissão encerrada.');
+      else if (value.type === 'error') showToast(`Captura de jogo parou: ${value.error || 'erro'}`, 8000);
+    }
+  });
+
   async function startSharing() {
-    if (capturePending || captureProbePending || localStream || !me) return;
+    if (capturePending || captureProbePending || localStream || localGame || !me) return;
     if (!shareAllowed()) {
       showToast('Nesta sala só contas com administração transmitem.');
       return;
