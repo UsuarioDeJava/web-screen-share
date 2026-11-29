@@ -10,6 +10,7 @@ on:
     paths:
       - desktop/native/**
       - desktop/test/native/**
+      - desktop/build-native.cjs
       - scripts/build-wgc-encode-probe.ps1
       - scripts/fetch-obs-capture.ps1
       - .github/workflows/game-capture-check.yml
@@ -25,13 +26,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Build native workers
+      # O mesmo caminho do build do app (node -> powershell.exe), que compila e baixa o gancho.
+      - name: Build native workers and OBS hook files
         shell: pwsh
-        run: ./scripts/build-wgc-encode-probe.ps1 -OutputDirectory desktop/native/bin -Application
-
-      - name: OBS hook files
-        shell: pwsh
-        run: ./scripts/fetch-obs-capture.ps1 -OutputDirectory desktop/native/obs-capture
+        run: node desktop/build-native.cjs
 
       - name: Test game
         shell: pwsh

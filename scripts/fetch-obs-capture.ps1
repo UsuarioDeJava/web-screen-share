@@ -21,7 +21,11 @@ $files=[ordered]@{
 }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $out=(Resolve-Path -LiteralPath $OutputDirectory).Path
-function Hash($path){ (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant() }
+# SHA-256 pelo .NET: o Get-FileHash às vezes nem carrega (PowerShell 5 chamado de dentro do 7).
+function Hash($path){
+  $stream=[IO.File]::OpenRead($path)
+  try { $sha=[Security.Cryptography.SHA256]::Create(); try { -join ($sha.ComputeHash($stream) | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() } } finally { $stream.Dispose() }
+}
 
 # Já está tudo aqui e confere: nada a fazer.
 $ready=$true
@@ -54,6 +58,7 @@ foreach($name in $files.Keys){
   if(-not (Test-Path -LiteralPath $p)){ throw "Faltou $name no pacote do OBS." }
   if((Hash $p) -ne $files[$name]){ throw "SHA-256 de $name não confere." }
   if($name -like '*.dll' -or $name -like '*.exe'){
+    Import-Module Microsoft.PowerShell.Security -ErrorAction SilentlyContinue
     $signature=Get-AuthenticodeSignature -LiteralPath $p
     if($signature.Status -ne 'Valid'){ throw "Assinatura de $name inválida: $($signature.Status)" }
     Write-Host "$name assinado por: $($signature.SignerCertificate.Subject)"
