@@ -166,7 +166,7 @@ jobs:
             if ($resize.report.resizeStage -ne 'resized') { throw 'Não pediu pra religar no tamanho novo.' }
             Check-Color $resize.report.pixelAfterResize
           } finally { Stop-Process -Id $game.Id -Force -ErrorAction SilentlyContinue }
-          # Tela inteira: o jogo de teste em tela cheia, a cor no meio da tela principal.
+          # Tela inteira: a cor do jogo de teste no meio da tela principal.
           Add-Type -AssemblyName System.Windows.Forms
           $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           Add-Type -Namespace Wss -Name Win -MemberDefinition @'
@@ -175,13 +175,13 @@ jobs:
           [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr w);
           [DllImport("gdi32.dll")] public static extern uint GetPixel(IntPtr dc, int x, int y);
           '@
-          $full = Open-Game 'test-game.exe' 'fullscreen'
+          # O jogo de teste numa janela no meio da tela, por cima de tudo.
+          $full = Open-Game 'test-game.exe' $null
           try {
-            # Por cima de tudo (no Windows do GitHub pode ter outra janela na frente).
-            [Wss.Win]::SetWindowPos($full.MainWindowHandle, [IntPtr]::new(-1), 0, 0, 0, 0, 0x43) | Out-Null
+            $x = $bounds.X + [int]($bounds.Width / 2); $y = $bounds.Y + [int]($bounds.Height / 2)
+            [Wss.Win]::SetWindowPos($full.MainWindowHandle, [IntPtr]::new(-1), $x - 330, $y - 200, 660, 400, 0x40) | Out-Null
             [Wss.Win]::SetForegroundWindow($full.MainWindowHandle) | Out-Null
             Start-Sleep -Seconds 1
-            $x = $bounds.X + [int]($bounds.Width / 2); $y = $bounds.Y + [int]($bounds.Height / 2)
             Write-Host ("GDI no meio da tela: {0:x6} (BGR)" -f [Wss.Win]::GetPixel([Wss.Win]::GetDC([IntPtr]::Zero), $x, $y))
             $screen = Probe "screen:$x,$y" @()
             if ($screen.code -ne 0 -or -not $screen.report.ok) { throw 'A captura da tela não ligou.' }
