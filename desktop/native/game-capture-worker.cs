@@ -5,20 +5,45 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Web.Script.Serialization;
+using Windows.Graphics.Capture;
 
-// Captura de jogo (gancho do OBS) -> conversão de cor e codificador H.264 da placa ->
-// quadros pro processo do app (NativeFramePipe, o mesmo protocolo do motor da janela).
+// Captura nativa do app: jogo (gancho do OBS), janela ou tela (Windows Graphics Capture) ->
+// conversão de cor e codificador H.264 da placa -> quadros pro processo do app
+// (NativeFramePipe, o protocolo WSSV).
 //   --classify <pasta do gancho> <hwnd,hwnd,...>
 //       quais dessas janelas são jogos (pro seletor), em JSON.
-//   --probe <hwnd> <pasta do gancho> [--memory]
-//       liga no jogo, lê um pixel do meio da imagem e responde em JSON (teste do gancho).
-//   --run <hwnd> <pid do pai> <pasta do gancho> <fps 30|60> <largura máx> <altura máx> <bitrate inicial>
+//   --probe <fonte> <pasta do gancho> [--memory|--resize]
+//       liga na fonte, lê um pixel do meio da imagem e responde em JSON (teste).
+//   --run <fonte> <pid do pai> <pasta do gancho> <fps 30|60> <largura máx> <altura máx> <bitrate inicial>
 //       transmite até o pai pedir pra parar (evento em WSS_NATIVE_STOP_EVENT).
-// Saída: 0 parou normal; 3 o gancho não ligou (o app usa a captura normal da janela);
-// 4 o jogo mudou de tamanho (o app recomeça); 1 outro erro. A última linha do stderr é
-// um JSON com o motivo, as etapas e o log do gancho.
+// Fonte: game:<hwnd> (só o número também é jogo), window:<hwnd> ou screen:<x>,<y> (o monitor
+// nesse ponto, em pixels de verdade). Jogo em que o gancho não pega vai pela captura da janela.
+// Saída: 0 parou normal (ou a janela fechou); 3 não deu pra capturar (o app usa a captura do
+// navegador); 4 mudou de tamanho (o app religa); 1 outro erro. A última linha do stderr é um
+// JSON com o motivo, as etapas e o log do gancho.
 internal static class GameCaptureWorker {
   internal const int ExitHookFailed = 3, ExitResized = 4;
+
+  // A fonte pedida: jogo, janela ou tela.
+  private sealed class Source {
+    internal string Kind; internal IntPtr Window; internal int X, Y;
+    internal static Source Parse(string text) {
+      Source s = new Source();
+      long value;
+      if (text.StartsWith("screen:", StringComparison.Ordinal)) {
+        string[] parts = text.Substring(7).Split(',');
+        if (parts.Length != 2 || !Int32.TryParse(parts[0], out s.X) || !Int32.TryParse(parts[1], out s.Y)) throw new ArgumentException("invalid screen point");
+        s.Kind = "screen"; return s;
+      }
+      string number = text;
+      s.Kind = "game";
+      if (text.StartsWith("window:", StringComparison.Ordinal)) { s.Kind = "window"; number = text.Substring(7); }
+      else if (text.StartsWith("game:", StringComparison.Ordinal)) number = text.Substring(5);
+      if (!Int64.TryParse(number, out value) || value <= 0) throw new ArgumentException("invalid window identity");
+      s.Window = new IntPtr(value);
+      return s;
+    }
+  }
 
   [MTAThread] private static int Main(string[] args) {
     JavaScriptSerializer json = new JavaScriptSerializer(); json.MaxJsonLength = 1048576;
@@ -27,7 +52,6 @@ internal static class GameCaptureWorker {
     try {
       if (args.Length >= 3 && args[0] == "--probe") return Probe(args, report, json);
       if (args.Length == 3 && args[0] == "--classify") {
-        // --classify <pasta do gancho> <hwnd,hwnd,...>: quais janelas são jogos (JSON no stdout).
         List<IntPtr> windows = new List<IntPtr>();
         foreach (string part in args[2].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) {
           long value;
@@ -36,29 +60,44 @@ internal static class GameCaptureWorker {
         Console.WriteLine(json.Serialize(GameDetect.Classify(Path.GetFullPath(args[1]), windows)));
         return 0;
       }
-      if (args.Length != 8 || args[0] != "--run") throw new ArgumentException("invalid game capture invocation");
-      long hwndValue; uint parent; int fps, maxWidth, maxHeight; uint bitRate;
-      if (!Int64.TryParse(args[1], out hwndValue) || hwndValue <= 0 || !UInt32.TryParse(args[2], out parent)) throw new ArgumentException("invalid window identity");
-      if (parent != WgcProbe.ParentPid()) throw new InvalidOperationException("game capture parent differs");
+      if (args.Length != 8 || args[0] != "--run") throw new ArgumentException("invalid capture invocation");
+      Source source = Source.Parse(args[1]);
+      uint parent; int fps, maxWidth, maxHeight; uint bitRate;
+      if (!UInt32.TryParse(args[2], out parent)) throw new ArgumentException("invalid parent");
+      if (parent != WgcProbe.ParentPid()) throw new InvalidOperationException("capture parent differs");
       string hookDir = Path.GetFullPath(args[3]);
       if (!Int32.TryParse(args[4], out fps) || (fps != 30 && fps != 60)) throw new ArgumentException("invalid fps");
       if (!Int32.TryParse(args[5], out maxWidth) || !Int32.TryParse(args[6], out maxHeight) || maxWidth < 320 || maxHeight < 180 || maxWidth > 3840 || maxHeight > 2160) throw new ArgumentException("invalid size");
       if (!UInt32.TryParse(args[7], out bitRate) || bitRate < 500000 || bitRate > 50000000) throw new ArgumentException("invalid bitrate");
-      IntPtr window = new IntPtr(hwndValue);
       string stopName = Environment.GetEnvironmentVariable("WSS_NATIVE_STOP_EVENT");
       if (String.IsNullOrEmpty(stopName) || !stopName.StartsWith("Local\\WSS-Native-Stop-")) throw new InvalidOperationException("native stop event missing");
+      report["source"] = source.Kind;
 
-      // Liga no jogo. Textura na placa daqui; se o jogo estiver em outra, pela memória.
+      // Jogo: liga o gancho. Textura na placa daqui; se o jogo estiver em outra, pela memória.
+      // Não pegou: a captura da janela (mesmo jogo, pela WGC).
       bool memory = false;
-      hook = new ObsGameHook(window, hookDir);
-      report["hook"] = hook.Steps;
-      try { hook.Connect(fps, false, 8000); }
-      catch (HookException error) { return HookFailure(report, json, hook, error); }
-      report["game"] = Describe(hook);
+      GraphicsCaptureItem item = null;
+      if (source.Kind == "game") {
+        hook = new ObsGameHook(source.Window, hookDir);
+        report["hook"] = hook.Steps;
+        try { hook.Connect(fps, false, 8000); report["game"] = Describe(hook); }
+        catch (HookException error) {
+          report["hookFailure"] = new Dictionary<string, object> { { "stage", error.Stage }, { "error", error.Message }, { "hookLog", hook.HookLog } };
+          hook.Dispose(); hook = null;
+          source.Kind = "window"; report["source"] = "window";
+        }
+      }
+      if (source.Kind != "game") {
+        try { item = WgcCaptureSource.Item(source.Kind == "window" ? source.Window : IntPtr.Zero, source.X, source.Y); }
+        catch (HookException error) { return CaptureFailure(report, json, null, error); }
+        catch (Exception error) { return CaptureFailure(report, json, null, new HookException("wgc", error.Message)); }
+      }
+      uint inputWidth = hook != null ? hook.Width : (uint)item.Size.Width, inputHeight = hook != null ? hook.Height : (uint)item.Size.Height;
+      if (inputWidth < 64 || inputHeight < 64) return CaptureFailure(report, json, hook, new HookException("wgc", "Tamanho sem suporte (" + inputWidth + "x" + inputHeight + ")."));
 
-      // Saída: o tamanho do jogo, cabendo em máx (pares). O codificador vai na placa padrão.
-      double scale = Math.Min(1.0, Math.Min(maxWidth / (double)hook.Width, maxHeight / (double)hook.Height));
-      uint outWidth = (uint)Math.Max(320, ((int)Math.Round(hook.Width * scale)) & ~1), outHeight = (uint)Math.Max(180, ((int)Math.Round(hook.Height * scale)) & ~1);
+      // Saída: o tamanho da fonte, cabendo em máx (pares). O codificador vai na placa padrão.
+      double scale = Math.Min(1.0, Math.Min(maxWidth / (double)inputWidth, maxHeight / (double)inputHeight));
+      uint outWidth = (uint)Math.Max(320, ((int)Math.Round(inputWidth * scale)) & ~1), outHeight = (uint)Math.Max(180, ((int)Math.Round(inputHeight * scale)) & ~1);
       report["output"] = new Dictionary<string, object> { { "width", outWidth }, { "height", outHeight }, { "fps", fps }, { "initialBitRate", bitRate } };
       MftTextureEncodeProbe.ApplicationMode = true;
       MftTextureEncodeProbe.AnyOutputSize = true;
@@ -66,7 +105,6 @@ internal static class GameCaptureWorker {
       NativeFramePipe.MaxBitRate = 50000000;
       CodecProbeControls.MaxBitRate = 50000000;
       MftEncoderProbe.InitialBitRate = bitRate;
-      // Buffer do codificador: ~1/4 s da taxa (quadro-chave de 1080p sem borrar).
       CodecProbeControls.MaxHrdBytes = 2000000;
       MftEncoderProbe.ApplicationHrdBytes = Math.Max(50000u, Math.Min(2000000u, bitRate / 32));
       Environment.SetEnvironmentVariable("WSS_TEST_NATIVE_EVENTS", "1"); Environment.SetEnvironmentVariable("WSS_TEST_NATIVE_SCATTER_WRITE", "1");
@@ -79,41 +117,43 @@ internal static class GameCaptureWorker {
 
       using (EventWaitHandle stop = EventWaitHandle.OpenExisting(stopName)) {
         for (int attempt = 0; attempt < 2; attempt++) {
-          bool drain = false; NativeFramePipe pipe = null; GameCaptureSource source = null; HookException sourceError = null;
-          GpuConversionProbe.InputWidth = hook.Width; GpuConversionProbe.InputHeight = hook.Height; GpuConversionProbe.InputFormat = hook.Format;
+          bool drain = false; NativeFramePipe pipe = null; ICaptureSource capture = null; HookException sourceError = null;
+          GpuConversionProbe.InputWidth = inputWidth; GpuConversionProbe.InputHeight = inputHeight;
+          GpuConversionProbe.InputFormat = hook != null ? hook.Format : WgcCaptureSource.Format;
           Dictionary<string, object> encoderReport = MftEncoderProbe.Execute(luid, "external-sequence", delegate(D3D11ProbeDevice device, IntPtr transform, Dictionary<string, object> entry, List<Action> afterShutdown) {
-            if (source != null || sourceError != null) return; // um codificador só
-            try { source = new GameCaptureSource(device.Device, hook, fps); }
+            if (capture != null || sourceError != null) return; // um codificador só
+            try { capture = hook != null ? (ICaptureSource)new GameCaptureSource(device.Device, hook, fps) : new WgcCaptureSource(device.Device, item, fps); }
             catch (HookException error) { sourceError = error; return; }
             pipe = new NativeFramePipe(true, delegate { return CodecProbeControls.RequestKeyFrame(transform); }, delegate(uint rate) { return CodecProbeControls.SetBitRate(transform, rate); }, delegate { drain = true; });
             pipe.Continuous = true;
             Dictionary<string, object> encoding = new Dictionary<string, object>(); entry["encoding"] = encoding;
             try {
-              MftTextureEncodeProbe.RunLive(transform, device.Device, source.TakeLatest, source.CheckSource, source.Stop, 28800, false, encoding, afterShutdown,
-                pipe.Send, delegate { return fps; }, outWidth, outHeight, delegate { return drain || stop.WaitOne(0); }, false, source.Ready, stop);
+              MftTextureEncodeProbe.RunLive(transform, device.Device, capture.TakeLatest, capture.CheckSource, capture.Stop, 28800, false, encoding, afterShutdown,
+                pipe.Send, delegate { return fps; }, outWidth, outHeight, delegate { return drain || stop.WaitOne(0); }, false, capture.Ready, stop);
             } catch (HookException error) { sourceError = error; }
-            finally { GameCaptureSource held = source; afterShutdown.Add(delegate { entry["capture"] = held.Snapshot(); held.Dispose(); }); }
+            finally { ICaptureSource held = capture; afterShutdown.Add(delegate { entry["capture"] = held.Snapshot(); held.Dispose(); }); }
           }, outWidth, outHeight);
           report["encoder"] = encoderReport;
           if (pipe != null) report["pipe"] = pipe.Snapshot();
-          if (sourceError != null && sourceError.Stage == "adapter" && !memory) {
-            // Outra placa: liga de novo pedindo a cópia pela memória.
+          if (sourceError != null && sourceError.Stage == "adapter" && hook != null && !memory) {
+            // Jogo em outra placa: liga de novo pedindo a cópia pela memória.
             memory = true; report["memoryFallback"] = sourceError.Message;
+            IntPtr window = source.Window;
             hook.Dispose(); hook = new ObsGameHook(window, hookDir); report["hook"] = hook.Steps;
-            try { hook.Connect(fps, true, 8000); } catch (HookException error) { return HookFailure(report, json, hook, error); }
+            try { hook.Connect(fps, true, 8000); } catch (HookException error) { return CaptureFailure(report, json, hook, error); }
             report["game"] = Describe(hook);
             continue;
           }
           if (sourceError != null) {
-            report["error"] = sourceError.Message; report["stage"] = sourceError.Stage; report["hookLog"] = hook.HookLog;
+            report["error"] = sourceError.Message; report["stage"] = sourceError.Stage; if (hook != null) report["hookLog"] = hook.HookLog;
             Console.Error.WriteLine(json.Serialize(report));
-            return sourceError.Stage == "resized" ? ExitResized : sourceError.Stage == "exit" ? 0 : 1;
+            return sourceError.Stage == "resized" ? ExitResized : sourceError.Stage == "exit" ? 0 : capture == null ? ExitHookFailed : 1;
           }
-          if (source == null) { report["stage"] = "encoder"; throw new InvalidOperationException("nenhum codificador H.264 da placa aceitou"); }
+          if (capture == null) { report["stage"] = "encoder"; throw new InvalidOperationException("nenhum codificador H.264 da placa aceitou"); }
           break;
         }
       }
-      report["hookLog"] = hook.HookLog;
+      if (hook != null) report["hookLog"] = hook.HookLog;
       Console.Error.WriteLine(json.Serialize(report));
       return 0;
     } catch (Exception error) {
@@ -124,8 +164,9 @@ internal static class GameCaptureWorker {
     } finally { if (hook != null) hook.Dispose(); }
   }
 
-  private static int HookFailure(Dictionary<string, object> report, JavaScriptSerializer json, ObsGameHook hook, HookException error) {
-    report["error"] = error.Message; report["stage"] = error.Stage; report["fallback"] = true; report["hookLog"] = hook.HookLog;
+  private static int CaptureFailure(Dictionary<string, object> report, JavaScriptSerializer json, ObsGameHook hook, HookException error) {
+    report["error"] = error.Message; report["stage"] = error.Stage; report["fallback"] = true;
+    if (hook != null) report["hookLog"] = hook.HookLog;
     report["elevated"] = ObsGameHook.CurrentProcessElevated();
     Console.Error.WriteLine(json.Serialize(report));
     return ExitHookFailed;
@@ -138,26 +179,99 @@ internal static class GameCaptureWorker {
     return r;
   }
 
-  // Teste do gancho: liga, copia a imagem pra uma textura legível e lê o pixel do meio.
+  // Teste (--probe): liga na fonte, copia a imagem pra uma textura legível e lê o pixel do meio.
   [StructLayout(LayoutKind.Sequential)] private struct TextureDesc { public uint width, height, mips, arrays, format, samples, quality, usage, bind, cpu, misc; }
   [StructLayout(LayoutKind.Sequential)] private struct Mapped { public IntPtr data; public uint rowPitch, depthPitch; }
+  [StructLayout(LayoutKind.Sequential)] private struct WindowRect { public int left, top, right, bottom; }
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int TextureFn(IntPtr self, ref TextureDesc desc, IntPtr initial, out IntPtr texture);
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int OpenSharedFn(IntPtr self, IntPtr handle, ref Guid iid, out IntPtr resource);
-  [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void ContextFn(IntPtr self, out IntPtr context);
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void CopyFn(IntPtr self, IntPtr target, IntPtr source);
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int MapFn(IntPtr self, IntPtr resource, uint subresource, uint type, uint flags, out Mapped mapped);
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnmapFn(IntPtr self, IntPtr resource, uint subresource);
   [DllImport("d3d11.dll")] private static extern int D3D11CreateDevice(IntPtr adapter, int driver, IntPtr software, uint flags, IntPtr levels, uint levelCount, uint sdkVersion, out IntPtr device, out uint featureLevel, out IntPtr context);
+  [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out WindowRect rect);
+  [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int cx, int cy, uint flags);
   private static T Slot<T>(IntPtr obj, int slot) where T : class {
     return (T)(object)Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(obj), slot * IntPtr.Size), typeof(T));
   }
 
+  // Placa de verdade; sem ela (máquina de teste), o WARP (o mesmo que o jogo de teste usa).
+  private static void CreateDevice(out IntPtr device, out IntPtr context) {
+    uint feature;
+    int hr = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out device, out feature, out context);
+    if (hr < 0) hr = D3D11CreateDevice(IntPtr.Zero, 5, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out device, out feature, out context);
+    if (hr < 0) throw new InvalidOperationException("D3D11CreateDevice " + hr.ToString("x8"));
+  }
+
+  // O pixel do meio de uma textura BGRA (cópia pra uma textura que a CPU lê).
+  private static uint CenterPixel(IntPtr device, IntPtr context, IntPtr texture, uint width, uint height, uint format) {
+    IntPtr staging = IntPtr.Zero;
+    try {
+      TextureDesc desc = new TextureDesc { width = width, height = height, mips = 1, arrays = 1, format = format, samples = 1, usage = 3, cpu = 0x20000 };
+      int hr = Slot<TextureFn>(device, 5)(device, ref desc, IntPtr.Zero, out staging);
+      if (hr < 0) throw new InvalidOperationException("staging " + hr.ToString("x8"));
+      Slot<CopyFn>(context, 47)(context, staging, texture);
+      Mapped mapped;
+      hr = Slot<MapFn>(context, 14)(context, staging, 0, 1, 0, out mapped);
+      if (hr < 0) throw new InvalidOperationException("Map " + hr.ToString("x8"));
+      uint pixel = (uint)Marshal.ReadInt32(mapped.data, (int)(height / 2 * mapped.rowPitch + width / 2 * 4));
+      Slot<UnmapFn>(context, 15)(context, staging, 0);
+      return pixel;
+    } finally { if (staging != IntPtr.Zero) Marshal.Release(staging); }
+  }
+
   private static int Probe(string[] args, Dictionary<string, object> report, JavaScriptSerializer json) {
-    long hwndValue;
-    if (!Int64.TryParse(args[1], out hwndValue) || hwndValue <= 0) throw new ArgumentException("invalid window");
-    bool memory = args.Length > 3 && args[3] == "--memory";
-    ObsGameHook hook = new ObsGameHook(new IntPtr(hwndValue), Path.GetFullPath(args[2]));
-    IntPtr device = IntPtr.Zero, context = IntPtr.Zero, shared = IntPtr.Zero, staging = IntPtr.Zero;
+    Source source = Source.Parse(args[1]);
+    string hookDir = Path.GetFullPath(args[2]);
+    string option = args.Length > 3 ? args[3] : "";
+    report["source"] = source.Kind;
+    if (source.Kind == "game") return ProbeGame(source.Window, hookDir, option == "--memory", report, json);
+    // Janela ou tela pela WGC.
+    IntPtr device = IntPtr.Zero, context = IntPtr.Zero;
+    WgcCaptureSource capture = null;
+    try {
+      GraphicsCaptureItem item = WgcCaptureSource.Item(source.Kind == "window" ? source.Window : IntPtr.Zero, source.X, source.Y);
+      CreateDevice(out device, out context);
+      capture = new WgcCaptureSource(device, item, 60);
+      report["width"] = capture.Width; report["height"] = capture.Height;
+      if (!capture.WaitForContent(5000)) throw new HookException("wgc", "Nenhuma imagem em 5 s.");
+      report["pixel"] = CenterPixel(device, context, capture.CurrentTexture, capture.Width, capture.Height, WgcCaptureSource.Format).ToString("x8", CultureInfo.InvariantCulture);
+      // --resize: muda o tamanho da janela; a captura segue e, 1 s depois, pede pra religar.
+      if (option == "--resize" && source.Kind == "window") {
+        WindowRect rect; GetWindowRect(source.Window, out rect);
+        SetWindowPos(source.Window, IntPtr.Zero, rect.left, rect.top, (rect.right - rect.left) * 3 / 2, (rect.bottom - rect.top) * 3 / 2, 0x0014);
+        int before = capture.ReceivedFrames;
+        Thread.Sleep(400);
+        capture.WaitForContent(100);
+        report["framesAfterResize"] = capture.ReceivedFrames - before;
+        report["pixelAfterResize"] = CenterPixel(device, context, capture.CurrentTexture, capture.Width, capture.Height, WgcCaptureSource.Format).ToString("x8", CultureInfo.InvariantCulture);
+        bool early = false;
+        try { capture.CheckSource(); } catch (HookException) { early = true; }
+        report["resizedTooEarly"] = early;
+        string stage = null;
+        for (int i = 0; i < 40 && stage == null; i++) {
+          Thread.Sleep(50); capture.WaitForContent(10);
+          try { capture.CheckSource(); } catch (HookException error) { stage = error.Stage; }
+        }
+        report["resizeStage"] = stage;
+      }
+      report["capture"] = capture.Snapshot();
+      report["ok"] = true;
+      Console.WriteLine(json.Serialize(report));
+      return 0;
+    } catch (HookException error) {
+      report["error"] = error.Message; report["stage"] = error.Stage;
+      Console.WriteLine(json.Serialize(report));
+      return ExitHookFailed;
+    } finally {
+      if (capture != null) capture.Dispose();
+      foreach (IntPtr p in new IntPtr[] { context, device }) if (p != IntPtr.Zero) Marshal.Release(p);
+    }
+  }
+
+  private static int ProbeGame(IntPtr window, string hookDir, bool memory, Dictionary<string, object> report, JavaScriptSerializer json) {
+    ObsGameHook hook = new ObsGameHook(window, hookDir);
+    IntPtr device = IntPtr.Zero, context = IntPtr.Zero, shared = IntPtr.Zero;
     try {
       report["hook"] = hook.Steps;
       try { hook.Connect(60, memory, 15000); }
@@ -173,23 +287,11 @@ internal static class GameCaptureWorker {
         if (!read) throw new InvalidOperationException("memory frame unavailable");
         pixel = BitConverter.ToUInt32(buffer, (int)(y * hook.Pitch + x * 4));
       } else {
-        uint feature;
-        // Placa de verdade; sem ela (máquina de teste), o WARP (o mesmo que o jogo de teste usa).
-        int hr = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out device, out feature, out context);
-        if (hr < 0) hr = D3D11CreateDevice(IntPtr.Zero, 5, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out device, out feature, out context);
-        if (hr < 0) throw new InvalidOperationException("D3D11CreateDevice " + hr.ToString("x8"));
+        CreateDevice(out device, out context);
         Guid iid = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
-        hr = Slot<OpenSharedFn>(device, 28)(device, new IntPtr((long)hook.SharedHandle), ref iid, out shared);
+        int hr = Slot<OpenSharedFn>(device, 28)(device, new IntPtr((long)hook.SharedHandle), ref iid, out shared);
         if (hr < 0) { report["error"] = "OpenSharedResource " + hr.ToString("x8"); report["stage"] = "adapter"; report["hookLog"] = hook.HookLog; Console.WriteLine(json.Serialize(report)); return 2; }
-        TextureDesc desc = new TextureDesc { width = hook.Width, height = hook.Height, mips = 1, arrays = 1, format = hook.Format, samples = 1, usage = 3, cpu = 0x20000 };
-        hr = Slot<TextureFn>(device, 5)(device, ref desc, IntPtr.Zero, out staging);
-        if (hr < 0) throw new InvalidOperationException("staging " + hr.ToString("x8"));
-        Slot<CopyFn>(context, 47)(context, staging, shared);
-        Mapped mapped;
-        hr = Slot<MapFn>(context, 14)(context, staging, 0, 1, 0, out mapped);
-        if (hr < 0) throw new InvalidOperationException("Map " + hr.ToString("x8"));
-        pixel = (uint)Marshal.ReadInt32(mapped.data, (int)(y * mapped.rowPitch + x * 4));
-        Slot<UnmapFn>(context, 15)(context, staging, 0);
+        pixel = CenterPixel(device, context, shared, hook.Width, hook.Height, hook.Format);
       }
       report["pixel"] = pixel.ToString("x8", CultureInfo.InvariantCulture);
       report["hookLog"] = hook.HookLog;
@@ -197,7 +299,7 @@ internal static class GameCaptureWorker {
       Console.WriteLine(json.Serialize(report));
       return 0;
     } finally {
-      foreach (IntPtr p in new IntPtr[] { staging, shared, context, device }) if (p != IntPtr.Zero) Marshal.Release(p);
+      foreach (IntPtr p in new IntPtr[] { shared, context, device }) if (p != IntPtr.Zero) Marshal.Release(p);
       hook.Dispose();
     }
   }

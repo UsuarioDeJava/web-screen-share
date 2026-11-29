@@ -124,6 +124,84 @@ jobs:
           Write-Host 'Modo de transmissão: gancho ok'
           exit 0
 
+      # Tela e janela pela Windows Graphics Capture (o mesmo worker): a cor do jogo de teste no
+      # meio da imagem, a janela mudando de tamanho e o jogo bloqueado indo pela captura da janela.
+      - name: Window and screen capture
+        shell: pwsh
+        run: |
+          $bin = (Resolve-Path desktop/native/bin).Path
+          $hook = (Resolve-Path desktop/native/obs-capture).Path
+          $worker = Join-Path $bin 'game-capture-worker.exe'
+          function Open-Game($name, $mode) {
+            $arguments = @('300'); if ($mode) { $arguments += $mode }
+            $p = Start-Process -FilePath (Join-Path $bin $name) -ArgumentList $arguments -PassThru
+            for ($i = 0; $i -lt 40 -and -not $p.MainWindowHandle.ToInt64(); $i++) { Start-Sleep -Milliseconds 250; $p.Refresh() }
+            if (-not $p.MainWindowHandle.ToInt64()) { throw "$name sem janela" }
+            Start-Sleep -Seconds 2
+            return $p
+          }
+          function Probe($source, $extra) {
+            $arguments = @('--probe', $source, $hook) + $extra
+            $out = & $worker @arguments
+            $code = $LASTEXITCODE
+            Write-Host "--probe $source $extra -> $code"
+            $out | ForEach-Object { Write-Host $_ }
+            return @{ code = $code; report = (($out | Select-Object -Last 1) | ConvertFrom-Json) }
+          }
+          function Check-Color($pixel) {
+            $v = [Convert]::ToUInt32($pixel, 16)
+            $r = ($v -shr 16) -band 255; $g = ($v -shr 8) -band 255; $b = $v -band 255
+            if ([Math]::Abs($r - 0x33) -gt 2 -or [Math]::Abs($g - 0x66) -gt 2 -or [Math]::Abs($b - 0x99) -gt 2) { throw "Cor errada no meio: $pixel" }
+          }
+          $game = Open-Game 'test-game.exe' $null
+          try {
+            $hwnd = $game.MainWindowHandle.ToInt64()
+            $window = Probe "window:$hwnd" @()
+            if ($window.code -ne 0 -or -not $window.report.ok) { throw 'A captura da janela não ligou.' }
+            Check-Color $window.report.pixel
+            $resize = Probe "window:$hwnd" @('--resize')
+            if ($resize.code -ne 0 -or -not $resize.report.ok) { throw 'A captura da janela não ligou (tamanho).' }
+            if ($resize.report.framesAfterResize -lt 1) { throw 'A captura parou depois de mudar o tamanho.' }
+            if ($resize.report.resizedTooEarly) { throw 'Pediu pra religar antes do tamanho novo assentar.' }
+            if ($resize.report.resizeStage -ne 'resized') { throw 'Não pediu pra religar no tamanho novo.' }
+            Check-Color $resize.report.pixelAfterResize
+          } finally { Stop-Process -Id $game.Id -Force -ErrorAction SilentlyContinue }
+          # Tela inteira: o jogo de teste em tela cheia, a cor no meio da tela principal.
+          Add-Type -AssemblyName System.Windows.Forms
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $full = Open-Game 'test-game.exe' 'fullscreen'
+          try {
+            $x = $bounds.X + [int]($bounds.Width / 2); $y = $bounds.Y + [int]($bounds.Height / 2)
+            $screen = Probe "screen:$x,$y" @()
+            if ($screen.code -ne 0 -or -not $screen.report.ok) { throw 'A captura da tela não ligou.' }
+            if ($screen.report.width -ne $bounds.Width -or $screen.report.height -ne $bounds.Height) { throw "Tamanho da tela errado: $($screen.report.width)x$($screen.report.height)" }
+            Check-Color $screen.report.pixel
+          } finally { Stop-Process -Id $full.Id -Force -ErrorAction SilentlyContinue }
+          # Jogo bloqueado no modo de transmissão: sem gancho, vai pela captura da janela (aqui
+          # não tem codificador de placa, então para depois de ligar a captura).
+          $blocked = Open-Game 'VALORANT-Win64-Shipping.exe' $null
+          try {
+            $name = 'Local\WSS-Native-Stop-' + [guid]::NewGuid()
+            $stop = New-Object System.Threading.EventWaitHandle($false, [System.Threading.EventResetMode]::ManualReset, $name)
+            $env:WSS_NATIVE_STOP_EVENT = $name
+            $psi = New-Object System.Diagnostics.ProcessStartInfo $worker
+            $psi.Arguments = "--run game:$($blocked.MainWindowHandle.ToInt64()) $PID `"$hook`" 60 1920 1080 8000000"
+            $psi.UseShellExecute = $false; $psi.RedirectStandardError = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardInput = $true
+            $p = [System.Diagnostics.Process]::Start($psi)
+            $err = $p.StandardError.ReadToEndAsync()
+            $out = $p.StandardOutput.BaseStream.CopyToAsync([IO.Stream]::Null)
+            if (-not $p.WaitForExit(15000)) { $stop.Set() | Out-Null; if (-not $p.WaitForExit(10000)) { $p.Kill(); throw 'O worker não parou.' } }
+            $report = ($err.Result.Trim() -split "`n")[-1]
+            Write-Host "--run (bloqueado) -> $($p.ExitCode)"
+            Write-Host $report
+            $r = $report | ConvertFrom-Json
+            if ($r.hookFailure.stage -ne 'blocked') { throw 'O jogo bloqueado não foi reconhecido.' }
+            if ($r.source -ne 'window') { throw 'O jogo bloqueado não foi pela captura da janela.' }
+            if ($p.ExitCode -eq 3) { throw 'A captura da janela do jogo bloqueado não ligou.' }
+          } finally { Stop-Process -Id $blocked.Id -Force -ErrorAction SilentlyContinue }
+          Write-Host 'Captura de tela e janela: ok'
+          exit 0
+
       # Reconhecer jogos (seletor do app): biblioteca da Steam, tela cheia com Direct3D, janela
       # comum e jogo bloqueado (mesmo em tela cheia, fica de fora).
       - name: Classify

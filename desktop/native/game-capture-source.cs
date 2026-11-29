@@ -9,7 +9,7 @@ using System.Threading;
 // transmissão) ela é copiada pra uma das 3 texturas daqui, que vão pra conversão de cor
 // (NV12) e pro codificador da placa. Outra placa de vídeo: a cópia vem pela memória e
 // sobe com UpdateSubresource.
-internal sealed class GameCaptureSource : IDisposable {
+internal sealed class GameCaptureSource : ICaptureSource {
   [StructLayout(LayoutKind.Sequential)] private struct TextureDesc { public uint width, height, mips, arrays, format, samples, quality, usage, bind, cpu, misc; }
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int TextureFn(IntPtr self, ref TextureDesc desc, IntPtr initial, out IntPtr texture);
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int OpenSharedFn(IntPtr self, IntPtr handle, ref Guid iid, out IntPtr resource);
@@ -45,7 +45,7 @@ internal sealed class GameCaptureSource : IDisposable {
   internal uint Height { get { return height; } }
   internal uint Format { get { return format; } }
   internal bool MemoryMode { get { return memory != null; } }
-  internal WaitHandle Ready { get { return tick; } }
+  public WaitHandle Ready { get { return tick; } }
 
   internal GameCaptureSource(IntPtr device, ObsGameHook hook, int fps) {
     this.device = device;
@@ -96,7 +96,7 @@ internal sealed class GameCaptureSource : IDisposable {
     if (desc.width != width || desc.height != height) throw new HookException("resized", "O jogo mudou de tamanho.");
   }
 
-  internal MftTextureEncodeProbe.CapturedInput TakeLatest() {
+  public MftTextureEncodeProbe.CapturedInput TakeLatest() {
     int slot = -1;
     lock (gate) {
       for (int i = 0; i < slots.Length; i++) if (!busy[i]) { slot = i; break; }
@@ -120,7 +120,7 @@ internal sealed class GameCaptureSource : IDisposable {
   }
 
   // O gancho refez a captura: mesmo tamanho, reabre a textura; outro tamanho, recomeça.
-  internal void CheckSource() {
+  public void CheckSource() {
     if (!running) return;
     if (!hook.Poll()) return;
     if (hook.Width != width || hook.Height != height || hook.Format != format || (hook.Type == ObsGameHook.CaptureTexture) == MemoryMode)
@@ -128,9 +128,9 @@ internal sealed class GameCaptureSource : IDisposable {
     if (!MemoryMode) OpenShared();
   }
 
-  internal void Stop() { running = false; tick.Set(); }
+  public void Stop() { running = false; tick.Set(); }
 
-  internal Dictionary<string, object> Snapshot() {
+  public Dictionary<string, object> Snapshot() {
     Dictionary<string, object> r = new Dictionary<string, object>();
     r["width"] = width; r["height"] = height; r["format"] = format; r["memoryMode"] = MemoryMode;
     r["copiedFrames"] = copied; r["skippedBusy"] = skippedBusy; r["memoryMisses"] = memoryMisses; r["hookReinitialized"] = hook.Reinitialized;
