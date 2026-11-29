@@ -169,9 +169,20 @@ jobs:
           # Tela inteira: o jogo de teste em tela cheia, a cor no meio da tela principal.
           Add-Type -AssemblyName System.Windows.Forms
           $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          Add-Type -Namespace Wss -Name Win -MemberDefinition @'
+          [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int cx, int cy, uint flags);
+          [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+          [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr w);
+          [DllImport("gdi32.dll")] public static extern uint GetPixel(IntPtr dc, int x, int y);
+          '@
           $full = Open-Game 'test-game.exe' 'fullscreen'
           try {
+            # Por cima de tudo (no Windows do GitHub pode ter outra janela na frente).
+            [Wss.Win]::SetWindowPos($full.MainWindowHandle, [IntPtr]::new(-1), 0, 0, 0, 0, 0x43) | Out-Null
+            [Wss.Win]::SetForegroundWindow($full.MainWindowHandle) | Out-Null
+            Start-Sleep -Seconds 1
             $x = $bounds.X + [int]($bounds.Width / 2); $y = $bounds.Y + [int]($bounds.Height / 2)
+            Write-Host ("GDI no meio da tela: {0:x6} (BGR)" -f [Wss.Win]::GetPixel([Wss.Win]::GetDC([IntPtr]::Zero), $x, $y))
             $screen = Probe "screen:$x,$y" @()
             if ($screen.code -ne 0 -or -not $screen.report.ok) { throw 'A captura da tela não ligou.' }
             if ($screen.report.width -ne $bounds.Width -or $screen.report.height -ne $bounds.Height) { throw "Tamanho da tela errado: $($screen.report.width)x$($screen.report.height)" }
