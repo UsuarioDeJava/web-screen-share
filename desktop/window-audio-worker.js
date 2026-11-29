@@ -94,6 +94,9 @@ async function windowsCapture(hwnd) {
     const table = koffi.decode(obj, 'void *');
     return koffi.call(koffi.decode(table, index * PTR, 'void *'), type, obj, ...args);
   };
+  // Cópia dos bytes da memória do Windows. Nunca koffi.view: no Node do Electron ela aborta o
+  // processo (código 134), porque o Electron não deixa criar memória "externa" no JS.
+  const copy = (pointer, length) => koffi.decode(pointer, koffi.array('uint8', length, 'Typed'));
   const check = (hr, what) => {
     if (hr < 0) throw new Error(`${what} (${hresult(hr)})`);
     return hr;
@@ -115,7 +118,7 @@ async function windowsCapture(hwnd) {
   const DONE = koffi.proto('__stdcall', 'WssWaDone', 'int32', ['void *', 'void *']);
   const callbacks = [
     koffi.register((self, riid, ppv) => {
-      const id = Buffer.from(koffi.view(riid, 16));
+      const id = Buffer.from(copy(riid, 16));
       const ok = [IID_IUnknown, IID_IAgileObject, IID_CompletionHandler].some((g) => g.equals(id));
       koffi.encode(ppv, 'void *', ok ? self : null);
       return ok ? 0 : -2147467262; // E_NOINTERFACE
@@ -196,7 +199,7 @@ async function windowsCapture(hwnd) {
         if (hr !== 0 || !frames[0]) break; // AUDCLNT_S_BUFFER_EMPTY
         const bytes = frames[0] * BYTES_PER_FRAME;
         // AUDCLNT_BUFFERFLAGS_SILENT: o que vem ali não vale, é silêncio.
-        const chunk = flags[0] & 2 ? Buffer.alloc(bytes) : Buffer.from(new Uint8Array(koffi.view(data[0], bytes)).slice());
+        const chunk = flags[0] & 2 ? Buffer.alloc(bytes) : Buffer.from(copy(data[0], bytes));
         call(capture, 4, P.ReleaseBuffer, frames[0]);
         pending.push(chunk);
         pendingBytes += bytes;

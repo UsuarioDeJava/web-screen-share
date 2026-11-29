@@ -59,3 +59,12 @@ test('captura de jogo: seletor e sala ligados ao app', () => {
   for (const f of ['game-capture.js', 'game-capture-host.cjs', 'game-audio-preload.js', 'native/bin/game-capture-worker.exe', 'native/obs-capture/**']) assert.ok(files.files.includes(f), f);
   assert.ok(files.asarUnpack.includes('native/obs-capture/**'));
 });
+
+// koffi.view cria memória "externa" no JS, que o Electron não deixa: o processo aborta (código
+// 134). Foi o que derrubava o som só do programa. Ler memória do Windows sempre copiando.
+test('nenhum arquivo do app usa koffi.view', () => {
+  const root = path.join(__dirname, '..');
+  const files = require('../package.json').build.files.filter((f) => /\.c?js$/.test(f));
+  const offenders = files.filter((f) => fs.existsSync(path.join(root, f)) && /koffi\.view\(/.test(fs.readFileSync(path.join(root, f), 'utf8')));
+  assert.deepEqual(offenders, []);
+});
