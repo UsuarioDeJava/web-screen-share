@@ -5,6 +5,13 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.3.1 — 2026-11-29
+
+- **Captura de jogo** volta a transmitir pela placa de vídeo: o codificador era recusado e
+  ela caía sempre na captura normal.
+- **Som do jogo** e **Só o som deste programa** funcionam: o processo do som caía na hora
+  (código 134) e ia o som do PC, ou nenhum.
+
 ## 3.3.0 — 2026-11-29
 
 - **Seletor novo**: sem abas, numa lista só: **Telas**, depois **Janelas**, depois **Jogos**.

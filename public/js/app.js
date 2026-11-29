@@ -1405,7 +1405,8 @@
     if (value.type === 'fallback' && (!value.token || localGame?.token === value.token)) {
       localGame = null;
       renderShareButton();
-      showToast('A captura de jogo não pegou nesse jogo: indo pela captura normal da janela.', 8000);
+      showToast(value.stage === 'encoder' ? 'A placa de vídeo não aceitou a captura de jogo: indo pela captura normal da janela.'
+        : 'A captura de jogo não pegou nesse jogo: indo pela captura normal da janela.', 8000);
       startSharing();
       return;
     }

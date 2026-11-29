@@ -109,7 +109,7 @@ internal static class GameCaptureWorker {
             Console.Error.WriteLine(json.Serialize(report));
             return sourceError.Stage == "resized" ? ExitResized : sourceError.Stage == "exit" ? 0 : 1;
           }
-          if (source == null) throw new InvalidOperationException("nenhum codificador H.264 da placa aceitou");
+          if (source == null) { report["stage"] = "encoder"; throw new InvalidOperationException("nenhum codificador H.264 da placa aceitou"); }
           break;
         }
       }
