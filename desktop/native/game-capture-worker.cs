@@ -205,6 +205,11 @@ internal static class GameCaptureWorker {
 
   // O pixel do meio de uma textura BGRA (cópia pra uma textura que a CPU lê).
   private static uint CenterPixel(IntPtr device, IntPtr context, IntPtr texture, uint width, uint height, uint format) {
+    return Pixels(device, context, texture, width, height, format, 1)[0];
+  }
+
+  // Uma grade n x n de pixels (n=1: só o do meio), pra teste.
+  private static uint[] Pixels(IntPtr device, IntPtr context, IntPtr texture, uint width, uint height, uint format, int n) {
     IntPtr staging = IntPtr.Zero;
     try {
       TextureDesc desc = new TextureDesc { width = width, height = height, mips = 1, arrays = 1, format = format, samples = 1, usage = 3, cpu = 0x20000 };
@@ -214,9 +219,13 @@ internal static class GameCaptureWorker {
       Mapped mapped;
       hr = Slot<MapFn>(context, 14)(context, staging, 0, 1, 0, out mapped);
       if (hr < 0) throw new InvalidOperationException("Map " + hr.ToString("x8"));
-      uint pixel = (uint)Marshal.ReadInt32(mapped.data, (int)(height / 2 * mapped.rowPitch + width / 2 * 4));
+      uint[] pixels = new uint[n * n];
+      for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) {
+        uint x = n == 1 ? width / 2 : (uint)((2 * i + 1) * width / (2 * n)), y = n == 1 ? height / 2 : (uint)((2 * j + 1) * height / (2 * n));
+        pixels[j * n + i] = (uint)Marshal.ReadInt32(mapped.data, (int)(y * mapped.rowPitch + x * 4));
+      }
       Slot<UnmapFn>(context, 15)(context, staging, 0);
-      return pixel;
+      return pixels;
     } finally { if (staging != IntPtr.Zero) Marshal.Release(staging); }
   }
 
@@ -240,6 +249,11 @@ internal static class GameCaptureWorker {
       Thread.Sleep(500);
       capture.WaitForContent(100);
       report["pixel"] = CenterPixel(device, context, capture.CurrentTexture, capture.Width, capture.Height, WgcCaptureSource.Format).ToString("x8", CultureInfo.InvariantCulture);
+      if (option == "--grid") {
+        List<string> grid = new List<string>();
+        foreach (uint p in Pixels(device, context, capture.CurrentTexture, capture.Width, capture.Height, WgcCaptureSource.Format, 5)) grid.Add(p.ToString("x6", CultureInfo.InvariantCulture).Substring(2));
+        report["grid"] = grid;
+      }
       // --resize: muda o tamanho da janela; a captura segue e, 1 s depois, pede pra religar.
       if (option == "--resize" && source.Kind == "window") {
         WindowRect rect; GetWindowRect(source.Window, out rect);

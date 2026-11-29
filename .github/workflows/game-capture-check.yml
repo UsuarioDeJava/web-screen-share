@@ -183,7 +183,7 @@ jobs:
             [Wss.Win]::SetForegroundWindow($full.MainWindowHandle) | Out-Null
             Start-Sleep -Seconds 1
             Write-Host ("GDI no meio da tela: {0:x6} (BGR)" -f [Wss.Win]::GetPixel([Wss.Win]::GetDC([IntPtr]::Zero), $x, $y))
-            $screen = Probe "screen:$x,$y" @()
+            $screen = Probe "screen:$x,$y" @('--grid')
             if ($screen.code -ne 0 -or -not $screen.report.ok) { throw 'A captura da tela não ligou.' }
             if ($screen.report.width -ne $bounds.Width -or $screen.report.height -ne $bounds.Height) { throw "Tamanho da tela errado: $($screen.report.width)x$($screen.report.height)" }
             Check-Color $screen.report.pixel
