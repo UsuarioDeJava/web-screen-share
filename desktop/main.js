@@ -576,6 +576,8 @@ const cameraLocal=require('./camera-local').createCameraLocal({
 // pede de novo, sem abrir o seletor). gamePage: a sala carregada sabe lidar com a captura
 // nativa (servidor novo).
 let nativeChoice=null,nativeFallback=null,gamePage=false;
+// A placa não tem codificador H.264 que aceite: até fechar o app, vai direto pela captura do navegador.
+let nativeNoEncoder=false;
 const gameCapture=require('./game-capture').createGameCapture({
   obs:obsLocal,
   quality:()=>pendingPreferences.captureQuality,
@@ -583,6 +585,7 @@ const gameCapture=require('./game-capture').createGameCapture({
   notify:(value)=>{
     // Deu certo nesse programa: na próxima, ele já aparece em Jogos (mesmo em janela).
     if(value.type==='live' && nativeChoice?.exePath && !gameList('notGameExes').includes(nativeChoice.exePath.toLowerCase()) && !gameList('gameExes').includes(nativeChoice.exePath.toLowerCase()))rememberGame(nativeChoice.exePath,true);
+    if(value.type==='fallback' && value.stage==='encoder')nativeNoEncoder=true;
     if(value.type==='fallback' && nativeChoice){nativeFallback={choice:nativeChoice,at:Date.now()};log('stream',`Captura nativa não ligou (${value.stage||'?'}): ${value.error||''}. Usando a captura do navegador.`,'warn');}
     if(['fallback','ended','error','stopped'].includes(value.type))nativeChoice=null;
     toPage('desktop:game-capture',value);
@@ -668,7 +671,7 @@ function screenLabel(source, displays) {
 }
 
 // Captura de jogo disponível neste seletor (app no Windows, sala do servidor novo, na sala).
-const gameOffered = () => Boolean(picker) && !picker.nativeWindow && gamePage && obsLocal.ready() && gameCapture.available();
+const gameOffered = () => Boolean(picker) && !picker.nativeWindow && gamePage && obsLocal.ready() && !nativeNoEncoder && gameCapture.available();
 // Tela e janela também pela captura nativa: precisa do som do PC sem o app (Windows 10 2004+);
 // o experimental "captura do navegador" volta pro jeito antigo.
 const nativeOffered = () => gameOffered() && windowAudio.supported && !pendingPreferences.browserCapture;

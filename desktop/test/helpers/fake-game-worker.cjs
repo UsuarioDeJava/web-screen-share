@@ -2,7 +2,7 @@
 // Testes (Linux): faz o papel do game-capture-worker.exe --run. Manda os quadros de um H.264
 // (Annex B com AUD, em WSS_FAKE_GAME_H264) no protocolo WSSV v4, espera o ACK de cada um e
 // obedece aos pedidos de quadro-chave e de parar. WSS_FAKE_GAME_FAIL=hook: sai com 3 (o gancho
-// não ligou). WSS_FAKE_GAME_RESIZE_MS: depois desse tempo, sai com 4 (o jogo mudou de tamanho).
+// não ligou); =encoder: sai com 1 na etapa "encoder" (sem codificador na placa). WSS_FAKE_GAME_RESIZE_MS: depois desse tempo, sai com 4 (o jogo mudou de tamanho).
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 const report = { fake: true, args, frames: 0, keyRequests: 0 };
@@ -10,6 +10,7 @@ const done = (code, extra = {}) => { process.stderr.write(JSON.stringify({ ...re
 if (args[0] !== '--run' || args.length !== 8 || Number(args[2]) !== process.ppid
   || !/^(?:(?:game|window):\d+|screen:-?\d+,-?\d+)$/.test(args[1])) done(1, { error: 'invalid game capture invocation' });
 if (process.env.WSS_FAKE_GAME_FAIL === 'hook') setTimeout(() => done(3, { error: 'O gancho não carregou no jogo (anti-cheat ou permissão).', stage: 'load', fallback: true }), 300);
+else if (process.env.WSS_FAKE_GAME_FAIL === 'encoder') setTimeout(() => done(1, { error: 'InvalidOperationException: nenhum codificador H.264 da placa aceitou', stage: 'encoder' }), 300);
 else {
   const bytes = fs.readFileSync(process.env.WSS_FAKE_GAME_H264);
   const starts = [];
