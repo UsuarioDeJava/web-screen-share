@@ -7,10 +7,12 @@ const audioRow = document.getElementById('audio-row');
 const audioBox = document.getElementById('audio');
 const windowAudioRow = document.getElementById('window-audio-row');
 const windowAudioBox = document.getElementById('window-audio');
+const gameRow = document.getElementById('game-row');
+const gameBox = document.getElementById('game');
 const hint = document.getElementById('hint');
 const tabs = [...document.querySelectorAll('.tab')];
 
-let info = { systemAudio: false, windowAudio: false, overlay: false };
+let info = { systemAudio: false, windowAudio: false, overlay: false, gameCapture: false };
 let sources = [];
 let kind = 'screen';
 let selected = null;
@@ -38,14 +40,22 @@ try { windowAudioBox.checked = localStorage.getItem('wss-window-audio') === '1';
 windowAudioBox.addEventListener('change', () => {
   try { localStorage.setItem('wss-window-audio', windowAudioBox.checked ? '1' : '0'); } catch {}
 });
+// Captura de jogo (gancho do OBS): só pra janelas. Fica lembrado. O som vai o do próprio jogo.
+try { gameBox.checked = localStorage.getItem('wss-game-capture') === '1'; } catch {}
+gameBox.addEventListener('change', () => {
+  try { localStorage.setItem('wss-game-capture', gameBox.checked ? '1' : '0'); } catch {}
+  renderAudio();
+});
 audioBox.addEventListener('change', () => renderAudio());
 const pickedWindow = () => {
   const source = sources.find((s) => s.id === selected);
   return source ? source.kind === 'window' : kind === 'window';
 };
 const audioOn = () => !info.systemAudio || audioBox.checked;
+const gameOn = () => info.gameCapture && pickedWindow() && gameBox.checked;
 function renderAudio() {
-  windowAudioRow.hidden = !info.windowAudio || !pickedWindow();
+  gameRow.hidden = !info.gameCapture || !pickedWindow();
+  windowAudioRow.hidden = !info.windowAudio || !pickedWindow() || gameOn();
   windowAudioBox.disabled = !audioOn();
 }
 
@@ -61,7 +71,10 @@ function select(id) {
 }
 
 function share() {
-  if (selected) window.picker.choose(selected, info.systemAudio && audioBox.checked, info.windowAudio && pickedWindow() && audioOn() && windowAudioBox.checked);
+  if (!selected) return;
+  const game = gameOn();
+  window.picker.choose(selected, info.systemAudio && audioBox.checked && !game,
+    info.windowAudio && pickedWindow() && audioOn() && (game || windowAudioBox.checked), game);
 }
 
 function render() {

@@ -226,6 +226,8 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
     // Câmera do celular (camera-local.js): a mesma publicação, entrando por outra porta.
     ready:()=>Boolean(settings),
     start:(body,input)=>start(body,input,settings,'camera'),
+    // Captura de jogo (game-capture.js): o mesmo caminho, vindo do próprio app.
+    game:(body)=>start(body,{bindAddress:'127.0.0.1'},settings,'game'),
     session:()=>current?{id:current.id,source:current.source}:null,
     endSession:(id)=>{if(current && current.id===id){end(current);return true;}return false;}};
 }

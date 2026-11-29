@@ -1,0 +1,55 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { H264Packetizer } = require('../shared/native-video/rtp-repair.cjs');
+const { NativeFrameParser } = require('../shared/native-video/native-frame-protocol.cjs');
+
+// Um quadro H.264 (Annex B) com um IDR grande, como o quadro-chave de um jogo em 1080p.
+function bigKeyframe(bytes) {
+  const nal = Buffer.alloc(bytes, 0x55);
+  nal[0] = 0x65; // IDR
+  return Buffer.concat([Buffer.from([0, 0, 0, 1, 0x67, 0x42, 0xe0, 0x2a]), Buffer.from([0, 0, 0, 1]), nal]);
+}
+
+test('captura de jogo: quadro-chave grande cabe (o motor da janela continua com 256 KB)', () => {
+  const frame = bigKeyframe(1_500_000);
+  assert.throws(() => new H264Packetizer(1, 0, { aggregate: true }).pack(frame, 0));
+  const packer = new H264Packetizer(1, 65530, { aggregate: true, maxBytes: 4194304, maxPackets: 8192 });
+  const packets = packer.pack(frame, 1234);
+  assert.ok(packer.lastIsKey);
+  assert.ok(packets.length > 1300 && packets.every((p) => p.length <= 1112));
+  assert.equal(packets.at(-1)[1] & 0x80, 0x80); // marcador no último
+  assert.equal(packets[6].readUInt16BE(2), 0); // a numeração dá a volta
+  assert.throws(() => new H264Packetizer(1, 0, { maxBytes: 100 }));
+});
+
+test('captura de jogo: o leitor de quadros aceita até o limite pedido', () => {
+  const frame = (length, sequence) => {
+    const header = Buffer.alloc(32);
+    header.write('WSSV', 0, 'ascii'); header.writeUInt16LE(4, 4); header.writeUInt32LE(length, 8); header.writeUInt32LE(sequence, 12);
+    header.writeBigInt64LE(BigInt(1000 + sequence), 16); header.writeBigInt64LE(166667n, 24);
+    return Buffer.concat([header, Buffer.alloc(length, 1)]);
+  };
+  assert.throws(() => new NativeFrameParser({ version: 4 }).push(frame(300000, 0)));
+  const parser = new NativeFrameParser({ version: 4, maxPayload: 4194304 });
+  const out = [];
+  const bytes = frame(3_000_000, 0);
+  for (let at = 0; at < bytes.length; at += 65536) out.push(...parser.push(bytes.subarray(at, at + 65536)));
+  assert.equal(out.length, 1);
+  assert.equal(out[0].payload.length, 3_000_000);
+  assert.throws(() => new NativeFrameParser({ version: 4, maxPayload: 100 }));
+});
+
+test('captura de jogo: seletor e sala ligados ao app', () => {
+  const root = path.join(__dirname, '..');
+  const picker = fs.readFileSync(path.join(root, 'pages/picker.js'), 'utf8');
+  assert.match(picker, /window\.picker\.choose\(selected,[\s\S]*?, game\);/);
+  const preload = fs.readFileSync(path.join(root, 'picker-preload.js'), 'utf8');
+  assert.match(preload, /gameCapture: Boolean\(gameCapture\)/);
+  const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+  assert.match(main, /gameCapture: kind === 'window' && choice\.gameCapture === true/);
+  const files = require('../package.json').build;
+  for (const f of ['game-capture.js', 'game-capture-host.cjs', 'game-audio-preload.js', 'native/bin/game-capture-worker.exe', 'native/obs-capture/**']) assert.ok(files.files.includes(f), f);
+  assert.ok(files.asarUnpack.includes('native/obs-capture/**'));
+});

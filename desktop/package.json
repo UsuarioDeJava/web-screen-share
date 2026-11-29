@@ -64,7 +64,12 @@
       "pacer.js",
       "native-video.js",
       "native-video-host.cjs",
-      "native/bin/native-video-worker.exe"
+      "native/bin/native-video-worker.exe",
+    "game-capture.js",
+    "game-capture-host.cjs",
+    "game-audio-preload.js",
+    "native/bin/game-capture-worker.exe",
+    "native/obs-capture/**"
     ],
     "publish": [
       {
@@ -101,6 +106,7 @@
     "beforePack": "./build-native.cjs",
     "asarUnpack": [
       "native/bin/**",
+      "native/obs-capture/**",
       "node_modules/node-datachannel/build/**",
       "node_modules/@node-datachannel/**/*.node"
     ]

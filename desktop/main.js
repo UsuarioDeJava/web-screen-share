@@ -322,7 +322,7 @@ function createMainWindow() {
   });
   webContents.on('did-start-navigation', (details) => {
     if (!details.isMainFrame || details.isSameDocument) return;
-    obsLocal.stop();cameraLocal.close();nativeVideo.stop();
+    gameCapture.stop();obsLocal.stop();cameraLocal.close();nativeVideo.stop();
     lastInputBatch.delete(webContents);
     updates.pageGone();
     roomSettings?.cancel();
@@ -333,7 +333,7 @@ function createMainWindow() {
     if (borderlessFullscreen) borderlessFullscreen.exit();
     setKeyCapture(false); // a sala vai recarregar: o teclado volta a ser seu
   });
-  webContents.on('render-process-gone', () => { obsLocal.stop();cameraLocal.close();nativeVideo.stop(); setKeyCapture(false); setController(null); });
+  webContents.on('render-process-gone', () => { gameCapture.stop();obsLocal.stop();cameraLocal.close();nativeVideo.stop(); setKeyCapture(false); setController(null); });
   webContents.on('did-fail-load', (event, code, description, url, isMainFrame) => {
     if (!isMainFrame || code === -3 || !isServerUrl(url)) return; // -3: carregamento interrompido
     serverLoadFailed = true;
@@ -413,7 +413,7 @@ function createMainWindow() {
     saveConfig();
   });
   mainWindow.on('closed', () => {
-    obsLocal.stop();cameraLocal.close();
+    gameCapture.stop();obsLocal.stop();cameraLocal.close();
     if (settingsPanel) settingsPanel.close();
     mainWindow = null;
     borderlessFullscreen = null;
@@ -534,7 +534,7 @@ const obsLocal=require('./obs-local').createObsLocal({
   onWarning:(value)=>{
     if(value.type==='av1')log('stream',`OBS mandando AV1 perfil ${value.profile}, ${value.bitDepth} bits: o navegador não decodifica (só 8 bits).`,'warn');
     else if(value.type==='av1-sequence'){log('stream','OBS mandando AV1 sem o cabeçalho de sequência nos quadros-chave: o app está colocando de volta (senão quem entra depois fica sem imagem).','info');return;}
-    else if(value.type==='loss')log('stream',`${value.source==='camera'?'Câmera':'OBS'}: ${value.percent}% do vídeo se perde até o servidor, mesmo com o app espalhando os pacotes. Falta banda nesse caminho.`,'warn');
+    else if(value.type==='loss')log('stream',`${value.source==='camera'?'Câmera':value.source==='game'?'Captura de jogo':'OBS'}: ${value.percent}% do vídeo se perde até o servidor, mesmo com o app espalhando os pacotes. Falta banda nesse caminho.`,'warn');
     else log('stream',`OBS com quadro-chave a cada ${value.seconds?value.seconds+' s':'mais de 10 s'}: quem entra fica esse tempo sem imagem.`,'warn');
     toPage('desktop:obs-warning',value);
   },
@@ -562,9 +562,22 @@ const cameraLocal=require('./camera-local').createCameraLocal({
   },
   onChange:()=>settingsPanel?.cameraChanged?.(),
 });
+// Captura de jogo (gancho do OBS): publica pelo mesmo repasse. gameChoice: a janela escolhida,
+// pra captura normal dela se o gancho não pegar (a sala pede de novo, sem abrir o seletor).
+let gameChoice=null,gameFallback=null;
+const gameCapture=require('./game-capture').createGameCapture({
+  obs:obsLocal,
+  log:(message)=>log('stream',message,'info'),
+  notify:(value)=>{
+    if(value.type==='fallback' && gameChoice){gameFallback={choice:gameChoice,at:Date.now()};log('stream',`Captura de jogo não pegou (${value.stage||'?'}): ${value.error||''}. Usando a captura da janela.`,'warn');}
+    if(['fallback','ended','error','stopped'].includes(value.type))gameChoice=null;
+    toPage('desktop:game-capture',value);
+  },
+});
+ipcMain.on('desktop:game-capture-stop',(event,token)=>{if(fromServer(event))gameCapture.stop(String(token||''));});
 ipcMain.handle('desktop:obs-local',async(event,value)=>{
   if(!fromServer(event))throw Error('Origem não autorizada.');
-  if(!value){obsLocal.stop();cameraLocal.close();return null;}
+  if(!value){gameCapture.stop();obsLocal.stop();cameraLocal.close();return null;}
   const publication=obsPublication(value);
   const crypto=require('node:crypto');
   if(!config.obsLocalSecret){config.obsLocalSecret=crypto.randomBytes(32).toString('hex');saveConfig();}
@@ -635,7 +648,7 @@ function screenLabel(source, displays) {
 }
 
 ipcMain.handle('picker:info', () => ({ systemAudio: SYSTEM_AUDIO && !picker?.nativeWindow, windowAudio: windowAudio.supported && !picker?.nativeWindow,
-  overlay: OVERLAY_SUPPORTED, nativeWindow: !!picker?.nativeWindow }));
+  overlay: OVERLAY_SUPPORTED, nativeWindow: !!picker?.nativeWindow, gameCapture: !picker?.nativeWindow && obsLocal.ready() && gameCapture.available() }));
 
 ipcMain.handle('picker:sources', async (event) => {
   if (!picker || event.sender !== picker.win.webContents) return [];
@@ -669,7 +682,8 @@ ipcMain.on('picker:choose', (event, choice) => {
   if (!source) return;
   const kind = source.id.startsWith('screen:') ? 'screen' : 'window';
   if(picker.nativeWindow && kind!=='window') return;
-  picker.finish({ source, kind, displayId: source.display_id, audio: Boolean(choice.audio), windowAudio: kind === 'window' && choice.windowAudio === true && !picker.nativeWindow });
+  picker.finish({ source, kind, displayId: source.display_id, audio: Boolean(choice.audio), windowAudio: kind === 'window' && choice.windowAudio === true && !picker.nativeWindow,
+    gameCapture: kind === 'window' && choice.gameCapture === true && !picker.nativeWindow });
 });
 
 ipcMain.on('picker:cancel', (event) => {
@@ -1570,8 +1584,28 @@ if (!app.requestSingleInstanceLock()) {
     // "Compartilhar tela" na sala abre o seletor do app.
     ses.setDisplayMediaRequestHandler(async (request, callback) => {
       const origin = request.securityOrigin || (request.frame ? request.frame.url : '');
-      const choice = isServerUrl(origin) ? await pickSource() : null;
+      let choice = null;
+      if (isServerUrl(origin)) {
+        // A captura de jogo não pegou: a mesma janela, na captura normal.
+        if (gameFallback && Date.now() - gameFallback.at < 60000) choice = gameFallback.choice;
+        else choice = await pickSource();
+        gameFallback = null;
+      }
       if (!choice || !mainWindow) {
+        callback({});
+        return;
+      }
+      // Captura de jogo: o app publica sozinho (a sala recebe "started"); aqui não sai vídeo.
+      if (choice.gameCapture) {
+        try {
+          const started = gameCapture.start({ sourceId: choice.source.id, name: choice.source.name, audio: choice.windowAudio });
+          gameChoice = { ...choice, gameCapture: false };
+          toPage('desktop:game-capture', { type: 'started', ...started });
+        } catch (e) {
+          gameChoice = null;
+          gameFallback = { choice: { ...choice, gameCapture: false }, at: Date.now() };
+          toPage('desktop:game-capture', { type: 'fallback', error: e.message });
+        }
         callback({});
         return;
       }
@@ -1633,7 +1667,7 @@ if (!app.requestSingleInstanceLock()) {
 
   let inputQuitReady = false;
   app.on('before-quit', event => {
-    obsLocal.stop();cameraLocal.close();nativeVideo.stop();
+    gameCapture.stop();obsLocal.stop();cameraLocal.close();nativeVideo.stop();
     if (process.platform !== 'linux' || !input?.settled || inputQuitReady) return;
     event.preventDefault();
     inputQuitting = true;

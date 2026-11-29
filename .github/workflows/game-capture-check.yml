@@ -87,3 +87,34 @@ jobs:
             if ($result.code -ne 3 -or $result.report.stage -ne 'blocked') { throw 'O jogo bloqueado recebeu o gancho.' }
           } finally { Stop-Process -Id $blocked.Id -Force -ErrorAction SilentlyContinue }
           Write-Host 'Captura de jogo: ok'
+          exit 0
+
+      # O modo de transmissão (--run) liga o gancho do mesmo jeito. Aqui não tem codificador de
+      # placa de vídeo: depois de ligar no jogo, o worker para com erro (ou para pelo evento).
+      - name: Run mode
+        shell: pwsh
+        run: |
+          $bin = (Resolve-Path desktop/native/bin).Path
+          $hook = (Resolve-Path desktop/native/obs-capture).Path
+          $game = Start-Process -FilePath (Join-Path $bin 'test-game.exe') -ArgumentList 300 -PassThru
+          for ($i = 0; $i -lt 40 -and -not $game.MainWindowHandle.ToInt64(); $i++) { Start-Sleep -Milliseconds 250; $game.Refresh() }
+          Start-Sleep -Seconds 2
+          $name = 'Local\WSS-Native-Stop-' + [guid]::NewGuid()
+          $stop = New-Object System.Threading.EventWaitHandle($false, [System.Threading.EventResetMode]::ManualReset, $name)
+          $env:WSS_NATIVE_STOP_EVENT = $name
+          $psi = New-Object System.Diagnostics.ProcessStartInfo (Join-Path $bin 'game-capture-worker.exe')
+          $psi.Arguments = "--run $($game.MainWindowHandle.ToInt64()) $PID `"$hook`" 60 1920 1080 8000000"
+          $psi.UseShellExecute = $false; $psi.RedirectStandardError = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardInput = $true
+          $p = [System.Diagnostics.Process]::Start($psi)
+          $err = $p.StandardError.ReadToEndAsync()
+          $out = $p.StandardOutput.BaseStream.CopyToAsync([IO.Stream]::Null)
+          if (-not $p.WaitForExit(15000)) { $stop.Set() | Out-Null; if (-not $p.WaitForExit(10000)) { $p.Kill(); throw 'O worker não parou.' } }
+          $report = ($err.Result.Trim() -split "`n")[-1]
+          Write-Host "--run -> $($p.ExitCode)"
+          Write-Host $report
+          Stop-Process -Id $game.Id -Force -ErrorAction SilentlyContinue
+          $r = $report | ConvertFrom-Json
+          if ($p.ExitCode -eq 3) { throw 'O gancho não ligou no modo de transmissão.' }
+          if ($r.game.mode -ne 'texture' -or $r.game.width -ne 640 -or $r.game.height -ne 360) { throw 'O modo de transmissão não ligou no jogo.' }
+          Write-Host 'Modo de transmissão: gancho ok'
+          exit 0
