@@ -38,6 +38,9 @@ jobs:
           & (Join-Path $framework 'csc.exe') /nologo /target:winexe /platform:x64 /optimize+ /out:desktop\native\bin\test-game.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll desktop\test\native\game-capture-test-game.cs
           if ($LASTEXITCODE -ne 0) { throw 'Compilação do jogo de teste falhou.' }
           Copy-Item desktop/native/bin/test-game.exe desktop/native/bin/VALORANT-Win64-Shipping.exe
+          $lib = Join-Path $env:RUNNER_TEMP 'SteamLibrary\steamapps\common\Test Game'
+          New-Item -ItemType Directory -Path $lib -Force | Out-Null
+          Copy-Item desktop/native/bin/test-game.exe (Join-Path $lib 'test-game.exe')
 
       - name: Probe
         shell: pwsh
@@ -115,4 +118,41 @@ jobs:
           if ($p.ExitCode -eq 3) { throw 'O gancho não ligou no modo de transmissão.' }
           if ($r.game.mode -ne 'texture' -or $r.game.width -ne 640 -or $r.game.height -ne 360) { throw 'O modo de transmissão não ligou no jogo.' }
           Write-Host 'Modo de transmissão: gancho ok'
+          exit 0
+
+      # Reconhecer jogos (seletor do app): biblioteca da Steam, tela cheia com Direct3D, janela
+      # comum e jogo bloqueado (mesmo em tela cheia, fica de fora).
+      - name: Classify
+        shell: pwsh
+        run: |
+          $bin = (Resolve-Path desktop/native/bin).Path
+          $hook = (Resolve-Path desktop/native/obs-capture).Path
+          $lib = Join-Path $env:RUNNER_TEMP 'SteamLibrary\steamapps\common\Test Game'
+          function Start-Game($path, $mode) {
+            $arguments = @('300'); if ($mode) { $arguments += $mode }
+            $p = Start-Process -FilePath $path -ArgumentList $arguments -PassThru
+            for ($i = 0; $i -lt 40 -and -not $p.MainWindowHandle.ToInt64(); $i++) { Start-Sleep -Milliseconds 250; $p.Refresh() }
+            if (-not $p.MainWindowHandle.ToInt64()) { throw "$path sem janela" }
+            return $p
+          }
+          $games = @(
+            (Start-Game (Join-Path $bin 'test-game.exe') $null),
+            (Start-Game (Join-Path $lib 'test-game.exe') $null),
+            (Start-Game (Join-Path $bin 'test-game.exe') 'fullscreen'),
+            (Start-Game (Join-Path $bin 'VALORANT-Win64-Shipping.exe') 'fullscreen')
+          )
+          try {
+            Start-Sleep -Seconds 2
+            $ids = ($games | ForEach-Object { $_.MainWindowHandle.ToInt64() }) -join ','
+            $out = & (Join-Path $bin 'game-capture-worker.exe') --classify $hook $ids
+            Write-Host "--classify -> $LASTEXITCODE"
+            Write-Host $out
+            $r = $out | ConvertFrom-Json
+            if ($r.Count -ne 4) { throw 'Faltou janela na resposta.' }
+            if ($r[0].game) { throw 'Janela comum virou jogo.' }
+            if (-not $r[1].game -or $r[1].reason -ne 'steam') { throw 'O jogo da biblioteca da Steam não foi reconhecido.' }
+            if (-not $r[2].game -or $r[2].reason -ne 'fullscreen') { throw 'O jogo em tela cheia não foi reconhecido.' }
+            if ($r[3].game -or -not $r[3].blocked) { throw 'O jogo bloqueado apareceu como jogo.' }
+          } finally { $games | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue } }
+          Write-Host 'Reconhecer jogos: ok'
           exit 0

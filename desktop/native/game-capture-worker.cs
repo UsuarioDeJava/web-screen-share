@@ -8,6 +8,8 @@ using System.Web.Script.Serialization;
 
 // Captura de jogo (gancho do OBS) -> conversão de cor e codificador H.264 da placa ->
 // quadros pro processo do app (NativeFramePipe, o mesmo protocolo do motor da janela).
+//   --classify <pasta do gancho> <hwnd,hwnd,...>
+//       quais dessas janelas são jogos (pro seletor), em JSON.
 //   --probe <hwnd> <pasta do gancho> [--memory]
 //       liga no jogo, lê um pixel do meio da imagem e responde em JSON (teste do gancho).
 //   --run <hwnd> <pid do pai> <pasta do gancho> <fps 30|60> <largura máx> <altura máx> <bitrate inicial>
@@ -24,6 +26,16 @@ internal static class GameCaptureWorker {
     ObsGameHook hook = null;
     try {
       if (args.Length >= 3 && args[0] == "--probe") return Probe(args, report, json);
+      if (args.Length == 3 && args[0] == "--classify") {
+        // --classify <pasta do gancho> <hwnd,hwnd,...>: quais janelas são jogos (JSON no stdout).
+        List<IntPtr> windows = new List<IntPtr>();
+        foreach (string part in args[2].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) {
+          long value;
+          if (windows.Count < 256 && Int64.TryParse(part, out value) && value > 0) windows.Add(new IntPtr(value));
+        }
+        Console.WriteLine(json.Serialize(GameDetect.Classify(Path.GetFullPath(args[1]), windows)));
+        return 0;
+      }
       if (args.Length != 8 || args[0] != "--run") throw new ArgumentException("invalid game capture invocation");
       long hwndValue; uint parent; int fps, maxWidth, maxHeight; uint bitRate;
       if (!Int64.TryParse(args[1], out hwndValue) || hwndValue <= 0 || !UInt32.TryParse(args[2], out parent)) throw new ArgumentException("invalid window identity");

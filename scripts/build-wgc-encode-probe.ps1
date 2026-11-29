@@ -19,7 +19,7 @@ Get-Item -LiteralPath $output | Select-Object FullName,Length
 # Captura de jogo (gancho do OBS): o mesmo codificador, com a imagem vinda do jogo.
 if ($Application -or $GameCapture) {
   $gameOutput=Join-Path (Resolve-Path -LiteralPath $OutputDirectory).Path 'game-capture-worker.exe'
-  $gameSources=@($sources | Where-Object { $_ -notlike '*native-video-worker.cs' })+(@('obs-game-hook.cs','game-compatibility.cs','game-capture-source.cs','game-capture-worker.cs') | ForEach-Object { Join-Path $PSScriptRoot ('..\desktop\native\'+$_) })
+  $gameSources=@($sources | Where-Object { $_ -notlike '*native-video-worker.cs' })+(@('obs-game-hook.cs','game-compatibility.cs','game-detect.cs','game-capture-source.cs','game-capture-worker.cs') | ForEach-Object { Join-Path $PSScriptRoot ('..\desktop\native\'+$_) })
   & (Join-Path $framework 'csc.exe') /nologo /target:exe /platform:x64 /optimize+ /main:GameCaptureWorker ('/out:'+$gameOutput) $references $gameSources
   if ($LASTEXITCODE -ne 0) { throw 'Compilação da captura de jogo falhou.' }
   Get-Item -LiteralPath $gameOutput | Select-Object FullName,Length

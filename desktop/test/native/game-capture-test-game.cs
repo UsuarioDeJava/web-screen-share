@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 // "Jogo" de teste da captura de jogo: uma janela D3D11 que pinta a tela de uma cor só
 // (R 0x33, G 0x66, B 0x99) e apresenta 60 vezes por segundo. O gancho do OBS pega o Present
-// dela, e o --probe do game-capture-worker confere a cor do meio. Uso: test-game.exe [segundos]
+// dela, e o --probe do game-capture-worker confere a cor do meio. Uso: test-game.exe [segundos] [fullscreen]
 internal static class GameCaptureTestGame {
   [StructLayout(LayoutKind.Sequential)] private struct SwapChainDesc {
     public uint width, height, refreshNumerator, refreshDenominator, format, scanline, scaling;
@@ -25,6 +25,8 @@ internal static class GameCaptureTestGame {
   [STAThread] private static int Main(string[] args) {
     int seconds = args.Length > 0 ? Int32.Parse(args[0]) : 120;
     Form form = new Form { Text = "WSS Test Game", ClientSize = new System.Drawing.Size(640, 360), StartPosition = FormStartPosition.Manual, Left = 40, Top = 40 };
+    // "fullscreen": janela sem borda do tamanho da tela (como um jogo em tela cheia).
+    if (args.Length > 1 && args[1] == "fullscreen") { form.FormBorderStyle = FormBorderStyle.None; form.Bounds = Screen.PrimaryScreen.Bounds; }
     form.Show();
     Application.DoEvents();
     SwapChainDesc desc = new SwapChainDesc { width = 640, height = 360, refreshNumerator = 60, refreshDenominator = 1, format = 87, sampleCount = 1, usage = 0x20, bufferCount = 2, window = form.Handle, windowed = 1, swapEffect = 4 };

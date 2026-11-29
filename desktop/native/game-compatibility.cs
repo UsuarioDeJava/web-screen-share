@@ -30,23 +30,35 @@ internal static class GameCompatibility {
     StringBuilder cls = new StringBuilder(256), title = new StringBuilder(512);
     GetClassNameW(window, cls, cls.Capacity);
     GetWindowTextW(window, title, title.Capacity);
-    string path = Path.Combine(hookDirectory, "compatibility.json");
-    if (!File.Exists(path)) return null;
+    foreach (Dictionary<string, object> entry in BlockedEntries(hookDirectory)) {
+      if (Matches(entry, exe, cls.ToString(), title.ToString())) return Text(entry, "name") + " não aceita a captura de jogo.";
+    }
+    return null;
+  }
+
+  // As entradas "GameCapture.Blocked" do compatibility.json do OBS (lidas uma vez só).
+  private static List<Dictionary<string, object>> blockedEntries;
+  private static List<Dictionary<string, object>> BlockedEntries(string hookDirectory) {
+    if (blockedEntries != null) return blockedEntries;
+    List<Dictionary<string, object>> found = new List<Dictionary<string, object>>();
     try {
-      JavaScriptSerializer json = new JavaScriptSerializer(); json.MaxJsonLength = 1048576;
-      Dictionary<string, object> root = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
-      object list;
-      if (!root.TryGetValue("entries", out list) || !(list is ArrayList)) return null;
-      foreach (object item in (ArrayList)list) {
-        Dictionary<string, object> entry = item as Dictionary<string, object>;
-        if (entry == null || !True(entry, "game_capture")) continue;
-        string key = Text(entry, "translation_key");
-        if (key.IndexOf("GameCapture.Blocked", StringComparison.Ordinal) < 0) continue;
-        if (!Matches(entry, exe, cls.ToString(), title.ToString())) continue;
-        return Text(entry, "name") + " não aceita a captura de jogo.";
+      string path = Path.Combine(hookDirectory, "compatibility.json");
+      if (File.Exists(path)) {
+        JavaScriptSerializer json = new JavaScriptSerializer(); json.MaxJsonLength = 1048576;
+        Dictionary<string, object> root = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
+        object list;
+        if (root.TryGetValue("entries", out list) && list is ArrayList) {
+          foreach (object item in (ArrayList)list) {
+            Dictionary<string, object> entry = item as Dictionary<string, object>;
+            if (entry == null || !True(entry, "game_capture")) continue;
+            if (Text(entry, "translation_key").IndexOf("GameCapture.Blocked", StringComparison.Ordinal) < 0) continue;
+            found.Add(entry);
+          }
+        }
       }
     } catch (Exception) { }
-    return null;
+    blockedEntries = found;
+    return found;
   }
 
   // match_flags do OBS: 1 executável, 2 título, 4 classe da janela (todos os marcados batem).
