@@ -3,7 +3,7 @@
 // processo e repassa o som pra página da sala (send), que troca o som do PC por ele.
 const os = require('os');
 const path = require('path');
-const { utilityProcess } = require('electron');
+const { fork } = require('child_process');
 
 // Windows 10 2004 (build 19041) ou mais novo; WSS_FAKE_WINDOW_AUDIO nos testes (1: um tom;
 // error: finge que o Windows recusou).
@@ -19,7 +19,7 @@ function createWindowAudio({ send, log = () => {} }) {
     const was = current;
     current = null;
     if (!was) return;
-    try { was.child.postMessage({ stop: true }); } catch {}
+    try { was.child.send({ stop: true }); } catch {}
     setTimeout(() => { try { was.child.kill(); } catch {} }, 1000).unref();
   }
 
@@ -28,10 +28,16 @@ function createWindowAudio({ send, log = () => {} }) {
     stop();
     const match = /^window:(\d+):/.exec(String(sourceId || ''));
     if (!SUPPORTED || !match) return false;
-    const child = utilityProcess.fork(path.join(__dirname, 'window-audio-worker.js'), [], {
-      serviceName: 'Web Screen Share (som da janela)',
-      env: { ...process.env },
+    // Processo Node comum (ELECTRON_RUN_AS_NODE): no utilityProcess do Electron, a ativação do
+    // som do programa (COM com retorno de outra thread) derrubava o processo (código 134).
+    const child = fork(path.join(__dirname, 'window-audio-worker.js'), [], {
+      execPath: process.execPath,
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      serialization: 'advanced',
+      windowsHide: true,
     });
+    child.on('error', () => {});
     const entry = { child, ready: null, asked: false };
     setTimeout(() => { if (current === entry && !entry.asked) stop(); }, UNUSED_MS).unref();
     entry.ready = new Promise((resolve) => {
@@ -59,7 +65,7 @@ function createWindowAudio({ send, log = () => {} }) {
       });
     });
     current = entry;
-    child.postMessage({ start: { hwnd: match[1] } });
+    child.send({ start: { hwnd: match[1] } }, () => {});
     return true;
   }
 

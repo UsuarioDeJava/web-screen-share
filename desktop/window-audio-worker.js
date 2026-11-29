@@ -2,7 +2,7 @@
 // processo" do Windows (WASAPI, AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK) pega o que
 // aquele programa (e os processos filhos dele) toca, e nada do resto do PC.
 //
-// Roda num processo separado (utilityProcess do Electron): se algo der errado aqui, o app
+// Roda num processo separado (filho do app): se algo der errado aqui, o app
 // continua e a transmissão fica com o som do PC. Conversa com o app por mensagens:
 //   recebe { start: { hwnd } } e { stop: true }
 //   manda  { ready: { rate, channels } }, { error: '...' } e { pcm } (PCM 16 bits, estéreo
@@ -12,7 +12,13 @@
 const RATE = 48000;
 const CHANNELS = 2;
 const BYTES_PER_FRAME = CHANNELS * 2;
-const port = process.parentPort;
+// Processo Node filho do app (mensagens por process.send). Ainda aceita o parentPort do
+// utilityProcess do Electron, se for rodado assim.
+const port = process.parentPort || {
+  postMessage: (message) => { if (process.connected) process.send(message); },
+  on: (name, fn) => process.on(name, (data) => fn({ data })),
+};
+process.on('disconnect', () => { if (running) running.stop(); process.exit(0); });
 let running = null; // { stop() }
 
 function send(message) {

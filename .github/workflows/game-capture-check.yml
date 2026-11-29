@@ -12,6 +12,7 @@ on:
       - desktop/test/native/**
       - desktop/build-native.cjs
       - desktop/window-audio-worker.js
+      - desktop/window-audio.js
       - desktop/test/helpers/window-audio-harness.cjs
       - desktop/test/helpers/window-audio-electron.cjs
       - scripts/build-wgc-encode-probe.ps1
@@ -160,10 +161,9 @@ jobs:
           Write-Host 'Reconhecer jogos: ok'
           exit 0
 
-      # Som só do programa (WASAPI, loopback por processo) contra a janela do jogo de teste:
-      # por enquanto só mostra o que acontece (o CI não tem placa de som).
+      # Som só do programa (WASAPI, loopback por processo) contra a janela do jogo de teste,
+      # fora e dentro do Electron (como o app usa): tem que chegar som (silêncio, no CI).
       - name: Window audio
-        continue-on-error: true
         shell: pwsh
         run: |
           Push-Location desktop
@@ -177,11 +177,12 @@ jobs:
           Write-Host '--- sem o serviço de áudio mexido'
           node desktop/test/helpers/window-audio-harness.cjs $hwnd 3000
           Write-Host "exit: $LASTEXITCODE"
-          Write-Host '--- dentro do Electron (utilityProcess, como no app)'
+          Write-Host '--- dentro do Electron (window-audio.js, como no app)'
           Push-Location desktop
           npx electron test/helpers/window-audio-electron.cjs $hwnd | Out-Host
+          $electronCode = $LASTEXITCODE
           Pop-Location
-          Write-Host "exit: $LASTEXITCODE"
+          Write-Host "exit: $electronCode"
           Write-Host '--- com o serviço de áudio ligado'
           Set-Service Audiosrv -StartupType Automatic -ErrorAction SilentlyContinue
           Start-Service AudioEndpointBuilder -ErrorAction SilentlyContinue
@@ -190,4 +191,5 @@ jobs:
           node desktop/test/helpers/window-audio-harness.cjs $hwnd 3000
           Write-Host "exit: $LASTEXITCODE"
           Stop-Process -Id $game.Id -Force -ErrorAction SilentlyContinue
+          if ($electronCode -ne 0) { throw 'O som só do programa não funcionou dentro do Electron.' }
           exit 0
