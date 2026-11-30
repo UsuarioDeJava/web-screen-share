@@ -30,18 +30,25 @@ base64url, uso único, 10 min).
 ### PC → celular (`/mobile/events`)
 
 - `hello` — da porta, ao conectar.
-- `state` — `{me:{id,name}, users:[{id,name,kind,source,bot,sharing,voice:{muted,deafened}|null,color,hue,ownerId}], streams:[{id,name,kind,source,mine,watching}], voice:{joined,joining,muted,deafened,noMic,phone}, reactions:[…]}`. Na resposta ao `hello` e a cada mudança.
+- `state` — `{me:{id,name}, users:[{id,name,kind,source,bot,sharing,voice:{muted,deafened}|null,color,hue,ownerId}], streams:[{id,name,kind,source,mine,watching}], voice:{joined,joining,muted,deafened,noMic,phone}, camera:{on,phone}, reactions:[…]}`. Na resposta ao `hello` e a cada mudança. `camera.phone` é o `client` (do `hello`) quando a câmera no ar é a **deste** celular; senão `null`.
 - `chat` — `{history:[{id,name,text,at,bot?}]}` (últimas 200), na resposta ao `hello`.
 - `room` — `{event, data}`: os eventos da sala como vieram do servidor, só estes:
   `chat:message`, `chat:cleared`, `react`, `draw`, `draw:undo`, `draw:clear`, `draw:release`, `ping`.
 - `rtc` — `{id, sdp}` (oferta) · `{id, candidate}` · `{id, close:true, error?}`. `id` é
-  `stream:<id da transmissão>` ou `voice`. **O PC sempre oferece.**
+  `stream:<id da transmissão>`, `voice` ou `camera`. **O PC sempre oferece.**
+- `camera` — `{on:true, facing:"user"|"environment"}`: abrir a câmera **sem perguntar**
+  (`getUserMedia` com `facingMode`, ideal 1280×720, 30 fps). Logo depois vem `rtc`
+  `camera` com uma oferta de **um vídeo `recvonly`** do lado do PC; se chegar antes da
+  câmera abrir, o celular guarda e responde quando abrir (`replaceTrack` e
+  `direction = 'sendonly'`). Qualquer codec: o PC recodifica pra sala. O PC espera até
+  15 s. `{on:false}`: parar a câmera e fechar a conexão `camera`.
 - `reply` — `{ref, error?}`: a resposta de um `emit` que levou `ref`.
 - `bye` — `{reason}`: a porta vai fechar (saiu da sala, celular removido).
 
 ### Celular → PC (`/mobile/send`)
 
-- `hello` — pede `state` e `chat`.
+- `hello` — `{features:["camera"]}`: pede `state` e `chat`. Sem `features` (versão
+  antiga), o PC não oferece a câmera desse celular.
 - `watch` — `{stream, on}`. `on:true`: o PC oferece `rtc` `stream:<id>` com um vídeo e um
   áudio `sendonly`, com as faixas que a sala recebe dessa transmissão (troca por
   `replaceTrack` quando ela reconecta). Se o PC não estava assistindo, passa a assistir e
@@ -54,3 +61,15 @@ base64url, uso único, 10 min).
   `phone` `{on}`: a voz vai pro celular. O PC oferece `rtc` `voice` com um áudio
   `sendrecv`: manda a voz de todo mundo misturada, e o áudio que volta do celular entra no
   lugar do microfone do PC. Enquanto isso o PC não toca a voz. `on:false` volta tudo.
+- `camera` — `{on:false, error?}`: a câmera parou do lado do celular. `error`:
+  `"Sem permissão da câmera no celular."` · `"A câmera do celular não abriu."` (ocupada,
+  falhou ou caiu) · `"O WSS Mobile saiu da tela."` (o Android corta a câmera com o app no
+  fundo ou a tela apagada). Sem `error`: a pessoa desligou no celular.
+
+## Câmera no celular
+
+- A permissão `CAMERA` do Android é pedida **uma vez**, ao parear ou na primeira abertura
+  ("Pra o PC poder ligar a câmera do celular"). Depois o WebView concede o vídeo sozinho;
+  sem a permissão, nega na hora e o celular responde com o erro de permissão.
+- Com a câmera ligada: aviso fixo **Câmera ligada pelo PC** com **Desligar**, e a tela
+  fica acesa. Câmera e voz pelo celular podem ficar ligadas juntas (`camera` e `voice`).

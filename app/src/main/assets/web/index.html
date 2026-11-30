@@ -35,6 +35,10 @@
       <button id="btn-menu" class="icon-btn" type="button" aria-label="Menu"></button>
     </header>
 
+    <div id="camera-bar" class="camera-bar" role="status" hidden>
+      <span class="rec"></span><span>Câmera ligada pelo PC</span>
+      <button id="btn-camera-off" class="btn" type="button">Desligar</button>
+    </div>
     <div id="views">
       <section id="view-streams" class="view">
         <ul id="stream-list" class="cards"></ul>
@@ -97,6 +101,15 @@
       <button id="btn-forget" class="btn danger" type="button">Desparear deste PC</button>
       <button id="btn-sheet-close" class="btn ghost" type="button">Fechar</button>
       <p id="app-version" class="muted small center"></p>
+    </div>
+  </div>
+
+  <div id="camera-ask" class="sheet" hidden>
+    <div class="sheet-box">
+      <p class="sheet-title">Câmera do celular</p>
+      <p class="muted">Pra o PC poder ligar a câmera do celular.</p>
+      <button id="btn-camera-allow" class="btn primary" type="button">Permitir</button>
+      <button id="btn-camera-later" class="btn ghost" type="button">Agora não</button>
     </div>
   </div>
 

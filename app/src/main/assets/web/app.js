@@ -139,12 +139,13 @@
     switch (m.type) {
       case 'hello':
         config.pcName = m.name || config.pcName;
+        app.client = m.client || '';
         $('pc-name').textContent = config.pcName || 'PC';
-        sendRoom({ type: 'hello' });
+        sendRoom({ type: 'hello', features: ['camera'] });
         break;
       case 'state': {
         const before = app.room;
-        app.room = { me: m.me, users: m.users || [], streams: m.streams || [], voice: m.voice || {}, reactions: m.reactions || [] };
+        app.room = { me: m.me, users: m.users || [], streams: m.streams || [], voice: m.voice || {}, reactions: m.reactions || [], camera: m.camera || null };
         if (!before) renderConn();
         syncVoice();
         render();
@@ -160,6 +161,7 @@
       case 'room': onRoomEvent(m.event, m.data || {}); break;
       case 'rtc': onRtc(m).catch((e) => console.warn('rtc', e)); break;
       case 'reply': onReply(m); break;
+      case 'camera': if (m.on) startCamera(m.facing === 'user' ? 'user' : 'environment'); else stopCamera(false); break;
       case 'bye': app.room = null; closeAllPeers(); if (m.reason) toast(m.reason); render(); break;
     }
   }
@@ -213,6 +215,7 @@
   // ---------- renderização ----------
   function render() {
     renderConn();
+    renderCamera();
     renderStreams();
     renderPeople();
     renderVoice();
@@ -476,6 +479,7 @@
     try { p.pc.close(); } catch {}
   }
   function closeAllPeers() {
+    stopCamera(false);
     for (const id of [...peers.keys()]) closePeer(id);
     closeVoicePeer();
     if (viewer) { viewer.pc = null; setViewerStatus(app.conn === 'open' ? 'Reconectando…' : 'Sem conexão com o PC'); viewer.waiting = true; }
@@ -483,6 +487,7 @@
 
   async function onRtc(m) {
     const id = String(m.id || '');
+    if (id === 'camera') return onCameraRtc(m);
     if (m.close) {
       closePeer(id);
       if (viewer && id === `stream:${viewer.id}`) { setViewerStatus(m.error || 'Sem imagem'); viewer.pc = null; }
@@ -555,6 +560,8 @@
     $('viewer-name').textContent = viewer.name;
     $('viewer-kind').textContent = kindLabel(s);
     $('viewer').hidden = false;
+    document.body.classList.add('watching');
+    $('viewer').append($('camera-bar'));
     $('viewer').classList.remove('chrome-hidden', 'drawing');
     $('draw-hint').hidden = true;
     clearFx();
@@ -584,6 +591,8 @@
     closePeer(`stream:${v.id}`);
     video.srcObject = null;
     $('viewer').hidden = true;
+    document.body.classList.remove('watching');
+    $('main').insertBefore($('camera-bar'), $('views'));
     setFull(false);
     clearFx();
     updateAwake();
@@ -838,7 +847,112 @@
   fx.addEventListener('pointercancel', endGesture);
 
   // ---------- tela acesa ----------
-  function updateAwake() { N && N.keepAwake(Boolean(viewer || voicePeer)); }
+  function updateAwake() { N && N.keepAwake(Boolean(viewer || voicePeer || camera)); }
+
+  // ---------- câmera ligada pelo PC ----------
+  // O PC escolhe "Celular · … (frente/trás)" e liga: a câmera abre aqui sem perguntar nada
+  // (a permissão do Android foi dada uma vez, ao parear) e vai pro PC por WebRTC, como a
+  // voz: o PC oferece um vídeo recvonly e o celular responde com a câmera.
+  let camera = null; // { facing, stream, offer, pc, pending }
+  let pendingCameraOffer = null;
+  const CAMERA_DENIED = 'Sem permissão da câmera no celular.';
+  const CAMERA_FAILED = 'A câmera do celular não abriu.';
+  const CAMERA_HIDDEN = 'O WSS Mobile saiu da tela.';
+
+  async function startCamera(facing) {
+    stopCamera(false);
+    const cam = { facing, stream: null, offer: pendingCameraOffer, pc: null, pending: [] };
+    pendingCameraOffer = null;
+    camera = cam;
+    updateAwake();
+    renderCamera();
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
+        facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } });
+    } catch (err) {
+      if (camera === cam) stopCamera(true, err && (err.name === 'NotAllowedError' || err.name === 'SecurityError') ? CAMERA_DENIED : CAMERA_FAILED);
+      return;
+    }
+    if (camera !== cam) { stream.getTracks().forEach((t) => t.stop()); return; }
+    cam.stream = stream;
+    const track = stream.getVideoTracks()[0];
+    // Outro app pegou a câmera ou ela caiu.
+    track.addEventListener('ended', () => { if (camera === cam) stopCamera(true, CAMERA_FAILED); });
+    if (cam.offer) answerCamera(cam).catch(() => { if (camera === cam) stopCamera(true, CAMERA_FAILED); });
+  }
+
+  async function answerCamera(cam) {
+    const offerMsg = cam.offer;
+    cam.offer = null;
+    if (cam.pc) { try { cam.pc.close(); } catch {} }
+    const pc = new RTCPeerConnection({ iceServers: [], bundlePolicy: 'max-bundle' });
+    cam.pc = pc;
+    const current = () => camera === cam && cam.pc === pc;
+    pc.onicecandidate = (e) => { if (e.candidate && current()) sendRoom({ type: 'rtc', id: 'camera', candidate: fixCandidate(e.candidate.toJSON()) }); };
+    pc.onconnectionstatechange = () => { if (current() && pc.connectionState === 'failed') stopCamera(true, CAMERA_FAILED); };
+    await pc.setRemoteDescription(offerMsg.sdp);
+    const t = pc.getTransceivers().find((x) => x.receiver.track && x.receiver.track.kind === 'video');
+    if (!t) throw new Error('sem vídeo na oferta');
+    await t.sender.replaceTrack(cam.stream.getVideoTracks()[0]);
+    t.direction = 'sendonly';
+    for (const c of cam.pending.splice(0)) await pc.addIceCandidate(c).catch(() => {});
+    const answer = await pc.createAnswer();
+    if (!current()) return;
+    await pc.setLocalDescription(answer);
+    sendRoom({ type: 'rtc', id: 'camera', sdp: pc.localDescription.toJSON() });
+  }
+
+  async function onCameraRtc(m) {
+    if (m.close) { stopCamera(false); return; }
+    if (m.sdp && m.sdp.type === 'offer') {
+      // A oferta pode chegar antes da câmera abrir: guarda e responde quando abrir.
+      if (!camera) { pendingCameraOffer = m; return; }
+      camera.offer = m;
+      camera.pending = [];
+      if (camera.stream) await answerCamera(camera).catch(() => stopCamera(true, CAMERA_FAILED));
+      return;
+    }
+    if (m.candidate) {
+      const cam = camera;
+      if (!cam) return;
+      if (cam.pc && cam.pc.remoteDescription) await cam.pc.addIceCandidate(m.candidate).catch(() => {});
+      else cam.pending.push(m.candidate);
+    }
+  }
+
+  // notify: avisa o PC (a câmera parou deste lado). error: o motivo, se não foi a pessoa.
+  function stopCamera(notify, error) {
+    pendingCameraOffer = null;
+    if (notify && app.room) app.room.camera = null; // o aviso some já; o próximo estado do PC confirma
+    const cam = camera;
+    if (!cam) {
+      if (notify) sendRoom(error ? { type: 'camera', on: false, error } : { type: 'camera', on: false });
+      return;
+    }
+    camera = null;
+    if (cam.pc) { try { cam.pc.close(); } catch {} }
+    if (cam.stream) cam.stream.getTracks().forEach((t) => t.stop());
+    if (notify) sendRoom(error ? { type: 'camera', on: false, error } : { type: 'camera', on: false });
+    renderCamera();
+    updateAwake();
+  }
+
+  function renderCamera() {
+    const c = app.room && app.room.camera;
+    const mine = Boolean(c && c.on && c.phone && c.phone === app.client);
+    $('camera-bar').hidden = !(mine || camera);
+  }
+  $('btn-camera-off').addEventListener('click', () => stopCamera(true));
+
+  // Permissão da câmera: uma vez, ao parear ou na primeira abertura.
+  function askCameraOnce() {
+    if (!N || config.camera || config.cameraAsked) return;
+    config.cameraAsked = true;
+    $('camera-ask').hidden = false;
+  }
+  $('btn-camera-allow').addEventListener('click', () => { $('camera-ask').hidden = true; N && N.cameraPermission(); });
+  $('btn-camera-later').addEventListener('click', () => { $('camera-ask').hidden = true; N && N.cameraAskedDone(); });
 
   // ---------- menu ----------
   setIcon($('btn-menu'), 'menu', 'Menu');
@@ -873,15 +987,19 @@
           try { config = { ...config, ...JSON.parse(N.config()) }; } catch {}
           config.pcName = d.name || config.pcName;
           showMain();
+          askCameraOnce();
         } else if (d.error) {
           $('pair-status').textContent = d.error;
           $('pair-status').classList.add('err');
         }
       } else if (name === 'mic') startPhoneVoice();
+      else if (name === 'camera-permission') config.camera = Boolean(d.granted);
+      else if (name === 'visibility' && !d.visible && camera) stopCamera(true, CAMERA_HIDDEN);
     },
     // Botão voltar do Android: fecha o que estiver aberto; false = o app vai pro fundo.
     back() {
       if (!$('sheet').hidden) { $('sheet').hidden = true; return true; }
+      if (!$('camera-ask').hidden) { $('camera-ask').hidden = true; N && N.cameraAskedDone(); return true; }
       if (full) { setFull(false); return true; }
       if (viewer) { closeViewer(); return true; }
       if (!$('main').hidden && app.tab !== 'streams') { setTab('streams'); return true; }
@@ -889,6 +1007,6 @@
     },
   };
 
-  if (config.paired) { showMain(); N && N.connect(); }
+  if (config.paired) { showMain(); N && N.connect(); askCameraOnce(); }
   else showPair('');
 })();

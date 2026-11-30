@@ -55,6 +55,10 @@ class MainActivity : AppCompatActivity() {
         emit("mic", JSONObject().put("granted", ok).toString())
     }
 
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        emit("camera-permission", JSONObject().put("granted", ok).toString())
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,7 +80,16 @@ class MainActivity : AppCompatActivity() {
         web.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
                 runOnUiThread {
-                    if (!request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) { request.deny(); return@runOnUiThread }
+                    val wants = request.resources.toSet()
+                    // Câmera: só com a permissão já dada (o PC liga sem perguntar nada aqui).
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in wants) {
+                        val ok = granted(Manifest.permission.CAMERA) &&
+                            (PermissionRequest.RESOURCE_AUDIO_CAPTURE !in wants || granted(Manifest.permission.RECORD_AUDIO))
+                        if (ok) request.grant(wants.filter { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }.toTypedArray())
+                        else request.deny()
+                        return@runOnUiThread
+                    }
+                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE !in wants) { request.deny(); return@runOnUiThread }
                     if (granted(Manifest.permission.RECORD_AUDIO)) request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
                     else { pendingPermission = request; micPermission.launch(Manifest.permission.RECORD_AUDIO) }
                 }
@@ -101,6 +114,17 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    // Saiu da tela (outro app, tela apagada): o Android corta a câmera; a página avisa o PC.
+    override fun onStart() {
+        super.onStart()
+        emit("visibility", JSONObject().put("visible", true).toString())
+    }
+
+    override fun onStop() {
+        emit("visibility", JSONObject().put("visible", false).toString())
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -175,10 +199,23 @@ class MainActivity : AppCompatActivity() {
             .put("device", Build.MODEL ?: "Celular")
             .put("version", BuildConfig.VERSION_NAME)
             .put("ui", prefs.ui)
+            .put("camera", granted(Manifest.permission.CAMERA))
+            .put("cameraAsked", prefs.cameraAsked)
             .toString()
 
         @JavascriptInterface
         fun saveUi(json: String) { if (json.length < 20000) prefs.ui = json }
+
+        /** Pede a permissão da câmera (uma vez: ao parear ou na primeira abertura). */
+        @JavascriptInterface
+        fun cameraPermission() = runOnUiThread {
+            prefs.cameraAsked = true
+            if (granted(Manifest.permission.CAMERA)) emit("camera-permission", JSONObject().put("granted", true).toString())
+            else cameraPermission.launch(Manifest.permission.CAMERA)
+        }
+
+        @JavascriptInterface
+        fun cameraAskedDone() { prefs.cameraAsked = true }
 
         @JavascriptInterface
         fun scan() = runOnUiThread {

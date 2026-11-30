@@ -23,5 +23,10 @@ class Prefs(context: Context) {
         get() = p.getString("ui", "{}") ?: "{}"
         set(v) = p.edit().putString("ui", v).apply()
 
+    /** Já pediu a permissão da câmera (não pergunta de novo sozinho). */
+    var cameraAsked: Boolean
+        get() = p.getBoolean("cameraAsked", false)
+        set(v) = p.edit().putBoolean("cameraAsked", v).apply()
+
     fun forget() = p.edit().remove("host").remove("token").remove("pcName").apply()
 }

@@ -7,10 +7,17 @@ falando pelo celular), reage e marca a tela, como se estivesse no PC.
 O celular só fala com o app do PC; o PC repassa o que recebe da sala. Configurações, nome
 e senha continuam só no PC.
 
+O celular também serve de **câmera**: o PC liga a câmera da frente ou de trás e ela vai
+pra sala junto com a tela. É o único app Android do Web Screen Share (o WSS Câmera ficou
+dentro dele).
+
 ## Usar
 
 1. No PC: **Configurações › Conexão › Conectar celular** (com o app na sala).
 2. No celular: **Ler QR do PC**, ou digite o IP mostrado ali (o PC pergunta se aceita).
+3. Permita a câmera quando o app pedir (uma vez só).
+4. Câmera: no PC, **Câmera** na barra de cima, escolha **Celular · … (frente/trás)** e
+   **Ligar câmera**. No celular aparece **Câmera ligada pelo PC**, com **Desligar**.
 
 ## Build
 
