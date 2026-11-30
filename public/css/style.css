@@ -790,12 +790,37 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   left: 16px;
   bottom: 16px;
   z-index: 6;
-  width: min(360px, calc(100% - 32px));
   margin: 0;
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
 }
-@container (max-width: 250px) { .np-time { display: none; } }
-@container (max-width: 130px) { .np-text { display: none; } }
+/* Flutuando: fechado, só a capa (não cobre as transmissões); abre com o mouse em cima (ou um
+   toque, no celular). Os textos e as ondas aparecem pelo tamanho (as regras @container). */
+.now-playing.np-float { width: 56px; padding: 7px; grid-template-columns: 40px minmax(0, 1fr) auto auto; transition: width 0.22s ease, padding 0.22s ease; }
+.now-playing.np-float:hover, .now-playing.np-float.np-open, .now-playing.np-float.np-pinned { width: min(360px, calc(100% - 32px)); padding: 7px 10px 9px 7px; }
+/* O alfinete (só flutuando e aberto): deixa aberto mesmo sem o mouse em cima. */
+.np-pin { display: none; }
+.np-float .np-pin {
+  display: grid;
+  place-items: center;
+  grid-row: 1;
+  grid-column: 4;
+  width: 22px;
+  height: 22px;
+  margin-right: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: rgb(255 255 255 / 0.45);
+  cursor: pointer;
+}
+.np-float .np-pin:hover { color: #fff; background: rgb(255 255 255 / 0.1); }
+.np-float .np-pin .icon svg { width: 13px; height: 13px; transform: rotate(45deg); transition: transform 0.2s ease; }
+.np-float.np-pinned .np-pin { color: rgb(var(--accent-2-rgb)); }
+.np-float.np-pinned .np-pin .icon svg { transform: none; }
+@media (prefers-reduced-motion: reduce) { .now-playing.np-float { transition: none; } }
+@container (max-width: 250px) { .np-time, .np-float .np-pin { display: none; } }
+@container (max-width: 130px) { .np-text, .np-bar { display: none; } }
 .now-playing[hidden] { display: none; }
 /* A capa inteira esticada e bem desfocada: vira um degradê com as cores do álbum. */
 .np-bg { position: absolute; inset: -40px; z-index: -1; background: var(--np-cover) center / 100% 100% no-repeat; filter: blur(30px) saturate(1.5) brightness(0.5); }
@@ -831,7 +856,9 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .np-text b { font-size: 13px; }
   .np-text span { font-size: 12px; }
   .np-time { font-size: 11px; }
-  .now-playing.np-float { left: 12px; right: 12px; bottom: 12px; width: auto; margin: 0; }
+  .now-playing.np-float { left: 12px; bottom: 12px; width: 48px; margin: 0; }
+  .now-playing.np-float { grid-template-columns: 34px minmax(0, 1fr) auto auto; padding: 6px; }
+  .now-playing.np-float:hover, .now-playing.np-float.np-open, .now-playing.np-float.np-pinned { width: calc(100% - 24px); padding: 6px 8px 8px 6px; }
   .now-playing.np-bottom { margin: 0 12px 8px; }
 }
 

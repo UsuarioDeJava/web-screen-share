@@ -9,6 +9,8 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 
 - **Tocando agora na barra de cima:** tudo numa linha só (capa, nome, ondas e tempo), com
   folga em cima e embaixo. Antes encostava nas bordas da barra.
+- **Tocando agora flutuando:** fica fechado, só a capa, e abre com o mouse em cima (no
+  celular, com um toque). O alfinete ao lado do tempo deixa aberto.
 
 ## 3.5.6 — 2026-11-30
 

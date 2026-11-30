@@ -1162,6 +1162,27 @@
   })();
 
   placeNowPlaying();
+  // Flutuando, no toque (sem mouse pra passar em cima): um toque abre, outro (ou fora) fecha.
+  nowPlayingEl.addEventListener('pointerup', (e) => {
+    if (e.target.closest('.np-pin')) return;
+    if (e.pointerType !== 'mouse' && nowPlayingEl.classList.contains('np-float')) nowPlayingEl.classList.toggle('np-open');
+  });
+  // O alfinete: flutuando, fica aberto (lembrado).
+  const npPin = $('np-pin');
+  npPin.append(icon('pin'));
+  function setNowPlayingPinned(on, save = true) {
+    nowPlayingEl.classList.toggle('np-pinned', on);
+    npPin.setAttribute('aria-pressed', String(on));
+    const label = on ? 'Deixar fechar sozinho' : 'Deixar aberto';
+    npPin.title = label;
+    npPin.setAttribute('aria-label', label);
+    if (save) try { localStorage.setItem('wss-np-float-pinned', on ? '1' : '0'); } catch {}
+  }
+  try { setNowPlayingPinned(localStorage.getItem('wss-np-float-pinned') === '1', false); } catch { setNowPlayingPinned(false, false); }
+  npPin.addEventListener('click', () => setNowPlayingPinned(!nowPlayingEl.classList.contains('np-pinned')));
+  document.addEventListener('pointerdown', (e) => {
+    if (!nowPlayingEl.contains(e.target)) nowPlayingEl.classList.remove('np-open');
+  });
   function renderNowPlaying() {
     let bot = null;
     for (const u of users.values()) if (u.bot && u.nowPlaying && (!bot || u.voice)) bot = u;
