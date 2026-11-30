@@ -962,7 +962,7 @@
       const watched = tiles.find((s) => s.watching);
       const unwatched = tiles.filter((s) => !s.watching);
       const selfHidden = u.id === myId && Boolean(localStream) && selfPreviewHidden;
-      const resume = () => { unwatched.forEach(resumeWatching); if (selfHidden) setSelfPreview(true); };
+      const resume = () => (u.id === myId ? setSelfPreview(true) : unwatched.forEach(resumeWatching));
       if (unwatched.length || selfHidden) {
         const btn = el('button', 'watch-btn');
         btn.type = 'button';
@@ -1306,6 +1306,11 @@
   function setSelfPreview(show) {
     selfPreviewHidden = !show;
     try { localStorage.setItem('wss-self-preview', show ? 'on' : 'off'); } catch {}
+    for (const s of [...streams.values()]) {
+      if (!s.mine) continue;
+      if (show && !s.watching) { s.previewAsked = true; resumeWatching(s); }
+      else if (!show && s.watching) stopWatching(s);
+    }
     renderSelfTile();
     layoutGrid();
     renderUsers();
@@ -1943,7 +1948,7 @@
   // vídeo é decodificado pela placa ou pelo processador e, de tempos em tempos (ou logo, se
   // algo piora), quantos quadros por segundo e quanto tempo cada quadro leva pra decodificar.
   const appLog = (message, level = 'info') => { try { window.wssDesktop?.activity?.({ category: 'stream', direction: 'in', level, message }); } catch {} };
-  const watchName = (s) => `Transmissão de ${s.name || 'alguém'}${s.kind === 'obs' ? ' (OBS)' : ''}`;
+  const watchName = (s) => `${s.mine ? 'Prévia da sua transmissão' : `Transmissão de ${s.name || 'alguém'}`}${s.kind === 'obs' && !users.get(s.id)?.source ? ' (OBS)' : ''}`;
   // O Chromium só informa o decodificador com o microfone ou a câmera em uso (na voz, por exemplo).
   const decoderName = (video) => (video.decoderImplementation ? `decodificador ${video.decoderImplementation}`
     + `${video.powerEfficientDecoder === true ? ' (placa de vídeo)' : video.powerEfficientDecoder === false ? ' (processador)' : ''}` : '');
@@ -2037,6 +2042,43 @@
   function configureReceiverBuffer(s, receiver) {
     const target = Video.applyReceiverBuffer(receiver, transportExperiments.videoOptions.receiverBufferTargetMs ?? null);
     if (target) (s.receiverTargets ||= {})[target.kind] = target;
+  }
+
+  // A prévia da sua transmissão pelo repasse do app: uma saída a mais do repasse, aqui no PC,
+  // com os mesmos pacotes que vão pro servidor (é exatamente o que está sendo enviado). Sem o
+  // app no meio (OBS publicando direto no servidor), só pelo servidor, e só se você pediu.
+  async function startLocalPreview(s) {
+    const attempt = s.attempt;
+    const current = () => s.attempt === attempt && s.watching && streams.get(s.id) === s;
+    const session = crypto.randomUUID();
+    let offer = null;
+    try { offer = await desktop.obsDirect({ type: 'offer', session, iceServers: [] }); } catch {}
+    if (!current()) { if (offer) desktop.obsDirect({ type: 'close', session }).catch(() => {}); return; }
+    if (typeof offer !== 'string' || !offer) {
+      if (s.previewAsked) { startWhep(s); return; }
+      stopWatching(s);
+      return;
+    }
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    s.pc = pc;
+    s.localPreview = session;
+    s.tile.dataset.obsRoute = 'local';
+    const media = new MediaStream();
+    pc.ontrack = (e) => {
+      if (s.pc !== pc) return;
+      media.addTrack(e.track);
+      if (s.video.srcObject !== media) { s.video.srcObject = media; playVideo(s); }
+    };
+    pc.onconnectionstatechange = () => onIncomingState(s, pc);
+    try {
+      await pc.setRemoteDescription({ type: 'offer', sdp: offer });
+      await pc.setLocalDescription(await pc.createAnswer());
+      await iceGatheringDone(pc, 2500);
+      if (!current()) return;
+      await desktop.obsDirect({ type: 'answer', session, sdp: pc.localDescription.sdp });
+    } catch {
+      if (current()) { setStatus(s, 'A prévia não conectou. Tentando de novo…', true); scheduleRetry(s); }
+    }
   }
 
   async function startWhep(s) {
@@ -2476,6 +2518,9 @@
     // voltaria pro OBS pelo áudio do PC); uma que voltou fica como você deixou. A sua do
     // OBS nem abre sozinha: assistir a própria transmissão só gasta internet.
     const prefs = prefsFor(key, !isMine);
+    // No app, a sua transmissão pelo repasse é a prévia local (do próprio PC): começa sozinha,
+    // a não ser que você tenha escondido as prévias.
+    if (isMine && desktop?.obsDirect) prefs.watching = !selfPreviewHidden;
     const s = {
       ...base,
       id: user.id,
@@ -2621,7 +2666,7 @@
     base.video.addEventListener('dblclick', () => {
       if (controlling !== s.id) toggleFullscreen(s);
     });
-    btnClose.addEventListener('click', () => stopWatching(s));
+    btnClose.addEventListener('click', () => (s.mine ? setSelfPreview(false) : stopWatching(s)));
     base.video.addEventListener('playing', () => setStatus(s, ''));
     btnReact.addEventListener('click', () => toggleReactions(s));
     btnShot.addEventListener('click', () => capture(s));
@@ -2699,7 +2744,10 @@
     if (backgrounded && !s.mine) { s.frozen = true; return; }
     setStatus(s, 'Conectando…', true);
     const attempt = s.attempt;
-    if (s.kind === 'obs') { startWhep(s);obsRoutes.watch(s); }
+    if (s.kind === 'obs') {
+      if (s.mine && desktop?.obsDirect) startLocalPreview(s);
+      else { startWhep(s); obsRoutes.watch(s); }
+    }
     s.decoderCapabilities = codecProbe.rtp('decode');
     if (s.attempt === attempt && s.kind !== 'obs') send(s.id, { stream: s.id, type: 'watch', quality: s.quality, decoderCapabilities: s.decoderCapabilities });
   }
@@ -2735,6 +2783,7 @@
 
   function closeIncoming(s) {
     obsRoutes.stop(s);
+    if (s.localPreview) { desktop?.obsDirect?.({ type: 'close', session: s.localPreview }).catch(() => {}); s.localPreview = null; }
     delete s.tile.dataset.obsRoute;
     clearInterval(s.healthTimer);
     s.healthTimer = null;

@@ -5,6 +5,12 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.4.2 — 2026-11-30
+
+- A **prévia da sua transmissão** pela captura nativa (tela, janela, jogo) vem do próprio PC:
+  é exatamente o que está sendo enviado, sem passar pelo servidor. Aparece sozinha ao começar
+  a transmitir, e o × esconde (vale pra todas as suas prévias).
+
 ## 3.4.1 — 2026-11-29
 
 - A **prévia da sua transmissão** agora tem o × de "Parar de assistir", como as outras: some
