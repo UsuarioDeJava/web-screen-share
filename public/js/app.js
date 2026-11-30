@@ -1040,7 +1040,7 @@
     nowPlayingAt = place;
     if (place === 'top') document.querySelector('.topbar-title').insertBefore(nowPlayingEl, $('topbar-conn'));
     else if (place === 'float') document.querySelector('.stage').append(nowPlayingEl);
-    else if (place === 'bottom') document.querySelector('.main').append(nowPlayingEl);
+    else if (place === 'bottom') document.querySelector('.stage').append(nowPlayingEl); // só embaixo das transmissões (o chat fica inteiro)
     else document.querySelector('.main').insertBefore(nowPlayingEl, document.querySelector('.content'));
     for (const p of ['top', 'strip', 'bottom', 'float']) nowPlayingEl.classList.toggle(`np-${p}`, place === p);
     document.querySelector('.topbar').classList.toggle('np-in-top', place === 'top');
