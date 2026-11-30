@@ -119,6 +119,12 @@ if (receiverPage) {
     // O perfil e a qualidade da transmissão abrem pela engrenagem do seletor de telas (a sala
     // esconde o botão "Transmissão" de cima).
     pickerSettings: true,
+    // WSS Mobile: a sala abre a porta do celular, manda pra ele e recebe dele (mobile-host.js).
+    mobile: {
+      room: (on) => ipcRenderer.send('desktop:mobile-room', on === true),
+      send: (client, msg) => ipcRenderer.send('desktop:mobile-send', { client: String(client || ''), msg }),
+      onEvent: (callback) => { ipcRenderer.on('desktop:mobile', (_event, value) => callback(value)); },
+    },
     obsLocal: value=>ipcRenderer.invoke('desktop:obs-local',value),
     obsDirect: value=>ipcRenderer.invoke('desktop:obs-direct',value),
     onObsWarning: (callback) => ipcRenderer.on('desktop:obs-warning', (_event, value) => callback(value)),

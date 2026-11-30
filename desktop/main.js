@@ -328,7 +328,7 @@ function createMainWindow() {
   });
   webContents.on('did-start-navigation', (details) => {
     if (!details.isMainFrame || details.isSameDocument) return;
-    gameCapture.stop();obsLocal.stop();cameraLocal.close();
+    gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();
     gamePage = false; nativeFallback = null;
     lastInputBatch.delete(webContents);
     updates.pageGone();
@@ -340,7 +340,7 @@ function createMainWindow() {
     if (borderlessFullscreen) borderlessFullscreen.exit();
     setKeyCapture(false); // a sala vai recarregar: o teclado volta a ser seu
   });
-  webContents.on('render-process-gone', () => { gameCapture.stop();obsLocal.stop();cameraLocal.close(); setKeyCapture(false); setController(null); });
+  webContents.on('render-process-gone', () => { gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close(); setKeyCapture(false); setController(null); });
   webContents.on('did-fail-load', (event, code, description, url, isMainFrame) => {
     if (!isMainFrame || code === -3 || !isServerUrl(url)) return; // -3: carregamento interrompido
     serverLoadFailed = true;
@@ -403,7 +403,7 @@ function createMainWindow() {
 
   mainWindow.on('focus', () => mainWindow.flashFrame(false));
   // Na bandeja: a sala para de receber as transmissões (continua "assistindo") e volta ao abrir.
-  mainWindow.on('hide', () => toPage('desktop:background', true));
+  mainWindow.on('hide', () => toPage('desktop:background', mobileLocal.clients() === 0));
   mainWindow.on('show', () => toPage('desktop:background', false));
   // O Windows desligando ou saindo da conta: fecha de verdade (esconder travaria o desligar).
   mainWindow.on('query-session-end', () => { quitting = true; });
@@ -422,7 +422,7 @@ function createMainWindow() {
     saveConfig();
   });
   mainWindow.on('closed', () => {
-    gameCapture.stop();obsLocal.stop();cameraLocal.close();
+    gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();
     if (settingsPanel) settingsPanel.close();
     mainWindow = null;
     borderlessFullscreen = null;
@@ -571,6 +571,32 @@ const cameraLocal=require('./camera-local').createCameraLocal({
   },
   onChange:()=>settingsPanel?.cameraChanged?.(),
 });
+// WSS Mobile (celular): uma tela a mais da sessão, pela rede local (38218). A sala manda e recebe.
+const mobileLocal=require('./mobile-local').createMobileLocal({
+  devices:{
+    list:()=>Array.isArray(config.mobileDevices)?config.mobileDevices:[],
+    save:(list)=>{config.mobileDevices=list;saveConfig();},
+  },
+  ask:async(device,signal)=>{
+    const options={type:'question',title:'WSS Mobile',message:`Conectar o celular "${device}"?`,buttons:['Conectar','Recusar'],defaultId:0,cancelId:1,noLink:true,signal};
+    const win=mainWindow&&!mainWindow.isDestroyed()?mainWindow:null;
+    if(win){if(win.isMinimized())win.restore();win.show();win.focus();}
+    const {response}=await (win?dialog.showMessageBox(win,options):dialog.showMessageBox(options));
+    return response===0&&!signal.aborted;
+  },
+  toRoom:(value)=>{
+    toPage('desktop:mobile',value);
+    if(value.type==='open')log('system',`Celular conectado: ${value.device}.`,'info');
+    // Com o celular assistindo, a sala continua recebendo mesmo com o app na bandeja.
+    if(value.type==='open'||value.type==='close')toPage('desktop:background',Boolean(mainWindow&&!mainWindow.isDestroyed()&&!mainWindow.isVisible())&&mobileLocal.clients()===0);
+  },
+  onChange:()=>settingsPanel?.mobileChanged?.(),
+});
+ipcMain.on('desktop:mobile-room',(event,on)=>{if(fromServer(event))mobileLocal.room(on===true);});
+ipcMain.on('desktop:mobile-send',(event,value)=>{
+  if(!fromServer(event)||!value||typeof value!=='object')return;
+  mobileLocal.send(String(value.client||''),value.msg);
+});
 // Captura nativa (tela, janela e jogo pela placa): publica pelo mesmo repasse do OBS.
 // nativeChoice: o que foi escolhido, pra ir pela captura do navegador se não ligar (a sala
 // pede de novo, sem abrir o seletor). gamePage: a sala carregada sabe lidar com a captura
@@ -595,7 +621,7 @@ ipcMain.on('desktop:game-capture-ready',(event)=>{if(fromServer(event))gamePage=
 ipcMain.on('desktop:game-capture-stop',(event,token)=>{if(fromServer(event))gameCapture.stop(String(token||''));});
 ipcMain.handle('desktop:obs-local',async(event,value)=>{
   if(!fromServer(event))throw Error('Origem não autorizada.');
-  if(!value){gameCapture.stop();obsLocal.stop();cameraLocal.close();return null;}
+  if(!value){gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();return null;}
   const publication=obsPublication(value);
   const crypto=require('node:crypto');
   if(!config.obsLocalSecret){config.obsLocalSecret=crypto.randomBytes(32).toString('hex');saveConfig();}
@@ -1669,6 +1695,11 @@ if (!app.requestSingleInstanceLock()) {
         devices: () => cameraLocal.devices(),
         remove: (id) => { cameraLocal.remove(String(id || '')); return cameraLocal.devices(); },
       },
+      mobile: {
+        pairing: () => { const value = mobileLocal.pairing(); return { ...value, qr: qrImage(value.url) }; },
+        devices: () => mobileLocal.devices(),
+        remove: (id) => { mobileLocal.remove(String(id || '')); return mobileLocal.devices(); },
+      },
       checkUpdate: async () => {
         const found = await updates.check();
         return { message: (UPDATE_MESSAGES[found.result] || UPDATE_MESSAGES.error)(found) };
@@ -1786,7 +1817,7 @@ if (!app.requestSingleInstanceLock()) {
 
   let inputQuitReady = false;
   app.on('before-quit', event => {
-    gameCapture.stop();obsLocal.stop();cameraLocal.close();
+    gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();
     if (process.platform !== 'linux' || !input?.settled || inputQuitReady) return;
     event.preventDefault();
     inputQuitting = true;

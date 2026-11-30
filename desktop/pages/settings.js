@@ -107,7 +107,7 @@ function selectTab(name, focus = false) {
   if (name === 'log') renderLog();
   if (['profile', 'settings', 'shortcuts', 'experimental'].includes(name)) refreshRoom();
   if (name === 'shortcuts') api.readShortcuts().then(renderShortcuts).catch(error => status(error.message, true));
-  if (name === 'connection') { refreshObs(); refreshCamera(); }
+  if (name === 'connection') { refreshObs(); refreshCamera(); refreshMobile(); }
   if (name === 'log') {
     pollDiagnostics();
     if (!reportBusy) reportAction({type:'report-preview'});
@@ -320,6 +320,40 @@ async function refreshCamera() {
 }
 // Pareou ou removeu: o código do QR na tela já foi usado; mostra a lista e um QR novo.
 api.onCameraChanged?.(() => { if (activeTab === 'connection' && !document.hidden) refreshCamera(); });
+// Conectar celular (WSS Mobile): igual à câmera, com quem está conectado agora.
+let mobileTimer = null;
+function renderMobileDevices(list) {
+  const ul = $('mobile-devices');
+  ul.replaceChildren(...(Array.isArray(list) ? list : []).map((device) => {
+    const li = document.createElement('li');
+    const name = document.createElement('span'); name.textContent = device.connected ? `${device.name} · conectado` : device.name;
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn'; remove.textContent = 'Remover';
+    remove.setAttribute('aria-label', `Remover o celular ${device.name}`);
+    remove.addEventListener('click', async () => { remove.disabled = true; renderMobileDevices(await api.mobileRemove(device.id).catch(() => list)); });
+    li.append(name, remove);
+    return li;
+  }));
+  ul.hidden = !ul.children.length;
+}
+async function refreshMobile() {
+  if (!api.mobilePairing) return;
+  clearTimeout(mobileTimer);
+  try {
+    const value = await api.mobilePairing();
+    $('mobile-qr').src = value.qr; $('mobile-qr').hidden = !value.inRoom;
+    $('mobile-ip').textContent = value.ips[0] || 'sem rede';
+    $('mobile-status').textContent = value.inRoom ? '' : 'Entre na sala pra parear.';
+    renderMobileDevices(value.devices);
+  } catch (error) { $('mobile-status').textContent = error.message; }
+  mobileTimer = setTimeout(() => { if (activeTab === 'connection' && !document.hidden) refreshMobile(); }, 9 * 60 * 1000);
+}
+api.onMobileChanged?.(async () => {
+  if (activeTab !== 'connection' || document.hidden || !api.mobileDevices) return;
+  const before = $('mobile-devices').children.length;
+  const list = await api.mobileDevices().catch(() => []);
+  if (list.length > before) refreshMobile(); // pareou: o código do QR já foi usado
+  else renderMobileDevices(list);
+});
 // Atualizações automáticas: salva na hora (não entra no "Salvar" do formulário).
 $('auto-update').addEventListener('change', async () => {
   const input = $('auto-update'); input.disabled = true;

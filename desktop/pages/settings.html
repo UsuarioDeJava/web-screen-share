@@ -110,6 +110,17 @@
         </div>
         <ul id="camera-devices" class="camera-devices" aria-label="Câmeras pareadas"></ul>
       </section>
+      <section class="card camera-card" data-app-only><h2>Conectar celular</h2>
+        <div class="camera-pair">
+          <img id="mobile-qr" class="camera-qr" alt="QR pra parear o WSS Mobile" width="168" height="168" hidden>
+          <div class="camera-info">
+            <p class="hint">No app WSS Mobile, leia o QR ou digite o IP.</p>
+            <p class="camera-ip">IP: <b id="mobile-ip">—</b></p>
+            <p id="mobile-status" class="hint" role="status"></p>
+          </div>
+        </div>
+        <ul id="mobile-devices" class="camera-devices mobile-devices" aria-label="Celulares pareados"></ul>
+      </section>
     </section>
     <section id="panel-experimental" data-app-only role="tabpanel" aria-labelledby="tab-experimental" hidden>
       <p class="room-unavailable hint" hidden></p>

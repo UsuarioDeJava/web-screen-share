@@ -745,6 +745,7 @@
       maybeAskConsent();
       if(obsIdentitySupported && desktop?.obsLocal) configureLocalObs().catch(e=>showToast('Entrada OBS local indisponível: '+e.message));
       loadChat(res.chat || []);
+      window.WssMobileHost?.room(true); // WSS Mobile: a porta do celular abre com o app na sala
       if (voice.joined) {
         for (const u of users.values()) {
           if (u.id === me.id || !u.voice) continue;
@@ -792,6 +793,7 @@
   }
 
   function leaveRoomLocally() {
+    window.WssMobileHost?.room(false);
     reporting.left();localObsEndpoint=null;desktop?.obsLocal?.(null).catch(()=>{});
     stopRelayProbe?.(); stopRelayProbe = null;
     obsCredentialGeneration++; obsCredentialOwner = null;
@@ -1010,6 +1012,7 @@
     syncObsOverlay();
     renderNowPlaying();
     if (controlDialog.open) renderControlPanel();
+    window.WssMobileHost?.changed(); // o estado mudou: o celular recebe de novo
   }
 
   // ---- tocando agora (bot de música): capa, nome, artista e o tempo. Onde fica é escolha
@@ -2864,6 +2867,7 @@
     backgrounded = on;
     for (const s of streams.values()) {
       if (s.mine || !s.watching) continue;
+      if (on && window.WssMobileHost?.watching(s.id)) continue; // o celular assiste: continua recebendo
       if (on) {
         if (s.kind !== 'obs' && s.pc) send(s.id, { stream: s.id, type: 'unwatch' });
         closeIncoming(s);
@@ -2879,7 +2883,8 @@
     closeIncoming(s);
     s.watching = true;
     s.prefs.watching = true;
-    if (backgrounded && !s.mine) { s.frozen = true; return; }
+    // Na bandeja, congela (a menos que o celular esteja assistindo: WSS Mobile).
+    if (backgrounded && !s.mine && !window.WssMobileHost?.watching(s.id)) { s.frozen = true; return; }
     setStatus(s, 'Conectando…', true);
     const attempt = s.attempt;
     if (s.kind === 'obs') {
@@ -3918,6 +3923,7 @@
   let chatUnread = 0;
   let chatSeenId = null; // última mensagem que você já viu (null: ainda não entrou)
   let chatLastId = 0;
+  let mobileChat = []; // o histórico, pro celular (WSS Mobile)
   let chatLast = null; // última linha, pra juntar mensagens seguidas da mesma pessoa
   let chatErrorTimer = null;
   const isTouch = window.matchMedia('(hover: none)').matches;
@@ -4024,6 +4030,7 @@
   }
 
   function loadChat(history) {
+    mobileChat = history.slice(-200);
     chatList.replaceChildren();
     chatLast = null;
     for (const msg of history) appendChatMessage(msg);
@@ -4037,6 +4044,8 @@
 
   socket.on('chat:message', (msg) => {
     if (!me || !msg || msg.id <= chatLastId) return;
+    mobileChat.push(msg);
+    if (mobileChat.length > 200) mobileChat.shift();
     appendChatMessage(msg);
     fsChatLine(msg);
     if (msg.name === me.name) return;
@@ -4237,7 +4246,9 @@
   // O áudio vai direto entre cada par de pessoas na voz (pelo TURN do servidor quando
   // precisa), com o mesmo relay de sinalização das transmissões. Em cada par, quem tem
   // o id menor faz a oferta, pra os dois não ligarem um pro outro ao mesmo tempo.
-  const voice = { joined: false, joining: false, stream: null, muted: false, deafened: false, noMic: false, meter: null, speakingAt: 0 };
+  // phone: a voz está no celular (WSS Mobile); ownStream: o microfone do PC enquanto isso.
+  const voice = { joined: false, joining: false, stream: null, muted: false, deafened: false, noMic: false, meter: null, speakingAt: 0,
+    phone: false, ownStream: null };
   const voicePeers = new Map(); // id -> { pc, sid, pending, audio, speakingAt, retryTimer }
   let volumeOpenFor = null; // pessoa com a barrinha de volume aberta na lista
   const voiceAudio = el('div');
@@ -4261,7 +4272,7 @@
     if (!peer || !peer.audio) return;
     const volume = user ? voiceVolumes[user.name] : undefined;
     peer.audio.volume = Number.isFinite(volume) ? volume : 1;
-    peer.audio.muted = voice.deafened;
+    peer.audio.muted = voice.deafened || voice.phone; // com a voz no celular, o PC fica quieto
   }
 
   function setVoiceVolume(name, value) {
@@ -4330,7 +4341,9 @@
     for (const id of [...voicePeers.keys()]) closeVoicePeer(id);
     stopMeter();
     if (voice.stream) voice.stream.getTracks().forEach((t) => t.stop());
+    if (voice.ownStream) voice.ownStream.getTracks().forEach((t) => t.stop()); // o microfone do PC, guardado com a voz no celular
     voice.stream = null;
+    voice.ownStream = null;
     voice.noMic = false;
     sounds.play('voiceLeave');
     renderUsers();
@@ -4721,6 +4734,7 @@
     voicePeople.setAttribute('aria-label', voicePeople.title || 'Ninguém na voz');
     if (!voice.joined && speakingPainted) pollSpeaking();
     speakingTicker.sync();
+    window.WssMobileHost?.changed();
   }
 
   btnVoice.addEventListener('click', joinVoice);
@@ -6996,6 +7010,69 @@
       s.pc=r.pc;s.tile.dataset.obsRoute='direta';s.video.srcObject=media;s.hasAudio=media.getAudioTracks().length>0;
       playVideo(s);renderAudio(s);setStatus(s,'');startVideoHealth(s,r.pc);
     },fallback:requestWatch});
+
+  // WSS Mobile (só no app do PC): o celular pareado vira uma tela a mais desta sessão
+  // (mobile-host.js). Aqui, o acesso ao que a sala guarda e ao que ela faz.
+  window.WssMobileHost?.attach({
+    snapshot: () => ({
+      me: me ? { id: me.id, name: me.name } : null,
+      users: [...users.values()].map((u) => ({ id: u.id, name: u.name, kind: u.kind || null, source: u.source || null, bot: Boolean(u.bot),
+        sharing: Boolean(u.sharing), voice: u.voice ? { muted: Boolean(u.voice.muted), deafened: Boolean(u.voice.deafened) } : null,
+        color: u.color || null, hue: Number.isFinite(u.hue) ? u.hue : null, ownerId: u.ownerId || null })),
+      streams: [
+        ...(me && localStream ? [{ id: me.id, name: me.name, kind: 'web', source: null, mine: true, watching: true }] : []),
+        ...[...streams.values()].map((s) => ({ id: s.id, name: s.name, kind: s.kind, source: users.get(s.id)?.source || null, mine: s.mine, watching: s.watching })),
+      ],
+      voice: { joined: voice.joined, joining: voice.joining, muted: voice.muted, deafened: voice.deafened, noMic: voice.noMic, phone: voice.phone },
+      reactions: REACTIONS,
+    }),
+    chat: () => mobileChat,
+    media: (id) => (me && id === me.id ? localStream : streams.get(id)?.video.srcObject) || null,
+    // 'started': o PC não estava assistindo e passou a assistir por causa do celular.
+    watch(id, on) {
+      const s = streams.get(id);
+      if (!s) return null;
+      if (on && !s.watching) { resumeWatching(s); return 'started'; }
+      if (on && s.frozen) { s.frozen = false; requestWatch(s); }
+      if (!on && s.watching) stopWatching(s);
+      return null;
+    },
+    emit(event, data, ack) {
+      if (!me) return ack({ error: 'Fora da sala.' });
+      if (event === 'chat:send') return socket.emit('chat:send', String(data || '').slice(0, 2000), ack);
+      if (event === 'draw' || event === 'ping') flushStyle();
+      // Os traços do celular ganham o prefixo m (não batem com os traços deste PC).
+      if (event === 'draw' && data && typeof data.id === 'string') data = { ...data, id: `m${data.id}`.slice(0, 32) };
+      socket.emit(event, data);
+      // O servidor não devolve o traço pra quem mandou: aparece aqui também.
+      if (event === 'draw' && data) handleDraw({ ...data, name: me.name }, true);
+      ack({});
+    },
+    onSocket: (fn) => socket.onAny(fn),
+    voice: {
+      join: () => joinVoice(),
+      leave: () => leaveVoice(),
+      toggleMic: () => toggleMic(),
+      toggleDeafen: () => toggleDeafen(),
+      output: () => [...voicePeers.values()].map((p) => p.audio && p.audio.srcObject).filter(Boolean),
+      phone(on) { voice.phone = Boolean(on); for (const id of voicePeers.keys()) applyPeerVolume(id); renderUsers(); },
+      // O microfone do celular entra no lugar do microfone do PC (e volta ao soltar).
+      useInput(track) {
+        if (!voice.joined) return;
+        if (track && !voice.ownStream) voice.ownStream = voice.stream || new MediaStream();
+        const next = track ? new MediaStream([track]) : voice.ownStream;
+        if (!track) voice.ownStream = null;
+        voice.stream = next && next.getAudioTracks().length ? next : null;
+        if (track && voice.noMic) { voice.noMic = false; voice.muted = false; }
+        const input = micTrack();
+        for (const peer of voicePeers.values()) {
+          const sender = peer.pc.getSenders().find((x) => !x.track || x.track.kind === 'audio');
+          if (sender) sender.replaceTrack(input).catch(() => {});
+        }
+        applyMic(); startMeter(); sendVoiceState();
+      },
+    },
+  });
   socket.connect();
   loadServerStatus().then(() => {
     // Com contas, a sessão guardada já entra sozinha; pelo nick, o app entra com o último.

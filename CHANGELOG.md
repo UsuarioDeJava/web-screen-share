@@ -5,6 +5,11 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.6.0 — 2026-11-30
+
+- **WSS Mobile:** app Android que assiste, conversa, fala na voz e marca pelo app do PC, na
+  rede local. Parear em Configurações › Conexão › Conectar celular.
+
 ## 3.5.7 — 2026-11-30
 
 - **Tocando agora na barra de cima:** tudo numa linha só (capa, nome, ondas e tempo), com

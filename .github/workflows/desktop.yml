@@ -90,8 +90,9 @@ jobs:
           path: ${{ matrix.files }}
           if-no-files-found: error
 
-  # O APK do WSS Câmera (celular) sai junto, com a mesma versão. O app Android fica na
-  # branch mobile-camera-app; se o build dele falhar, o release do app do PC sai mesmo assim.
+  # Os APKs do WSS Câmera e do WSS Mobile (celular) saem junto, com a mesma versão. Os apps
+  # Android ficam nas branches mobile-camera-app e wss-mobile-app; se o build de um deles
+  # falhar, o release do app do PC sai mesmo assim.
   version:
     runs-on: ubuntu-latest
     outputs:
@@ -111,8 +112,16 @@ jobs:
       ref: mobile-camera-app
     secrets: inherit
 
+  mobile-apk:
+    needs: version
+    uses: UsuarioDeJava/web-screen-share/.github/workflows/android.yml@wss-mobile-app
+    with:
+      version: ${{ needs.version.outputs.value }}
+      ref: wss-mobile-app
+    secrets: inherit
+
   release:
-    needs: [build, camera-apk]
+    needs: [build, camera-apk, mobile-apk]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
@@ -144,7 +153,7 @@ jobs:
 
             **Linux**: `Web-Screen-Share-${{ steps.version.outputs.value }}.AppImage` (dê permissão de execução). No Linux não tem o som do PC nem as marcações na tela.
 
-            **Android**: `WSS-Camera-${{ steps.version.outputs.value }}.apk` (câmera do celular, conecta no app do PC).
+            **Android**: `WSS-Camera-${{ steps.version.outputs.value }}.apk` (câmera do celular, conecta no app do PC) e `WSS-Mobile-${{ steps.version.outputs.value }}.apk` (o celular vira uma tela a mais do app do PC).
 
             Na primeira vez, o app pede o endereço do servidor (o mesmo que vocês abrem no navegador).
 

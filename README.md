@@ -445,6 +445,22 @@ porta só abre com o app na sala e com uma câmera pareada ou o QR aberto. Na pr
 o Windows pergunta se o app pode usar a rede: permita em **Redes privadas**. Uma
 transmissão por vez: com o OBS no ar, a câmera espera (e vice-versa).
 
+### Celular como tela a mais (WSS Mobile)
+
+O app Android **WSS Mobile** (`WSS-Mobile-<versão>.apk`, nos releases do app de desktop)
+vira uma tela a mais da sessão aberta no app do PC: assiste as transmissões (com som), usa
+o chat, entra na voz (ouvindo e falando pelo celular), reage e marca, como se fosse no PC.
+Ele só fala com o app do PC, pela rede local; nome, senha e configurações ficam no PC.
+
+No PC, abra **Configurações > Conexão e testes > Conectar celular**. No celular, leia o QR
+ou digite o IP mostrado; pelo IP, o PC pergunta se pode conectar. Os celulares pareados
+ficam na lista (com "· conectado" quando estão ligados) e com **Remover**.
+
+O app do PC recebe o celular na porta TCP 38218, que só abre com o app na sala e com um
+celular pareado ou o QR aberto. Na primeira vez, o Windows pergunta se o app pode usar a
+rede: permita em **Redes privadas**. Com o celular conectado, o app continua recebendo as
+transmissões mesmo escondido na bandeja.
+
 ### Contas (opcional)
 
 Pra ligar as contas (só entra quem tem conta, e quem cria as contas é o dono do
