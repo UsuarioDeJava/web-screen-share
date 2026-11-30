@@ -52,7 +52,7 @@ sealed class InstallSplash : Form
         this.version = version;
         using (var g = CreateGraphics()) s = g.DpiX / 96f;
         FormBorderStyle = FormBorderStyle.None;
-        StartPosition = FormStartPosition.CenterScreen;
+        StartPosition = FormStartPosition.Manual;
         ClientSize = new Size(Px(300), Px(330));
         BackColor = Bg;
         DoubleBuffered = true;
@@ -70,6 +70,14 @@ sealed class InstallSplash : Form
     }
 
     int Px(float v) { return (int)Math.Round(v * s); }
+
+    // No meio da tela principal, como a janela de início do app (o CenterScreen não segura).
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        var area = Screen.PrimaryScreen.WorkingArea;
+        Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
+    }
 
     void Tick()
     {
