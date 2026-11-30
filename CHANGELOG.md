@@ -5,6 +5,15 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.5.1 — 2026-11-30
+
+- **Tocando agora:** novo lugar, "Faixa embaixo das transmissões" (Configurações >
+  Aplicativo). Fica na parte de baixo, sem cobrir as transmissões.
+- **Lista de pessoas fixada:** dá pra mudar a largura arrastando a borda (dois cliques volta
+  ao padrão). Fica lembrado.
+- O **x** da lista virou um **alfinete**: desfixar não fecha mais na hora; a lista continua
+  aberta até o mouse sair de cima.
+
 ## 3.5.0 — 2026-11-30
 
 - **Bots com perfil:** agora dá pra pôr foto (PNG, JPG, WebP ou GIF) e cor no nome do bot, e

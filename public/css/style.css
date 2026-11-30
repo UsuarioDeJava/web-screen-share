@@ -735,8 +735,9 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .chat-meta .tag-bot { padding: 0 5px; border-radius: 4px; font-size: 9.5px; line-height: 14px; }
 
 /* Tocando agora (bot de música): a capa de fundo, desfocada; o tempo na barrinha de baixo.
-   Três lugares (Configurações > Aplicativo): np-top (na barra de cima, compacto), np-strip
-   (faixa embaixo da barra) e np-float (cartão no canto das transmissões). */
+   Quatro lugares (Configurações > Aplicativo): np-top (na barra de cima, compacto), np-strip
+   (faixa embaixo da barra), np-bottom (faixa embaixo das transmissões) e np-float (cartão
+   no canto das transmissões). */
 .now-playing {
   position: relative;
   isolation: isolate;
@@ -771,6 +772,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .topbar.np-in-top .topbar-title { flex: 1 1 0; }
 .topbar.np-in-top .topbar-title > h2, .topbar.np-in-top .live-count { flex-shrink: 0; }
 .topbar.np-in-top .topbar-actions { flex-shrink: 0; }
+.now-playing.np-bottom { margin: 0 16px 12px; }
 .now-playing.np-float {
   position: absolute;
   left: 16px;
@@ -812,6 +814,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .np-text span { font-size: 12px; }
   .np-time { font-size: 11px; }
   .now-playing.np-float { left: 12px; right: 12px; bottom: 12px; width: auto; margin: 0; }
+  .now-playing.np-bottom { margin: 0 12px 8px; }
 }
 
 .tag-obs { padding: 0 5px; border-radius: 4px; font-size: 9.5px; line-height: 13px; }
@@ -1897,16 +1900,19 @@ kbd {
   background: var(--live);
 }
 .sidebar-close { margin-left: auto; }
-/* Fixar: o "<<" vira um "x". A seta da esquerda dá meia-volta (vira ">") e as duas se
-   encontram no meio; soltar faz o caminho de volta. */
-.sidebar-close .chev {
-  transform-box: fill-box;
-  transform-origin: center;
-  transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+/* Fixar: o alfinete deitado fica em pé (e ganha a cor de destaque), com um pulinho; desfixar
+   faz o caminho de volta. */
+.sidebar-close .pin-icon {
+  transform: rotate(45deg);
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s ease;
 }
-.sidebar-close.docked .chev-a { transform: translateX(1px) rotate(180deg); }
-.sidebar-close.docked .chev-b { transform: translateX(-1px); }
-@media (prefers-reduced-motion: reduce) { .sidebar-close .chev { transition: none; } }
+.sidebar-close .pin-head { fill: transparent; transition: fill 0.2s ease; }
+.sidebar-close.docked { color: rgb(var(--accent-rgb)); }
+.sidebar-close.docked .pin-icon { transform: none; }
+.sidebar-close.docked .pin-head { fill: rgb(var(--accent-rgb) / 0.3); }
+@media (prefers-reduced-motion: reduce) { .sidebar-close .pin-icon, .sidebar-close .pin-head { transition: none; } }
+/* A borda direita da lista: arrastar muda a largura (só no computador). */
+.sidebar-resize { display: none; }
 .topbar-conn { display: inline-flex; align-items: center; gap: 6px; color: var(--warn); font-size: 12px; font-weight: 600; white-space: nowrap; }
 
 @media (min-width: 761px) {
@@ -1921,7 +1927,7 @@ kbd {
     bottom: 0;
     left: 0;
     z-index: 20;
-    width: 248px;
+    width: var(--sidebar-w, 248px);
     background: var(--glass);
     transform: translateX(-100%);
     transition: transform 0.18s ease, box-shadow 0.18s ease;
@@ -1932,7 +1938,31 @@ kbd {
     box-shadow: 1px 0 0 rgb(var(--accent-3-rgb) / 0.25), 18px 0 50px rgb(var(--shade-rgb) / 0.55);
   }
   /* Fixada (o "x" no topo da lista): ocupa a coluna dela e as transmissões ficam no resto. */
-  .app.sidebar-docked { grid-template-columns: 248px minmax(0, 1fr); }
+  .app.sidebar-docked { grid-template-columns: var(--sidebar-w, 248px) minmax(0, 1fr); }
+  .sidebar-resize {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    z-index: 2;
+    width: 6px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .sidebar-resize::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: 2px;
+    background: transparent;
+    transition: background 0.15s ease;
+  }
+  .sidebar-resize:hover::after, .app.sidebar-resizing .sidebar-resize::after { background: rgb(var(--accent-rgb) / 0.7); }
+  .app.sidebar-resizing { cursor: col-resize; user-select: none; }
+  .app.sidebar-resizing .sidebar { transition: none; }
   .app.sidebar-docked .sidebar {
     position: relative;
     z-index: auto;

@@ -1014,10 +1014,10 @@
 
   // ---- tocando agora (bot de música): capa, nome, artista e o tempo. Onde fica é escolha
   // de cada um (Configurações > Aplicativo): na barra de cima (o padrão), numa faixa
-  // embaixo dela, flutuando no canto das transmissões ou escondido.
+  // embaixo dela, numa faixa embaixo das transmissões, flutuando no canto delas ou escondido.
   const nowPlayingEl = $('now-playing');
   let nowPlayingTimer = null;
-  const NP_PLACES = ['top', 'strip', 'float', 'off'];
+  const NP_PLACES = ['top', 'strip', 'bottom', 'float', 'off'];
   let nowPlayingPlace = (() => {
     try { const saved = localStorage.getItem('wss-now-playing-place'); return NP_PLACES.includes(saved) ? saved : 'top'; } catch { return 'top'; }
   })();
@@ -1040,8 +1040,9 @@
     nowPlayingAt = place;
     if (place === 'top') document.querySelector('.topbar-title').insertBefore(nowPlayingEl, $('topbar-conn'));
     else if (place === 'float') document.querySelector('.stage').append(nowPlayingEl);
+    else if (place === 'bottom') document.querySelector('.main').append(nowPlayingEl);
     else document.querySelector('.main').insertBefore(nowPlayingEl, document.querySelector('.content'));
-    for (const p of ['top', 'strip', 'float']) nowPlayingEl.classList.toggle(`np-${p}`, place === p);
+    for (const p of ['top', 'strip', 'bottom', 'float']) nowPlayingEl.classList.toggle(`np-${p}`, place === p);
     document.querySelector('.topbar').classList.toggle('np-in-top', place === 'top');
     renderNowPlaying();
   }
@@ -2872,26 +2873,61 @@
     btnPeople.setAttribute('aria-expanded', String(open || sidebarDocked));
   }
 
-  // O botão do topo da lista (só no computador; no celular ela é a faixa de cima):
-  // "<<" fixa e vira "x"; o "x" solta e esconde.
+  // O alfinete do topo da lista (só no computador; no celular ela é a faixa de cima):
+  // fixa a lista do lado; desfixar deixa ela aberta até o mouse sair de cima.
   function renderSidebarPin() {
     appEl.classList.toggle('sidebar-docked', sidebarDocked);
     btnSidebarPin.classList.toggle('docked', sidebarDocked);
-    const label = sidebarDocked ? 'Soltar a lista (volta a abrir só ao encostar na borda)' : 'Fixar a lista do lado';
+    btnSidebarPin.setAttribute('aria-pressed', String(sidebarDocked));
+    const label = sidebarDocked ? 'Desfixar a lista' : 'Fixar a lista do lado';
     btnSidebarPin.title = label;
     btnSidebarPin.setAttribute('aria-label', label);
     btnPeople.setAttribute('aria-expanded', String(sidebarDocked || appEl.classList.contains('show-sidebar')));
   }
 
-  function setSidebarDocked(docked) {
+  // stayOpen: desfixou pelo alfinete (o mouse está em cima): continua aberta, flutuando.
+  function setSidebarDocked(docked, stayOpen = false) {
     sidebarDocked = docked;
     try { localStorage.setItem('wss-sidebar-docked', docked ? '1' : '0'); } catch {}
-    setSidebar(false);
+    setSidebar(!docked && stayOpen && desktopLayout.matches);
     renderSidebarPin();
     layoutGrid(); // as transmissões ganham (ou perdem) o espaço da lista
   }
   renderSidebarPin();
-  btnSidebarPin.addEventListener('click', () => setSidebarDocked(!sidebarDocked));
+  btnSidebarPin.addEventListener('click', () => setSidebarDocked(!sidebarDocked, true));
+
+  // Largura da lista: arrastando a borda direita dela (vale fixada e flutuando).
+  const SIDEBAR_WIDTH = { min: 200, max: 480, base: 248 };
+  const sidebarResize = $('sidebar-resize');
+  function setSidebarWidth(px, save = false) {
+    const width = Math.round(Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, px)));
+    appEl.style.setProperty('--sidebar-w', `${width}px`);
+    if (save) try { localStorage.setItem('wss-sidebar-width', String(width)); } catch {}
+    if (sidebarDocked) layoutGrid();
+  }
+  try {
+    const saved = Number(localStorage.getItem('wss-sidebar-width'));
+    if (saved) setSidebarWidth(saved);
+  } catch {}
+  sidebarResize.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !desktopLayout.matches) return;
+    e.preventDefault();
+    sidebarResize.setPointerCapture(e.pointerId);
+    const left = sidebarEl.getBoundingClientRect().left;
+    appEl.classList.add('sidebar-resizing');
+    const move = (ev) => setSidebarWidth(ev.clientX - left);
+    const end = (ev) => {
+      sidebarResize.removeEventListener('pointermove', move);
+      sidebarResize.removeEventListener('pointerup', end);
+      sidebarResize.removeEventListener('pointercancel', end);
+      appEl.classList.remove('sidebar-resizing');
+      setSidebarWidth(ev.clientX - left, true);
+    };
+    sidebarResize.addEventListener('pointermove', move);
+    sidebarResize.addEventListener('pointerup', end);
+    sidebarResize.addEventListener('pointercancel', end);
+  });
+  sidebarResize.addEventListener('dblclick', () => setSidebarWidth(SIDEBAR_WIDTH.base, true));
 
   btnPeople.addEventListener('click', () => {
     if (sidebarDocked && desktopLayout.matches) {
