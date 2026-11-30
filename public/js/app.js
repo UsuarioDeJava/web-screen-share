@@ -1080,7 +1080,7 @@
       const elapsed = np.paused ? np.position : np.position + Math.max(0, (Date.now() + serverOffset - np.at) / 1000);
       const pos = np.duration ? Math.min(np.duration, elapsed) : elapsed;
       $('np-time').textContent = np.duration ? `${clockText(pos)} / ${clockText(np.duration)}` : clockText(pos);
-      $('np-fill').style.width = np.duration ? `${(pos / np.duration) * 100}%` : '0%';
+      nowPlayingEl.style.setProperty('--np-pct', np.duration ? `${(pos / np.duration) * 100}%` : '0%');
     };
     tick();
     if (!np.paused) nowPlayingTimer = setInterval(tick, 1000);
