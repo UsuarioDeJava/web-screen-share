@@ -53,8 +53,9 @@ sealed class InstallSplash : Form
     readonly Bitmap face; // o ícone já arredondado, no tamanho certo (desenhado sem escala)
     double closeAt = -1;
     bool failed;
-    // Progresso: a extração (a maior parte do tempo) vai até 90%; depois a cópia pra pasta do
-    // app e os atalhos vão andando até 99%; 100% quando o instalador termina bem.
+    // Progresso: a preparação anda até 10%, a extração (a maior parte do tempo) de 10% a 90%;
+    // depois a cópia pra pasta do app e os atalhos vão andando até 99%; 100% quando o
+    // instalador termina bem.
     readonly string extractDir;
     readonly long totalBytes;
     volatile float target = -1; // -1: sem como medir (a barra só corre)
@@ -135,7 +136,9 @@ sealed class InstallSplash : Form
                     long done = Directory.Exists(extractDir) ? DirSize(new DirectoryInfo(extractDir)) : 0;
                     float part = (float)Math.Min(1.0, (double)done / totalBytes);
                     if (part >= 0.995f) extractedAt = t;
-                    target = Math.Max(target, 0.9f * part);
+                    // Antes de extrair (fecha o app aberto, tira a versão antiga): anda até 10%.
+                    float before = (float)(0.1 * (1 - Math.Exp(-t / 3.0)));
+                    target = Math.Max(target, done > 0 ? 0.1f + 0.8f * part : before);
                 }
                 else target = Math.Max(target, (float)(0.9 + 0.09 * (1 - Math.Exp(-(t - extractedAt) / 1.5))));
             }
