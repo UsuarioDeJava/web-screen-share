@@ -806,7 +806,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .now-playing.has-cover .np-time { color: rgb(255 255 255 / 0.8); }
 .now-playing.paused .np-time::before { content: "❚❚ "; font-size: 9px; }
 /* O progresso, embaixo do nome, no jeito da One UI: o que já tocou vira ondas coloridas
-   sobrepostas que crescem perto da bolinha; o resto é uma linha. Desenhado no canvas
+   sobrepostas por toda a parte que já tocou; o resto é uma linha. Desenhado no canvas
    (app.js, drawNowPlayingWave). */
 .now-playing { grid-template-rows: auto auto; }
 .np-cover { grid-row: 1 / 3; }

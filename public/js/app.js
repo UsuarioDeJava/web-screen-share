@@ -1058,7 +1058,7 @@
   const safeCover = (url) => (typeof url === 'string' && /^(https:\/\/[^\s"'<>\\()]{1,2000}|\/bot-cover\/[0-9a-f]{32})$/.test(url) ? url : null);
   const clockText = (s) => { const t = Math.max(0, Math.floor(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   // O progresso em ondas (no jeito da One UI): três camadas coloridas, cada uma com o seu
-  // ritmo, mais altas perto da bolinha e baixinhas no começo. Pausado, elas abaixam até
+  // ritmo, por toda a parte que já tocou. Pausado, elas abaixam até
   // virar linha (e o desenho para). Só desenha com o banner na tela.
   const npWave = (() => {
     const canvas = $('np-wave');
@@ -1115,10 +1115,9 @@
             ctx.moveTo(x0, base);
             for (let x = x0; x <= px; x += 1.5) {
               const p = (x - x0) / span; // 0 no começo, 1 na bolinha
-              // Ficam nos ~220 px antes da bolinha (qualquer largura): sobem devagar e caem
-              // rápido nela (o pico fica logo antes).
-              const d = px - x, reach = Math.min(220, span);
-              const env = Math.pow(Math.max(0, 1 - d / reach), 1.2) * Math.min(1, d / 10 + 0.15) * Math.min(1, span / 60);
+              // Por toda a parte que já tocou: só afinam no começo da barra e na bolinha.
+              const d = px - x;
+              const env = Math.min(1, (x - x0) / 24) * Math.min(1, d / 10 + 0.15) * Math.min(1, span / 60);
               const wave = Math.pow(0.5 + 0.5 * Math.sin((x / layer.len) * Math.PI * 2 + t * layer.speed * 3 + layer.phase), 1.4);
               const wobble = 0.8 + 0.2 * Math.sin(t * layer.speed * 1.3 + layer.phase * 2 + p * 4);
               ctx.lineTo(x, base - maxH * amp * env * layer.height * (0.35 + 0.65 * wave) * wobble);
