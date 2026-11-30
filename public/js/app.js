@@ -3936,23 +3936,129 @@
   let chatErrorTimer = null;
   const isTouch = window.matchMedia('(hover: none)').matches;
 
-  const chatVisible = () => chatOpen && !document.hidden;
+  // No computador, o chat é um painel do lado direito (igual à lista de pessoas): ligado, ele
+  // aparece uns segundos e recolhe pra direita sozinho (volta encostando o mouse na borda);
+  // fixado, a área das transmissões abre espaço pra ele. No celular, fica embaixo.
+  const CHAT_PEEK_MS = 6000; // ao ligar: tempo aberto antes de recolher (sem o mouse em cima)
+  const CHAT_LEAVE_MS = 1200; // o mouse saiu de cima: recolhe depois disso
+  const CHAT_EDGE_PX = 8;
+  let chatDocked = false;
+  let chatShown = false; // o painel aparecendo (sem estar fixado)
+  let chatTimer = null;
+  try { chatDocked = localStorage.getItem('wss-chat-docked') === '1'; } catch {}
+  const chatSide = () => window.matchMedia('(min-width: 761px)').matches;
+  // O chat está na tela (as mensagens contam como lidas).
+  const chatVisible = () => chatOpen && !document.hidden && (!chatSide() || chatDocked || chatShown);
 
-  function setChat(open, { focus = false } = {}) {
+  // O botão do chat: liga (aparece uns segundos) ou desliga.
+  function setChat(open, { focus = false, peek = true } = {}) {
     chatOpen = open;
     appEl.classList.toggle('show-chat', open);
     btnChat.classList.toggle('active', open);
     btnChat.setAttribute('aria-expanded', String(open));
-    btnChat.setAttribute('aria-label', open ? 'Fechar o chat' : 'Abrir o chat');
+    btnChat.setAttribute('aria-label', open ? 'Desligar o chat' : 'Ligar o chat');
     try { localStorage.setItem('wss-chat', open ? '1' : '0'); } catch {}
+    setChatShown(open && peek && !chatDocked, CHAT_PEEK_MS);
     if (open) {
-      markChatRead();
+      if (chatVisible()) markChatRead();
       scrollChat();
       if (focus && !isTouch) chatInput.focus();
     } else if (chatEl.contains(document.activeElement)) {
       document.activeElement.blur();
     }
+    renderChatPin();
   }
+
+  // Mostra (ou recolhe) o painel; hideAfter: recolhe sozinho depois disso, se o mouse não
+  // estiver em cima e ninguém estiver digitando.
+  function setChatShown(on, hideAfter = 0) {
+    clearTimeout(chatTimer);
+    chatTimer = null;
+    chatShown = Boolean(on) && chatOpen;
+    appEl.classList.toggle('chat-shown', chatShown);
+    if (!chatShown && !chatDocked && chatSide() && chatEl.contains(document.activeElement)) document.activeElement.blur();
+    if (chatShown) { markChatRead(); scrollChat(); }
+    if (chatShown && hideAfter) scheduleChatHide(hideAfter);
+  }
+  // Digitando: com texto no campo (só o cursor lá, sem texto, não segura o painel).
+  const chatTyping = () => document.activeElement === chatInput && chatInput.value.trim() !== '';
+  function scheduleChatHide(ms) {
+    clearTimeout(chatTimer);
+    chatTimer = setTimeout(() => {
+      chatTimer = null;
+      if (!chatShown || chatDocked) return;
+      if (chatEl.matches(':hover') || chatTyping()) return; // em cima ou digitando: espera sair
+      setChatShown(false);
+    }, ms);
+  }
+
+  // O alfinete do chat: fixa do lado; desfixar deixa ele aberto até o mouse sair de cima.
+  const btnChatPin = $('btn-chat-pin');
+  function renderChatPin() {
+    appEl.classList.toggle('chat-docked', chatDocked);
+    btnChatPin.classList.toggle('docked', chatDocked);
+    btnChatPin.setAttribute('aria-pressed', String(chatDocked));
+    const label = chatDocked ? 'Desfixar o chat' : 'Fixar o chat do lado';
+    btnChatPin.title = label;
+    btnChatPin.setAttribute('aria-label', label);
+  }
+  function setChatDocked(docked) {
+    chatDocked = docked;
+    try { localStorage.setItem('wss-chat-docked', docked ? '1' : '0'); } catch {}
+    renderChatPin();
+    setChatShown(!docked && chatOpen);
+    if (!docked) scheduleChatHide(CHAT_LEAVE_MS);
+    layoutGrid(); // as transmissões ganham (ou perdem) o espaço do chat
+  }
+  btnChatPin.addEventListener('click', () => setChatDocked(!chatDocked));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && chatShown && !chatDocked && !document.querySelector('dialog[open]')) setChatShown(false);
+  });
+  chatEl.addEventListener('pointerenter', () => { if (chatShown) { clearTimeout(chatTimer); chatTimer = null; } });
+  chatEl.addEventListener('pointerleave', (e) => { if (chatShown && !chatDocked && e.pointerType !== 'touch') scheduleChatHide(CHAT_LEAVE_MS); });
+  // Mandou a mensagem (o campo esvaziou): volta a contar o tempo pra recolher.
+  chatInput.addEventListener('input', () => {
+    if (!chatShown || chatDocked) return;
+    if (chatInput.value.trim()) { clearTimeout(chatTimer); chatTimer = null; } else if (!chatEl.matches(':hover')) scheduleChatHide(CHAT_PEEK_MS);
+  });
+  chatEl.addEventListener('focusout', () => setTimeout(() => {
+    if (chatShown && !chatDocked && !chatTyping() && !chatEl.matches(':hover')) scheduleChatHide(CHAT_LEAVE_MS);
+  }, 0));
+  // Encostou o mouse na borda direita, com o chat ligado: ele aparece.
+  document.addEventListener('pointermove', (e) => {
+    if (!chatOpen || chatDocked || !chatSide() || appEl.hidden || document.fullscreenElement || e.pointerType === 'touch') return;
+    if (e.clientX >= window.innerWidth - CHAT_EDGE_PX && !chatShown) setChatShown(true);
+  });
+
+  // Largura do chat: arrastando a borda esquerda dele (fixado ou aparecendo).
+  const CHAT_WIDTH = { min: 260, max: 600, base: 340 };
+  const chatResize = $('chat-resize');
+  function setChatWidth(px, save = false) {
+    const width = Math.round(Math.min(CHAT_WIDTH.max, Math.max(CHAT_WIDTH.min, px)));
+    appEl.style.setProperty('--chat-w', `${width}px`);
+    if (save) try { localStorage.setItem('wss-chat-width', String(width)); } catch {}
+    if (chatDocked) layoutGrid();
+  }
+  try { const saved = Number(localStorage.getItem('wss-chat-width')); if (saved) setChatWidth(saved); } catch {}
+  chatResize.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !chatSide()) return;
+    e.preventDefault();
+    chatResize.setPointerCapture(e.pointerId);
+    const right = chatEl.getBoundingClientRect().right;
+    appEl.classList.add('chat-resizing');
+    const move = (ev) => setChatWidth(right - ev.clientX);
+    const end = (ev) => {
+      chatResize.removeEventListener('pointermove', move);
+      chatResize.removeEventListener('pointerup', end);
+      chatResize.removeEventListener('pointercancel', end);
+      appEl.classList.remove('chat-resizing');
+      setChatWidth(right - ev.clientX, true);
+    };
+    chatResize.addEventListener('pointermove', move);
+    chatResize.addEventListener('pointerup', end);
+    chatResize.addEventListener('pointercancel', end);
+  });
+  chatResize.addEventListener('dblclick', () => setChatWidth(CHAT_WIDTH.base, true));
 
   function markChatRead() {
     chatSeenId = chatLastId;
@@ -4092,13 +4198,14 @@
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
     sendChat(chatInput);
+    if (chatShown && !chatDocked && !chatEl.matches(':hover')) scheduleChatHide(CHAT_PEEK_MS); // mandou: volta a contar
   });
   chatInput.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') chatInput.blur();
   });
   btnChat.addEventListener('click', () => setChat(!chatOpen, { focus: true }));
   $('btn-chat-close').addEventListener('click', () => setChat(false));
-  setChat(chatOpen);
+  setChat(chatOpen, { peek: false }); // ao abrir a sala, ligado: só fixado aparece (ou encostando na borda)
 
   // Avisos de quem entra, sai e começa a transmitir: linha no chat e som. Quem cai e
   // volta em poucos segundos (internet piscando, app atualizando) não gera aviso.
@@ -6291,7 +6398,8 @@
       $('sharing-paused').checked = sharingState.options.gamepadPaused;
       $('sharing-limit').value = String(sharingState.options.maxGamepads);
     }
-    const people = [...users.values()].filter((u) => me && u.id !== me.id && u.kind !== 'obs').sort((a, b) => a.name.localeCompare(b.name));
+    // Quem pode receber o controle: as pessoas (bots não jogam nem controlam).
+    const people = [...users.values()].filter((u) => me && u.id !== me.id && u.kind !== 'obs' && !u.bot).sort((a, b) => a.name.localeCompare(b.name));
     const granted = new Map(sharingState.people.map((p) => [p.id, p]));
     const key = JSON.stringify(people.map((u) => [u.id, u.name, granted.get(u.id)?.devices, Boolean(problem), desktopCaps?.gamepad?.available]));
     if (key !== sharingPeopleKey) {
@@ -6415,7 +6523,7 @@
     note.textContent = problem || (desktopCaps?.gamepad?.available ? 'Até quatro gamepads. Teclado e mouse: uma pessoa por dispositivo.' : desktopCaps?.gamepad?.reason || 'Atualize o app para receber gamepads.');
     note.hidden = false;
     note.className = problem ? 'obs-check is-bad' : 'obs-check';
-    const people = [...users.values()].filter((u) => u.kind !== 'obs' && me && u.id !== me.id)
+    const people = [...users.values()].filter((u) => u.kind !== 'obs' && !u.bot && me && u.id !== me.id) // bots não controlam
       .sort((a, b) => a.name.localeCompare(b.name));
     list.replaceChildren(...people.map((u) => {
       const li = el('li', 'control-person');

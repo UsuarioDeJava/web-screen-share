@@ -12,6 +12,13 @@ nova do app. As notas de cada release no GitHub vêm daqui.
   **Conectar celular** e ligue a câmera dele pelo botão **Câmera**.
 - **Tocando agora flutuando:** a capa tem o mesmo tamanho fechado e aberto, e a altura não
   muda: ao passar o mouse, ele só cresce pra direita.
+- **Chat:** agora é um painel do lado direito, como a lista de pessoas. O botão do chat liga e
+  desliga: ligado, ele aparece uns segundos e recolhe sozinho (volta encostando o mouse na
+  borda direita). Dá pra fixar com o alfinete e mudar a largura pela borda.
+- Fixar ou soltar a **lista de pessoas** (e o chat) agora desliza: a área das transmissões
+  muda de tamanho suave.
+- **Bots** não aparecem mais pra receber o controle de mouse, teclado e gamepad.
+- **Fotos sem fundo** (PNG, WebP ou GIF transparentes) ficam transparentes, sem a cor atrás.
 
 ## 3.7.0 — 2026-11-30
 

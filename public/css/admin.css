@@ -95,6 +95,7 @@ select.admin-input { padding-right: 8px; }
 /* Perfil do bot: foto, nome e cor */
 .admin-avatar { overflow: hidden; }
 .admin-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.admin-avatar:has(img) { background: transparent; } /* foto sem fundo fica transparente */
 .admin-avatar-big { width: 48px; height: 48px; font-size: 20px; }
 .admin-bot-editor { flex-direction: column; align-items: stretch; gap: 8px; padding-top: 8px; }
 .admin-bot-field { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

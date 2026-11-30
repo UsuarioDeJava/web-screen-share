@@ -613,7 +613,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   text-transform: uppercase;
   text-shadow: 0 1px 2px rgb(var(--shade-rgb) / 0.4);
 }
-.mouse-cursor .cursor-badge.has-photo { background-color: var(--c); background-size: cover; background-position: center; background-repeat: no-repeat; }
+.mouse-cursor .cursor-badge.has-photo { background-color: transparent; background-size: cover; background-position: center; background-repeat: no-repeat; }
 
 .cert-warning {
   margin: 0;
@@ -973,7 +973,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .me .avatar:hover, .me .avatar:focus-visible { outline: none; box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / 0.14), 0 0 0 2px var(--accent-2); }
 .me-name { cursor: pointer; }
 /* Foto de perfil no lugar da letrinha (GIF anima). */
-.avatar.has-photo { background-color: var(--avatar, #555); background-size: cover; background-position: center; background-repeat: no-repeat; }
+.avatar.has-photo { background-color: transparent; background-size: cover; background-position: center; background-repeat: no-repeat; box-shadow: none; } /* foto sem fundo (PNG/WebP/GIF transparente): fica transparente */
 .me-info { flex: 1; min-width: 0; }
 .me-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .me-status { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
@@ -1997,6 +1997,7 @@ kbd {
   .app {
     position: relative;
     grid-template-columns: minmax(0, 1fr);
+    transition: padding-left 0.24s ease;
   }
 
   .sidebar {
@@ -2015,8 +2016,9 @@ kbd {
     transform: none;
     box-shadow: 1px 0 0 rgb(var(--accent-3-rgb) / 0.25), 18px 0 50px rgb(var(--shade-rgb) / 0.55);
   }
-  /* Fixada (o "x" no topo da lista): ocupa a coluna dela e as transmissões ficam no resto. */
-  .app.sidebar-docked { grid-template-columns: var(--sidebar-w, 248px) minmax(0, 1fr); }
+  /* Fixada (o alfinete no topo da lista): a lista continua no lugar e a sala abre espaço pra
+     ela, deslizando (a área das transmissões encolhe suave). */
+  .app.sidebar-docked { padding-left: var(--sidebar-w, 248px); }
   .sidebar-resize {
     display: block;
     position: absolute;
@@ -2039,19 +2041,50 @@ kbd {
     transition: background 0.15s ease;
   }
   .sidebar-resize:hover::after, .app.sidebar-resizing .sidebar-resize::after { background: rgb(var(--accent-rgb) / 0.7); }
-  .app.sidebar-resizing { cursor: col-resize; user-select: none; }
-  .app.sidebar-resizing .sidebar { transition: none; }
+  .app.sidebar-resizing, .app.chat-resizing { cursor: col-resize; user-select: none; }
+  .app.sidebar-resizing, .app.sidebar-resizing .sidebar, .app.chat-resizing .content, .app.chat-resizing .chat { transition: none; }
   .app.sidebar-docked .sidebar {
-    position: relative;
-    z-index: auto;
     transform: none;
     box-shadow: none;
     background: var(--sidebar);
   }
-}
 
-/* Tela estreita (celular, tablet em pé, janela pequena): o chat fica embaixo. */
-@media (max-width: 900px) {
+  /* Chat: igual à lista de pessoas, do outro lado. O botão liga e desliga; ligado, aparece
+     uns segundos e recolhe pra direita (volta encostando o mouse na borda); fixado, a área
+     das transmissões abre espaço pra ele, deslizando. */
+  .content { position: relative; transition: padding-right 0.24s ease; }
+  .chat {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    width: var(--chat-w, 340px);
+    background: var(--glass);
+    visibility: hidden;
+    transform: translateX(100%);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, visibility 0s linear 0.18s;
+  }
+  .app.chat-shown .chat, .app.show-chat.chat-docked .chat, .app.show-chat .chat:has(:focus-visible) {
+    visibility: visible;
+    transform: none;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, visibility 0s;
+  }
+  .app.chat-shown:not(.chat-docked) .chat { box-shadow: -1px 0 0 rgb(var(--accent-3-rgb) / 0.25), -18px 0 50px rgb(var(--shade-rgb) / 0.55); }
+  .app.show-chat.chat-docked .content { padding-right: var(--chat-w, 340px); }
+  .app.show-chat.chat-docked .chat { background: linear-gradient(180deg, rgb(var(--surface-rgb) / 0.75), rgb(var(--surface-rgb) / 0.85)); }
+  .chat-resize { display: block; position: absolute; top: 0; bottom: 0; left: 0; z-index: 2; width: 6px; cursor: col-resize; touch-action: none; }
+  .chat-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: transparent; transition: background 0.15s ease; }
+  .chat-resize:hover::after, .app.chat-resizing .chat-resize::after { background: rgb(var(--accent-rgb) / 0.7); }
+}
+.chat-pin { margin-left: auto; }
+.chat-head .chat-pin + .icon-btn { margin-left: 0; }
+@media (prefers-reduced-motion: reduce) { .app, .content { transition: none !important; } }
+@media (max-width: 760px) { .chat-pin, .chat-resize { display: none; } }
+
+/* Celular: o chat fica embaixo. */
+@media (max-width: 760px) {
   .content { flex-direction: column; }
   .chat { width: auto; height: 44%; border-top: 1px solid var(--border); border-left: 0; }
 }
