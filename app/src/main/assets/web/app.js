@@ -1,0 +1,894 @@
+// WSS Mobile: uma tela a mais da sua sessão no app do PC. Tudo passa pelo PC (rede local):
+// o estado da sala, o chat e as marcações chegam como eventos; as transmissões e a voz,
+// por WebRTC com o próprio PC. O que você faz aqui sai pela conexão do PC, como se fosse lá.
+(() => {
+  'use strict';
+  const N = window.WssNative;
+  const $ = (id) => document.getElementById(id);
+
+  const ICONS = {
+    screen: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    people: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    menu: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
+    send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
+    back: '<path d="m15 18-6-6 6-6"/>',
+    maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M16 21h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>',
+    minimize: '<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>',
+    volume: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
+    volumeX: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6M16 9l6 6"/>',
+    pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+    mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>',
+    micOff: '<path d="m2 2 20 20M18.89 13.23A7.12 7.12 0 0 0 19 12v-2M5 10v2a7 7 0 0 0 12 5M15 9.34V5a3 3 0 0 0-5.68-1.33M9 9v3a3 3 0 0 0 5.12 2.12M12 19v3"/>',
+    headphones: '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+    headphonesOff: '<path d="M21 14h-1.343"/><path d="M9.128 3.47A9 9 0 0 1 21 12v3.343"/><path d="m2 2 20 20"/><path d="M20.414 20.414A2 2 0 0 1 19 21h-1a2 2 0 0 1-2-2v-3"/><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 2.636-6.364"/>',
+    phone: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
+    phoneOff: '<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91M22 2 2 22"/>',
+    broadcast: '<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/>',
+  };
+  const svg = (name, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+  const setIcon = (node, name, label) => { node.innerHTML = svg(name); if (label) { node.setAttribute('aria-label', label); node.title = label; } };
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+  // ---------- estado ----------
+  const app = {
+    conn: 'connecting', // connecting | open | waiting | unpaired
+    connError: '',
+    ip: '',
+    room: null, // { me, users, streams, voice, reactions }
+    chat: [],
+    tab: 'streams',
+    unread: 0,
+    seenId: 0,
+  };
+  let config = { paired: false, pcName: '', device: '', version: '', ui: '{}' };
+  let ui = { muted: {}, volume: {} };
+  try { if (N) config = JSON.parse(N.config()); } catch {}
+  try { ui = { muted: {}, volume: {}, ...JSON.parse(config.ui || '{}') }; } catch {}
+  const saveUi = () => { try { N && N.saveUi(JSON.stringify(ui)); } catch {} };
+  const sendRoom = (msg) => { if (N) N.send(JSON.stringify(msg)); };
+
+  let toastTimer = null;
+  function toast(text, ms = 3500) {
+    const t = $('toast');
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+  }
+
+  // ---------- cores (iguais às da sala: a cor da pessoa, ou o tom do nick) ----------
+  function nameHue(name) {
+    let h = 0;
+    for (const ch of String(name || '')) h = (h * 31 + ch.codePointAt(0)) % 360;
+    return h;
+  }
+  function colorOf(name) {
+    const u = app.room && app.room.users.find((x) => x.name === name);
+    if (u && /^#[0-9a-f]{6}$/i.test(u.color || '')) return u.color;
+    const hue = u && Number.isFinite(u.hue) && u.hue >= 0 ? u.hue : nameHue(name);
+    return `hsl(${hue} 70% 65%)`;
+  }
+  function avatar(name) {
+    const a = el('span', 'avatar', (String(name || '?').trim()[0] || '?').toUpperCase());
+    a.style.background = colorOf(name);
+    return a;
+  }
+  const SOURCES = { camera: 'Câmera do celular', game: 'Jogo', app: 'Captura do app' };
+  const kindLabel = (s) => (s.kind === 'obs' ? SOURCES[s.source] || 'OBS' : 'Tela');
+
+  // ---------- pareamento ----------
+  function showPair(text = '', err = false) {
+    $('main').hidden = true;
+    closeViewer();
+    $('pair').hidden = false;
+    const st = $('pair-status');
+    st.textContent = text;
+    st.classList.toggle('err', err);
+    if (!$('pair-ip').value && config.host) $('pair-ip').value = config.host.split(':')[0];
+  }
+  function setPairBusy(busy, text) {
+    $('btn-scan').disabled = busy;
+    $('btn-pair').disabled = busy;
+    $('pair-ip').disabled = busy;
+    $('btn-pair-cancel').hidden = !busy;
+    $('pair-status').textContent = text || '';
+    $('pair-status').classList.remove('err');
+  }
+  $('btn-scan').addEventListener('click', () => N && N.scan());
+  $('pair-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const ip = $('pair-ip').value.trim();
+    if (!ip) return;
+    setPairBusy(true, 'Procurando o PC…');
+    N && N.pair(ip);
+  });
+  $('btn-pair-cancel').addEventListener('click', () => { N && N.cancelPair(); setPairBusy(false, ''); });
+
+  function showMain() {
+    $('pair').hidden = true;
+    $('main').hidden = false;
+    $('pc-name').textContent = config.pcName || 'PC';
+    render();
+  }
+
+  // ---------- conexão ----------
+  function renderConn() {
+    const dot = $('conn-dot');
+    dot.className = 'dot' + (app.conn === 'open' && app.room ? ' ok' : app.conn === 'waiting' ? ' err' : '');
+    $('conn-text').textContent = app.conn === 'open' ? (app.room ? 'Conectado' : 'Entrando…')
+      : app.conn === 'waiting' ? (app.connError || 'Sem conexão') : 'Conectando…';
+  }
+
+  function onStatus(s) {
+    app.conn = s.state;
+    app.connError = s.error || '';
+    if (s.ip) app.ip = s.ip;
+    if (s.state !== 'open') { app.room = null; closeAllPeers(); }
+    if (s.state === 'unpaired') {
+      config.paired = false;
+      showPair(s.error || '', Boolean(s.error));
+      return;
+    }
+    renderConn();
+    if (s.state !== 'open') render();
+  }
+
+  // ---------- eventos do PC ----------
+  function onEvent(m) {
+    switch (m.type) {
+      case 'hello':
+        config.pcName = m.name || config.pcName;
+        $('pc-name').textContent = config.pcName || 'PC';
+        sendRoom({ type: 'hello' });
+        break;
+      case 'state': {
+        const before = app.room;
+        app.room = { me: m.me, users: m.users || [], streams: m.streams || [], voice: m.voice || {}, reactions: m.reactions || [] };
+        if (!before) renderConn();
+        syncVoice();
+        render();
+        if (viewer && !app.room.streams.some((s) => s.id === viewer.id)) { closeViewer(); toast('A transmissão acabou.'); }
+        else if (viewer && viewer.waiting) { viewer.waiting = false; setViewerStatus('Conectando…'); sendRoom({ type: 'watch', stream: viewer.id, on: true }); }
+        break;
+      }
+      case 'chat':
+        app.chat = (m.history || []).slice(-200);
+        if (!app.seenId) app.seenId = app.chat.length ? app.chat[app.chat.length - 1].id : 0;
+        renderChat(true);
+        break;
+      case 'room': onRoomEvent(m.event, m.data || {}); break;
+      case 'rtc': onRtc(m).catch((e) => console.warn('rtc', e)); break;
+      case 'reply': onReply(m); break;
+      case 'bye': app.room = null; closeAllPeers(); if (m.reason) toast(m.reason); render(); break;
+    }
+  }
+
+  function onRoomEvent(event, d) {
+    if (event === 'chat:message') {
+      if (app.chat.some((x) => x.id === d.id)) return;
+      app.chat.push(d);
+      if (app.chat.length > 200) app.chat.shift();
+      appendChat(d);
+      if (viewer && d.name !== myName()) viewerChatLine(d);
+      if (app.tab !== 'chat' && d.name !== myName()) { app.unread++; renderBadges(); }
+      else app.seenId = d.id;
+    } else if (event === 'chat:cleared') {
+      app.chat = [];
+      renderChat(true);
+    } else if (event === 'react') {
+      if (viewer && d.stream === viewer.id) floatReaction(d.emoji, d.name);
+    } else if (event === 'ping') {
+      if (viewer && d.stream === viewer.id) showPing(d.x, d.y, colorOf(d.name));
+    } else if (event === 'draw') {
+      if (viewer && d.stream === viewer.id) remoteDraw(d);
+    } else if (event === 'draw:undo') {
+      removeStroke(`${d.stream}|${d.name}|${d.id}`);
+    } else if (event === 'draw:clear') {
+      for (const [key, s] of strokes) if (key.startsWith(`${d.stream}|${d.name}|`)) fadeStroke(key, s, 0);
+    } else if (event === 'draw:release') {
+      for (const [key, s] of strokes) if (s.hold === 'alt' && key.split('|')[1] === d.name) fadeStroke(key, s, 0);
+    }
+  }
+
+  const myName = () => (app.room && app.room.me ? app.room.me.name : '');
+
+  const replies = new Map();
+  let refCounter = 0;
+  function emit(event, data, done) {
+    const ref = done ? `r${++refCounter}` : undefined;
+    if (done) {
+      replies.set(ref, done);
+      setTimeout(() => { if (replies.delete(ref)) done({ error: 'O PC não respondeu.' }); }, 8000);
+    }
+    sendRoom({ type: 'emit', event, data, ref });
+  }
+  function onReply(m) {
+    const done = replies.get(m.ref);
+    if (!done) return;
+    replies.delete(m.ref);
+    done(m);
+  }
+
+  // ---------- renderização ----------
+  function render() {
+    renderConn();
+    renderStreams();
+    renderPeople();
+    renderVoice();
+    renderBadges();
+  }
+
+  function liveStreams() {
+    if (!app.room) return [];
+    return app.room.streams.slice().sort((a, b) => (a.mine - b.mine) || a.name.localeCompare(b.name));
+  }
+
+  function renderStreams() {
+    const list = $('stream-list');
+    const streams = liveStreams();
+    list.replaceChildren(...streams.map((s) => {
+      const li = el('li', 'card');
+      const thumb = el('span', 'card-thumb', (s.name.trim()[0] || '?').toUpperCase());
+      thumb.style.background = colorOf(s.name);
+      thumb.append(el('span', 'live-dot'));
+      const info = el('div', 'card-info');
+      info.append(el('b', null, s.mine ? 'Você' : s.name), el('small', null, kindLabel(s)));
+      const btn = el('button', 'btn primary', 'Assistir');
+      btn.type = 'button';
+      li.append(thumb, info, btn);
+      li.addEventListener('click', () => openViewer(s.id));
+      return li;
+    }));
+    const empty = $('streams-empty');
+    empty.hidden = streams.length > 0;
+    empty.querySelector('b').textContent = app.room ? 'Ninguém transmitindo' : app.conn === 'waiting' ? 'Sem conexão com o PC' : 'Conectando ao PC…';
+    empty.querySelector('.muted').textContent = app.room ? 'Quando alguém começar, aparece aqui.'
+      : app.conn === 'waiting' ? (app.connError || 'Abra o app no PC e entre na sala.') : '';
+  }
+
+  function voiceIcon(v) {
+    if (!v) return '';
+    if (v.deafened) return svg('headphonesOff', 'off');
+    if (v.muted) return svg('micOff', 'off');
+    return svg('mic');
+  }
+
+  function renderPeople() {
+    const list = $('people-list');
+    if (!app.room) { list.replaceChildren(); return; }
+    const me = app.room.me && app.room.me.id;
+    const people = app.room.users.filter((u) => u.kind !== 'obs')
+      .sort((a, b) => (b.id === me) - (a.id === me) || Boolean(b.sharing) - Boolean(a.sharing) || a.name.localeCompare(b.name));
+    const items = [];
+    const add = (label, arr) => {
+      if (!arr.length) return;
+      items.push(el('li', 'section-label', label));
+      for (const u of arr) {
+        const li = el('li', 'person');
+        const info = el('div', 'person-info');
+        info.append(el('b', null, u.id === me ? `${u.name} (você)` : u.name));
+        const sub = [];
+        const live = app.room.streams.find((s) => s.id === u.id || app.room.users.some((o) => o.kind === 'obs' && o.ownerId === u.id && o.id === s.id));
+        if (u.bot) sub.push('bot');
+        if (sub.length) info.append(el('small', null, sub.join(' · ')));
+        li.append(avatar(u.name), info);
+        if (live) {
+          li.append(el('span', 'tag live', 'AO VIVO'));
+          li.addEventListener('click', () => openViewer(live.id));
+        }
+        if (u.voice) li.insertAdjacentHTML('beforeend', voiceIcon(u.voice));
+        items.push(li);
+      }
+    };
+    add('Na voz', people.filter((u) => u.voice));
+    add('Na sala', people.filter((u) => !u.voice));
+    list.replaceChildren(...items);
+  }
+
+  function renderBadges() {
+    const n = app.room ? app.room.streams.filter((s) => !s.mine).length : 0;
+    $('live-badge').hidden = !n;
+    $('live-badge').textContent = n;
+    $('chat-badge').hidden = !app.unread;
+    $('chat-badge').textContent = app.unread > 99 ? '99+' : app.unread;
+    const people = app.room ? app.room.users.filter((u) => u.kind !== 'obs').length : 0;
+    $('people-badge').hidden = !people;
+    $('people-badge').textContent = people;
+  }
+
+  // ---------- abas ----------
+  function setTab(tab) {
+    app.tab = tab;
+    for (const b of document.querySelectorAll('.tab')) b.classList.toggle('active', b.dataset.tab === tab);
+    for (const v of ['streams', 'chat', 'people']) $(`view-${v}`).hidden = v !== tab;
+    if (tab === 'chat') {
+      app.unread = 0;
+      if (app.chat.length) app.seenId = app.chat[app.chat.length - 1].id;
+      renderBadges();
+      scrollChat();
+    }
+  }
+  for (const b of document.querySelectorAll('.tab')) b.addEventListener('click', () => setTab(b.dataset.tab));
+  for (const n of document.querySelectorAll('[data-icon]')) n.innerHTML = svg(n.dataset.icon);
+  $('streams-empty').querySelector('.empty-icon').innerHTML = svg('broadcast');
+
+  // ---------- chat ----------
+  const chatTime = (at) => new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  let chatLast = null;
+  function mentionsMe(text) {
+    const me = myName();
+    return Boolean(me) && String(text || '').toLowerCase().includes(`@${me.toLowerCase()}`);
+  }
+  function appendChat(msg) {
+    const grouped = chatLast && chatLast.name === msg.name && msg.at - chatLast.at < 300000;
+    const li = el('li', 'msg');
+    li.classList.toggle('grouped', Boolean(grouped));
+    li.classList.toggle('mention', msg.name !== myName() && mentionsMe(msg.text));
+    li.append(avatar(msg.name));
+    const body = el('div', 'msg-body');
+    if (!grouped) {
+      const meta = el('div', 'msg-meta');
+      const name = el('b', null, msg.name);
+      name.style.color = colorOf(msg.name);
+      meta.append(name, el('time', null, chatTime(msg.at)));
+      body.append(meta);
+    }
+    body.append(el('div', 'msg-text', msg.text));
+    li.append(body);
+    const list = $('chat-list');
+    const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 80 || msg.name === myName();
+    list.append(li);
+    $('chat-empty').hidden = true;
+    chatLast = { name: msg.name, at: msg.at };
+    if (stick) scrollChat();
+  }
+  function renderChat() {
+    $('chat-list').replaceChildren();
+    chatLast = null;
+    for (const m of app.chat) appendChat(m);
+    $('chat-empty').hidden = app.chat.length > 0;
+    app.unread = app.tab === 'chat' ? 0 : app.chat.filter((m) => m.id > app.seenId && m.name !== myName()).length;
+    renderBadges();
+    scrollChat();
+  }
+  function scrollChat() { const l = $('chat-list'); l.scrollTop = l.scrollHeight; }
+  let chatErrTimer = null;
+  function chatError(text) {
+    const e = $('chat-error');
+    e.textContent = text;
+    e.hidden = false;
+    clearTimeout(chatErrTimer);
+    chatErrTimer = setTimeout(() => { e.hidden = true; }, 4000);
+  }
+  setIcon($('btn-send'), 'send', 'Enviar');
+  $('chat-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('chat-input');
+    const text = input.value.trim();
+    if (!text) return;
+    if (!app.room) return chatError('Sem conexão com o PC.');
+    input.value = '';
+    emit('chat:send', text, (res) => {
+      if (!res || !res.error) return;
+      if (!input.value) input.value = text;
+      chatError(res.error);
+    });
+  });
+
+  // ---------- voz ----------
+  // Na voz pelo PC (o PC fala e ouve) ou com a voz no celular: o celular ouve todo mundo e
+  // o microfone dele entra no lugar do microfone do PC.
+  let voicePeer = null; // { pc, audio, mic }
+  let wantPhoneVoice = false;
+
+  function renderVoice() {
+    const bar = $('voice-bar');
+    bar.replaceChildren();
+    const v = app.room && app.room.voice;
+    if (!v) { bar.hidden = true; return; }
+    bar.hidden = false;
+    if (!v.joined) {
+      const join = el('button', 'btn primary', v.joining ? 'Entrando…' : 'Entrar na voz');
+      join.type = 'button';
+      join.disabled = Boolean(v.joining);
+      join.addEventListener('click', () => sendRoom({ type: 'voice', action: 'join' }));
+      const info = el('span', 'grow');
+      const count = app.room.users.filter((u) => u.voice && u.kind !== 'obs').length;
+      info.textContent = count ? `${count} na voz` : 'Voz vazia';
+      bar.append(info, join);
+      return;
+    }
+    const info = el('span', 'grow');
+    info.innerHTML = `<b>Na voz</b> · ${v.phone ? 'pelo celular' : 'pelo PC'}`;
+    const btn = (icon, label, cls, fn) => {
+      const b = el('button', `icon-btn ${cls}`);
+      b.type = 'button';
+      setIcon(b, icon, label);
+      b.addEventListener('click', fn);
+      return b;
+    };
+    const micOn = !v.muted && !v.deafened && !v.noMic;
+    bar.append(info,
+      btn(v.phone ? 'phone' : 'phone', v.phone ? 'Voltar a voz pro PC' : 'Voz no celular', v.phone ? 'on' : '', togglePhoneVoice),
+      btn(micOn ? 'mic' : 'micOff', micOn ? 'Silenciar' : 'Ligar o microfone', micOn ? '' : 'off', () => sendRoom({ type: 'voice', action: 'mic' })),
+      btn(v.deafened ? 'headphonesOff' : 'headphones', v.deafened ? 'Voltar a ouvir' : 'Não ouvir', v.deafened ? 'off' : '', () => sendRoom({ type: 'voice', action: 'deafen' })),
+      btn('phoneOff', 'Sair da voz', 'leave', () => { wantPhoneVoice = false; sendRoom({ type: 'voice', action: 'leave' }); }));
+  }
+
+  function togglePhoneVoice() {
+    if (voicePeer || wantPhoneVoice) {
+      wantPhoneVoice = false;
+      sendRoom({ type: 'voice', action: 'phone', on: false });
+      closeVoicePeer();
+      return;
+    }
+    wantPhoneVoice = true;
+    if (N) N.mic(); else startPhoneVoice();
+  }
+
+  function startPhoneVoice() {
+    if (!wantPhoneVoice) return;
+    sendRoom({ type: 'voice', action: 'phone', on: true });
+  }
+
+  // O PC confirma pelo estado; se a voz acabou (saiu, caiu), fecha aqui também.
+  function syncVoice() {
+    const v = app.room && app.room.voice;
+    if (voicePeer && (!v || !v.joined || !v.phone)) closeVoicePeer();
+    if (!v || !v.joined) wantPhoneVoice = false;
+  }
+
+  function closeVoicePeer() {
+    if (!voicePeer) return;
+    const p = voicePeer;
+    voicePeer = null;
+    try { p.pc.close(); } catch {}
+    if (p.mic) p.mic.getTracks().forEach((t) => t.stop());
+    if (p.audio) { p.audio.srcObject = null; p.audio.remove(); }
+    peers.delete('voice');
+    N && N.speaker(false);
+    updateAwake();
+  }
+
+  async function getMic() {
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch {
+      toast('Sem microfone: só ouvindo.');
+      return null;
+    }
+  }
+
+  // ---------- WebRTC com o PC ----------
+  const peers = new Map(); // 'stream:<id>' | 'voice' -> { pc, pending }
+
+  function fixCandidate(c) {
+    if (!c || !c.candidate || !app.ip) return c;
+    return { ...c, candidate: c.candidate.replace(/^((?:a=)?candidate:\S+ \d+ \S+ \d+ )[0-9a-z-]+\.local( )/i, `$1${app.ip}$2`) };
+  }
+
+  function closePeer(id) {
+    if (id === 'voice') return closeVoicePeer();
+    const p = peers.get(id);
+    if (!p) return;
+    peers.delete(id);
+    try { p.pc.close(); } catch {}
+  }
+  function closeAllPeers() {
+    for (const id of [...peers.keys()]) closePeer(id);
+    closeVoicePeer();
+    if (viewer) { viewer.pc = null; setViewerStatus(app.conn === 'open' ? 'Reconectando…' : 'Sem conexão com o PC'); viewer.waiting = true; }
+  }
+
+  async function onRtc(m) {
+    const id = String(m.id || '');
+    if (m.close) {
+      closePeer(id);
+      if (viewer && id === `stream:${viewer.id}`) { setViewerStatus(m.error || 'Sem imagem'); viewer.pc = null; }
+      if (id === 'voice' && m.error) toast(m.error);
+      return;
+    }
+    if (m.sdp && m.sdp.type === 'offer') {
+      closePeer(id);
+      const pc = new RTCPeerConnection({ iceServers: [], bundlePolicy: 'max-bundle' });
+      const peer = { pc, pending: [] };
+      peers.set(id, peer);
+      const current = () => peers.get(id) === peer;
+      pc.onicecandidate = (e) => { if (e.candidate && current()) sendRoom({ type: 'rtc', id, candidate: fixCandidate(e.candidate.toJSON()) }); };
+      pc.onconnectionstatechange = () => {
+        if (!current()) return;
+        if (pc.connectionState === 'failed') {
+          closePeer(id);
+          sendRoom({ type: 'rtc', id, close: true });
+          if (viewer && id === `stream:${viewer.id}`) { setViewerStatus('Sem conexão pela rede. Tentando de novo…'); retryViewer(); }
+          if (id === 'voice') toast('A voz no celular caiu.');
+        }
+      };
+      if (id === 'voice') {
+        const audio = el('audio');
+        audio.autoplay = true;
+        document.body.append(audio);
+        const mic = await getMic();
+        if (!current()) { mic && mic.getTracks().forEach((t) => t.stop()); audio.remove(); return; }
+        voicePeer = { pc, audio, mic };
+        pc.ontrack = (e) => { audio.srcObject = new MediaStream([e.track]); audio.play().catch(() => {}); };
+        await pc.setRemoteDescription(m.sdp);
+        const t = pc.getTransceivers().find((x) => x.receiver.track && x.receiver.track.kind === 'audio');
+        if (t && mic) { await t.sender.replaceTrack(mic.getAudioTracks()[0]); t.direction = 'sendrecv'; }
+        N && N.speaker(true);
+        updateAwake();
+      } else {
+        const stream = new MediaStream();
+        pc.ontrack = (e) => {
+          stream.addTrack(e.track);
+          if (viewer && id === `stream:${viewer.id}`) attachViewer(stream);
+        };
+        await pc.setRemoteDescription(m.sdp);
+      }
+      for (const c of peer.pending.splice(0)) await pc.addIceCandidate(c).catch(() => {});
+      const answer = await pc.createAnswer();
+      if (!current()) return;
+      await pc.setLocalDescription(answer);
+      sendRoom({ type: 'rtc', id, sdp: pc.localDescription.toJSON() });
+      return;
+    }
+    if (m.candidate) {
+      const peer = peers.get(id);
+      if (!peer) return;
+      if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(m.candidate).catch(() => {});
+      else peer.pending.push(m.candidate);
+    }
+  }
+
+  // ---------- assistir ----------
+  let viewer = null; // { id, name, stream, retry }
+  const video = $('video');
+
+  function streamById(id) { return app.room && app.room.streams.find((s) => s.id === id); }
+
+  function openViewer(id) {
+    const s = streamById(id);
+    if (!s) return;
+    if (viewer && viewer.id !== id) closeViewer();
+    viewer = { id, name: s.mine ? 'Você' : s.name, retry: null };
+    $('viewer-name').textContent = viewer.name;
+    $('viewer-kind').textContent = kindLabel(s);
+    $('viewer').hidden = false;
+    $('viewer').classList.remove('chrome-hidden', 'drawing');
+    $('draw-hint').hidden = true;
+    clearFx();
+    setViewerStatus('Conectando…');
+    applyAudio();
+    renderReactions();
+    showChrome();
+    sendRoom({ type: 'watch', stream: id, on: true });
+    updateAwake();
+  }
+
+  function retryViewer() {
+    if (!viewer || viewer.retry) return;
+    viewer.retry = setTimeout(() => {
+      if (!viewer) return;
+      viewer.retry = null;
+      sendRoom({ type: 'watch', stream: viewer.id, on: true });
+    }, 2500);
+  }
+
+  function closeViewer() {
+    if (!viewer) return;
+    const v = viewer;
+    viewer = null;
+    clearTimeout(v.retry);
+    sendRoom({ type: 'watch', stream: v.id, on: false });
+    closePeer(`stream:${v.id}`);
+    video.srcObject = null;
+    $('viewer').hidden = true;
+    setFull(false);
+    clearFx();
+    updateAwake();
+  }
+
+  function attachViewer(stream) {
+    if (video.srcObject !== stream) video.srcObject = stream;
+    applyAudio();
+    video.play().catch(() => {});
+    setViewerStatus('');
+  }
+
+  function setViewerStatus(text) { $('viewer-status').textContent = text; }
+
+  video.addEventListener('loadedmetadata', layoutFx);
+  video.addEventListener('resize', layoutFx);
+  window.addEventListener('resize', layoutFx);
+  video.addEventListener('waiting', () => { if (viewer && video.srcObject) setViewerStatus('Carregando…'); });
+  video.addEventListener('playing', () => setViewerStatus(''));
+
+  const audioKey = () => (viewer ? viewer.name : '');
+  function applyAudio() {
+    if (!viewer) return;
+    const key = audioKey();
+    const muted = Boolean(ui.muted[key]);
+    const volume = Number.isFinite(ui.volume[key]) ? ui.volume[key] : 1;
+    video.muted = muted;
+    video.volume = volume;
+    setIcon($('btn-mute'), muted || volume === 0 ? 'volumeX' : 'volume', muted ? 'Ativar som' : 'Silenciar');
+    $('volume').value = String(muted ? 0 : Math.round(volume * 100));
+  }
+  $('btn-mute').addEventListener('click', () => {
+    const key = audioKey();
+    ui.muted[key] = !ui.muted[key];
+    if (!ui.muted[key] && ui.volume[key] === 0) ui.volume[key] = 1;
+    saveUi();
+    applyAudio();
+  });
+  $('volume').addEventListener('input', (e) => {
+    const key = audioKey();
+    const value = Number(e.target.value) / 100;
+    ui.volume[key] = value;
+    ui.muted[key] = value === 0;
+    applyAudio();
+  });
+  $('volume').addEventListener('change', saveUi);
+
+  // Toque no vídeo mostra/esconde os controles (fora do modo marcar).
+  let chromeTimer = null;
+  function showChrome() {
+    $('viewer').classList.remove('chrome-hidden');
+    clearTimeout(chromeTimer);
+    if (full) chromeTimer = setTimeout(() => { if (!drawing) $('viewer').classList.add('chrome-hidden'); }, 3500);
+  }
+  $('stage').addEventListener('click', (e) => {
+    if (drawing || e.target.closest('.fx')) return;
+    if ($('viewer').classList.contains('chrome-hidden')) showChrome();
+    else if (full) $('viewer').classList.add('chrome-hidden');
+  });
+
+  let full = false;
+  function setFull(on) {
+    full = on;
+    N && N.fullscreen(on);
+    setIcon($('btn-full'), on ? 'minimize' : 'maximize', on ? 'Sair da tela cheia' : 'Tela cheia');
+    showChrome();
+  }
+  setIcon($('btn-close'), 'back', 'Voltar');
+  setIcon($('btn-full'), 'maximize', 'Tela cheia');
+  setIcon($('btn-draw'), 'pen', 'Marcar');
+  $('btn-close').addEventListener('click', () => closeViewer());
+  $('btn-full').addEventListener('click', () => setFull(!full));
+
+  function renderReactions() {
+    const row = $('reactions');
+    const list = (app.room && app.room.reactions) || ['🔥', '😂', '😮', '👏', '❤️', '💀'];
+    row.replaceChildren(...list.map((emoji) => {
+      const b = el('button', null, emoji);
+      b.type = 'button';
+      b.addEventListener('click', () => { if (viewer) emit('react', { stream: viewer.id, emoji }); showChrome(); });
+      return b;
+    }));
+  }
+
+  function floatReaction(emoji, name) {
+    const f = el('div', 'float', emoji);
+    f.append(el('small', null, name || ''));
+    f.style.right = `${12 + Math.random() * 60}px`;
+    f.addEventListener('animationend', () => f.remove());
+    $('react-layer').append(f);
+  }
+
+  function viewerChatLine(msg) {
+    let box = $('stage').querySelector('.viewer-chat');
+    if (!box) { box = el('div', 'viewer-chat'); $('stage').append(box); }
+    const line = el('div');
+    const name = el('b', null, `${msg.name}: `);
+    name.style.color = colorOf(msg.name);
+    line.append(name, document.createTextNode(msg.text.slice(0, 140)));
+    line.addEventListener('animationend', () => line.remove());
+    box.append(line);
+    while (box.children.length > 4) box.firstChild.remove();
+  }
+
+  // ---------- marcações ----------
+  // A camada fica exatamente em cima da imagem (sem as faixas pretas): os pontos vão de 0 a 1.
+  function contentBox() {
+    const r = $('stage').getBoundingClientRect();
+    const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+    const scale = Math.min(r.width / vw, r.height / vh);
+    const w = vw * scale, h = vh * scale;
+    return { left: (r.width - w) / 2, top: (r.height - h) / 2, width: w, height: h };
+  }
+  function layoutFx() {
+    const b = contentBox();
+    const fx = $('fx');
+    fx.style.left = `${b.left}px`;
+    fx.style.top = `${b.top}px`;
+    fx.style.width = `${b.width}px`;
+    fx.style.height = `${b.height}px`;
+  }
+  layoutFx();
+
+  const strokes = new Map(); // "stream|nome|id" -> { line, points, hold, timer }
+  function clearFx() {
+    for (const [key, s] of strokes) { clearTimeout(s.timer); s.line.remove(); strokes.delete(key); }
+    for (const p of $('fx').querySelectorAll('.ping')) p.remove();
+    $('react-layer').replaceChildren();
+  }
+  function makeStroke(color) {
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    line.style.stroke = color;
+    $('strokes').append(line);
+    return line;
+  }
+  function drawPoints(s) {
+    let out = '';
+    for (let i = 0; i < s.points.length; i += 2) out += `${s.points[i]},${s.points[i + 1]} `;
+    s.line.setAttribute('points', out);
+  }
+  function fadeStroke(key, s, delay = 900) {
+    clearTimeout(s.timer);
+    s.timer = setTimeout(() => {
+      s.line.classList.add('fading');
+      setTimeout(() => s.line.remove(), 650);
+      if (strokes.get(key) === s) strokes.delete(key);
+    }, delay);
+  }
+  function removeStroke(key) {
+    const s = strokes.get(key);
+    if (!s) return;
+    clearTimeout(s.timer);
+    s.line.remove();
+    strokes.delete(key);
+  }
+  function remoteDraw(d) {
+    if (!Array.isArray(d.points)) return;
+    const key = `${d.stream}|${d.name}|${d.id}`;
+    let s = strokes.get(key);
+    if (!s) {
+      if (!d.points.length) return;
+      s = { line: makeStroke(/^#[0-9a-f]{6}$/i.test(d.color || '') ? d.color : colorOf(d.name)), points: [], hold: d.hold || null, timer: null };
+      strokes.set(key, s);
+    }
+    s.points.push(...d.points);
+    drawPoints(s);
+    clearTimeout(s.timer);
+    if (d.end) {
+      if (s.hold === true) return; // quem transmite: fica até desfazer ou limpar
+      if (s.hold === 'alt') { s.timer = setTimeout(() => fadeStroke(key, s, 0), 120000); return; }
+      fadeStroke(key, s);
+    } else {
+      s.timer = setTimeout(() => fadeStroke(key, s, 0), d.hold === true ? 60000 : 5000);
+    }
+  }
+  function showPing(x, y, color) {
+    const p = el('span', 'ping');
+    p.style.left = `${x * 100}%`;
+    p.style.top = `${y * 100}%`;
+    p.style.setProperty('--c', color);
+    setTimeout(() => p.remove(), 1700);
+    $('fx').append(p);
+  }
+
+  let drawing = false;
+  $('btn-draw').addEventListener('click', () => {
+    drawing = !drawing;
+    $('viewer').classList.toggle('drawing', drawing);
+    $('draw-hint').hidden = !drawing;
+    if (drawing) setTimeout(() => { $('draw-hint').hidden = true; }, 2500);
+    showChrome();
+  });
+
+  let gesture = null;
+  let strokeCounter = 0;
+  const point = (e) => {
+    const r = $('fx').getBoundingClientRect();
+    const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    return [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000];
+  };
+  function flushGesture(end = false) {
+    const g = gesture;
+    if (!g || !g.started) return;
+    clearTimeout(g.timer);
+    g.timer = null;
+    while (g.pending.length > 128) emit('draw', { stream: g.stream, id: g.id, points: g.pending.splice(0, 128), end: false });
+    if (g.pending.length || end) emit('draw', { stream: g.stream, id: g.id, points: g.pending.splice(0), end });
+  }
+  const fx = $('fx');
+  fx.addEventListener('pointerdown', (e) => {
+    if (!drawing || !viewer) return;
+    e.preventDefault();
+    fx.setPointerCapture(e.pointerId);
+    const [x, y] = point(e);
+    gesture = { stream: viewer.id, id: (++strokeCounter).toString(36) + Date.now().toString(36).slice(-4), x0: x, y0: y, points: [x, y], pending: [x, y], started: false, timer: null, line: null, t0: Date.now() };
+  });
+  fx.addEventListener('pointermove', (e) => {
+    const g = gesture;
+    if (!g) return;
+    const [x, y] = point(e);
+    if (!g.started) {
+      if (Math.hypot(x - g.x0, y - g.y0) < 0.015) return;
+      g.started = true;
+      g.line = makeStroke(colorOf(myName()));
+    }
+    const n = g.points.length;
+    if (Math.hypot(x - g.points[n - 2], y - g.points[n - 1]) < 0.002 || n >= 2000) return;
+    g.points.push(x, y);
+    g.pending.push(x, y);
+    drawPoints({ line: g.line, points: g.points });
+    if (!g.timer) g.timer = setTimeout(() => flushGesture(), 40);
+  });
+  const endGesture = () => {
+    const g = gesture;
+    gesture = null;
+    if (!g) return;
+    if (!g.started) {
+      emit('ping', { stream: g.stream, x: g.x0, y: g.y0 });
+      showPing(g.x0, g.y0, colorOf(myName()));
+      return;
+    }
+    gesture = g;
+    flushGesture(true);
+    gesture = null;
+    const key = `local|${g.id}`;
+    const s = { line: g.line, points: g.points, timer: null };
+    strokes.set(key, s);
+    fadeStroke(key, s);
+  };
+  fx.addEventListener('pointerup', endGesture);
+  fx.addEventListener('pointercancel', endGesture);
+
+  // ---------- tela acesa ----------
+  function updateAwake() { N && N.keepAwake(Boolean(viewer || voicePeer)); }
+
+  // ---------- menu ----------
+  setIcon($('btn-menu'), 'menu', 'Menu');
+  $('btn-menu').addEventListener('click', () => {
+    $('sheet-title').textContent = config.pcName || 'PC';
+    $('app-version').textContent = `WSS Mobile ${config.version || ''} · ${config.host || ''}`;
+    $('sheet').hidden = false;
+  });
+  $('btn-sheet-close').addEventListener('click', () => { $('sheet').hidden = true; });
+  $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) $('sheet').hidden = true; });
+  $('btn-reconnect').addEventListener('click', () => { $('sheet').hidden = true; N && N.connect(); });
+  $('btn-forget').addEventListener('click', () => {
+    $('sheet').hidden = true;
+    N && N.forget();
+    config.paired = false;
+    app.room = null;
+    closeAllPeers();
+    showPair('');
+  });
+
+  // ---------- o lado nativo ----------
+  window.wssApp = {
+    native(name, json) {
+      let d = {};
+      try { d = JSON.parse(json); } catch { return; }
+      if (name === 'status') onStatus(d);
+      else if (name === 'event') onEvent(d);
+      else if (name === 'pairing') setPairBusy(true, d.asking ? 'Confirme no PC…' : 'Conectando…');
+      else if (name === 'pair') {
+        setPairBusy(false, '');
+        if (d.ok) {
+          try { config = { ...config, ...JSON.parse(N.config()) }; } catch {}
+          config.pcName = d.name || config.pcName;
+          showMain();
+        } else if (d.error) {
+          $('pair-status').textContent = d.error;
+          $('pair-status').classList.add('err');
+        }
+      } else if (name === 'mic') startPhoneVoice();
+    },
+    // Botão voltar do Android: fecha o que estiver aberto; false = o app vai pro fundo.
+    back() {
+      if (!$('sheet').hidden) { $('sheet').hidden = true; return true; }
+      if (full) { setFull(false); return true; }
+      if (viewer) { closeViewer(); return true; }
+      if (!$('main').hidden && app.tab !== 'streams') { setTab('streams'); return true; }
+      return false;
+    },
+  };
+
+  if (config.paired) { showMain(); N && N.connect(); }
+  else showPair('');
+})();

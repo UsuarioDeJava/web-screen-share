@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>WSS Mobile</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <section id="pair" class="screen" hidden>
+    <div class="pair-box">
+      <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10.5 9.5v5l4-2.5z" class="fill"/></svg></div>
+      <h1>WSS Mobile</h1>
+      <p class="muted">No PC: Configurações › Conexão › Conectar celular</p>
+      <button id="btn-scan" class="btn primary big" type="button">Ler QR do PC</button>
+      <form id="pair-form" class="pair-ip">
+        <input id="pair-ip" inputmode="decimal" autocomplete="off" placeholder="IP do PC (ex.: 192.168.0.10)" aria-label="IP do PC">
+        <button id="btn-pair" class="btn" type="submit">Conectar</button>
+      </form>
+      <p id="pair-status" class="status" role="status"></p>
+      <button id="btn-pair-cancel" class="btn ghost" type="button" hidden>Cancelar</button>
+    </div>
+  </section>
+
+  <section id="main" class="screen" hidden>
+    <header class="top">
+      <div class="top-title">
+        <span id="conn-dot" class="dot"></span>
+        <div>
+          <b id="pc-name">PC</b>
+          <small id="conn-text">Conectando…</small>
+        </div>
+      </div>
+      <button id="btn-menu" class="icon-btn" type="button" aria-label="Menu"></button>
+    </header>
+
+    <div id="views">
+      <section id="view-streams" class="view">
+        <ul id="stream-list" class="cards"></ul>
+        <div id="streams-empty" class="empty">
+          <div class="empty-icon" aria-hidden="true"></div>
+          <b>Ninguém transmitindo</b>
+          <span class="muted">Quando alguém começar, aparece aqui.</span>
+        </div>
+      </section>
+      <section id="view-chat" class="view" hidden>
+        <ul id="chat-list" class="chat-list"></ul>
+        <p id="chat-empty" class="empty small muted">Sem mensagens ainda.</p>
+        <form id="chat-form" class="chat-form">
+          <input id="chat-input" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Mensagem" aria-label="Mensagem">
+          <button class="icon-btn primary" id="btn-send" type="submit" aria-label="Enviar"></button>
+        </form>
+        <p id="chat-error" class="chat-error" hidden></p>
+      </section>
+      <section id="view-people" class="view" hidden>
+        <ul id="people-list" class="people"></ul>
+      </section>
+    </div>
+
+    <div id="voice-bar" class="voice-bar"></div>
+
+    <nav class="tabs" aria-label="Seções">
+      <button class="tab active" data-tab="streams" type="button"><span class="tab-icon" data-icon="screen"></span>Transmissões<span id="live-badge" class="badge" hidden></span></button>
+      <button class="tab" data-tab="chat" type="button"><span class="tab-icon" data-icon="chat"></span>Chat<span id="chat-badge" class="badge" hidden></span></button>
+      <button class="tab" data-tab="people" type="button"><span class="tab-icon" data-icon="people"></span>Pessoas<span id="people-badge" class="badge muted-badge" hidden></span></button>
+    </nav>
+  </section>
+
+  <section id="viewer" class="viewer" hidden>
+    <div id="stage" class="stage">
+      <video id="video" playsinline autoplay></video>
+      <div id="fx" class="fx"><svg id="strokes" class="strokes" viewBox="0 0 1 1" preserveAspectRatio="none"></svg></div>
+      <div id="react-layer" class="react-layer"></div>
+      <div id="viewer-status" class="viewer-status"></div>
+    </div>
+    <div class="viewer-top">
+      <button id="btn-close" class="icon-btn" type="button" aria-label="Voltar"></button>
+      <div class="viewer-name"><b id="viewer-name"></b><small id="viewer-kind"></small></div>
+      <button id="btn-full" class="icon-btn" type="button" aria-label="Tela cheia"></button>
+    </div>
+    <div class="viewer-bottom">
+      <div class="row">
+        <button id="btn-mute" class="icon-btn" type="button" aria-label="Som"></button>
+        <input id="volume" type="range" min="0" max="100" value="100" aria-label="Volume">
+        <button id="btn-draw" class="icon-btn" type="button" aria-label="Marcar"></button>
+      </div>
+      <div id="reactions" class="reactions"></div>
+    </div>
+    <div id="draw-hint" class="draw-hint" hidden>Toque pra apontar · arraste pra desenhar</div>
+  </section>
+
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheet-box">
+      <p id="sheet-title" class="sheet-title"></p>
+      <button id="btn-reconnect" class="btn" type="button">Reconectar</button>
+      <button id="btn-forget" class="btn danger" type="button">Desparear deste PC</button>
+      <button id="btn-sheet-close" class="btn ghost" type="button">Fechar</button>
+      <p id="app-version" class="muted small center"></p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
