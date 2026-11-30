@@ -1,9 +1,12 @@
 // Janela da instalação: a mesma cara da janela de início do app (pages/splash.html) no lugar
 // da janela padrão do instalador. O instalador (build/installer.nsh) abre ela e passa a
-// versão e o próprio PID; ela fica até o instalador terminar. Deu certo: some devagar (o
+// versão, o próprio PID, a pasta onde ele extrai o app e o tamanho do app (KB); ela fica até
+// o instalador terminar e mostra o progresso pelo tanto que já foi extraído. Deu certo: some devagar (o
 // app abre em seguida, com a janela de início dele). Deu errado: avisa e fecha no clique.
 using System;
 using System.Diagnostics;
+using System.IO;
+using System.Threading;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -21,8 +24,11 @@ static class InstallSplashProgram
         string version = args.Length > 0 ? args[0] : "";
         int parent = 0;
         if (args.Length > 1) int.TryParse(args[1], out parent);
+        string extractDir = args.Length > 2 ? args[2] : "";
+        long totalKb = 0;
+        if (args.Length > 3) long.TryParse(args[3], out totalKb);
         Application.EnableVisualStyles();
-        Application.Run(new InstallSplash(version, parent));
+        Application.Run(new InstallSplash(version, parent, extractDir, totalKb * 1024));
         return 0;
     }
 }
@@ -43,12 +49,22 @@ sealed class InstallSplash : Form
     readonly string version;
     readonly Process parent;
     readonly Stopwatch clock = Stopwatch.StartNew();
-    readonly Timer timer = new Timer();
+    readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+    readonly Bitmap face; // o ícone já arredondado, no tamanho certo (desenhado sem escala)
     double closeAt = -1;
     bool failed;
+    // Progresso: a extração (a maior parte do tempo) vai até 90%; depois a cópia pra pasta do
+    // app e os atalhos vão andando até 99%; 100% quando o instalador termina bem.
+    readonly string extractDir;
+    readonly long totalBytes;
+    volatile float target = -1; // -1: sem como medir (a barra só corre)
+    float shown;
+    double extractedAt = -1;
 
-    public InstallSplash(string version, int parentId)
+    public InstallSplash(string version, int parentId, string extractDir, long totalBytes)
     {
+        this.extractDir = extractDir;
+        this.totalBytes = totalBytes;
         this.version = version;
         using (var g = CreateGraphics()) s = g.DpiX / 96f;
         FormBorderStyle = FormBorderStyle.None;
@@ -62,6 +78,13 @@ sealed class InstallSplash : Form
         using (var stream = typeof(InstallSplash).Assembly.GetManifestResourceStream("icon.png"))
             logo = stream != null ? new Bitmap(stream) : null;
         if (logo != null) Icon = Icon.FromHandle(new Bitmap(logo, 64, 64).GetHicon());
+        face = RoundedFace(logo, Px(84), Px(22));
+        if (totalBytes > 0 && extractDir.Length > 0)
+        {
+            target = 0;
+            var measure = new Thread(Measure) { IsBackground = true };
+            measure.Start();
+        }
         try { if (parentId > 0) parent = Process.GetProcessById(parentId); } catch { parent = null; }
         if (parent == null) closeAt = 1.5; // sem instalador pra acompanhar
         timer.Interval = 16;
@@ -70,6 +93,56 @@ sealed class InstallSplash : Form
     }
 
     int Px(float v) { return (int)Math.Round(v * s); }
+
+    // O ícone com os cantos arredondados (bordas suaves), feito uma vez só.
+    static Bitmap RoundedFace(Bitmap source, int size, int radius)
+    {
+        if (source == null) return null;
+        var bmp = new Bitmap(size, size);
+        using (var g = Graphics.FromImage(bmp))
+        using (var scaled = new Bitmap(source, size, size))
+        using (var brush = new TextureBrush(scaled))
+        using (var path = Rounded(new RectangleF(0, 0, size, size), radius))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.FillPath(brush, path);
+        }
+        return bmp;
+    }
+
+    static long DirSize(DirectoryInfo dir)
+    {
+        long total = 0;
+        try
+        {
+            foreach (var file in dir.GetFiles()) { try { total += file.Length; } catch { } }
+            foreach (var sub in dir.GetDirectories()) total += DirSize(sub);
+        }
+        catch { }
+        return total;
+    }
+
+    void Measure()
+    {
+        while (true)
+        {
+            try
+            {
+                double t = clock.Elapsed.TotalSeconds;
+                if (extractedAt < 0)
+                {
+                    long done = Directory.Exists(extractDir) ? DirSize(new DirectoryInfo(extractDir)) : 0;
+                    float part = (float)Math.Min(1.0, (double)done / totalBytes);
+                    if (part >= 0.995f) extractedAt = t;
+                    target = Math.Max(target, 0.9f * part);
+                }
+                else target = Math.Max(target, (float)(0.9 + 0.09 * (1 - Math.Exp(-(t - extractedAt) / 1.5))));
+            }
+            catch { }
+            Thread.Sleep(250);
+        }
+    }
 
     // No meio da tela principal, como a janela de início do app (o CenterScreen não segura).
     protected override void OnLoad(EventArgs e)
@@ -90,11 +163,12 @@ sealed class InstallSplash : Form
             {
                 int code = 0;
                 try { code = parent.ExitCode; } catch { }
-                if (code == 0) closeAt = t + 1.2; // o app abre nesse meio-tempo
+                if (code == 0) { closeAt = t + 1.2; if (target >= 0) target = 1; } // o app abre nesse meio-tempo
                 else { failed = true; Activate(); }
             }
         }
         if (t > 600 && closeAt < 0 && !failed) closeAt = t; // nunca fica pra sempre
+        if (target >= 0) shown += (target - shown) * 0.12f; // anda suave até o medido
         if (closeAt >= 0 && t >= closeAt)
         {
             double fade = 1 - (t - closeAt) / 0.25;
@@ -162,30 +236,22 @@ sealed class InstallSplash : Form
         using (var border = new Pen(Color.FromArgb(20, 255, 255, 255), 1))
             g.DrawRectangle(border, 0, 0, w - 1, h - 1);
 
-        // Ícone (respirando, como na janela de início), título, o que está fazendo e a barra.
-        float logoSize = Px(84);
+        // Ícone parado, num lugar fixo (o brilho embaixo dele é que pulsa), título, o que está
+        // fazendo e a barra.
+        int logoSize = Px(84);
         float top = (h - Px(176)) / 2f - Px(6);
-        float pulse = (float)(1 + 0.02 * (1 - Math.Cos(2 * Math.PI * t / 2.4)));
-        float size = logoSize * pulse;
-        var logoRect = new RectangleF((w - size) / 2, top + (logoSize - size) / 2, size, size);
+        int logoX = ((int)w - logoSize) / 2, logoY = (int)Math.Round(top);
+        var logoRect = new RectangleF(logoX, logoY, logoSize, logoSize);
+        float pulse = (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * t / 2.4));
         for (int i = 4; i >= 1; i--)
         {
             var halo = RectangleF.Inflate(logoRect, Px(i * 3), Px(i * 3));
             halo.Offset(0, Px(8));
             using (var path = Rounded(halo, Px(22 + i * 3)))
-            using (var brush = new SolidBrush(Color.FromArgb(14, 91, 108, 255)))
+            using (var brush = new SolidBrush(Color.FromArgb((int)(10 + 8 * pulse), 91, 108, 255)))
                 g.FillPath(brush, path);
         }
-        if (logo != null)
-        {
-            using (var clip = Rounded(logoRect, Px(22) * pulse))
-            {
-                var state = g.Save();
-                g.SetClip(clip);
-                g.DrawImage(logo, logoRect);
-                g.Restore(state);
-            }
-        }
+        if (face != null) g.DrawImageUnscaled(face, logoX, logoY);
 
         float y = top + logoSize + Px(18);
         using (var title = new Font("Segoe UI", Px(17), FontStyle.Bold, GraphicsUnit.Pixel))
@@ -194,7 +260,11 @@ sealed class InstallSplash : Form
         using (var body = new Font("Segoe UI", Px(13), FontStyle.Regular, GraphicsUnit.Pixel))
         {
             if (failed) Centered(g, "Não deu pra instalar.", body, Bad, y);
-            else Centered(g, version.Length > 0 ? "Instalando a versão " + version + "…" : "Instalando…", body, Muted, y);
+            else
+            {
+                string what = version.Length > 0 ? "Instalando a versão " + version : "Instalando";
+                Centered(g, target >= 0 ? what + " · " + (int)Math.Round(shown * 100) + "%" : what + "…", body, Muted, y);
+            }
         }
         y += Px(20) + Px(12);
 
@@ -209,12 +279,17 @@ sealed class InstallSplash : Form
             using (var path = Rounded(track, track.Height / 2))
             using (var brush = new SolidBrush(Color.FromArgb(20, 255, 255, 255)))
                 g.FillPath(brush, path);
-            // A parte que corre (35% da barra), com o mesmo ease-in-out de 1,1 s.
-            double p = (t % 1.1) / 1.1;
-            double eased = p < 0.5 ? 2 * p * p : 1 - Math.Pow(-2 * p + 2, 2) / 2;
-            float fillW = track.Width * 0.35f;
-            float x = track.X + (float)(-fillW + eased * fillW * 3.9);
-            var fill = new RectangleF(x, track.Y, fillW, track.Height);
+            // Com o tamanho do app: o progresso. Sem: a parte que corre (35% da barra), com o
+            // mesmo ease-in-out de 1,1 s da janela de início.
+            RectangleF fill;
+            if (target >= 0) fill = new RectangleF(track.X, track.Y, Math.Max(track.Height, track.Width * shown), track.Height);
+            else
+            {
+                double p = (t % 1.1) / 1.1;
+                double eased = p < 0.5 ? 2 * p * p : 1 - Math.Pow(-2 * p + 2, 2) / 2;
+                float fillW = track.Width * 0.35f;
+                fill = new RectangleF(track.X + (float)(-fillW + eased * fillW * 3.9), track.Y, fillW, track.Height);
+            }
             var state = g.Save();
             using (var trackPath = Rounded(track, track.Height / 2)) g.SetClip(trackPath);
             using (var path = Rounded(fill, track.Height / 2))
@@ -236,7 +311,7 @@ sealed class InstallSplash : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { timer.Dispose(); if (logo != null) logo.Dispose(); }
+        if (disposing) { timer.Dispose(); if (logo != null) logo.Dispose(); if (face != null) face.Dispose(); }
         base.Dispose(disposing);
     }
 }

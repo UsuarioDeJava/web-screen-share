@@ -17,7 +17,14 @@
     File /oname=$TEMP\wss-install-splash.exe "${BUILD_RESOURCES_DIR}\..\native\bin\install-splash.exe"
     ${IfNot} ${Errors}
       System::Call 'kernel32::GetCurrentProcessId() i .r0'
-      Exec '"$TEMP\wss-install-splash.exe" "${VERSION}" $0'
+      ; O progresso: o app é extraído em $PLUGINSDIR\7z-out (extractAppPackage.nsh) e tem
+      ; ESTIMATED_SIZE KB.
+      InitPluginsDir
+      !ifdef ESTIMATED_SIZE
+        Exec '"$TEMP\wss-install-splash.exe" "${VERSION}" $0 "$PLUGINSDIR\7z-out" ${ESTIMATED_SIZE}'
+      !else
+        Exec '"$TEMP\wss-install-splash.exe" "${VERSION}" $0'
+      !endif
       ${IfNot} ${Errors}
         StrCpy $wssSplash "1"
         SetSilent silent

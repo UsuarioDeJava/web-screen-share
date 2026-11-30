@@ -60,7 +60,7 @@ jobs:
             $splash = $false
             for ($i = 0; $i -lt 240 -and -not $p.HasExited; $i++) {
               if (-not $splash -and (Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue)) { $splash = $true }
-              if ($i -in 6, 14, 30) { Shot "$label-$i" }
+              if ($i -in 4, 8, 12, 16, 20, 28, 36) { Shot "$label-$i" }
               Start-Sleep -Milliseconds 250
             }
             $p.WaitForExit()
