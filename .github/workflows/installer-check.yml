@@ -65,16 +65,16 @@ jobs:
             }
             $p.WaitForExit()
             Shot "$label-end"
-            "$label: saída $($p.ExitCode), janela da instalação: $splash"
-            if (-not $splash) { throw "$label: a janela da instalação não abriu" }
-            if ($p.ExitCode -ne 0) { throw "$label: o instalador falhou" }
+            "${label}: saída $($p.ExitCode), janela da instalação: $splash"
+            if (-not $splash) { throw "${label}: a janela da instalação não abriu" }
+            if ($p.ExitCode -ne 0) { throw "${label}: o instalador falhou" }
             for ($i = 0; $i -lt 40 -and (Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 250 }
-            if (Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue) { throw "$label: a janela da instalação não fechou" }
+            if (Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue) { throw "${label}: a janela da instalação não fechou" }
             $opened = $false
             for ($i = 0; $i -lt 60 -and -not $opened; $i++) { $opened = [bool](Get-Process | Where-Object { $_.Path -eq $app }); Start-Sleep -Milliseconds 250 }
             Shot "$label-app"
-            "$label: app aberto: $opened"
-            if (-not $opened) { throw "$label: o app não abriu depois de instalar" }
+            "${label}: app aberto: $opened"
+            if (-not $opened) { throw "${label}: o app não abriu depois de instalar" }
           }
           Run-Setup 'primeira' $null
           if (-not (Test-Path $app)) { throw 'O app não foi instalado' }
