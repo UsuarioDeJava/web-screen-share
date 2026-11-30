@@ -441,26 +441,13 @@ No app do PC, o botão **Câmera** (barra de cima) abre a janela **Câmera e mic
 - **Microfone (voz)**: qual microfone usar na voz. Fica salvo; com a voz ligada, troca na
   hora. Também abre pela setinha ao lado dos botões da voz (no navegador, só o microfone).
 
-### Câmera do celular (WSS Câmera)
-
-O app Android **WSS Câmera** (`WSS-Camera-<versão>.apk`, nos releases do app de desktop)
-transmite a câmera do celular pra sala, entrando como o OBS: precisa do OBS ligado no
-servidor e do app de desktop aberto na sala, com o celular na mesma rede do PC.
-
-No PC, abra **Configurações > Conexão e testes > Conectar câmera**. No celular, leia o QR
-ou digite o IP mostrado; pelo IP, o PC pergunta se pode conectar. As câmeras pareadas
-ficam na lista, com **Remover** (a câmera removida volta pro pareamento).
-
-O app do PC recebe a câmera na porta TCP 38219 e o vídeo pelas UDP 38220–38230. Essa
-porta só abre com o app na sala e com uma câmera pareada ou o QR aberto. Na primeira vez,
-o Windows pergunta se o app pode usar a rede: permita em **Redes privadas**. Uma
-transmissão por vez: com o OBS no ar, a câmera espera (e vice-versa).
-
 ### Celular como tela a mais (WSS Mobile)
 
 O app Android **WSS Mobile** (`WSS-Mobile-<versão>.apk`, nos releases do app de desktop)
 vira uma tela a mais da sessão aberta no app do PC: assiste as transmissões (com som), usa
 o chat, entra na voz (ouvindo e falando pelo celular), reage e marca, como se fosse no PC.
+Ele também é a câmera do celular: com ele conectado, a câmera dele aparece na janela
+**Câmera e microfone** do PC e liga sem confirmar nada no celular.
 Ele só fala com o app do PC, pela rede local; nome, senha e configurações ficam no PC.
 
 No PC, abra **Configurações > Conexão e testes > Conectar celular**. No celular, leia o QR

@@ -5,6 +5,12 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.7.1 — 2026-11-30
+
+- **Um app só no celular:** o WSS Mobile agora também é a câmera do celular. O app WSS
+  Câmera saiu, junto com o "Conectar câmera" das Configurações: pareie o celular em
+  **Conectar celular** e ligue a câmera dele pelo botão **Câmera**.
+
 ## 3.7.0 — 2026-11-30
 
 - **Câmera no app:** o botão **Câmera** na barra de cima liga a câmera do PC ou a do celular

@@ -8,7 +8,7 @@ const { pathToFileURL } = require('node:url');
 // desenha o fundo escurecido e o cartão). Fecha no X, no Esc, clicando fora ou no Ctrl+,;
 // minimiza, muda de tamanho e fecha junto com a janela. `getInset` é a altura da barra de
 // título própria (janela sem bordas), que continua de fora pra minimizar e fechar.
-function createSettingsPanel({ getParent, getInset = () => 0, getState, readGamepadProfiles, saveGamepadProfile, prepareGamepad, save, restart, checkUpdate, setAutoUpdate, setCloseToTray = () => ({ on: false }), camera, mobile = null, room, activity, getShortcuts, shortcutAction }) {
+function createSettingsPanel({ getParent, getInset = () => 0, getState, readGamepadProfiles, saveGamepadProfile, prepareGamepad, save, restart, checkUpdate, setAutoUpdate, setCloseToTray = () => ({ on: false }), mobile = null, room, activity, getShortcuts, shortcutAction }) {
   let view = null;
   let parent = null;
   let timer = null;
@@ -89,9 +89,6 @@ function createSettingsPanel({ getParent, getInset = () => 0, getState, readGame
     'settings:check-update': checkUpdate,
     'settings:auto-update': (value) => setAutoUpdate(value === true),
     'settings:close-to-tray': (value) => setCloseToTray(value === true),
-    'settings:camera-pairing': () => camera.pairing(),
-    'settings:camera-devices': () => camera.devices(),
-    'settings:camera-remove': (id) => camera.remove(id),
     'settings:mobile-pairing': () => mobile.pairing(),
     'settings:mobile-devices': () => mobile.devices(),
     'settings:mobile-remove': (id) => mobile.remove(id),
@@ -160,8 +157,6 @@ function createSettingsPanel({ getParent, getInset = () => 0, getState, readGame
     layout,
     isOpen: () => Boolean(contents()),
     gamepadProfilesChanged(value) { if (contents()) contents().send('desktop:gamepad-profiles', value); },
-    // Câmera pareada ou removida: a lista do card "Conectar câmera" atualiza.
-    cameraChanged() { if (contents()) contents().send('settings:camera-changed'); },
     // Celular pareado, removido, conectado ou desconectado: o card "Conectar celular" atualiza.
     mobileChanged() { if (contents()) contents().send('settings:mobile-changed'); },
     visualModeChanged(value) { if (contents()) contents().send('desktop:visual-mode', value); },

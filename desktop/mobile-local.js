@@ -10,7 +10,20 @@
 const http = require('node:http');
 const os = require('node:os');
 const crypto = require('node:crypto');
-const { localAddresses } = require('./camera-local');
+
+// IPv4 da rede: primeiro os da rede de casa (192.168, 10, 172.16-31), depois o resto
+// (Tailscale e afins). Sem loopback e sem 169.254. Vão no QR.
+function localAddresses(interfaces = os.networkInterfaces()) {
+  const found = [];
+  for (const list of Object.values(interfaces)) {
+    for (const item of list || []) {
+      if (item.internal || (item.family !== 'IPv4' && item.family !== 4) || item.address.startsWith('169.254.')) continue;
+      if (!found.includes(item.address)) found.push(item.address);
+    }
+  }
+  const home = (ip) => /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+  return [...found.filter(home), ...found.filter((ip) => !home(ip))];
+}
 
 const PORT = 38218;
 const CODE_TTL = 10 * 60 * 1000;
@@ -241,4 +254,4 @@ function createMobileLocal({ devices, ask, toRoom = () => {}, name = () => os.ho
   };
 }
 
-module.exports = { createMobileLocal, PORT };
+module.exports = { createMobileLocal, localAddresses, PORT };

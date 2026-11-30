@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
-const { createMobileLocal } = require('../mobile-local');
+const { createMobileLocal, localAddresses } = require('../mobile-local');
 
 function setup({ answer = true } = {}) {
   let stored = [];
@@ -100,4 +100,13 @@ test('remover derruba o celular conectado', async () => {
   t.mobile.remove(t.stored()[0].id);
   assert.equal((await stream.next(2)).reason, 'Celular removido no PC.');
   t.mobile.close();
+});
+
+test('IPs do QR: rede de casa primeiro, sem loopback nem 169.254', () => {
+  assert.deepEqual(localAddresses({
+    lo: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
+    tailscale0: [{ address: '100.101.102.103', family: 'IPv4', internal: false }],
+    eth0: [{ address: '192.168.0.10', family: 'IPv4', internal: false }, { address: 'fe80::1', family: 'IPv6', internal: false }],
+    apipa: [{ address: '169.254.3.4', family: 'IPv4', internal: false }],
+  }), ['192.168.0.10', '100.101.102.103']);
 });

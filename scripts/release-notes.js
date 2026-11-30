@@ -37,8 +37,11 @@ function install(version) {
     '',
     `**Linux**: \`Web-Screen-Share-${version}.AppImage\` (dê permissão de execução). No Linux não tem o som do PC nem as marcações na tela.`,
     '',
-    // O APK do WSS Câmera sai junto a partir da 2.4.0.
-    ...(atLeast(version, '2.4.0') ? [`**Android**: \`WSS-Camera-${version}.apk\` (câmera do celular, conecta no app do PC).`, ''] : []),
+    // Android: o WSS Câmera saiu da 2.4.0 até a 3.7.0; o WSS Mobile, da 3.6.0 em diante (a
+    // partir da 3.7.1, ele também é a câmera do celular, e o WSS Câmera deixou de sair).
+    ...(atLeast(version, '3.7.1') ? [`**Android**: \`WSS-Mobile-${version}.apk\` (o celular vira uma tela a mais do app do PC: assiste, conversa, fala na voz e serve de câmera).`, '']
+      : atLeast(version, '3.6.0') ? [`**Android**: \`WSS-Camera-${version}.apk\` (câmera do celular, conecta no app do PC) e \`WSS-Mobile-${version}.apk\` (o celular vira uma tela a mais do app do PC).`, '']
+      : atLeast(version, '2.4.0') ? [`**Android**: \`WSS-Camera-${version}.apk\` (câmera do celular, conecta no app do PC).`, ''] : []),
     'Na primeira vez, o app pede o endereço do servidor (o mesmo que vocês abrem no navegador).',
     '',
     'Quando sair versão nova, o app avisa: a versão instalada (Setup ou AppImage) se atualiza pelo botão **Atualizar**; a portátil mostra o link pra baixar. O que muda na sala chega com a atualização do servidor (imagem `ghcr.io/usuariodejava/web-screen-share`).',

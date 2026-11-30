@@ -226,7 +226,7 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
   }
   function stop(){end(current);settings=null;listener?.close();listener?.closeAllConnections();listener=null;}
   return {configure,direct,stop,active:()=>Boolean(current?.location),
-    // Câmera do celular (camera-local.js): a mesma publicação, entrando por outra porta.
+    // Câmera (a do PC ou a do celular pelo WSS Mobile): a sala manda a oferta; publica com a etiqueta Câmera.
     ready:()=>Boolean(settings),
     start:(body,input)=>start(body,input,settings,'camera'),
     // Captura nativa (game-capture.js): o mesmo caminho, vindo do próprio app. kind: game (jogo)

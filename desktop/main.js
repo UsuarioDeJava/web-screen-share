@@ -328,7 +328,7 @@ function createMainWindow() {
   });
   webContents.on('did-start-navigation', (details) => {
     if (!details.isMainFrame || details.isSameDocument) return;
-    gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();cameraRelay.stop();
+    gameCapture.stop();obsLocal.stop();mobileLocal.close();cameraRelay.stop();
     gamePage = false; nativeFallback = null;
     lastInputBatch.delete(webContents);
     updates.pageGone();
@@ -340,7 +340,7 @@ function createMainWindow() {
     if (borderlessFullscreen) borderlessFullscreen.exit();
     setKeyCapture(false); // a sala vai recarregar: o teclado volta a ser seu
   });
-  webContents.on('render-process-gone', () => { gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();cameraRelay.stop(); setKeyCapture(false); setController(null); });
+  webContents.on('render-process-gone', () => { gameCapture.stop();obsLocal.stop();mobileLocal.close();cameraRelay.stop(); setKeyCapture(false); setController(null); });
   webContents.on('did-fail-load', (event, code, description, url, isMainFrame) => {
     if (!isMainFrame || code === -3 || !isServerUrl(url)) return; // -3: carregamento interrompido
     serverLoadFailed = true;
@@ -422,7 +422,7 @@ function createMainWindow() {
     saveConfig();
   });
   mainWindow.on('closed', () => {
-    gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();cameraRelay.stop();
+    gameCapture.stop();obsLocal.stop();mobileLocal.close();cameraRelay.stop();
     if (settingsPanel) settingsPanel.close();
     mainWindow = null;
     borderlessFullscreen = null;
@@ -554,23 +554,6 @@ function qrImage(text){
   const svg=qr.createSvgTag({cellSize:4,margin:4,scalable:true});
   return 'data:image/svg+xml;base64,'+Buffer.from(svg).toString('base64');
 }
-// WSS Câmera (celular): a mesma entrada do OBS local, por uma porta na rede (38219).
-const cameraLocal=require('./camera-local').createCameraLocal({
-  obs:obsLocal,
-  devices:{
-    list:()=>Array.isArray(config.cameraDevices)?config.cameraDevices:[],
-    save:(list)=>{config.cameraDevices=list;saveConfig();},
-  },
-  // Pareamento pelo IP digitado: o PC pergunta. signal fecha a pergunta (60 s ou o celular desistiu).
-  ask:async(device,signal)=>{
-    const options={type:'question',title:'WSS Câmera',message:`Conectar a câmera "${device}"?`,buttons:['Conectar','Recusar'],defaultId:0,cancelId:1,noLink:true,signal};
-    const win=mainWindow&&!mainWindow.isDestroyed()?mainWindow:null;
-    if(win){if(win.isMinimized())win.restore();win.show();win.focus();}
-    const {response}=await (win?dialog.showMessageBox(win,options):dialog.showMessageBox(options));
-    return response===0&&!signal.aborted;
-  },
-  onChange:()=>settingsPanel?.cameraChanged?.(),
-});
 // WSS Mobile (celular): uma tela a mais da sessão, pela rede local (38218). A sala manda e recebe.
 const mobileLocal=require('./mobile-local').createMobileLocal({
   devices:{
@@ -621,13 +604,12 @@ ipcMain.on('desktop:game-capture-ready',(event)=>{if(fromServer(event))gamePage=
 ipcMain.on('desktop:game-capture-stop',(event,token)=>{if(fromServer(event))gameCapture.stop(String(token||''));});
 ipcMain.handle('desktop:obs-local',async(event,value)=>{
   if(!fromServer(event))throw Error('Origem não autorizada.');
-  if(!value){gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();cameraRelay.stop();return null;}
+  if(!value){gameCapture.stop();obsLocal.stop();mobileLocal.close();cameraRelay.stop();return null;}
   const publication=obsPublication(value);
   const crypto=require('node:crypto');
   if(!config.obsLocalSecret){config.obsLocalSecret=crypto.randomBytes(32).toString('hex');saveConfig();}
   const localToken=crypto.createHmac('sha256',config.obsLocalSecret).update(config.server).digest('hex');
   const endpoint=await obsLocal.configure({...publication,localToken});
-  cameraLocal.room(true);
   return endpoint;
 });
 // Câmera (a do PC ou a do celular, pelo WSS Mobile): um repasse só dela, numa publicação
@@ -1717,11 +1699,6 @@ if (!app.requestSingleInstanceLock()) {
         return { ok: true };
       },
       // Procura direto (o aviso chega na sala sozinho) e responde aqui mesmo.
-      camera: {
-        pairing: () => { const value = cameraLocal.pairing(); return { ...value, qr: qrImage(value.url) }; },
-        devices: () => cameraLocal.devices(),
-        remove: (id) => { cameraLocal.remove(String(id || '')); return cameraLocal.devices(); },
-      },
       mobile: {
         pairing: () => { const value = mobileLocal.pairing(); return { ...value, qr: qrImage(value.url) }; },
         devices: () => mobileLocal.devices(),
@@ -1844,7 +1821,7 @@ if (!app.requestSingleInstanceLock()) {
 
   let inputQuitReady = false;
   app.on('before-quit', event => {
-    gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();cameraRelay.stop();
+    gameCapture.stop();obsLocal.stop();mobileLocal.close();cameraRelay.stop();
     if (process.platform !== 'linux' || !input?.settled || inputQuitReady) return;
     event.preventDefault();
     inputQuitting = true;
