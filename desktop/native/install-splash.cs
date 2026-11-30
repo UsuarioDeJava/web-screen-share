@@ -1,0 +1,234 @@
+// Janela da instalação: a mesma cara da janela de início do app (pages/splash.html) no lugar
+// da janela padrão do instalador. O instalador (build/installer.nsh) abre ela e passa a
+// versão e o próprio PID; ela fica até o instalador terminar. Deu certo: some devagar (o
+// app abre em seguida, com a janela de início dele). Deu errado: avisa e fecha no clique.
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+static class InstallSplashProgram
+{
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        try { SetProcessDPIAware(); } catch { }
+        string version = args.Length > 0 ? args[0] : "";
+        int parent = 0;
+        if (args.Length > 1) int.TryParse(args[1], out parent);
+        Application.EnableVisualStyles();
+        Application.Run(new InstallSplash(version, parent));
+        return 0;
+    }
+}
+
+sealed class InstallSplash : Form
+{
+    [DllImport("user32.dll")] static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    static readonly Color Bg = Color.FromArgb(7, 8, 13);
+    static readonly Color Text = Color.FromArgb(238, 240, 248);
+    static readonly Color Muted = Color.FromArgb(155, 161, 182);
+    static readonly Color Faint = Color.FromArgb(125, 132, 154);
+    static readonly Color Bad = Color.FromArgb(255, 107, 129);
+
+    readonly float s;
+    readonly Bitmap logo;
+    readonly string version;
+    readonly Process parent;
+    readonly Stopwatch clock = Stopwatch.StartNew();
+    readonly Timer timer = new Timer();
+    double closeAt = -1;
+    bool failed;
+
+    public InstallSplash(string version, int parentId)
+    {
+        this.version = version;
+        using (var g = CreateGraphics()) s = g.DpiX / 96f;
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(Px(300), Px(330));
+        BackColor = Bg;
+        DoubleBuffered = true;
+        ShowInTaskbar = true;
+        Text = "Web Screen Share";
+        Opacity = 0;
+        using (var stream = typeof(InstallSplash).Assembly.GetManifestResourceStream("icon.png"))
+            logo = stream != null ? new Bitmap(stream) : null;
+        if (logo != null) Icon = Icon.FromHandle(new Bitmap(logo, 64, 64).GetHicon());
+        try { if (parentId > 0) parent = Process.GetProcessById(parentId); } catch { parent = null; }
+        if (parent == null) closeAt = 1.5; // sem instalador pra acompanhar
+        timer.Interval = 16;
+        timer.Tick += (sender, e) => Tick();
+        timer.Start();
+    }
+
+    int Px(float v) { return (int)Math.Round(v * s); }
+
+    void Tick()
+    {
+        double t = clock.Elapsed.TotalSeconds;
+        if (closeAt < 0 && !failed && parent != null)
+        {
+            bool exited;
+            try { exited = parent.HasExited; } catch { exited = true; }
+            if (exited)
+            {
+                int code = 0;
+                try { code = parent.ExitCode; } catch { }
+                if (code == 0) closeAt = t + 1.2; // o app abre nesse meio-tempo
+                else { failed = true; Activate(); }
+            }
+        }
+        if (t > 600 && closeAt < 0 && !failed) closeAt = t; // nunca fica pra sempre
+        if (closeAt >= 0 && t >= closeAt)
+        {
+            double fade = 1 - (t - closeAt) / 0.25;
+            if (fade <= 0) { timer.Stop(); Close(); return; }
+            Opacity = fade;
+        }
+        else if (Opacity < 1) Opacity = Math.Min(1, t / 0.15);
+        Invalidate();
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (failed) { Close(); return; }
+        if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); }
+    }
+
+    static GraphicsPath Rounded(RectangleF r, float radius)
+    {
+        var path = new GraphicsPath();
+        float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
+        path.AddArc(r.X, r.Y, d, d, 180, 90);
+        path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
+    // Brilho redondo e suave (como os radial-gradient do fundo da janela de início).
+    static void Glow(Graphics g, RectangleF area, Color color)
+    {
+        using (var path = new GraphicsPath())
+        {
+            path.AddEllipse(area);
+            using (var brush = new PathGradientBrush(path))
+            {
+                brush.CenterColor = color;
+                brush.SurroundColors = new[] { Color.FromArgb(0, color) };
+                g.FillPath(brush, path);
+            }
+        }
+    }
+
+    void Centered(Graphics g, string text, Font font, Color color, float y)
+    {
+        using (var brush = new SolidBrush(color))
+        using (var format = new StringFormat { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
+            g.DrawString(text, font, brush, new RectangleF(Px(12), y, ClientSize.Width - Px(24), font.GetHeight(g) + Px(4)), format);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        float w = ClientSize.Width, h = ClientSize.Height;
+        double t = clock.Elapsed.TotalSeconds;
+
+        g.Clear(Bg);
+        Glow(g, new RectangleF(-w * 0.9f, -h * 0.95f, w * 2.1f, h * 1.6f), Color.FromArgb(46, 122, 92, 255));
+        Glow(g, new RectangleF(w * 0.15f, h * 0.55f, w * 1.9f, h * 1.2f), Color.FromArgb(28, 47, 194, 255));
+        using (var border = new Pen(Color.FromArgb(20, 255, 255, 255), 1))
+            g.DrawRectangle(border, 0, 0, w - 1, h - 1);
+
+        // Ícone (respirando, como na janela de início), título, o que está fazendo e a barra.
+        float logoSize = Px(84);
+        float top = (h - Px(176)) / 2f - Px(6);
+        float pulse = (float)(1 + 0.02 * (1 - Math.Cos(2 * Math.PI * t / 2.4)));
+        float size = logoSize * pulse;
+        var logoRect = new RectangleF((w - size) / 2, top + (logoSize - size) / 2, size, size);
+        for (int i = 4; i >= 1; i--)
+        {
+            var halo = RectangleF.Inflate(logoRect, Px(i * 3), Px(i * 3));
+            halo.Offset(0, Px(8));
+            using (var path = Rounded(halo, Px(22 + i * 3)))
+            using (var brush = new SolidBrush(Color.FromArgb(14, 91, 108, 255)))
+                g.FillPath(brush, path);
+        }
+        if (logo != null)
+        {
+            using (var clip = Rounded(logoRect, Px(22) * pulse))
+            {
+                var state = g.Save();
+                g.SetClip(clip);
+                g.DrawImage(logo, logoRect);
+                g.Restore(state);
+            }
+        }
+
+        float y = top + logoSize + Px(18);
+        using (var title = new Font("Segoe UI", Px(17), FontStyle.Bold, GraphicsUnit.Pixel))
+            Centered(g, "Web Screen Share", title, Text, y);
+        y += Px(28);
+        using (var body = new Font("Segoe UI", Px(13), FontStyle.Regular, GraphicsUnit.Pixel))
+        {
+            if (failed) Centered(g, "Não deu pra instalar.", body, Bad, y);
+            else Centered(g, version.Length > 0 ? "Instalando a versão " + version + "…" : "Instalando…", body, Muted, y);
+        }
+        y += Px(20) + Px(12);
+
+        if (failed)
+        {
+            using (var small = new Font("Segoe UI", Px(12), FontStyle.Regular, GraphicsUnit.Pixel))
+                Centered(g, "Clique pra fechar", small, Faint, y - Px(4));
+        }
+        else
+        {
+            var track = new RectangleF((w - Px(180)) / 2, y, Px(180), Px(4));
+            using (var path = Rounded(track, track.Height / 2))
+            using (var brush = new SolidBrush(Color.FromArgb(20, 255, 255, 255)))
+                g.FillPath(brush, path);
+            // A parte que corre (35% da barra), com o mesmo ease-in-out de 1,1 s.
+            double p = (t % 1.1) / 1.1;
+            double eased = p < 0.5 ? 2 * p * p : 1 - Math.Pow(-2 * p + 2, 2) / 2;
+            float fillW = track.Width * 0.35f;
+            float x = track.X + (float)(-fillW + eased * fillW * 3.9);
+            var fill = new RectangleF(x, track.Y, fillW, track.Height);
+            var state = g.Save();
+            using (var trackPath = Rounded(track, track.Height / 2)) g.SetClip(trackPath);
+            using (var path = Rounded(fill, track.Height / 2))
+            using (var brush = new LinearGradientBrush(new RectangleF(fill.X - 1, fill.Y, fill.Width + 2, fill.Height), Color.FromArgb(107, 72, 240), Color.FromArgb(26, 127, 191), LinearGradientMode.Horizontal))
+            {
+                var blend = new ColorBlend(3);
+                blend.Colors = new[] { Color.FromArgb(107, 72, 240), Color.FromArgb(61, 94, 224), Color.FromArgb(26, 127, 191) };
+                blend.Positions = new[] { 0f, 0.48f, 1f };
+                brush.InterpolationColors = blend;
+                g.FillPath(brush, path);
+            }
+            g.Restore(state);
+        }
+
+        if (version.Length > 0)
+            using (var small = new Font("Segoe UI", Px(11), FontStyle.Regular, GraphicsUnit.Pixel))
+                Centered(g, "versão " + version, small, Faint, h - Px(18) - small.GetHeight(g));
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { timer.Dispose(); if (logo != null) logo.Dispose(); }
+        base.Dispose(disposing);
+    }
+}

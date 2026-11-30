@@ -91,6 +91,15 @@ test('toda ação que as Configurações mandam passa no filtro do app (senão: 
   assert.ok(sent.size > 10, `achou as ações (${[...sent]})`);
   assert.deepEqual([...sent].filter((type) => !known.has(type)), []);
   assert.deepEqual(validateRoomAction({ type: 'now-playing-place', place: 'float' }), { type: 'now-playing-place', place: 'float' });
+  // Cada lugar da lista "Tocando agora" passa no filtro (e é o mesmo da sala).
+  const html = fs.readFileSync(path.join(__dirname, '..', 'pages', 'settings.html'), 'utf8');
+  const select = /<select id="now-playing-place"[^>]*>([\s\S]*?)<\/select>/.exec(html)[1];
+  const places = [...select.matchAll(/value="([a-z]+)"/g)].map((m) => m[1]);
+  assert.ok(places.length >= 5, `achou os lugares (${places})`);
+  for (const place of places) assert.deepEqual(validateRoomAction({ type: 'now-playing-place', place }), { type: 'now-playing-place', place });
+  const room = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'app.js'), 'utf8');
+  const roomPlaces = /const NP_PLACES = \[([^\]]+)\]/.exec(room)[1].match(/[a-z]+/g);
+  assert.deepEqual([...roomPlaces].sort(), [...places].sort());
   assert.throws(() => validateRoomAction({ type: 'now-playing-place', place: 'meio' }), /^Error: Configuração inválida\.$/);
   assert.throws(() => validateRoomAction({ type: 'photo', mime: 'text/html', data: 'YQ==' }), /Fotos devem ser/);
 });

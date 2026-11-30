@@ -21,6 +21,14 @@ if ($Application -or $GameCapture) {
   if ($LASTEXITCODE -ne 0) { throw 'Compilação da captura de jogo falhou.' }
   Get-Item -LiteralPath $gameOutput | Select-Object FullName,Length
 }
+# A janela da instalação (o instalador abre ela no lugar da janela padrão; build/installer.nsh).
+if ($Application) {
+  $splashOutput=Join-Path (Resolve-Path -LiteralPath $OutputDirectory).Path 'install-splash.exe'
+  $icon=Join-Path $PSScriptRoot '..\desktop\pages\icon.png'
+  & (Join-Path $framework 'csc.exe') /nologo /target:winexe /platform:anycpu /optimize+ ('/out:'+$splashOutput) /reference:System.Windows.Forms.dll /reference:System.Drawing.dll ('/resource:'+$icon+',icon.png') (Join-Path $PSScriptRoot '..\desktop\native\install-splash.cs')
+  if ($LASTEXITCODE -ne 0) { throw 'Compilação da janela da instalação falhou.' }
+  Get-Item -LiteralPath $splashOutput | Select-Object FullName,Length
+}
 if ($TestCadence) {
   $cadenceOutput=Join-Path (Resolve-Path -LiteralPath $OutputDirectory).Path 'frame-cadence-test.exe'
   $cadenceSources=@('frame-cadence.cs','frame-cadence-test.cs') | ForEach-Object { if ($_ -eq 'frame-cadence-test.cs') { Join-Path $PSScriptRoot '..\desktop\test\native\frame-cadence-test.cs' } else { Join-Path $PSScriptRoot ('..\desktop\native\'+$_) } }

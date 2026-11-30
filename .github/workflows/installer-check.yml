@@ -1,0 +1,91 @@
+name: Installer check
+
+# Instalador do Windows no Windows do GitHub: monta o Setup, instala (primeira vez e como
+# atualização pelo app) e tira prints da janela da instalação (native/install-splash.cs no
+# lugar da janela padrão). Confere que o app abriu depois e guarda os prints.
+on:
+  push:
+    branches:
+      - 'claude/**'
+    paths:
+      - desktop/build/installer.nsh
+      - desktop/native/install-splash.cs
+      - .github/workflows/installer-check.yml
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Build installer
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Install and capture
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $shots = Join-Path $env:RUNNER_TEMP 'shots'
+          New-Item -ItemType Directory -Path $shots -Force | Out-Null
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save((Join-Path $shots "$name.png"))
+            $g.Dispose(); $bmp.Dispose()
+          }
+          $setup = (Get-ChildItem dist -Filter 'Web-Screen-Share-Setup-*.exe' | Select-Object -First 1).FullName
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\web-screen-share-desktop\Web Screen Share.exe'
+          function Run-Setup($label, $arguments) {
+            $p = if ($arguments) { Start-Process -FilePath $setup -ArgumentList $arguments -PassThru } else { Start-Process -FilePath $setup -PassThru }
+            $splash = $false
+            for ($i = 0; $i -lt 240 -and -not $p.HasExited; $i++) {
+              if (-not $splash -and (Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue)) { $splash = $true }
+              if ($i -in 6, 14, 30) { Shot "$label-$i" }
+              Start-Sleep -Milliseconds 250
+            }
+            $p.WaitForExit()
+            Shot "$label-end"
+            "$label: saída $($p.ExitCode), janela da instalação: $splash"
+            if (-not $splash) { throw "$label: a janela da instalação não abriu" }
+            if ($p.ExitCode -ne 0) { throw "$label: o instalador falhou" }
+            for ($i = 0; $i -lt 40 -and (Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 250 }
+            if (Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue) { throw "$label: a janela da instalação não fechou" }
+            $opened = $false
+            for ($i = 0; $i -lt 60 -and -not $opened; $i++) { $opened = [bool](Get-Process | Where-Object { $_.Path -eq $app }); Start-Sleep -Milliseconds 250 }
+            Shot "$label-app"
+            "$label: app aberto: $opened"
+            if (-not $opened) { throw "$label: o app não abriu depois de instalar" }
+          }
+          Run-Setup 'primeira' $null
+          if (-not (Test-Path $app)) { throw 'O app não foi instalado' }
+          Start-Sleep -Seconds 3
+          # Como a atualização pelo app (electron-updater: quitAndInstall(false, true)).
+          Run-Setup 'atualizacao' @('--updated', '--force-run')
+          Get-Process | Where-Object { $_.Path -eq $app } | Stop-Process -Force
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-shots
+          path: ${{ runner.temp }}/shots
