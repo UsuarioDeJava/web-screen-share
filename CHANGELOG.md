@@ -5,6 +5,15 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.7.0 — 2026-11-30
+
+- **Câmera no app:** o botão **Câmera** na barra de cima liga a câmera do PC ou a do celular
+  conectado pelo WSS Mobile (de frente ou de trás). Ela entra na sala com a etiqueta Câmera,
+  junto com a tela. A do celular liga sem confirmar nada nele (precisa da versão nova do
+  WSS Mobile).
+- **Microfone:** dá pra escolher o microfone da voz (na mesma janela, ou na setinha ao lado
+  dos botões da voz). Com a voz ligada, troca na hora.
+
 ## 3.6.0 — 2026-11-30
 
 - **WSS Mobile:** app Android que assiste, conversa, fala na voz e marca pelo app do PC, na

@@ -948,6 +948,16 @@ io.on('connection', (socket) => {
     if (refused) return ack({ error: refused.error });
     ack(obsPublishers.issue({ user, previous }));
   });
+  // A câmera (app do PC: a do computador ou a do celular) numa publicação só dela, que fica
+  // no ar junto com a da tela.
+  socket.on('obs:camera-credentials', (previous, ack) => {
+    if (typeof ack !== 'function') return;
+    const user = users.get(socket.id);
+    if (!obs || !user || !allow(socket, 'obs-credentials', 8, 10000)) return ack({ error: 'Câmera indisponível. Entre na sala e tente de novo.' });
+    const refused = obsRefusal(user);
+    if (refused) return ack({ error: refused.error });
+    ack(obsPublishers.issue({ user, previous, slot: 'camera' }));
+  });
 
   // startedAt: quando a pessoa começou a transmitir, pra não zerar o tempo ao vivo
   // quando ela reconecta no meio da transmissão.

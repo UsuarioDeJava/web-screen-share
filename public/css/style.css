@@ -1628,6 +1628,13 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 /* ---------- chat ---------- */
 
 .chat-btn { position: relative; }
+/* Câmera (app do PC): acesa, fica na cor de ao vivo. */
+.camera-btn.active { border-color: rgb(var(--live-rgb) / 0.55); background: rgb(var(--live-rgb) / 0.14); color: #fff; }
+.voice-devices .icon svg { width: 14px; height: 14px; }
+.media-dialog { width: min(440px, calc(100vw - 32px)); }
+.media-camera { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+.media-camera[hidden] { display: none; }
+.media-camera .dialog-sub:empty { display: none; }
 /* Na linha "Na sala" da lista: só o ícone, pequeno. */
 .chat-btn.chat-btn-side { height: 28px; min-height: 0; padding: 0 8px; gap: 0; letter-spacing: normal; text-transform: none; font-size: 12px; }
 .chat-btn.chat-btn-side .btn-label { display: none; }
@@ -2150,7 +2157,7 @@ kbd {
 }
 .capture-dialog { width: min(580px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
 .capture-dialog form { display: grid; gap: 12px; }
-.capture-dialog label { display: grid; gap: 6px; }
+.capture-dialog label, .media-dialog label { display: grid; gap: 6px; }
 .capture-dialog label.capture-check { display: flex; align-items: center; gap: 8px; }
-.capture-dialog select, .capture-dialog input[type="number"] { width: 100%; min-width: 0; padding: 9px; color: inherit; background: var(--panel, #182034); border: 1px solid var(--border, #34405a); border-radius: 8px; }
+.capture-dialog select, .capture-dialog input[type="number"], .media-dialog select { width: 100%; min-width: 0; padding: 9px; color: inherit; background: var(--panel, #182034); border: 1px solid var(--border, #34405a); border-radius: 8px; }
 .capture-dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; padding: 12px; border-radius: 8px; background: var(--main); line-height: 1.5; }

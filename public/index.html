@@ -110,6 +110,7 @@
             <span id="voice-controls" class="voice-controls" hidden>
               <button id="btn-mic" class="icon-btn" type="button"></button>
               <button id="btn-deafen" class="icon-btn" type="button"></button>
+              <button id="btn-voice-devices" class="icon-btn voice-devices" type="button" title="Escolher o microfone" aria-label="Escolher o microfone" aria-haspopup="dialog" aria-controls="media-dialog"></button>
               <button id="btn-voice-leave" class="icon-btn voice-hangup" type="button"></button>
             </span>
           </div>
@@ -124,6 +125,7 @@
             <span class="btn-label">Detalhes</span>
             <span id="sharing-count" class="sharing-count" aria-label="controles conectados" hidden>0</span>
           </button>
+          <button id="btn-camera" class="btn camera-btn" type="button" title="Câmera" aria-haspopup="dialog" aria-controls="media-dialog" hidden></button>
           <button id="btn-share" class="btn btn-primary" type="button"></button>
           <button id="btn-capture-settings" class="btn" type="button" title="Perfil e qualidade da transmissão" aria-label="Perfil e qualidade da transmissão" aria-haspopup="dialog" aria-controls="capture-dialog">
             <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span>
@@ -402,6 +404,18 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" hidden></div>
+
+  <dialog id="media-dialog" class="dialog media-dialog" aria-labelledby="media-title">
+    <form method="dialog" class="dialog-card">
+      <div class="dialog-head"><h2 id="media-title">Câmera e microfone</h2><button class="icon-btn" type="submit" aria-label="Fechar">×</button></div>
+      <label>Microfone (voz) <select id="mic-select"><option value="">Padrão do sistema</option></select></label>
+      <div id="camera-section" class="media-camera" hidden>
+        <label>Câmera <select id="camera-select"></select></label>
+        <p id="camera-status" class="dialog-sub" role="status"></p>
+        <button id="camera-toggle" class="btn btn-primary" type="button">Ligar câmera</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="capture-dialog" class="dialog capture-dialog">
     <form method="dialog" class="dialog-card">

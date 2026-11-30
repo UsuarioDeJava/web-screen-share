@@ -119,6 +119,12 @@ if (receiverPage) {
     // O perfil e a qualidade da transmissão abrem pela engrenagem do seletor de telas (a sala
     // esconde o botão "Transmissão" de cima).
     pickerSettings: true,
+    // Câmera (a do PC ou a do celular): a sala manda a oferta com a câmera; o app publica numa
+    // publicação só dela (a tela continua na outra).
+    camera: {
+      publish: (value) => ipcRenderer.invoke('desktop:camera-publish', value),
+      stop: () => ipcRenderer.invoke('desktop:camera-stop'),
+    },
     // WSS Mobile: a sala abre a porta do celular, manda pra ele e recebe dele (mobile-host.js).
     mobile: {
       room: (on) => ipcRenderer.send('desktop:mobile-room', on === true),

@@ -430,6 +430,17 @@ Bots entram na sala com um token criado no painel (aba **Bots**): falam no chat,
 voz, transmitem e mostram o que está tocando. Tem um bot de música pronto em `bots/`. Veja o
 [BOTS.md](BOTS.md) (guia) e o [API.md](API.md) (referência).
 
+### Câmera e microfone (app do PC)
+
+No app do PC, o botão **Câmera** (barra de cima) abre a janela **Câmera e microfone**:
+
+- **Câmera**: as do PC e, com o celular conectado pelo WSS Mobile, a dele, de frente ou de
+  trás. **Ligar câmera** põe ela na sala com a etiqueta **Câmera**, junto com a tela (cada
+  uma numa publicação). A do celular liga sem confirmar nada nele. Precisa do OBS ligado no
+  servidor, como a captura nativa.
+- **Microfone (voz)**: qual microfone usar na voz. Fica salvo; com a voz ligada, troca na
+  hora. Também abre pela setinha ao lado dos botões da voz (no navegador, só o microfone).
+
 ### Câmera do celular (WSS Câmera)
 
 O app Android **WSS Câmera** (`WSS-Camera-<versão>.apk`, nos releases do app de desktop)

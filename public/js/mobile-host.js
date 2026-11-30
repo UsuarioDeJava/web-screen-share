@@ -9,7 +9,7 @@
   const bridge = desktop && desktop.mobile;
   const FORWARD = new Set(['chat:message', 'chat:cleared', 'react', 'draw', 'draw:undo', 'draw:clear', 'draw:release', 'ping']);
   const EMITS = new Set(['chat:send', 'react', 'draw', 'draw:release', 'ping']);
-  const clients = new Map(); // id -> { address, peers: Map(chave -> peer), watching: Set }
+  const clients = new Map(); // id -> { address, device, camera (o celular sabe abrir a câmera), peers: Map(chave -> peer), watching: Set }
   let host = null;
   let stateTimer = null;
   let trackTimer = null;
@@ -170,12 +170,67 @@
     await offer(client, peer);
   }
 
+  // ---------- câmera do celular ----------
+  // O PC pede (camera {on, facing}) e oferece rtc "camera" com um vídeo recvonly; o celular
+  // abre a câmera sem perguntar nada e responde com ela. Termina com camera {on:false} (de
+  // qualquer lado) ou com a conexão caindo.
+
+  function cameraEnded(client, error) {
+    const c = clients.get(client);
+    const cam = c && c.cameraSession;
+    if (!cam) return;
+    c.cameraSession = null;
+    closePeer(client, 'camera');
+    clearTimeout(cam.timer);
+    if (!cam.done) { cam.done = true; cam.reject(new Error(error || 'O celular não abriu a câmera.')); }
+    else cam.onEnd(error || null);
+  }
+
+  function phoneCamera(client, { facing = 'user', onEnd = () => {} } = {}) {
+    const c = clients.get(client);
+    if (!c || !c.camera) return Promise.reject(new Error('Esse celular não abre a câmera (atualize o WSS Mobile).'));
+    cameraEnded(client);
+    return new Promise((resolve, reject) => {
+      const cam = { resolve, reject, onEnd, done: false, timer: null };
+      c.cameraSession = cam;
+      const peer = newPeer(client, 'camera');
+      peer.cleanup = () => { if (c.cameraSession === cam) cameraEnded(client, 'A conexão com o celular caiu.'); };
+      const media = new MediaStream();
+      peer.pc.addTransceiver('video', { direction: 'recvonly' });
+      peer.pc.ontrack = (e) => {
+        if (c.cameraSession !== cam || e.track.kind !== 'video') return;
+        media.addTrack(e.track);
+        if (!cam.done) { cam.done = true; clearTimeout(cam.timer); resolve(media); }
+      };
+      cam.timer = setTimeout(() => { if (c.cameraSession === cam) { send(client, { type: 'camera', on: false }); cameraEnded(client, 'O celular não respondeu.'); } }, 15000);
+      send(client, { type: 'camera', on: true, facing: facing === 'environment' ? 'environment' : 'user' });
+      offer(client, peer).catch(() => { if (c.cameraSession === cam) cameraEnded(client, 'Não deu pra conectar a câmera do celular.'); });
+    });
+  }
+
+  function phoneCameraOff(client) {
+    const c = clients.get(client);
+    if (!c || !c.cameraSession) return;
+    const cam = c.cameraSession;
+    cam.onEnd = () => {}; // quem desligou foi o PC
+    send(client, { type: 'camera', on: false });
+    cameraEnded(client);
+  }
+
   // ---------- mensagens do celular ----------
 
   async function onMessage(client, msg) {
     const c = clients.get(client);
     if (!c || !host || !msg) return;
-    if (msg.type === 'hello') { send(client, snapshot()); send(client, { type: 'chat', history: host.chat() }); return; }
+    if (msg.type === 'hello') {
+      // features: o que essa versão do celular sabe fazer (camera: abre a câmera pro PC).
+      c.camera = Array.isArray(msg.features) && msg.features.includes('camera');
+      send(client, snapshot()); send(client, { type: 'chat', history: host.chat() });
+      host.camerasChanged?.();
+      return;
+    }
+    // O celular desligou a câmera (ou não conseguiu abrir: sem permissão, câmera ocupada).
+    if (msg.type === 'camera') { if (msg.on === false) cameraEnded(client, typeof msg.error === 'string' ? msg.error.slice(0, 200) : null); return; }
     if (msg.type === 'watch') return watch(client, msg.stream, msg.on !== false);
     if (msg.type === 'rtc') {
       const peer = c.peers.get(String(msg.id || ''));
@@ -207,13 +262,15 @@
     if (!host || !value) return;
     const { client } = value;
     if (value.type === 'open') {
-      clients.set(client, { address: value.address || '', peers: new Map(), watching: new Set() });
+      clients.set(client, { address: value.address || '', device: value.device || 'Celular', camera: false, cameraSession: null, peers: new Map(), watching: new Set() });
       startTrackTimer();
     } else if (value.type === 'close') {
       const c = clients.get(client);
       if (!c) return;
+      if (c.cameraSession) cameraEnded(client, 'O celular desconectou.');
       for (const key of [...c.peers.keys()]) closePeer(client, key);
       clients.delete(client);
+      host.camerasChanged?.();
       for (const stream of c.watching) releaseWatch(stream);
     } else if (value.type === 'message') {
       onMessage(client, value.msg).catch((err) => console.warn('WSS Mobile:', err));
@@ -248,6 +305,12 @@
       if (!host || !clients.size || stateTimer) return;
       stateTimer = setTimeout(sendState, 150);
     },
+    // Celulares conectados que abrem a câmera: [{ client, device }].
+    cameras() { return [...clients.entries()].filter(([, c]) => c.camera).map(([client, c]) => ({ client, device: c.device })); },
+    // Abre a câmera do celular (sem confirmar nada nele): resolve com o vídeo; onEnd(erro) se
+    // ela parar depois (o celular desligou ou caiu).
+    camera: (client, options) => phoneCamera(client, options),
+    cameraOff: (client) => phoneCameraOff(client),
     // O celular está assistindo esta transmissão (a sala não congela ela na bandeja).
     watching(stream) {
       for (const c of clients.values()) if (c.watching.has(stream)) return true;

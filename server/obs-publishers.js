@@ -1,5 +1,9 @@
 const crypto = require('node:crypto');
 const PATH = /^pub_[a-f0-9]{32}$/;
+// slot: cada pessoa tem uma publicação principal (OBS, captura nativa) e uma da câmera, que
+// ficam no ar ao mesmo tempo.
+const SLOTS = ['main', 'camera'];
+const ownerKey = (userId, slot) => (slot === 'camera' ? `${userId}#camera` : userId);
 function createObsPublishers({ now = Date.now, monotonic = () => performance.now(),
   schedule = setTimeout, cancel = clearTimeout, maxEntries = 1024,
   ttlMs = 8 * 60 * 60 * 1000, reconnectMs = 120000, onChanged = () => {} } = {}) {
@@ -8,7 +12,7 @@ function createObsPublishers({ now = Date.now, monotonic = () => performance.now
   const hash = value => crypto.createHash('sha256').update(value).digest();
   function remove(entry) {
     if (!entry || entries.get(entry.path) !== entry) return;
-    entries.delete(entry.path); owners.delete(entry.ownerId); cancel(entry.timer);
+    entries.delete(entry.path); if (owners.get(entry.ownerKey) === entry) owners.delete(entry.ownerKey); cancel(entry.timer);
     onChanged(entry.path);
   }
   function valid(entry) {
@@ -32,13 +36,15 @@ function createObsPublishers({ now = Date.now, monotonic = () => performance.now
     return typeof token === 'string' && /^[a-f0-9]{64}$/.test(token)
       && crypto.timingSafeEqual(hash(token), entry.digest);
   }
-  function issue({ user, identity = null, principal = null, authorized = () => true, previous = null }) {
+  function issue({ user, identity = null, principal = null, authorized = () => true, previous = null, slot = 'main' }) {
     if (closed || !user || typeof user.id !== 'string' || !authorized()) return { error: 'Entre novamente na sala.' };
-    let entry = owners.get(user.id);
+    if (!SLOTS.includes(slot)) slot = 'main';
+    const key = ownerKey(user.id, slot);
+    let entry = owners.get(key);
     if (!valid(entry)) entry = null;
     if (!entry && previous) {
       const candidate = typeof previous.path === 'string' && PATH.test(previous.path) ? entries.get(previous.path) : null;
-      if (valid(candidate) && candidate.identity === identity && matches(candidate, previous.token)) entry = candidate;
+      if (valid(candidate) && candidate.identity === identity && candidate.slot === slot && matches(candidate, previous.token)) entry = candidate;
     }
     if (!entry) {
       // Varrida apenas ao emitir, sem polling adicional por sessão.
@@ -47,13 +53,13 @@ function createObsPublishers({ now = Date.now, monotonic = () => performance.now
       const wall = now(), mono = monotonic();
       if (!Number.isFinite(wall) || !Number.isFinite(mono)) return { error: 'Relógio indisponível.' };
       const path = 'pub_' + crypto.randomBytes(16).toString('hex'), token = crypto.randomBytes(32).toString('hex');
-      entry = { path, token, digest: hash(token), identity, identityKey: principal || Symbol('OBS publisher'), ownerId: null, name: user.name,
+      entry = { path, token, digest: hash(token), identity, identityKey: principal || Symbol('OBS publisher'), ownerId: null, ownerKey: null, slot, name: user.name,
         wall, mono, expires: wall + ttlMs, deadline: mono + ttlMs, reconnectDeadline: Infinity, authorized };
       entries.set(path, entry);
     }
-    owners.delete(entry.ownerId);
-    entry.ownerId = user.id; entry.name = user.name; entry.authorized = authorized;
-    entry.reconnectDeadline = Infinity; owners.set(user.id, entry); arm(entry); onChanged(entry.path);
+    if (entry.ownerKey && owners.get(entry.ownerKey) === entry) owners.delete(entry.ownerKey);
+    entry.ownerId = user.id; entry.ownerKey = key; entry.name = user.name; entry.authorized = authorized;
+    entry.reconnectDeadline = Infinity; owners.set(key, entry); arm(entry); onChanged(entry.path);
     return { path: entry.path, token: entry.token, expiresAt: entry.expires, url: '/obs-publish/' + entry.path.slice(4) };
   }
   function find(path, authorization) {
@@ -67,13 +73,17 @@ function createObsPublishers({ now = Date.now, monotonic = () => performance.now
     issue,
     identity(path, authorization) { return find(path, authorization)?.identityKey || null; },
     accepts(path, authorization) { return Boolean(find(path, authorization)); },
-    info(path) { const entry = entries.get(path); return valid(entry) ? { ownerId: entry.ownerId, name: entry.name } : null; },
+    info(path) { const entry = entries.get(path); return valid(entry) ? { ownerId: entry.ownerId, name: entry.name, slot: entry.slot } : null; },
+    // Saiu da sala: as duas publicações (a principal e a da câmera) esperam a volta ou acabam.
     detach(ownerId, revoke = false) {
-      const entry = owners.get(ownerId);
-      if (!entry) return;
-      if (revoke) return remove(entry);
-      owners.delete(ownerId); entry.ownerId = null; entry.reconnectDeadline = monotonic() + reconnectMs;
-      arm(entry); onChanged(entry.path);
+      for (const slot of SLOTS) {
+        const key = ownerKey(ownerId, slot);
+        const entry = owners.get(key);
+        if (!entry) continue;
+        if (revoke) { remove(entry); continue; }
+        owners.delete(key); entry.ownerId = null; entry.ownerKey = null; entry.reconnectDeadline = monotonic() + reconnectMs;
+        arm(entry); onChanged(entry.path);
+      }
     },
     close() { closed = true; for (const entry of [...entries.values()]) remove(entry); },
   };

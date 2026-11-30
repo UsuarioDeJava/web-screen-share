@@ -28,6 +28,8 @@
     eyeOff: '<path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="m2 2 20 20"/>',
     pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
     pinOff: '<path d="M12 17v5"/><path d="M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89"/><path d="m2 2 20 20"/><path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11"/>',
+    video: '<path d="m16 13 5.22 3.48a.5.5 0 0 0 .78-.42V7.87a.5.5 0 0 0-.75-.43L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+    chevronDown: '<path d="m6 9 6 6 6-6"/>',
     smile: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
     pip: '<path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2"/>',
@@ -88,6 +90,8 @@
   const CERT_WARNING_DAYS = 30;
   const btnObs = $('btn-obs');
   let localObsEndpoint=null;
+  // A câmera no ar (app do PC): { choice, stream, pc, path, client (celular), starting }.
+  let localCamera = null;
   let obsCredentials = null, obsCredentialRequest = null, obsCredentialOwner = null, obsIdentitySupported = false, obsCredentialGeneration = 0;
   try {
     const raw = sessionStorage.getItem('wss-obs-publication');
@@ -746,6 +750,7 @@
       if(obsIdentitySupported && desktop?.obsLocal) configureLocalObs().catch(e=>showToast('Entrada OBS local indisponível: '+e.message));
       loadChat(res.chat || []);
       window.WssMobileHost?.room(true); // WSS Mobile: a porta do celular abre com o app na sala
+      renderCamera();
       if (voice.joined) {
         for (const u of users.values()) {
           if (u.id === me.id || !u.voice) continue;
@@ -794,6 +799,7 @@
 
   function leaveRoomLocally() {
     window.WssMobileHost?.room(false);
+    stopCamera?.();
     reporting.left();localObsEndpoint=null;desktop?.obsLocal?.(null).catch(()=>{});
     stopRelayProbe?.(); stopRelayProbe = null;
     obsCredentialGeneration++; obsCredentialOwner = null;
@@ -2888,7 +2894,9 @@
     setStatus(s, 'Conectando…', true);
     const attempt = s.attempt;
     if (s.kind === 'obs') {
-      if (s.mine && desktop?.obsDirect) startLocalPreview(s);
+      // A própria câmera: a prévia vem direto dela (sem passar pelo repasse nem pelo servidor).
+      if (s.mine && localCamera?.stream && localCamera.path && s.id === `obs:${localCamera.path}`) showOwnCamera(s);
+      else if (s.mine && desktop?.obsDirect) startLocalPreview(s);
       else { startWhep(s); obsRoutes.watch(s); }
     }
     s.decoderCapabilities = codecProbe.rtp('decode');
@@ -4295,9 +4303,7 @@
     sounds.unlock();
     let stream = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
+      stream = await getMic();
     } catch (err) {
       if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
         voice.joining = false;
@@ -4820,7 +4826,7 @@
   function myObsStreamId() {
     if (!me) return null;
     for (const u of users.values()) {
-      if (u.kind === 'obs' && u.ownerId === me.id) return u.id;
+      if (u.kind === 'obs' && u.ownerId === me.id && u.source !== 'camera') return u.id; // a câmera não é a "minha transmissão" (controle, marcações)
     }
     return null;
   }
@@ -7011,6 +7017,223 @@
       playVideo(s);renderAudio(s);setStatus(s,'');startVideoHealth(s,r.pc);
     },fallback:requestWatch});
 
+  // ---------- câmera e microfone ----------
+  // Microfone: a escolha fica salva (wss-voice-mic) e vale ao entrar na voz; trocar com a voz
+  // ligada troca na hora pra todo mundo. Câmera (só no app do PC): a do computador ou a do
+  // celular conectado pelo WSS Mobile; vai pra sala numa publicação só dela (a tela
+  // continua na outra), pelo repasse do app.
+  const mediaDialog = $('media-dialog');
+  const micSelect = $('mic-select');
+  const cameraSelect = $('camera-select');
+  const cameraToggle = $('camera-toggle');
+  const cameraStatus = $('camera-status');
+  const btnCamera = $('btn-camera');
+  const cameraAvailable = Boolean(desktop?.camera);
+  let micDevice = '';
+  let cameraCredentials = null;
+  try { micDevice = localStorage.getItem('wss-voice-mic') || ''; } catch {}
+
+  const micConstraints = (deviceId = micDevice) => ({ echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+    ...(deviceId ? { deviceId: { exact: deviceId } } : {}) });
+  // O microfone escolhido; se ele sumiu (desplugou), o padrão do sistema.
+  async function getMic() {
+    try { return await navigator.mediaDevices.getUserMedia({ audio: micConstraints() }); } catch (err) {
+      if (!micDevice || (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError'))) throw err;
+      return navigator.mediaDevices.getUserMedia({ audio: micConstraints('') });
+    }
+  }
+
+  // Os aparelhos de um tipo. Sem nome (o navegador só mostra depois de liberar), pede uma vez.
+  async function listDevices(kind) {
+    const read = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === kind && !['default', 'communications'].includes(d.deviceId));
+    let list = [];
+    try { list = await read(); } catch { return []; }
+    if (list.length && list.every((d) => !d.label)) {
+      try {
+        const probe = await navigator.mediaDevices.getUserMedia(kind === 'audioinput' ? { audio: true } : { video: true });
+        probe.getTracks().forEach((t) => t.stop());
+        list = await read();
+      } catch {}
+    }
+    return list;
+  }
+
+  async function fillMicSelect() {
+    const list = await listDevices('audioinput');
+    micSelect.replaceChildren(new Option('Padrão do sistema', ''), ...list.map((d, i) => new Option(d.label || `Microfone ${i + 1}`, d.deviceId)));
+    micSelect.value = list.some((d) => d.deviceId === micDevice) ? micDevice : '';
+  }
+
+  // Troca o microfone com a voz ligada: as outras pessoas passam a ouvir o novo na hora.
+  async function switchMic(deviceId) {
+    micDevice = deviceId;
+    try { localStorage.setItem('wss-voice-mic', deviceId); } catch {}
+    if (!voice.joined) return;
+    let stream;
+    try { stream = await getMic(); } catch { showToast('Não deu pra abrir esse microfone.'); return; }
+    if (!voice.joined) { stream.getTracks().forEach((t) => t.stop()); return; }
+    // Voz no celular (WSS Mobile): troca o do PC guardado; volta quando o celular soltar.
+    if (voice.ownStream) {
+      voice.ownStream.getTracks().forEach((t) => t.stop());
+      voice.ownStream = stream;
+      return;
+    }
+    const old = voice.stream;
+    voice.stream = stream;
+    if (voice.noMic) { voice.noMic = false; voice.muted = false; }
+    const input = micTrack();
+    for (const peer of voicePeers.values()) {
+      const sender = peer.pc.getSenders().find((x) => !x.track || x.track.kind === 'audio');
+      if (sender) sender.replaceTrack(input).catch(() => {});
+    }
+    applyMic(); startMeter(); sendVoiceState();
+    if (old) old.getTracks().forEach((t) => t.stop());
+    renderUsers();
+  }
+  micSelect.addEventListener('change', () => switchMic(micSelect.value));
+
+  // Câmeras: as do PC (pc:<id>) e, com o WSS Mobile conectado, a do celular, de frente ou
+  // de trás (phone:<conexão>:user|environment).
+  async function fillCameraSelect() {
+    if (!cameraAvailable) return;
+    const current = localCamera ? localCamera.choice : cameraSelect.value;
+    let saved = '';
+    try { saved = localStorage.getItem('wss-camera') || ''; } catch {}
+    const list = await listDevices('videoinput');
+    const options = list.map((d, i) => new Option(d.label || `Câmera ${i + 1}`, `pc:${d.deviceId}`));
+    for (const phone of window.WssMobileHost?.cameras?.() || []) {
+      options.push(new Option(`Celular · ${phone.device} (frente)`, `phone:${phone.client}:user`));
+      options.push(new Option(`Celular · ${phone.device} (trás)`, `phone:${phone.client}:environment`));
+    }
+    if (!options.length) options.push(new Option('Nenhuma câmera encontrada', ''));
+    cameraSelect.replaceChildren(...options);
+    const values = options.map((o) => o.value);
+    // A do celular é lembrada pelo nome do aparelho (a conexão muda a cada vez).
+    const savedPhone = /^phone:[^:]+:(.+)$/.exec(saved);
+    const match = values.includes(current) ? current : values.includes(saved) ? saved
+      : savedPhone ? values.find((v) => v.startsWith('phone:') && v.endsWith(`:${savedPhone[1]}`)) : null;
+    cameraSelect.value = match || values[0];
+    renderCamera();
+  }
+  cameraSelect.addEventListener('change', () => { try { localStorage.setItem('wss-camera', cameraSelect.value); } catch {} renderCamera(); });
+
+  function renderCamera() {
+    btnCamera.hidden = !cameraAvailable;
+    const on = Boolean(localCamera);
+    btnCamera.classList.toggle('active', on && !localCamera.starting);
+    const label = on ? (localCamera.starting ? 'Ligando a câmera…' : 'Câmera ligada') : 'Câmera';
+    btnCamera.replaceChildren(icon('video'), el('span', 'btn-label', 'Câmera'));
+    btnCamera.title = label;
+    btnCamera.setAttribute('aria-label', label);
+    btnCamera.disabled = !me;
+    cameraToggle.textContent = on ? (localCamera.starting ? 'Ligando…' : 'Desligar câmera') : 'Ligar câmera';
+    cameraToggle.disabled = !me || (on && localCamera.starting) || (!on && !cameraSelect.value);
+    cameraToggle.className = on ? 'btn btn-danger' : 'btn btn-primary';
+    cameraSelect.disabled = on;
+    window.WssMobileHost?.changed();
+  }
+  renderCamera();
+
+  async function openMediaDialog() {
+    $('camera-section').hidden = !cameraAvailable;
+    if (!mediaDialog.open) mediaDialog.showModal();
+    cameraStatus.textContent = '';
+    await Promise.all([fillMicSelect(), fillCameraSelect()]);
+  }
+  btnCamera.addEventListener('click', openMediaDialog);
+  $('btn-voice-devices').replaceChildren(icon('chevronDown'));
+  $('btn-voice-devices').addEventListener('click', openMediaDialog);
+  mediaDialog.addEventListener('click', (event) => { if (event.target === mediaDialog) mediaDialog.close(); });
+  cameraToggle.addEventListener('click', () => { if (localCamera) stopCamera(); else startCamera(cameraSelect.value); });
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (mediaDialog.open) { fillMicSelect(); fillCameraSelect(); } });
+
+  function showOwnCamera(s) {
+    s.tile.dataset.obsRoute = 'local';
+    s.video.srcObject = localCamera.stream;
+    playVideo(s);
+    setStatus(s, '');
+  }
+
+  async function startCamera(choice) {
+    if (!cameraAvailable || !me || !choice) return;
+    if (localCamera) await stopCamera();
+    const state = { choice, stream: null, pc: null, path: null, client: null, starting: true };
+    localCamera = state;
+    cameraStatus.textContent = '';
+    renderCamera();
+    const fail = (text) => {
+      if (localCamera !== state) return;
+      stopCamera();
+      cameraStatus.textContent = text;
+      showToast(text);
+    };
+    try {
+      let stream;
+      if (choice.startsWith('pc:')) {
+        const id = choice.slice(3);
+        stream = await navigator.mediaDevices.getUserMedia({ video: { ...(id ? { deviceId: { exact: id } } : {}),
+          width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } });
+      } else {
+        const [, client, facing] = choice.split(':');
+        state.client = client;
+        stream = await window.WssMobileHost.camera(client, { facing, onEnd: (error) => fail(error ? `Câmera do celular: ${error}` : 'A câmera do celular desligou.') });
+      }
+      if (localCamera !== state) { stream.getTracks().forEach((t) => t.stop()); return; }
+      state.stream = stream;
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => fail('A câmera desligou.'));
+      await publishCamera(state);
+      if (localCamera !== state) return;
+      state.starting = false;
+      renderCamera();
+      mediaDialog.close();
+      // A câmera já está na sala: se o tile apareceu antes, mostra a prévia dela agora.
+      const tile = streams.get(`obs:${state.path}`);
+      if (tile && tile.watching) requestWatch(tile);
+    } catch (err) {
+      const name = err && err.name;
+      fail(name === 'NotAllowedError' ? 'O app não liberou a câmera.' : name === 'NotReadableError' ? 'A câmera está sendo usada por outro programa.'
+        : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'Não achei essa câmera.' : (err && err.message) || 'Não deu pra ligar a câmera.');
+    }
+  }
+
+  // Manda a câmera pro repasse do app (H.264, como o OBS), que publica na sala.
+  async function publishCamera(state) {
+    const creds = await new Promise((resolve) => socket.emit('obs:camera-credentials', cameraCredentials, resolve));
+    if (!creds || creds.error) throw new Error((creds && creds.error) || 'O servidor não liberou a câmera.');
+    if (localCamera !== state) return;
+    cameraCredentials = creds;
+    state.path = creds.path;
+    const pc = state.pc = new RTCPeerConnection({ iceServers: [] });
+    const track = state.stream.getVideoTracks()[0];
+    const transceiver = pc.addTransceiver(track, { direction: 'sendonly', streams: [state.stream], sendEncodings: [{ maxBitrate: 2_500_000, maxFramerate: 30 }] });
+    const codecs = RTCRtpSender.getCapabilities?.('video')?.codecs || [];
+    const h264 = codecs.filter((c) => /h264/i.test(c.mimeType) && /packetization-mode=1/.test(c.sdpFmtpLine || ''));
+    if (h264.length && transceiver.setCodecPreferences) transceiver.setCodecPreferences(h264);
+    await pc.setLocalDescription(await pc.createOffer());
+    await iceGatheringDone(pc, 2500);
+    if (localCamera !== state) return;
+    const answer = await desktop.camera.publish({ path: creds.path, token: creds.token, expiresAt: creds.expiresAt - serverOffset, sdp: pc.localDescription.sdp });
+    if (localCamera !== state) return;
+    await pc.setRemoteDescription({ type: 'answer', sdp: answer });
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed' && localCamera === state) {
+        stopCamera();
+        showToast('A câmera perdeu a conexão com o app.');
+      }
+    };
+  }
+
+  async function stopCamera() {
+    const state = localCamera;
+    if (!state) return;
+    localCamera = null;
+    try { state.pc?.close(); } catch {}
+    state.stream?.getTracks().forEach((t) => t.stop());
+    if (state.client) window.WssMobileHost?.cameraOff(state.client);
+    renderCamera();
+    await desktop?.camera?.stop().catch(() => {});
+  }
+
   // WSS Mobile (só no app do PC): o celular pareado vira uma tela a mais desta sessão
   // (mobile-host.js). Aqui, o acesso ao que a sala guarda e ao que ela faz.
   window.WssMobileHost?.attach({
@@ -7024,6 +7247,8 @@
         ...[...streams.values()].map((s) => ({ id: s.id, name: s.name, kind: s.kind, source: users.get(s.id)?.source || null, mine: s.mine, watching: s.watching })),
       ],
       voice: { joined: voice.joined, joining: voice.joining, muted: voice.muted, deafened: voice.deafened, noMic: voice.noMic, phone: voice.phone },
+      // A câmera do PC no ar; phone: a conexão do celular, quando é a câmera dele.
+      camera: { on: Boolean(localCamera && !localCamera.starting), phone: (localCamera && localCamera.client) || null },
       reactions: REACTIONS,
     }),
     chat: () => mobileChat,
@@ -7049,6 +7274,8 @@
       ack({});
     },
     onSocket: (fn) => socket.onAny(fn),
+    // Celular com câmera conectou ou saiu: a lista de câmeras atualiza.
+    camerasChanged: () => { if (mediaDialog.open) fillCameraSelect(); },
     voice: {
       join: () => joinVoice(),
       leave: () => leaveVoice(),

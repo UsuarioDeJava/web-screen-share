@@ -328,7 +328,7 @@ function createMainWindow() {
   });
   webContents.on('did-start-navigation', (details) => {
     if (!details.isMainFrame || details.isSameDocument) return;
-    gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();
+    gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();cameraRelay.stop();
     gamePage = false; nativeFallback = null;
     lastInputBatch.delete(webContents);
     updates.pageGone();
@@ -340,7 +340,7 @@ function createMainWindow() {
     if (borderlessFullscreen) borderlessFullscreen.exit();
     setKeyCapture(false); // a sala vai recarregar: o teclado volta a ser seu
   });
-  webContents.on('render-process-gone', () => { gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close(); setKeyCapture(false); setController(null); });
+  webContents.on('render-process-gone', () => { gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();cameraRelay.stop(); setKeyCapture(false); setController(null); });
   webContents.on('did-fail-load', (event, code, description, url, isMainFrame) => {
     if (!isMainFrame || code === -3 || !isServerUrl(url)) return; // -3: carregamento interrompido
     serverLoadFailed = true;
@@ -422,7 +422,7 @@ function createMainWindow() {
     saveConfig();
   });
   mainWindow.on('closed', () => {
-    gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();
+    gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();cameraRelay.stop();
     if (settingsPanel) settingsPanel.close();
     mainWindow = null;
     borderlessFullscreen = null;
@@ -621,7 +621,7 @@ ipcMain.on('desktop:game-capture-ready',(event)=>{if(fromServer(event))gamePage=
 ipcMain.on('desktop:game-capture-stop',(event,token)=>{if(fromServer(event))gameCapture.stop(String(token||''));});
 ipcMain.handle('desktop:obs-local',async(event,value)=>{
   if(!fromServer(event))throw Error('Origem não autorizada.');
-  if(!value){gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();return null;}
+  if(!value){gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();cameraRelay.stop();return null;}
   const publication=obsPublication(value);
   const crypto=require('node:crypto');
   if(!config.obsLocalSecret){config.obsLocalSecret=crypto.randomBytes(32).toString('hex');saveConfig();}
@@ -629,6 +629,33 @@ ipcMain.handle('desktop:obs-local',async(event,value)=>{
   const endpoint=await obsLocal.configure({...publication,localToken});
   cameraLocal.room(true);
   return endpoint;
+});
+// Câmera (a do PC ou a do celular, pelo WSS Mobile): um repasse só dela, numa publicação
+// separada da tela (as duas ficam no ar juntas). A sala manda a oferta WebRTC com a câmera;
+// o repasse responde e publica na sala com a etiqueta "Câmera".
+const cameraRelay=require('./obs-local').createObsLocal({
+  fetch:(url,options)=>mainWindow.webContents.session.fetch(url,options),
+  port:0,
+  onWarning:(value)=>{
+    if(value.type==='loss')log('stream',`Câmera: ${value.percent}% do vídeo se perde até o servidor. Falta banda nesse caminho.`,'warn');
+    toPage('desktop:obs-warning',{...value,source:'camera'});
+  },
+});
+ipcMain.handle('desktop:camera-publish',async(event,value)=>{
+  if(!fromServer(event))throw Error('Origem não autorizada.');
+  if(!value || typeof value.sdp!=='string' || value.sdp.length>65536)throw Error('Oferta inválida.');
+  const publication=obsPublication(value);
+  cameraRelay.stop();
+  await cameraRelay.configure({...publication,localToken:require('node:crypto').randomBytes(32).toString('hex')});
+  const started=await cameraRelay.start(value.sdp,{});
+  if(!started)throw Error('A câmera já está no ar.');
+  log('stream','Câmera no ar.','info');
+  return started.answer;
+});
+ipcMain.handle('desktop:camera-stop',(event)=>{
+  if(!fromServer(event))throw Error('Origem não autorizada.');
+  cameraRelay.stop();
+  return true;
 });
 ipcMain.handle('desktop:obs-direct',(event,value)=>{
   if(!fromServer(event))throw Error('Origem não autorizada.');
@@ -1817,7 +1844,7 @@ if (!app.requestSingleInstanceLock()) {
 
   let inputQuitReady = false;
   app.on('before-quit', event => {
-    gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();
+    gameCapture.stop();obsLocal.stop();cameraLocal.close();mobileLocal.close();cameraRelay.stop();
     if (process.platform !== 'linux' || !input?.settled || inputQuitReady) return;
     event.preventDefault();
     inputQuitting = true;
