@@ -1055,9 +1055,114 @@
   narrowTopbar.addEventListener('change', () => placeNowPlaying());
   new ResizeObserver(() => { if (nowPlayingPlace === 'top') placeNowPlaying(false); }).observe(topbarEl);
   new ResizeObserver(() => { if (nowPlayingPlace === 'top') placeNowPlaying(false); }).observe(topbarEl.querySelector('.topbar-actions'));
-  placeNowPlaying();
   const safeCover = (url) => (typeof url === 'string' && /^(https:\/\/[^\s"'<>\\()]{1,2000}|\/bot-cover\/[0-9a-f]{32})$/.test(url) ? url : null);
   const clockText = (s) => { const t = Math.max(0, Math.floor(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  // O progresso em ondas (no jeito da One UI): três camadas coloridas, cada uma com o seu
+  // ritmo, mais altas perto da bolinha e baixinhas no começo. Pausado, elas abaixam até
+  // virar linha (e o desenho para). Só desenha com o banner na tela.
+  const npWave = (() => {
+    const canvas = $('np-wave');
+    const ctx = canvas.getContext('2d');
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const api = { progress: () => 0, playing: false, start, stop };
+    let frame = 0, amp = 0, last = 0, t = 0;
+    const color = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+    const rgba = (rgb, a) => `rgb(${rgb} / ${a})`;
+    const LAYERS = [
+      { color: '--violet-rgb', fb: '122 92 255', len: 70, speed: 1.1, phase: 0, height: 1 },
+      { color: '--accent-2-rgb', fb: '47 194 255', len: 47, speed: -1.5, phase: 2.1, height: 0.8 },
+      { color: '--live-rgb', fb: '255 59 92', len: 95, speed: 0.8, phase: 4.2, height: 0.9 },
+    ];
+    function draw(now) {
+      frame = 0;
+      if (nowPlayingEl.hidden || !canvas.isConnected) return;
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+      last = now;
+      if (!still.matches) t += dt;
+      const target = api.playing ? 1 : 0;
+      amp += (target - amp) * Math.min(1, dt * 4);
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) { if (api.playing) frame = requestAnimationFrame(draw); return; }
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const r = h >= 20 ? 5.5 : 4.5; // a bolinha
+      const pad = r + 2;
+      const base = h - r - 1.5; // a linha fica embaixo; as ondas sobem dela
+      const x0 = pad, x1 = w - pad;
+      const px = x0 + (x1 - x0) * api.progress();
+      const maxH = base - 1; // até onde as ondas podem subir
+      // O resto (o que falta tocar).
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgb(255 255 255 / 0.22)';
+      ctx.beginPath(); ctx.moveTo(px, base); ctx.lineTo(x1, base); ctx.stroke();
+      if (px > x0 + 1) {
+        const span = px - x0;
+        if (amp > 0.01) {
+          ctx.globalCompositeOperation = 'lighter';
+          for (const layer of LAYERS) {
+            const rgb = color(layer.color, layer.fb);
+            const grad = ctx.createLinearGradient(0, base - maxH, 0, base);
+            grad.addColorStop(0, rgba(rgb, 1));
+            grad.addColorStop(1, rgba(rgb, 0.35));
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(x0, base);
+            for (let x = x0; x <= px; x += 1.5) {
+              const p = (x - x0) / span; // 0 no começo, 1 na bolinha
+              // Ficam nos ~220 px antes da bolinha (qualquer largura): sobem devagar e caem
+              // rápido nela (o pico fica logo antes).
+              const d = px - x, reach = Math.min(220, span);
+              const env = Math.pow(Math.max(0, 1 - d / reach), 1.2) * Math.min(1, d / 10 + 0.15) * Math.min(1, span / 60);
+              const wave = Math.pow(0.5 + 0.5 * Math.sin((x / layer.len) * Math.PI * 2 + t * layer.speed * 3 + layer.phase), 1.4);
+              const wobble = 0.8 + 0.2 * Math.sin(t * layer.speed * 1.3 + layer.phase * 2 + p * 4);
+              ctx.lineTo(x, base - maxH * amp * env * layer.height * (0.35 + 0.65 * wave) * wobble);
+            }
+            ctx.lineTo(px, base);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.globalCompositeOperation = 'source-over';
+        }
+        // A linha do que já tocou, por cima das ondas.
+        const line = ctx.createLinearGradient(x0, 0, px, 0);
+        line.addColorStop(0, rgba(color('--accent-2-rgb', '47 194 255'), 0.9));
+        line.addColorStop(1, 'rgb(255 255 255 / 0.95)');
+        ctx.strokeStyle = line;
+        ctx.beginPath(); ctx.moveTo(x0, base); ctx.lineTo(px, base); ctx.stroke();
+      }
+      // A bolinha, com brilho.
+      const dot = color('--accent-rgb', '91 108 255');
+      ctx.shadowColor = rgba(dot, 0.9);
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = rgba(dot, 1);
+      ctx.beginPath(); ctx.arc(px, base, r, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#fff';
+      ctx.beginPath(); ctx.arc(px, base, r - 0.9, 0, Math.PI * 2); ctx.stroke();
+      // Tocando: anima sempre. Pausado: até as ondas baixarem; depois, só redesenha a cada
+      // segundo (se mudar de tamanho ou de posição).
+      if (api.playing || amp > 0.01) frame = requestAnimationFrame(draw);
+    }
+    function start() {
+      if (!frame) { last = 0; frame = requestAnimationFrame(draw); }
+    }
+    function stop() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    new ResizeObserver(() => { if (!nowPlayingEl.hidden) start(); }).observe(canvas);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !nowPlayingEl.hidden) start(); });
+    return api;
+  })();
+
+  placeNowPlaying();
   function renderNowPlaying() {
     let bot = null;
     for (const u of users.values()) if (u.bot && u.nowPlaying && (!bot || u.voice)) bot = u;
@@ -1065,7 +1170,7 @@
     clearInterval(nowPlayingTimer);
     nowPlayingTimer = null;
     nowPlayingEl.hidden = !np;
-    if (!np) return;
+    if (!np) { npWave.stop(); return; }
     $('np-title').textContent = np.title;
     $('np-artist').textContent = np.artist || bot.name;
     const cover = safeCover(np.cover);
@@ -1080,8 +1185,14 @@
       const elapsed = np.paused ? np.position : np.position + Math.max(0, (Date.now() + serverOffset - np.at) / 1000);
       const pos = np.duration ? Math.min(np.duration, elapsed) : elapsed;
       $('np-time').textContent = np.duration ? `${clockText(pos)} / ${clockText(np.duration)}` : clockText(pos);
-      nowPlayingEl.style.setProperty('--np-pct', np.duration ? `${(pos / np.duration) * 100}%` : '0%');
     };
+    npWave.progress = () => {
+      if (!np.duration) return 0;
+      const elapsed = np.paused ? np.position : np.position + Math.max(0, (Date.now() + serverOffset - np.at) / 1000);
+      return Math.min(1, elapsed / np.duration);
+    };
+    npWave.playing = !np.paused;
+    npWave.start();
     tick();
     if (!np.paused) nowPlayingTimer = setInterval(tick, 1000);
     if (nowPlayingAt === 'top' && !nowPlayingFits()) placeNowPlaying();
