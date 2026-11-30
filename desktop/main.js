@@ -766,6 +766,29 @@ ipcMain.on('picker:choose', (event, choice) => {
     gameCapture: game, native: game || nativeOffered(), exePath: game ? picker.games.get(hwnd)?.path || null : null });
 });
 
+// A engrenagem do seletor: abre o "Perfil e qualidade da transmissão" da sala (pelo botão
+// dela, que fica escondido no app) e espera fechar.
+const OPEN_CAPTURE_SETTINGS = `new Promise((resolve) => {
+  const dialog = document.getElementById('capture-dialog');
+  const button = document.getElementById('btn-capture-settings');
+  if (!dialog || !button || dialog.open) return resolve(false);
+  dialog.addEventListener('close', () => resolve(true), { once: true });
+  button.click();
+  if (!dialog.open) resolve(false);
+})`;
+ipcMain.handle('picker:settings', async (event) => {
+  if (!picker || event.sender !== picker.win.webContents || !mainWindow || mainWindow.isDestroyed()) return false;
+  const current = picker;
+  current.win.hide();
+  try {
+    return await mainWindow.webContents.executeJavaScript(OPEN_CAPTURE_SETTINGS, true);
+  } catch {
+    return false;
+  } finally {
+    if (picker === current && !current.win.isDestroyed()) { current.win.show(); current.win.focus(); }
+  }
+});
+
 ipcMain.on('picker:cancel', (event) => {
   if (picker && event.sender === picker.win.webContents) picker.finish(null);
 });

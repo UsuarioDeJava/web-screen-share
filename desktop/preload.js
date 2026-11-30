@@ -116,6 +116,9 @@ if (receiverPage) {
   contextBridge.exposeInMainWorld('wssDesktop', {
     version: ipcRenderer.sendSync('desktop:version'),
     platform: process.platform,
+    // O perfil e a qualidade da transmissão abrem pela engrenagem do seletor de telas (a sala
+    // esconde o botão "Transmissão" de cima).
+    pickerSettings: true,
     obsLocal: value=>ipcRenderer.invoke('desktop:obs-local',value),
     obsDirect: value=>ipcRenderer.invoke('desktop:obs-direct',value),
     onObsWarning: (callback) => ipcRenderer.on('desktop:obs-warning', (_event, value) => callback(value)),

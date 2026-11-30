@@ -10,6 +10,10 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 - A **instalação** (pelo Setup ou atualizando pelo app) mostra a mesma janela de início do
   app, no lugar da janela padrão do instalador.
 - Corrigido: escolher **Faixa embaixo das transmissões** no app dava "Configuração inválida".
+- O botão do **Chat** foi pra lista de pessoas, na linha "Na sala" (no celular continua em
+  cima).
+- O **perfil e a qualidade da transmissão** saíram da barra de cima: no app, abrem pela
+  engrenagem do seletor de telas; no navegador, ficam no ícone ao lado de Compartilhar tela.
 
 ## 3.5.4 — 2026-11-30
 

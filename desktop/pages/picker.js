@@ -190,3 +190,10 @@ document.addEventListener('keydown', (event) => {
   render();
   refresh();
 })();
+
+// A engrenagem: o perfil e a qualidade da transmissão (o seletor volta quando fechar).
+const settingsBtn = document.getElementById('settings');
+settingsBtn.addEventListener('click', async () => {
+  settingsBtn.disabled = true;
+  try { await window.picker.settings(); } finally { settingsBtn.disabled = false; }
+});

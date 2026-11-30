@@ -1509,6 +1509,9 @@
     try { captureCodecEstimates = await codecProbe.probe('encode', Video.profiles[captureOptions.profile]); }
     finally { captureProbePending = false; renderShareButton(); }
   });
+  // No app, o perfil e a qualidade abrem pela engrenagem do seletor de telas; no navegador
+  // (o seletor é o dele), fica só o ícone ao lado de Compartilhar tela.
+  $('btn-capture-settings').classList.toggle('capture-settings-in-picker', Boolean(window.wssDesktop?.pickerSettings));
   $('btn-capture-settings').addEventListener('click', () => {
     captureDialog.showModal(); renderCaptureSettings();
     desktop?.mediaCapabilities?.().then(info => { captureHardware = info; renderCaptureSettings(); }).catch(() => {});
@@ -3005,6 +3008,17 @@
   }
   renderSidebarPin();
   btnSidebarPin.addEventListener('click', () => setSidebarDocked(!sidebarDocked, true));
+
+  // O Chat fica na linha "Na sala" da lista (no computador); no celular a lista vira a faixa
+  // de cima, e ele volta pra barra de cima.
+  const chatHome = { parent: btnChat.parentElement, next: btnChat.nextElementSibling };
+  function placeChatButton() {
+    if (desktopLayout.matches) $('sidebar-section').append(btnChat);
+    else chatHome.parent.insertBefore(btnChat, chatHome.next);
+    btnChat.classList.toggle('chat-btn-side', desktopLayout.matches);
+  }
+  desktopLayout.addEventListener('change', placeChatButton);
+  placeChatButton();
 
   // Largura da lista: arrastando a borda direita dela (vale fixada e flutuando).
   const SIDEBAR_WIDTH = { min: 200, max: 480, base: 248 };

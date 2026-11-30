@@ -10,4 +10,7 @@ contextBridge.exposeInMainWorld('picker', {
   // "É jogo" / "Não é jogo" num cartão de janela.
   markGame: (id, game) => ipcRenderer.invoke('picker:mark-game', { id: String(id), game: Boolean(game) }),
   cancel: () => ipcRenderer.send('picker:cancel'),
+  // A engrenagem: o perfil e a qualidade da transmissão (o diálogo da sala). O seletor some
+  // enquanto ele estiver aberto e volta quando fechar.
+  settings: () => ipcRenderer.invoke('picker:settings'),
 });
