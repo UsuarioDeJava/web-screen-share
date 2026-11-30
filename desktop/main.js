@@ -615,22 +615,31 @@ function pickSource(options = {}) {
     return Promise.resolve(null);
   }
   return new Promise((resolve) => {
+    // Um popup por cima da sala (como os diálogos dela): sem moldura, transparente, cobrindo a
+    // área da janela; o fundo escurecido e o cartão vêm do picker.css.
+    const bounds = mainWindow && !mainWindow.isDestroyed() ? mainWindow.getContentBounds() : null;
     const win = new BrowserWindow({
       parent: mainWindow,
       modal: true,
-      width: 880,
-      height: 640,
-      minWidth: 560,
-      minHeight: 440,
+      ...(bounds || { width: 880, height: 640 }),
+      frame: false,
+      transparent: true,
+      hasShadow: false,
+      resizable: false,
+      movable: false,
+      skipTaskbar: true,
       show: false,
       title: 'Escolha o que compartilhar',
       icon: ICON,
-      backgroundColor: '#0b0d15',
-      autoHideMenuBar: true,
+      backgroundColor: '#00000000',
       minimizable: false,
       maximizable: false,
       webPreferences: { preload: path.join(__dirname, 'picker-preload.js'), contextIsolation: true, sandbox: true },
     });
+    // A sala mudou de tamanho ou de lugar (maximizar, Win+setas): o popup vai junto.
+    const follow = () => { if (!win.isDestroyed() && mainWindow && !mainWindow.isDestroyed()) win.setBounds(mainWindow.getContentBounds()); };
+    if (bounds) for (const name of ['resize', 'move', 'maximize', 'unmaximize']) mainWindow.on(name, follow);
+    win.on('closed', () => { if (mainWindow && !mainWindow.isDestroyed()) for (const name of ['resize', 'move', 'maximize', 'unmaximize']) mainWindow.removeListener(name, follow); });
     let done = false;
     const finish = (result) => {
       if (done) return;

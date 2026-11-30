@@ -8,11 +8,15 @@
   <link rel="stylesheet" href="picker.css" />
 </head>
 <body>
-  <main class="picker">
+  <div id="backdrop" class="backdrop"></div>
+  <main class="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
     <header class="head">
-      <h1>Escolha o que compartilhar</h1>
+      <h1 id="picker-title">Escolha o que compartilhar</h1>
       <button id="settings" class="icon-btn" type="button" title="Perfil e qualidade da transmissão" aria-label="Perfil e qualidade da transmissão">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+      </button>
+      <button id="close" class="icon-btn icon-close" type="button" title="Fechar" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
       </button>
     </header>
     <div id="list" class="list" aria-label="Opções">

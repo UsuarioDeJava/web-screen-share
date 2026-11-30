@@ -1447,7 +1447,9 @@
           if (field.type === 'checkbox') field.checked = captureOptions[key]; else field.value = captureOptions[key];
         }
       }
-      captureFields.profile.disabled = captureFields.codec.disabled = Boolean(localStream || capturePending || captureProbePending);
+      // Escolhendo a tela (o seletor aberto), ainda dá pra mudar: vale o que estiver na hora
+      // de compartilhar.
+      captureFields.profile.disabled = captureFields.codec.disabled = Boolean(localStream || captureProbePending);
       $('capture-probe').disabled = Boolean(localStream || capturePending || captureProbePending);
     }
     if (!captureDialog.open) return;
@@ -1492,7 +1494,7 @@
     const next = Video.normalize({ profile: captureFields.profile.value, priority: captureFields.priority.value,
       codec: captureFields.codec.value, uploadMbps: Number(captureFields.uploadMbps.value),
       adaptive: captureFields.adaptive.checked, preview: captureFields.preview.checked });
-    if (localStream || capturePending) { next.profile = captureOptions.profile; next.codec = captureOptions.codec; }
+    if (localStream) { next.profile = captureOptions.profile; next.codec = captureOptions.codec; }
     if (next.profile !== captureOptions.profile) captureCodecEstimates = null;
     captureOptions = next;
     if (!next.adaptive) gpuCapacity.reset();
@@ -1575,7 +1577,7 @@
     }
     capturePending = true;
     const attempt = ++captureAttempt, owner = me.id;
-    const options = { ...captureOptions };
+    let options = { ...captureOptions };
     renderShareButton();
     let stream;
     try {
@@ -1590,6 +1592,7 @@
       });
       const track = stream.getVideoTracks()[0];
       if (!track) throw new Error('A fonte escolhida não forneceu vídeo.');
+      options = { ...captureOptions }; // mudou o perfil com o seletor aberto (engrenagem): vale o novo
       track.contentHint = options.priority === 'auto' ? Video.profiles[options.profile].hint : options.priority;
       // Restrições max/exact não são permitidas na chamada inicial getDisplayMedia.
       // Depois da escolha, tenta limitar a captura; o sender também aplica os tetos.

@@ -5,6 +5,15 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.5.6 — 2026-11-30
+
+- A **janela da instalação** mostra o progresso de verdade, e o ícone fica parado (antes
+  tremia).
+- O **seletor de telas** do app virou um popup por cima da sala, como os outros diálogos, no
+  lugar de uma janela separada.
+- Com o seletor aberto, o **perfil e a qualidade** (pela engrenagem) não ficam mais bloqueados:
+  vale o que estiver escolhido na hora de compartilhar.
+
 ## 3.5.5 — 2026-11-30
 
 - A **instalação** (pelo Setup ou atualizando pelo app) mostra a mesma janela de início do

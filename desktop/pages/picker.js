@@ -197,3 +197,7 @@ settingsBtn.addEventListener('click', async () => {
   settingsBtn.disabled = true;
   try { await window.picker.settings(); } finally { settingsBtn.disabled = false; }
 });
+
+// Fechar: o × e um clique fora do cartão (como os diálogos da sala).
+document.getElementById('close').addEventListener('click', () => window.picker.cancel());
+document.getElementById('backdrop').addEventListener('click', () => window.picker.cancel());
