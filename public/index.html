@@ -132,23 +132,6 @@
         </div>
       </header>
 
-      <div id="cert-banner" class="cert-warning cert-banner" role="alert" hidden></div>
-      <div id="proxy-banner" class="cert-warning cert-banner" role="alert" hidden></div>
-
-      <div id="update-banner" class="update-banner" role="status" hidden>
-        <span>Uma versão nova foi instalada no servidor. Recarregue a página pra usar.</span>
-        <button id="btn-reload" class="btn btn-primary" type="button">Recarregar</button>
-      </div>
-
-      <div id="app-update" class="update-banner app-update" role="status" hidden>
-        <span id="app-update-text"></span>
-        <span class="update-actions">
-          <button id="btn-app-update" class="btn btn-primary" type="button">Atualizar</button>
-          <button id="btn-app-update-later" class="btn" type="button">Depois</button>
-        </span>
-        <span id="app-update-bar" class="update-progress" hidden><span></span></span>
-      </div>
-
       <div id="now-playing" class="now-playing" role="status" hidden>
         <span class="np-bg" aria-hidden="true"></span>
         <span id="np-cover" class="np-cover" aria-hidden="true">♪</span>
@@ -160,6 +143,25 @@
 
       <div class="content">
       <div class="stage">
+        <!-- Avisos (certificado, proxy, versão nova): só em cima das transmissões; o chat fica inteiro. -->
+        <div class="stage-banners">
+        <div id="cert-banner" class="cert-warning cert-banner" role="alert" hidden></div>
+        <div id="proxy-banner" class="cert-warning cert-banner" role="alert" hidden></div>
+
+        <div id="update-banner" class="update-banner" role="status" hidden>
+          <span>Uma versão nova foi instalada no servidor. Recarregue a página pra usar.</span>
+          <button id="btn-reload" class="btn btn-primary" type="button">Recarregar</button>
+        </div>
+
+        <div id="app-update" class="update-banner app-update" role="status" hidden>
+          <span id="app-update-text"></span>
+          <span class="update-actions">
+            <button id="btn-app-update" class="btn btn-primary" type="button">Atualizar</button>
+            <button id="btn-app-update-later" class="btn" type="button">Depois</button>
+          </span>
+          <span id="app-update-bar" class="update-progress" hidden><span></span></span>
+        </div>
+        </div>
         <div id="grid" class="grid"><div id="grid-inner" class="grid-inner"></div></div>
         <div id="empty" class="empty">
           <div class="empty-icon" aria-hidden="true">

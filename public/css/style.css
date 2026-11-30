@@ -741,7 +741,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 
 /* Tocando agora (bot de música): a capa de fundo, desfocada; o tempo na barrinha de baixo.
    Quatro lugares (Configurações > Aplicativo): np-top (na barra de cima, compacto), np-strip
-   (faixa embaixo da barra), np-bottom (faixa embaixo das transmissões, sem passar embaixo do chat) e np-float (cartão
+   (faixa embaixo da barra, só em cima das transmissões), np-bottom (faixa embaixo das transmissões, sem passar embaixo do chat) e np-float (cartão
    no canto das transmissões). */
 .now-playing {
   position: relative;
@@ -785,6 +785,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .topbar.np-in-top .topbar-title > h2, .topbar.np-in-top .live-count { flex-shrink: 0; }
 .topbar.np-in-top .topbar-actions { flex-shrink: 0; }
 .now-playing.np-bottom { margin: 12px 0 0; }
+.now-playing.np-strip { margin: 0 0 12px; }
 .now-playing.np-float {
   position: absolute;
   left: 16px;
@@ -860,6 +861,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .now-playing.np-float { grid-template-columns: 34px minmax(0, 1fr) auto auto; padding: 6px; }
   .now-playing.np-float:hover, .now-playing.np-float.np-open, .now-playing.np-float.np-pinned { width: calc(100% - 24px); padding: 6px 8px 8px 6px; }
   .now-playing.np-bottom { margin: 8px 0 0; }
+  .now-playing.np-strip { margin: 0 0 8px; }
 }
 
 .tag-obs { padding: 0 5px; border-radius: 4px; font-size: 9.5px; line-height: 13px; }
@@ -1024,6 +1026,11 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   flex-direction: column;
   padding: 16px;
 }
+
+/* Os avisos (certificado, proxy, versão nova) no alto da área das transmissões, de ponta a
+   ponta dela (sem o respiro da .stage), por cima do "ninguém transmitindo". */
+.stage-banners { position: relative; z-index: 2; flex: none; display: flex; flex-direction: column; margin: -16px -16px 16px; }
+.stage-banners:not(:has(> :not([hidden]))) { display: none; }
 
 /* A grade ocupa o que sobra da área das transmissões (embaixo pode ter a faixa do tocando agora). */
 .grid {
@@ -2091,6 +2098,7 @@ kbd {
 
   .topbar { height: 52px; padding: 0 12px; gap: 8px; }
   .stage { padding: 12px 12px max(12px, env(safe-area-inset-bottom)); }
+  .stage-banners { margin: -12px -12px 12px; }
 
   /* No celular a lista já fica numa faixa no topo, com o estado da conexão. */
   .people-btn,

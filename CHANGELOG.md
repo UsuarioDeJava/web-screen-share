@@ -11,8 +11,10 @@ nova do app. As notas de cada release no GitHub vêm daqui.
   folga em cima e embaixo. Antes encostava nas bordas da barra.
 - **Tocando agora flutuando:** fica fechado, só a capa, e abre com o mouse em cima (no
   celular, com um toque). O alfinete ao lado do tempo deixa aberto.
-- **Faixa embaixo das transmissões:** fica só embaixo delas, sem passar por baixo do chat
-  aberto.
+- **Faixas do tocando agora:** a de cima e a de baixo ficam só no meio, junto das
+  transmissões, sem empurrar nem passar por baixo do chat aberto.
+- Os **avisos** (versão nova do app ou do servidor, certificado) também ficam só em cima das
+  transmissões: o chat aberto não desce mais.
 
 ## 3.5.6 — 2026-11-30
 
