@@ -1,0 +1,42 @@
+// Engrenagem do seletor: abre o perfil e a qualidade da sala, o seletor some e volta.
+const { _electron: electron } = require('./playwright.cjs');
+const fs = require('fs'); const os = require('os'); const path = require('path');
+const ROOT = path.resolve(__dirname, '..', '..');
+let failures = 0;
+const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); if (!ok) failures += 1; };
+(async () => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-pick-'));
+  fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ server: 'http://localhost:3002', desktop: {} }));
+  const app = await electron.launch({ executablePath: `${ROOT}/node_modules/electron/dist/electron`, args: ['--no-sandbox', ROOT],
+    env: { ...process.env, WSS_USER_DATA: userData, WSS_SERVER: 'http://localhost:3002' } });
+  const win = await app.firstWindow();
+  await win.waitForSelector('#login-form', { timeout: 20000 });
+  await win.fill('#nick', 'Ana'); await win.click('#login-btn');
+  await win.waitForSelector('#app:not([hidden])'); await win.waitForTimeout(1200);
+  check(!(await win.isVisible('#btn-capture-settings')), 'no app, sem o botão Transmissão em cima');
+  check(await win.evaluate(() => Boolean(document.querySelector('#sidebar-section #btn-chat'))), 'Chat na linha Na sala');
+  const pickerP = app.waitForEvent('window');
+  await win.click('#btn-share');
+  const picker = await pickerP;
+  await picker.waitForSelector('#settings');
+  await picker.screenshot({ path: process.env.SHOT || '/tmp/picker.png' });
+  const visible = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.getTitle() === 'Escolha o que compartilhar').map((w) => w.isVisible()));
+  await picker.click('#settings');
+  await win.waitForFunction(() => document.getElementById('capture-dialog').open, null, { timeout: 5000 }).catch(() => {});
+  check(await win.evaluate(() => document.getElementById('capture-dialog').open), 'engrenagem abre o perfil e a qualidade');
+  check(await win.evaluate(() => !document.getElementById('capture-profile')?.disabled && !document.querySelector('#capture-dialog select').disabled), 'perfil liberado com o seletor aberto');
+  check((await visible())[0] === false, 'o seletor some enquanto isso');
+  await win.screenshot({ path: (process.env.SHOT || '/tmp/picker.png').replace('.png', '-dialog.png') });
+  await win.evaluate(() => document.getElementById('capture-dialog').close());
+  await win.waitForTimeout(600);
+  check((await visible())[0] === true, 'fechou: o seletor volta');
+  check(!(await picker.isDisabled('#settings')), 'a engrenagem funciona de novo');
+  const b = await app.evaluate(({ BrowserWindow }) => { const [m, p] = [BrowserWindow.getAllWindows().find((w) => w.getTitle() !== 'Escolha o que compartilhar'), BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'Escolha o que compartilhar')]; return [m.getContentBounds(), p.getBounds()]; });
+  check(JSON.stringify(b[0]) === JSON.stringify(b[1]), `popup cobre a sala (${JSON.stringify(b)})`);
+  await picker.click('#backdrop', { position: { x: 5, y: 5 } });
+  await win.waitForTimeout(500);
+  check((await visible()).length === 0, 'clique fora fecha');
+  await app.close();
+  console.log(failures ? `${failures} falha(s)` : 'TUDO OK');
+  process.exit(failures ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

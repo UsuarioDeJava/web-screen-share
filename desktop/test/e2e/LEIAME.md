@@ -29,10 +29,14 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     DISPLAY=:99 sh with-wm.sh node watch-log-test.js
     DISPLAY=:99 sh with-wm.sh node window-audio-test.js
     node self-preview-test.js                       # só navegador
+    DISPLAY=:99 sh with-wm.sh node picker-settings-test.js
+    DISPLAY=:99 sh with-wm.sh node mobile-test.js
+    DISPLAY=:99 sh with-wm.sh node camera-test.js
 
 Cada um termina com `TUDO OK` (o `window-audio-test.js` termina com `Tudo certo`) ou com o
 número de falhas. Antes de publicar uma mudança na captura, na sala ou na prévia: rode
-`native-capture-test.js`, `game-capture-test.js` e `self-preview-test.js`. Rode também os
+`native-capture-test.js`, `game-capture-test.js` e `self-preview-test.js`; mexendo no seletor,
+no celular (WSS Mobile) ou na câmera e no microfone, também os três de baixo. Rode também os
 testes de unidade: `node --test desktop/test/*.test.js`, da raiz.
 
 - `native-capture-test.js`: tela e janela pela captura nativa, som do PC sem a sala, qualidade
@@ -43,6 +47,18 @@ testes de unidade: `node --test desktop/test/*.test.js`, da raiz.
 - `watch-log-test.js`: log salvo no disco, decodificador no log, sessão derrubada à força.
 - `window-audio-test.js`: "Só o som deste programa".
 - `self-preview-test.js`: × e Assistir na prévia da captura do navegador.
+- `picker-settings-test.js`: o seletor de telas em popup, a engrenagem do perfil (o seletor
+  some e volta), o perfil liberado com o seletor aberto, clique fora fecha.
+- `mobile-test.js`: WSS Mobile com um celular de mentira (o lado nativo é o Node, o WebView é
+  uma página): pareia pelo QR, estado e chat, mensagem saindo como a pessoa do PC, transmissão
+  por WebRTC com som, voz nos dois sentidos com o PC calado, Remover derruba.
+- `camera-test.js`: câmera do PC (vista por outra pessoa com a etiqueta Câmera), câmera e tela
+  juntas, troca do microfone com a voz ligada, câmera do celular de mentira (de trás, sem
+  confirmar) e desligada por ele.
+
+O app abre com `--use-fake-device-for-media-stream` (câmera e microfone de mentira). Sem
+microfone liberado, o Chromium esconde o IP atrás de um nome `.local`, que no contêiner nem
+sempre resolve, e a voz entre o app e o navegador falha às vezes.
 
 ## Apagar depois
 
