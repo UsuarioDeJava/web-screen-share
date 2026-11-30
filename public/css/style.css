@@ -796,8 +796,16 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 }
 /* Flutuando: fechado, só a capa (não cobre as transmissões); abre com o mouse em cima (ou um
    toque, no celular). Os textos e as ondas aparecem pelo tamanho (as regras @container). */
-.now-playing.np-float { width: 56px; padding: 7px; grid-template-columns: 40px minmax(0, 1fr) auto auto; transition: width 0.22s ease, padding 0.22s ease; }
-.now-playing.np-float:hover, .now-playing.np-float.np-open, .now-playing.np-float.np-pinned { width: min(360px, calc(100% - 32px)); padding: 7px 10px 9px 7px; }
+.now-playing.np-float {
+  --np-size: 52px; /* a capa: a mesma fechado e aberto (a altura do banner não muda) */
+  width: calc(var(--np-size) + 18px);
+  padding: 8px;
+  grid-template-columns: var(--np-size) minmax(0, 1fr) auto auto;
+  transition: width 0.22s ease, padding-right 0.22s ease;
+}
+.np-float .np-cover { width: var(--np-size); height: var(--np-size); border-radius: 9px; font-size: 20px; }
+/* Aberto: só cresce pra direita. */
+.now-playing.np-float:hover, .now-playing.np-float.np-open, .now-playing.np-float.np-pinned { width: min(380px, calc(100% - 32px)); padding-right: 10px; }
 /* O alfinete (só flutuando e aberto): deixa aberto mesmo sem o mouse em cima. */
 .np-pin { display: none; }
 .np-float .np-pin {
@@ -857,9 +865,9 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .np-text b { font-size: 13px; }
   .np-text span { font-size: 12px; }
   .np-time { font-size: 11px; }
-  .now-playing.np-float { left: 12px; bottom: 12px; width: 48px; margin: 0; }
-  .now-playing.np-float { grid-template-columns: 34px minmax(0, 1fr) auto auto; padding: 6px; }
-  .now-playing.np-float:hover, .now-playing.np-float.np-open, .now-playing.np-float.np-pinned { width: calc(100% - 24px); padding: 6px 8px 8px 6px; }
+  .now-playing.np-float { left: 12px; bottom: 12px; margin: 0; }
+  .now-playing.np-float { --np-size: 50px; width: calc(var(--np-size) + 18px); padding: 8px; }
+  .now-playing.np-float:hover, .now-playing.np-float.np-open, .now-playing.np-float.np-pinned { width: calc(100% - 24px); padding-right: 8px; }
   .now-playing.np-bottom { margin: 8px 0 0; }
   .now-playing.np-strip { margin: 0 0 8px; }
 }

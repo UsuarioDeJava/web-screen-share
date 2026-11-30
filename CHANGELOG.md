@@ -10,6 +10,8 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 - **Um app só no celular:** o WSS Mobile agora também é a câmera do celular. O app WSS
   Câmera saiu, junto com o "Conectar câmera" das Configurações: pareie o celular em
   **Conectar celular** e ligue a câmera dele pelo botão **Câmera**.
+- **Tocando agora flutuando:** a capa tem o mesmo tamanho fechado e aberto, e a altura não
+  muda: ao passar o mouse, ele só cresce pra direita.
 
 ## 3.7.0 — 2026-11-30
 
