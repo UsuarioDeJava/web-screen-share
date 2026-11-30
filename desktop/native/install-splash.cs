@@ -33,7 +33,7 @@ sealed class InstallSplash : Form
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     static readonly Color Bg = Color.FromArgb(7, 8, 13);
-    static readonly Color Text = Color.FromArgb(238, 240, 248);
+    static readonly Color Ink = Color.FromArgb(238, 240, 248);
     static readonly Color Muted = Color.FromArgb(155, 161, 182);
     static readonly Color Faint = Color.FromArgb(125, 132, 154);
     static readonly Color Bad = Color.FromArgb(255, 107, 129);
@@ -181,7 +181,7 @@ sealed class InstallSplash : Form
 
         float y = top + logoSize + Px(18);
         using (var title = new Font("Segoe UI", Px(17), FontStyle.Bold, GraphicsUnit.Pixel))
-            Centered(g, "Web Screen Share", title, Text, y);
+            Centered(g, "Web Screen Share", title, Ink, y);
         y += Px(28);
         using (var body = new Font("Segoe UI", Px(13), FontStyle.Regular, GraphicsUnit.Pixel))
         {
