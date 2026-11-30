@@ -2,6 +2,7 @@
 // música, por exemplo) entra na sala, fala no chat, entra na voz com áudio, transmite e
 // mostra a música que está tocando. Fica num arquivo (bots.json, na pasta de dados), com
 // só o hash do token: o token mesmo aparece uma vez, na hora de criar (ou gerar outro).
+// O perfil (cor e foto) também vem da administração; a foto fica em bot-avatars/<id>.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -15,15 +16,25 @@ const cleanName = (raw) => (typeof raw === 'string'
 const nameKey = (name) => cleanName(name).normalize('NFKC').toLocaleLowerCase('pt-BR');
 const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
 const newToken = () => TOKEN_PREFIX + crypto.randomBytes(32).toString('base64url');
+const cleanColor = (raw) => (typeof raw === 'string' && /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : null);
+const AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 
 function createBots({ file, log = console.log, now = Date.now } = {}) {
-  let bots = []; // { id (32 hex), name, tokenHash, createdAt, seenAt }
+  let bots = []; // { id (32 hex), name, tokenHash, createdAt, seenAt, color?, avatar?: { hash, type } }
   let saveTimer = null;
+  const avatarDir = file ? path.join(path.dirname(file), 'bot-avatars') : null;
+  const avatarFile = (id) => path.join(avatarDir, id);
+  const memoryAvatars = new Map(); // sem arquivo (testes): id -> buf
 
   try {
     const data = file ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
     if (data && Array.isArray(data.bots)) {
       bots = data.bots.filter((b) => b && /^[0-9a-f]{32}$/.test(b.id) && cleanName(b.name) && /^[0-9a-f]{64}$/.test(b.tokenHash));
+      for (const b of bots) {
+        if (!cleanColor(b.color)) delete b.color;
+        if (!b.avatar || !/^[0-9a-f]{32}$/.test(b.avatar.hash) || !AVATAR_TYPES.includes(b.avatar.type)) delete b.avatar;
+      }
     }
   } catch (err) {
     if (err.code !== 'ENOENT') log(`AVISO: não deu pra ler os bots (${err.message}).`);
@@ -47,7 +58,8 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
   const saveSoon = () => { if (!saveTimer) { saveTimer = setTimeout(saveNow, 2000); saveTimer.unref?.(); } };
 
   const byId = (id) => bots.find((b) => b.id === id) || null;
-  const publicBot = (b) => ({ id: b.id, name: b.name, createdAt: b.createdAt, seenAt: b.seenAt || null });
+  const publicBot = (b) => ({ id: b.id, name: b.name, createdAt: b.createdAt, seenAt: b.seenAt || null,
+    color: b.color || null, avatar: b.avatar ? b.avatar.hash : null });
   function nameProblem(name, except = null) {
     const clean = cleanName(name);
     if (!clean) return 'Dê um nome pro bot.';
@@ -86,10 +98,61 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
       saveNow();
       return { bot: publicBot(bot), token };
     },
+    // A cor do nome (#rrggbb, ou null pra cor automática).
+    setColor(id, color) {
+      const bot = byId(id);
+      if (!bot) return { error: 'Bot não encontrado.' };
+      if (color != null && !cleanColor(color)) return { error: 'Cor inválida.' };
+      if (color == null) delete bot.color;
+      else bot.color = cleanColor(color);
+      saveNow();
+      return { bot: publicBot(bot) };
+    },
+    // A foto (os bytes e o tipo já conferido, ou null pra tirar).
+    setAvatar(id, buf, type) {
+      const bot = byId(id);
+      if (!bot) return { error: 'Bot não encontrado.' };
+      if (buf == null) {
+        delete bot.avatar;
+        memoryAvatars.delete(id);
+        if (avatarDir) fs.rmSync(avatarFile(id), { force: true });
+        saveNow();
+        return { bot: publicBot(bot) };
+      }
+      if (!Buffer.isBuffer(buf) || !buf.length || !AVATAR_TYPES.includes(type)) return { error: 'Use uma foto PNG, JPG, WebP ou GIF.' };
+      if (buf.length > AVATAR_MAX_BYTES) return { error: 'A foto passa de 5 MB.' };
+      try {
+        if (avatarDir) {
+          fs.mkdirSync(avatarDir, { recursive: true });
+          fs.writeFileSync(`${avatarFile(id)}.tmp`, buf, { mode: 0o600 });
+          fs.renameSync(`${avatarFile(id)}.tmp`, avatarFile(id));
+        } else memoryAvatars.set(id, buf);
+      } catch (err) {
+        log(`AVISO: não deu pra salvar a foto do bot (${err.message}).`);
+        return { error: 'Não deu pra salvar a foto.' };
+      }
+      bot.avatar = { hash: crypto.createHash('sha256').update(buf).digest('hex').slice(0, 32), type };
+      saveNow();
+      return { bot: publicBot(bot) };
+    },
+    // A foto salva: { buf, type, hash } ou null.
+    avatar(id) {
+      const bot = byId(id);
+      if (!bot || !bot.avatar) return null;
+      try {
+        const buf = avatarDir ? fs.readFileSync(avatarFile(id)) : memoryAvatars.get(id);
+        return buf ? { buf, type: bot.avatar.type, hash: bot.avatar.hash } : null;
+      } catch (err) {
+        if (err.code !== 'ENOENT') log(`AVISO: não deu pra ler a foto do bot (${err.message}).`);
+        return null;
+      }
+    },
     remove(id) {
       const before = bots.length;
       bots = bots.filter((b) => b.id !== id);
       if (bots.length === before) return false;
+      memoryAvatars.delete(id);
+      if (avatarDir) try { fs.rmSync(avatarFile(id), { force: true }); } catch {}
       saveNow();
       return true;
     },

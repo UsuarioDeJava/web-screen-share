@@ -268,6 +268,8 @@
     listMsg.setAttribute('role', 'status');
     listCard.append(list, listMsg);
     panel.append(card, listCard);
+    const editing = new Set(); // bots com o editor aberto
+    const editors = new Map(); // id -> o editor
 
     return function render(state) {
       const rows = (state.bots || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
@@ -276,9 +278,11 @@
         const li = el('li', 'admin-row');
         li.dataset.bot = b.id;
         const who = el('div', 'admin-who');
-        who.append(el('span', 'admin-avatar', [...b.name][0] || '?'));
+        who.append(botFace(b));
         const info = el('div', 'admin-name');
-        info.append(el('b', null, b.name));
+        const nameText = el('b', null, b.name);
+        if (b.color) nameText.style.color = b.color;
+        info.append(nameText);
         const badges = el('span', 'admin-badges');
         badges.append(el('span', 'admin-badge', 'BOT'));
         if (b.online) badges.append(el('span', 'admin-badge is-online', 'Na sala'));
@@ -286,6 +290,19 @@
         info.append(badges);
         who.append(info);
         const tools = el('div', 'admin-tools');
+        // Aberto, o mesmo editor passa pra linha nova (não perde o que está sendo digitado).
+        let editor = editing.has(b.id) && editors.get(b.id);
+        if (!editor) {
+          editor = el('div', 'admin-editor admin-bot-editor');
+          editor.hidden = true;
+          editors.set(b.id, editor);
+        }
+        tools.append(button('Editar perfil', 'btn btn-small', () => {
+          if (editing.has(b.id)) { editing.delete(b.id); editor.hidden = true; return; }
+          editing.add(b.id);
+          buildBotEditor(editor, b);
+          editor.hidden = false;
+        }));
         tools.append(button('Gerar outro token', 'btn btn-small', async () => {
           if (!window.confirm(`Gerar outro token pro ${b.name}? O de agora para de valer (e o bot sai da sala).`)) return;
           const res = await ask('bot-token', { id: b.id });
@@ -300,10 +317,96 @@
           message(listMsg, `${b.name} apagado.`, true);
           view.refresh();
         }));
-        li.append(who, tools);
+        li.append(who, tools, editor);
         return li;
       }));
     };
+
+    // Nome, cor e foto do bot. A lista atualiza a cada 5 s: o editor aberto continua aberto.
+    function buildBotEditor(box, b) {
+      box.replaceChildren();
+      const out = el('span', 'admin-msg');
+      out.setAttribute('role', 'status');
+      const done = (text) => { editing.delete(b.id); message(listMsg, text, true); view.refresh(); };
+
+      const photoRow = el('div', 'admin-bot-field');
+      const file = input({ type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' });
+      file.hidden = true;
+      const pick = button(b.avatar ? 'Trocar foto' : 'Pôr foto', 'btn btn-small', () => file.click());
+      const drop = button('Tirar foto', 'btn btn-small', async () => {
+        const res = await sendPhoto(b.id, null);
+        if (res.error) { message(out, res.error); return; }
+        done(`Foto do ${b.name} tirada.`);
+      });
+      drop.hidden = !b.avatar;
+      file.addEventListener('change', async () => {
+        const chosen = file.files && file.files[0];
+        if (!chosen) return;
+        if (chosen.size > 5 * 1024 * 1024) { message(out, 'A foto passa de 5 MB.'); return; }
+        pick.disabled = true;
+        const res = await sendPhoto(b.id, chosen);
+        pick.disabled = false;
+        if (res.error) { message(out, res.error); return; }
+        done(`Foto do ${b.name} salva.`);
+      });
+      photoRow.append(botFace(b, 'admin-avatar admin-avatar-big'), pick, drop, file);
+
+      const field = input({ value: b.name, maxLength: 24, autocomplete: 'off' });
+      field.setAttribute('aria-label', `Nome do ${b.name}`);
+      const color = input({ type: 'color', value: b.color || '#5865f2' });
+      color.className = 'admin-color';
+      color.setAttribute('aria-label', `Cor do nome do ${b.name}`);
+      let auto = !b.color;
+      const autoLabel = el('label', 'admin-check admin-check-small');
+      const autoBox = input({ type: 'checkbox', checked: auto });
+      autoBox.className = '';
+      autoBox.addEventListener('change', () => { auto = autoBox.checked; color.disabled = auto; });
+      color.disabled = auto;
+      color.addEventListener('input', () => { auto = false; autoBox.checked = false; });
+      autoLabel.append(autoBox, el('span', null, 'Cor automática'));
+      const nameRow = el('div', 'admin-bot-field');
+      nameRow.append(field, color, autoLabel);
+
+      const save = button('Salvar', 'btn btn-primary btn-small', async () => {
+        save.disabled = true;
+        const res = await ask('bot-update', { id: b.id, name: field.value, color: auto ? null : color.value });
+        save.disabled = false;
+        if (res.error) { message(out, res.error); return; }
+        done(res.bot.name !== b.name ? `Agora é ${res.bot.name} (ele reconecta na sala).` : `Perfil do ${res.bot.name} salvo.`);
+      });
+      field.addEventListener('keydown', (e) => { if (e.key === 'Enter') save.click(); });
+      const cancel = button('Fechar', 'btn btn-small', () => { editing.delete(b.id); box.hidden = true; });
+      const actions = el('div', 'admin-bot-field');
+      actions.append(save, cancel, out);
+      box.append(photoRow, nameRow, actions);
+    }
+  }
+
+  // A foto do bot (ou a inicial, na cor dele).
+  function botFace(b, className = 'admin-avatar') {
+    const face = el('span', className);
+    if (b.avatar) {
+      const img = el('img');
+      img.alt = '';
+      img.src = `/admin/api/bot-avatar?id=${b.id}&v=${b.avatar}`;
+      face.append(img);
+    } else {
+      face.textContent = [...b.name][0] || '?';
+      if (b.color) face.style.color = b.color;
+    }
+    return face;
+  }
+  async function sendPhoto(id, blob) {
+    try {
+      const response = await fetch(`/admin/api/bot-avatar?id=${encodeURIComponent(id)}`, {
+        method: 'POST', cache: 'no-store', body: blob || new Uint8Array(0),
+        headers: { 'Content-Type': 'application/octet-stream', 'X-WSS-Admin': '1' },
+      });
+      if (response.status === 413) return { error: 'A foto passa de 5 MB.' };
+      return await response.json();
+    } catch {
+      return { error: 'Não foi possível acessar o servidor.' };
+    }
   }
 
   function buildOnline(panel, view, me) {

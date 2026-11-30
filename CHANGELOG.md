@@ -5,6 +5,11 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.5.0 — 2026-11-30
+
+- **Bots com perfil:** agora dá pra pôr foto (PNG, JPG, WebP ou GIF) e cor no nome do bot, e
+  trocar o nome dele. Aparece na sala na hora; com o nome novo, o bot reconecta sozinho.
+
 ## 3.4.2 — 2026-11-30
 
 - A **prévia da sua transmissão** pela captura nativa (tela, janela, jogo) vem do próprio PC:

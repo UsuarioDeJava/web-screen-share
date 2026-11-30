@@ -23,7 +23,9 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
   router.use('/api', (req, res, next) => {
     if (!enabled) return res.status(503).json({ error: 'Defina ADMIN_PASSWORD no servidor para habilitar o painel.' });
     // Requisições de outro site não conseguem enviar JSON com esse cabeçalho sem CORS.
-    if (req.method !== 'GET' && (!req.is('application/json') || req.get('X-WSS-Admin') !== '1'))
+    // A foto do bot vai como os bytes da imagem (só nessa rota), com o mesmo cabeçalho.
+    const photo = req.path === '/bot-avatar' && req.is('application/octet-stream');
+    if (req.method !== 'GET' && ((!req.is('application/json') && !photo) || req.get('X-WSS-Admin') !== '1'))
       return res.status(403).json({ error: 'Requisição inválida.' });
     next();
   }, express.json({ limit: '4kb' }));
@@ -141,8 +143,41 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     res.json({ ok: true });
   });
 
-  // ---------- bots (BOTS.md): nome e token; o token aparece só na hora ----------
+  // ---------- bots (BOTS.md): nome, cor, foto e token; o token aparece só na hora ----------
   if (bots) {
+    // Nome e/ou cor (null volta pra cor automática). Trocar o nome reconecta o bot na sala.
+    router.post('/api/bot-update', (req, res) => {
+      const id = String(req.body?.id || '');
+      const before = bots.get(id);
+      if (!before) return res.status(404).json({ error: 'Bot não encontrado.' });
+      let result = { bot: before };
+      if (typeof req.body.name === 'string' && req.body.name !== before.name) result = bots.rename(id, req.body.name);
+      if (!result.error && 'color' in req.body) result = bots.setColor(id, req.body.color);
+      if (result.error) return res.status(400).json(result);
+      const renamed = result.bot.name !== before.name;
+      botControl.refresh(id, { renamed });
+      if (renamed) logEvent(`${who(req)} renomeou o bot ${before.name} pra ${result.bot.name}.`);
+      else logEvent(`${who(req)} mudou o perfil do bot ${result.bot.name}.`);
+      res.json(result);
+    });
+    // Foto: os bytes da imagem (PNG, JPG, WebP ou GIF, até 5 MB); sem corpo, tira a foto.
+    router.post('/api/bot-avatar', express.raw({ type: 'application/octet-stream', limit: '5mb' }), (req, res) => {
+      const id = String(req.query.id || '');
+      if (!bots.get(id)) return res.status(404).json({ error: 'Bot não encontrado.' });
+      const buf = Buffer.isBuffer(req.body) && req.body.length ? req.body : null;
+      const type = buf && botControl.imageType(buf);
+      if (buf && !type) return res.status(400).json({ error: 'Use uma foto PNG, JPG, WebP ou GIF.' });
+      const result = bots.setAvatar(id, buf, type);
+      if (result.error) return res.status(400).json(result);
+      botControl.refresh(id, {});
+      logEvent(`${who(req)} ${buf ? 'trocou' : 'tirou'} a foto do bot ${result.bot.name}.`);
+      res.json(result);
+    });
+    router.get('/api/bot-avatar', (req, res) => {
+      const photo = bots.avatar(String(req.query.id || ''));
+      if (!photo) return res.status(404).end();
+      res.set({ 'Content-Type': photo.type, 'X-Content-Type-Options': 'nosniff' }).send(photo.buf);
+    });
     router.post('/api/bot-create', (req, res) => {
       const result = bots.create(req.body?.name);
       if (result.error) return res.status(400).json(result);

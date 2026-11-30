@@ -695,7 +695,7 @@ async function checkServices() {
 const accountAuth = accounts ? createAccountAuth({ io, accounts, users, removeUser, logEvent, allow, clientAddress }) : null;
 createAdmin({ guided,checkServices,router: adminRouter, password: process.env.ADMIN_PASSWORD, io, users, config: roomConfig, diagnostics,
   removeUser, clearChat, onSettings: applySettings, logEvent, version: VERSION, obsAvailable: Boolean(obs), accounts, accountAuth,
-  bots, botControl: { online: (id) => Boolean(botUser(id)), kick: kickBot } });
+  bots, botControl: { online: (id) => Boolean(botUser(id)), kick: kickBot, refresh: refreshBot, imageType: avatarType } });
 const revokeControlFor = remoteControl.revokeFor;
 const assetUploads = require('./asset-uploads').createAssetUploads({ getOwner: socket => users.get(socket.id) });
 app.post('/asset-upload', assetUploads.http);
@@ -736,6 +736,34 @@ function kickBot(botId, reason = 'deleted') {
   const socket = user && io.sockets.sockets.get(user.id);
   if (socket) { socket.emit('bot:removed', { reason }); removeUser(socket); socket.disconnect(true); }
   if (obs) { obs.kickPath(`bot_${botId}`); obs.kickPath(`botv_${botId}`); }
+}
+// A cor e a foto do bot (da administração) na pessoa dele na sala.
+const hueOf = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  if (!d) return 0;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (Math.round(h * 60) + 360) % 360;
+};
+function applyBotLook(user) {
+  const bot = bots.get(user.botId);
+  if (bot && bot.color) { user.color = bot.color; user.hue = hueOf(bot.color); }
+  else { delete user.color; delete user.hue; }
+  const photo = bot && bot.avatar ? bots.avatar(user.botId) : null;
+  const next = photo ? storeAvatar(photo.buf, photo.type) : null;
+  releaseAvatar(user.avatar);
+  if (next) user.avatar = next;
+  else delete user.avatar;
+}
+// Mudou na administração: com o nome novo, o bot reconecta (ele volta sozinho em 1 s,
+// com o nome novo); cor e foto mudam na hora.
+function refreshBot(botId, { renamed = false } = {}) {
+  const user = botUser(botId);
+  if (!user) return;
+  const socket = io.sockets.sockets.get(user.id);
+  if (renamed && socket) { removeUser(socket); socket.disconnect(true); return; }
+  applyBotLook(user);
+  io.to(ROOM).emit('user:updated', publicUser(user));
 }
 // Capas mandadas como imagem (data:): ficam na memória e saem por /bot-cover/<hash>.
 const botCovers = new Map(); // hash -> { type, data }
@@ -785,6 +813,7 @@ function connectBot(socket) {
   }
   const user = { id: socket.id, name: uniqueName(bot.name), sharing: false, bot: true, botId: bot.id, joinedAt: Date.now() };
   if (botVoices.has(bot.id)) user.voice = botVoiceState(bot.id);
+  applyBotLook(user);
   users.set(socket.id, user);
   socket.join(ROOM);
   socket.to(ROOM).emit('user:joined', publicUser(user));

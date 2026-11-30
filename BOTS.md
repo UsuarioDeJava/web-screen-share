@@ -9,7 +9,9 @@ está no [API.md](API.md).
 
 Na administração (`/admin`), em **Bots**, dê um nome e clique em **Criar**. O token aparece
 uma vez só: copie e guarde. **Gerar outro token** invalida o antigo na hora; **Apagar** tira o
-bot (e o derruba da sala, se estiver nela).
+bot (e o derruba da sala, se estiver nela). **Editar perfil** troca o nome, a cor do nome e a
+foto (PNG, JPG, WebP ou GIF, até 5 MB): cor e foto mudam na sala na hora; com o nome novo, o
+bot reconecta sozinho (o kit volta em 1 s).
 
 ## Rodar o bot de música de exemplo
 

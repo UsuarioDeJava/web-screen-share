@@ -91,3 +91,13 @@ select.admin-input { padding-right: 8px; }
   .admin-create { grid-template-columns: 1fr; }
   .admin-title { font-size: 20px; }
 }
+
+/* Perfil do bot: foto, nome e cor */
+.admin-avatar { overflow: hidden; }
+.admin-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.admin-avatar-big { width: 48px; height: 48px; font-size: 20px; }
+.admin-bot-editor { flex-direction: column; align-items: stretch; gap: 8px; padding-top: 8px; }
+.admin-bot-field { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.admin-bot-field .admin-input { flex: 1 1 160px; min-width: 0; }
+.admin-color { width: 40px; height: 32px; padding: 0; border: 1px solid var(--border-strong); border-radius: 6px; background: none; cursor: pointer; }
+.admin-color:disabled { opacity: .4; cursor: default; }

@@ -52,3 +52,28 @@ test('kit de bot: o ritmo do vídeo (bots/pacer.js) é o mesmo do app (desktop/p
   const root = path.join(__dirname, '..', '..');
   assert.equal(fs.readFileSync(path.join(root, 'bots', 'pacer.js'), 'utf8'), fs.readFileSync(path.join(root, 'desktop', 'pacer.js'), 'utf8'));
 });
+
+test('perfil: cor e foto ficam salvas; apagar o bot apaga a foto', () => {
+  const file = tmpFile();
+  const bots = createBots({ file, log: () => {} });
+  const { bot } = bots.create('DJ');
+  assert.equal(bots.setColor(bot.id, 'azul').error, 'Cor inválida.');
+  assert.equal(bots.setColor(bot.id, '#FF8800').bot.color, '#ff8800');
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(20, 1)]);
+  assert.equal(bots.setAvatar(bot.id, png, 'text/html').error, 'Use uma foto PNG, JPG, WebP ou GIF.');
+  const saved = bots.setAvatar(bot.id, png, 'image/png').bot;
+  assert.match(saved.avatar, /^[0-9a-f]{32}$/);
+  // Reiniciou: a cor e a foto continuam.
+  const again = createBots({ file, log: () => {} });
+  assert.equal(again.get(bot.id).color, '#ff8800');
+  assert.deepEqual(again.avatar(bot.id).buf, png);
+  assert.equal(again.avatar(bot.id).type, 'image/png');
+  assert.equal(again.setColor(bot.id, null).bot.color, null);
+  assert.equal(again.setAvatar(bot.id, null).bot.avatar, null);
+  assert.equal(again.avatar(bot.id), null);
+  again.setAvatar(bot.id, png, 'image/png');
+  const photo = path.join(path.dirname(file), 'bot-avatars', bot.id);
+  assert.ok(fs.existsSync(photo));
+  again.remove(bot.id);
+  assert.ok(!fs.existsSync(photo), 'a foto sai junto com o bot');
+});
