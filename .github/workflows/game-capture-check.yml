@@ -264,6 +264,9 @@ jobs:
           $game = Start-Process -FilePath (Join-Path $bin 'test-game.exe') -ArgumentList '300' -PassThru
           for ($i = 0; $i -lt 40 -and -not $game.MainWindowHandle.ToInt64(); $i++) { Start-Sleep -Milliseconds 250; $game.Refresh() }
           $red = Start-Process -FilePath powershell -ArgumentList '-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.BackColor = [Drawing.Color]::FromArgb(255,0,0); $f.FormBorderStyle = 0; $f.StartPosition = 0; $f.TopMost = $true; $f.Width = 600; $f.Height = 400; $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $f.Left = $s.X + [int]($s.Width / 2) - 300; $f.Top = $s.Y + [int]($s.Height / 2) - 200; [Windows.Forms.Application]::Run($f)' -PassThru
+          # A janela vermelha demora a abrir (o PowerShell carregando o Windows Forms): espera ela.
+          for ($i = 0; $i -lt 60 -and -not $red.MainWindowHandle.ToInt64(); $i++) { Start-Sleep -Milliseconds 250; $red.Refresh() }
+          if (-not $red.MainWindowHandle.ToInt64()) { throw 'A janela vermelha não abriu.' }
           try {
             [Wss.Vd]::SetWindowPos($game.MainWindowHandle, [IntPtr]::new(-1), $vx - 600, $vy - 340, 1200, 680, 0x40) | Out-Null
             Start-Sleep -Seconds 2
