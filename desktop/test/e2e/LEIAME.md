@@ -32,11 +32,12 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     DISPLAY=:99 sh with-wm.sh node picker-settings-test.js
     DISPLAY=:99 sh with-wm.sh node mobile-test.js
     DISPLAY=:99 sh with-wm.sh node camera-test.js
+    DISPLAY=:99 sh with-wm.sh node changelog-test.js
 
 Cada um termina com `TUDO OK` (o `window-audio-test.js` termina com `Tudo certo`) ou com o
 número de falhas. Antes de publicar uma mudança na captura, na sala ou na prévia: rode
 `native-capture-test.js`, `game-capture-test.js` e `self-preview-test.js`; mexendo no seletor,
-no celular (WSS Mobile) ou na câmera e no microfone, também os três de baixo. Rode também os
+no celular (WSS Mobile), na câmera e no microfone ou nas novidades, também os quatro de baixo. Rode também os
 testes de unidade: `node --test desktop/test/*.test.js`, da raiz.
 
 - `native-capture-test.js`: tela e janela pela captura nativa, som do PC sem a sala, qualidade
@@ -52,6 +53,9 @@ testes de unidade: `node --test desktop/test/*.test.js`, da raiz.
 - `mobile-test.js`: WSS Mobile com um celular de mentira (o lado nativo é o Node, o WebView é
   uma página): pareia pelo QR, estado e chat, mensagem saindo como a pessoa do PC, transmissão
   por WebRTC com som, voz nos dois sentidos com o PC calado, Remover derruba.
+- `changelog-test.js`: a tela de novidades depois de atualizar (WSS_CHANGELOG_FROM), as
+  versões puladas, "Ver todas", a ideia abrindo o GitHub preenchido, não abre de novo, "Ver
+  novidades" nas Configurações e instalação nova sem tela.
 - `camera-test.js`: câmera do PC (vista por outra pessoa com a etiqueta Câmera), câmera e tela
   juntas, troca do microfone com a voz ligada, câmera do celular de mentira (de trás, sem
   confirmar) e desligada por ele.

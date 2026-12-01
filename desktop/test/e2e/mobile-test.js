@@ -170,10 +170,19 @@ function events(token, onMsg) {
   check(pcQuiet, 'com a voz no celular, o PC não toca a voz');
   const phoneHears = await phone.evaluate(async () => {
     const ctx = new AudioContext(); const src = ctx.createMediaStreamSource(window.media.voice); const an = ctx.createAnalyser(); src.connect(an);
-    await new Promise((r) => setTimeout(r, 1500));
-    const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((s, x) => s + x * x, 0) / d.length);
+    // O microfone de mentira do Chromium dá bipes curtos: mede várias vezes em 2,5 s e fica
+    // com o maior (uma medida só, de ~43 ms, pode cair entre dois bipes).
+    let best = 0;
+    for (let i = 0; i < 50; i += 1) {
+      await new Promise((r) => setTimeout(r, 50));
+      const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d);
+      best = Math.max(best, Math.sqrt(d.reduce((s, x) => s + x * x, 0) / d.length));
+    }
+    return best;
   });
   check(phoneHears > 0.001, `o celular ouve a voz do Bruno (rms ${phoneHears.toFixed(4)})`);
+  if (!(phoneHears > 0.001)) console.log('debug ana', JSON.stringify(await win.evaluate(() => [...document.querySelectorAll('audio')].map((x) => ({ paused: x.paused, muted: x.muted, ready: x.readyState, tracks: x.srcObject ? x.srcObject.getAudioTracks().map((t) => t.readyState + ':' + t.muted + ':' + t.enabled) : null })))),
+    'bruno', JSON.stringify(await bruno.evaluate(() => ({ voice: document.getElementById('btn-voice').textContent, mic: document.getElementById('btn-mic')?.getAttribute('aria-label') }))));
   await toPc({ type: 'voice', action: 'phone', on: false });
   await toPc({ type: 'voice', action: 'leave' });
   check(Boolean(await wait(() => { const s = got.filter((m) => m.type === 'state').at(-1); return s && !s.voice.joined && !s.voice.phone; })), 'saiu da voz');
