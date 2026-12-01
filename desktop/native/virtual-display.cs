@@ -287,8 +287,8 @@ internal static class VirtualDisplay {
       Stopwatch watch = Stopwatch.StartNew();
       long quietSince = 0; int detaches = 0;
       while (watch.ElapsedMilliseconds < 12000) {
-        DisplayDevice? now = FindSource();
-        bool on = now.HasValue && (now.Value.state & Attached) != 0 && (now.Value.state & Primary) == 0;
+        DisplayDevice? seen = FindSource();
+        bool on = seen.HasValue && (seen.Value.state & Attached) != 0 && (seen.Value.state & Primary) == 0;
         if (on) {
           try { Off(); detaches++; } catch (Exception error) { r["detachError"] = error.Message; break; }
           quietSince = watch.ElapsedMilliseconds;
