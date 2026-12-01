@@ -8,9 +8,9 @@
   document.documentElement.setAttribute('data-web', '');
   for (const node of document.querySelectorAll('[data-app-only]')) node.hidden = true;
   const hint = document.getElementById('settings-hint');
-  if (hint) hint.textContent = 'Seu perfil e a sala em um só lugar.';
+  if (hint) hint.textContent = 'Perfil e sala.';
   const saved = document.getElementById('profile-saved-hint');
-  if (saved) saved.textContent = 'PNG, JPG, WebP ou GIF animado, até 5 MB. O perfil é salvo nesta sala, neste navegador.';
+  if (saved) saved.textContent = 'PNG, JPG, WebP ou GIF, até 5 MB.';
 
   const room = window.parent !== window ? window.parent : null;
   const roomApi = () => {

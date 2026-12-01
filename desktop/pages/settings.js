@@ -216,7 +216,7 @@ function renderShortcuts(value) {
     fragment.append(key, description);
   }
   $('global-shortcuts').replaceChildren(fragment);
-  $('shortcut-status').textContent = conflicts ? `${conflicts} atalho(s) precisam de atenção. Você pode usar os botões sem o atalho global.` : 'Nenhum conflito nos atalhos do contexto ativo.';
+  $('shortcut-status').textContent = conflicts ? `${conflicts === 1 ? 'Um atalho precisa' : `${conflicts} atalhos precisam`} de atenção.` : 'Todos os atalhos estão ativos.';
   $('shortcut-draw').disabled = !value.drawAvailable;
   $('shortcut-draw').textContent = value.drawing ? 'Encerrar desenho' : 'Ativar desenho';
   $('shortcut-revoke').disabled = !value.controlling;
@@ -276,10 +276,10 @@ function gamepadDriverState(g) {
 function virtualDriverState(v) {
   if (v.ok === false) return { tone: 'warn', text: 'Não deu pra verificar', actions: ['virtual-repair'] };
   if (!v.installed) return { tone: 'off', text: 'Não instalado', actions: ['virtual-install'] };
-  if (v.problem) return { tone: 'bad', text: `Com erro no Windows (código ${v.problem})`, actions: ['virtual-repair'] };
+  if (v.problem) return { tone: 'bad', text: `Erro no Windows, código ${v.problem}`, actions: ['virtual-repair'] };
   if (v.started === false || !v.ready) return { tone: 'bad', text: 'Instalado, mas não ligou: reinicie o PC ou reinstale', actions: ['virtual-repair'] };
   if (v.streaming) return { tone: 'ok', text: 'Em uso na transmissão', actions: [] };
-  if (v.attached) return { tone: 'warn', text: `Ligado (${v.width}×${v.height}) sem transmitir`, actions: ['virtual-off', 'virtual-repair'] };
+  if (v.attached) return { tone: 'warn', text: `Ligado em ${v.width}×${v.height}, sem transmissão`, actions: ['virtual-off', 'virtual-repair'] };
   return { tone: 'ok', text: 'Pronto', actions: ['virtual-repair'] };
 }
 function renderDrivers(status) {
@@ -329,7 +329,7 @@ for (const button of document.querySelectorAll('[data-driver-action]')) {
       if (result.restartRequired && !result.rebootRequired) $('drivers-restart').hidden = false;
     } catch (error) {
       setDriversBusy(false);
-      message.textContent = 'Não deu: ' + String(error.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+      message.textContent = String(error.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
       refreshDrivers();
     }
   });
@@ -688,15 +688,15 @@ async function refreshObs() {
   $('copy-obs-url').disabled = true;
   try {
     const data = await api.readRoom('obs');
-    $('obs-status').textContent = !data.available ? data.reason : data.supported ? (data.local ? 'Fonte local do WSS. Cole no OBS o endereço deste PC e o token abaixo. Use AV1 ou H.264 para vídeo e Opus para áudio.' : `Transmissão OBS para ${data.name}.`) : 'O servidor atual não está com a integração OBS habilitada. Você ainda pode configurar o monitor das marcações.';
+    $('obs-status').textContent = !data.available ? data.reason : data.supported ? (data.local ? 'Use no OBS o endereço e o token abaixo.' : `Transmissão do OBS como ${data.name}.`) : 'A integração com o OBS está desativada neste servidor.';
     $('obs-url').value = data.url || '';
     $('obs-token').value = data.token || '';
     $('obs-token-field').hidden = !data.token;
     $('obs-token-hint').textContent = !data.available || !data.supported
-      ? 'Consulte a configuração do servidor antes de publicar pelo OBS.'
-        : data.individual ? 'Cole o token privado abaixo no Bearer Token do OBS. Ele vincula a transmissão ao seu participante; não o compartilhe.'
-        : data.authRequired ? 'Preencha o Bearer Token do OBS com o token de publicação fornecido pelo administrador.'
-        : 'Este servidor não exige Bearer Token de publicação. O campo pode ficar em branco.';
+      ? ''
+        : data.individual ? 'Cole este token no campo Bearer Token do OBS. Não compartilhe.'
+        : data.authRequired ? 'Use no campo Bearer Token do OBS o token fornecido pelo administrador.'
+        : 'Este servidor não exige Bearer Token.';
     $('copy-obs-url').disabled = !data.available || !data.supported;
     $('obs-certificate').hidden = !data.certificateWarning;
     // As marcações na tela só existem no app (no navegador a opção nem aparece).
@@ -823,7 +823,7 @@ function renderColor() {
   renderChips($('cp-photo'), roomState.photo ? roomState.photoColors || [] : []);
   renderChips($('cp-recent'), roomState.recent || []);
   $('profile-color-label').textContent = color ? `Cor atual: ${color.toUpperCase()}`
-    : isAuto ? 'Cor automática do seu nick.' : 'Cor escolhida antes (só o tom). Escolha outra pra trocar.';
+    : isAuto ? 'Cor automática.' : 'Cor personalizada.';
   renderPicker();
 }
 
