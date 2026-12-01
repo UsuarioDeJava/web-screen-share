@@ -1,7 +1,9 @@
 // Ativa e Monitor virtual no app (Linux, worker e monitor de mentira): os cartões aparecem no
 // seletor, a Ativa liga a captura que segue o mouse (o worker avisa as trocas de tela) e o
 // monitor virtual instala, liga na resolução escolhida, transmite com a prévia sempre ligada
-// (sem "Parar de assistir") e desliga quando a transmissão para.
+// (sem "Parar de assistir") e desliga quando a transmissão para. Numa placa que não codifica
+// (Intel antiga), o monitor virtual vai pela captura do navegador, também com a prévia fixa, e
+// continua no seletor.
 const { _electron: electron, chromium } = require('./playwright.cjs');
 const fs = require('fs');
 const os = require('os');
@@ -16,10 +18,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function logLines(userData) {
   try { return JSON.parse(fs.readFileSync(path.join(userData, 'activity-log.json'), 'utf8')).rows.map((r) => r.message); } catch { return []; }
 }
-async function waitLog(userData, re, ms = 10000) {
-  for (let t = 0; t < ms; t += 300) { const hit = logLines(userData).find((m) => re.test(m)); if (hit) return hit; await sleep(300); }
+async function waitLog(userData, re, ms = 10000, from = 0) {
+  for (let t = 0; t < ms; t += 300) { const hit = logLines(userData).slice(from).find((m) => re.test(m)); if (hit) return hit; await sleep(300); }
   return null;
 }
+// Ana pela captura do navegador (não pelo repasse), tocando.
+const browserTile = (page, ms = 25000) => page.waitForFunction(() => {
+  const t = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route !== 'relay' && x.querySelector('.tile-name')?.textContent.includes('Ana') && !x.hidden);
+  const v = t && t.querySelector('video');
+  return v && v.readyState >= 2 && v.currentTime > 0.3 && v.videoWidth > 0;
+}, null, { timeout: ms }).then(() => true, () => false);
+const ownPreview = (win) => win.waitForFunction(() => {
+  const t = document.querySelector('.tile-self'); const v = t && t.querySelector('video');
+  return t && !t.hidden && v && v.readyState >= 2 && v.videoWidth > 0;
+}, null, { timeout: 15000 }).then(() => true, () => false);
+const ownClose = (win) => win.evaluate(() => { const b = document.querySelector('.tile-self .tile-tools .icon-btn'); return b ? b.hidden : null; });
 const relayTile = (page, ms = 25000) => page.waitForFunction(() => {
   const t = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay' && x.querySelector('.tile-name')?.textContent.includes('Ana') && !x.hidden);
   const v = t && t.querySelector('video');
@@ -113,6 +126,48 @@ async function stop(win) {
   await win.screenshot({ path: `${SHOTS}/virtual-preview.png` });
   await stop(win);
   check(Boolean(await waitLog(userData, /Monitor virtual: desligar/)), 'parou: o monitor virtual desliga');
+  await sleep(1000);
+
+  // ---- Placa que não codifica (o Quick Sync antigo recusou o formato): o monitor virtual vai
+  // pela captura do navegador do próprio monitor, ligado até a transmissão parar.
+  const toasts = [];
+  await win.exposeFunction('__toast', (t) => toasts.push(t)).catch(() => {});
+  await win.evaluate(() => { new MutationObserver(() => { for (const t of document.querySelectorAll('.toast')) window.__toast(t.textContent); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+  await app.evaluate(() => { process.env.WSS_FAKE_GAME_FAIL = 'encoder'; });
+  // A sala do Bruno (a prévia no navegador é a captura local; ele assiste pelo WebRTC direto).
+  let from = logLines(userData).length;
+  const viaBrowser = await pickSpecial(app, win, 'virtual', { res: '1366x768', rate: '60' });
+  check(/Monitor virtual/.test(viaBrowser.cards[1] || ''), 'o monitor virtual está no seletor');
+  check(Boolean(await waitLog(userData, /indo pela captura do navegador/, 15000, from)), 'a placa recusou: vai pela captura do navegador');
+  check(await ownPreview(win), 'a prévia (local) aparece sozinha');
+  check(await ownClose(win) === true, `sem "Parar de assistir" na prévia (${await ownClose(win)})`);
+  check(await browserTile(bruno), 'o Bruno vê o monitor virtual pela captura do navegador');
+  check(toasts.some((t) => /indo pela captura do navegador/.test(t)), `aviso na sala ${JSON.stringify([...new Set(toasts)])}`);
+  check(!logLines(userData).slice(from).some((m) => /Monitor virtual: desligar/.test(m)), 'o monitor fica ligado durante a transmissão');
+  await win.screenshot({ path: `${SHOTS}/virtual-browser-preview.png` });
+  await stop(win);
+  check(Boolean(await waitLog(userData, /Monitor virtual: desligar/, 10000, from)), 'parou: o monitor virtual desliga');
+  await sleep(1000);
+
+  // A tela comum também cai (a placa fica marcada sem codificador): a Ativa sai do seletor, o
+  // monitor virtual não, e vai direto pela captura do navegador.
+  const pickerP = app.waitForEvent('window');
+  await win.click('#btn-share');
+  const plain = await pickerP;
+  await plain.waitForSelector('.group[data-kind="screen"] .source:not(.special)', { timeout: 20000 });
+  await plain.locator('.group[data-kind="screen"] .source:not(.special)').first().click();
+  await plain.click('#share');
+  check(await browserTile(bruno), 'a tela comum cai pra captura do navegador');
+  await stop(win);
+  await sleep(1000);
+  from = logLines(userData).length;
+  const direct = await pickSpecial(app, win, 'virtual', { res: '1280x720', rate: '60' });
+  check(!direct.cards.some((c) => /Ativa/.test(c)) && direct.cards.some((c) => /Monitor virtual/.test(c)), `a Ativa sai, o monitor virtual fica (${JSON.stringify(direct.cards.slice(0, 2))})`);
+  check(Boolean(await waitLog(userData, /Monitor virtual pela captura do navegador/, 15000, from)), 'vai direto pela captura do navegador');
+  check(await ownPreview(win) && await ownClose(win) === true, 'com a prévia fixa');
+  check(await browserTile(bruno), 'e o Bruno vê');
+  await stop(win);
+  check(Boolean(await waitLog(userData, /Monitor virtual: desligar/, 10000, from)), 'parou: desliga');
   check(errors.length === 0, `sem erros nas páginas ${JSON.stringify(errors)}`);
   await app.close();
   await browser.close();
