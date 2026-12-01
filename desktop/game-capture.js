@@ -21,7 +21,7 @@ const QUALITIES = {
 };
 const DEFAULT_QUALITY = '1080p60';
 
-function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAULT_QUALITY,
+function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAULT_QUALITY, onMonitor = () => {},
   executable = unpacked(path.join(__dirname, 'native/bin/game-capture-worker.exe')),
   hookDir = unpacked(path.join(__dirname, 'native/obs-capture')) }) {
   let active = null;
@@ -77,13 +77,13 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
   }
 
   // kind: game | window (sourceId "window:<hwnd>:0" do seletor) | screen (point: o centro da
-  // tela, em pixels de verdade). sound: 'window' (o som do programa), 'system' (o do PC menos o
-  // app) ou nada.
+  // tela, em pixels de verdade) | follow (a "Ativa": a tela onde está o mouse; point: onde o
+  // mouse está agora). sound: 'window' (o som do programa), 'system' (o do PC menos o app) ou nada.
   function start({ sourceId, kind = 'game', point = null, name, sound = null }) {
     let source;
-    if (kind === 'screen') {
+    if (kind === 'screen' || kind === 'follow') {
       if (!point || !Number.isSafeInteger(point.x) || !Number.isSafeInteger(point.y)) throw Error('A tela não foi encontrada.');
-      source = `screen:${point.x},${point.y}`;
+      source = `${kind}:${point.x},${point.y}`;
     } else {
       const match = /^window:(\d+):/.exec(String(sourceId || ''));
       if (!match || !['game', 'window'].includes(kind)) throw Error('Escolha uma janela.');
@@ -121,6 +121,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
         } catch (e) { row.done = true; tell({ type: 'error', error: e.message }); stop(); }
         return;
       }
+      if (msg.type === 'monitor') { if (msg.rect) onMonitor(msg.rect, row.token); return; }
       if (msg.type === 'live') tell({ type: 'live' });
       else if (msg.type === 'restarting') tell({ type: 'restarting' });
       else if (['fallback', 'ended', 'error', 'stopped'].includes(msg.type)) {
@@ -130,7 +131,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
       }
     });
     child.send({ type: 'initialize', executable, hookDir, source, ...settings });
-    if (sound === 'window' && kind !== 'screen') startAudio(row, { window: sourceId });
+    if (sound === 'window' && kind !== 'screen' && kind !== 'follow') startAudio(row, { window: sourceId });
     else if (sound === 'system') startAudio(row, { system: true });
     return { token: row.token, name: row.name, kind };
   }

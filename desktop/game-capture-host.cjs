@@ -99,7 +99,18 @@ function worker(){
   stderr='';drainSent=false;
   const args=['--run',config.source,String(process.pid),config.hookDir,String(config.fps),String(config.maxWidth),String(config.maxHeight),String(config.bitrate)];
   const proc=child=spawn(config.executable,args,{windowsHide:true,env:{...process.env,WSS_NATIVE_STOP_EVENT:stopEvent.name},stdio:['pipe','pipe','pipe']});
-  proc.stderr.on('data',bytes=>{stderr=(stderr+bytes.toString()).slice(-262144);});
+  // Avisos do worker no meio do caminho (uma linha de JSON): a captura "Ativa" foi pra outra tela.
+  let pendingLine='';
+  proc.stderr.on('data',bytes=>{
+    const text=bytes.toString();stderr=(stderr+text).slice(-262144);
+    pendingLine=(pendingLine+text).slice(-4096);
+    let at;
+    while((at=pendingLine.indexOf('\n'))>=0){
+      const line=pendingLine.slice(0,at).trim();pendingLine=pendingLine.slice(at+1);
+      if(!line.startsWith('{"event":"monitor"'))continue;
+      try{const e=JSON.parse(line);const n=[e.left,e.top,e.right,e.bottom];if(child===proc&&n.every(Number.isSafeInteger)&&e.right>e.left&&e.bottom>e.top)post({type:'monitor',rect:{x:e.left,y:e.top,width:e.right-e.left,height:e.bottom-e.top}});}catch{}
+    }
+  });
   proc.stdin.on('error',()=>{});
   proc.on('error',fatal);
   proc.stdout.on('data',bytes=>{

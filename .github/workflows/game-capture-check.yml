@@ -265,7 +265,7 @@ jobs:
           for ($i = 0; $i -lt 40 -and -not $game.MainWindowHandle.ToInt64(); $i++) { Start-Sleep -Milliseconds 250; $game.Refresh() }
           $red = Start-Process -FilePath powershell -ArgumentList '-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.BackColor = [Drawing.Color]::FromArgb(255,0,0); $f.FormBorderStyle = 0; $f.StartPosition = 0; $f.TopMost = $true; $f.Width = 600; $f.Height = 400; $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $f.Left = $s.X + [int]($s.Width / 2) - 300; $f.Top = $s.Y + [int]($s.Height / 2) - 200; [Windows.Forms.Application]::Run($f)' -PassThru
           try {
-            [Wss.Vd]::SetWindowPos($game.MainWindowHandle, [IntPtr]::new(-1), $vx - 330, $vy - 200, 660, 400, 0x40) | Out-Null
+            [Wss.Vd]::SetWindowPos($game.MainWindowHandle, [IntPtr]::new(-1), $vx - 600, $vy - 340, 1200, 680, 0x40) | Out-Null
             Start-Sleep -Seconds 2
             # A tela do monitor virtual pela captura de tela de sempre.
             $screen = & $worker --probe "screen:$vx,$vy" $hook --grid
@@ -273,7 +273,9 @@ jobs:
             $shot = ($screen | Select-Object -Last 1) | ConvertFrom-Json
             if ($LASTEXITCODE -ne 0 -or -not $shot.ok) { throw 'A captura do monitor virtual não ligou.' }
             if ($shot.width -ne 1920 -or $shot.height -ne 1080) { throw "Tamanho do monitor virtual errado: $($shot.width)x$($shot.height)" }
-            foreach ($cell in 6, 7, 8, 11, 13, 16, 17, 18) { Check-Color ('ff' + $shot.grid[$cell]) 0x33 0x66 0x99 'monitor virtual' }
+            # O mouse está na tela principal: o meio é do jogo de teste (e as casas em volta, dentro da janela).
+            Check-Color $shot.pixel 0x33 0x66 0x99 'monitor virtual, meio'
+            foreach ($cell in 7, 11, 13, 17) { Check-Color ('ff' + $shot.grid[$cell]) 0x33 0x66 0x99 'monitor virtual, perto do meio' }
             # Ativa: começa na principal (vermelho), o mouse vai pro monitor virtual (azul).
             $follow = & $worker --probe 'follow:40,40' $hook --follow-test "$([int]$on.left + 40),$([int]$on.top + 40)"
             Write-Host "--probe follow -> $LASTEXITCODE"; $follow | ForEach-Object { Write-Host $_ }
