@@ -727,7 +727,7 @@ function moveUser(socket, to, how = 'switch') {
   socket.emit('room:moved', { ...snapshotOf(to), how });
   if (obs) for (const stream of obs.list()) if (stream.ownerId === user.id) placeStream(stream);
   rooms.vacated(from);
-  logEvent(`${user.name} foi pra sala ${room.name}`);
+  logEvent(`${user.name} foi para a sala ${room.name}`);
   roomsChanged();
   return true;
 }
@@ -1199,7 +1199,7 @@ io.on('connection', (socket) => {
     let hash = null;
     if (data != null) {
       const buf = Buffer.isBuffer(data) ? data : data instanceof ArrayBuffer ? Buffer.from(data) : null;
-      if (!buf || !buf.length) return reply({ error: 'Não deu pra ler a foto.' });
+      if (!buf || !buf.length) return reply({ error: 'Não foi possível ler a foto.' });
       if (buf.length > AVATAR_MAX_BYTES) return reply({ error: 'A foto passa de 5 MB.' });
       const type = avatarType(buf);
       if (!type) return reply({ error: 'Use uma foto PNG, JPG, WebP ou GIF.' });
@@ -1227,7 +1227,7 @@ io.on('connection', (socket) => {
     let hash = null;
     if (msg.data != null) {
       const buf = Buffer.isBuffer(msg.data) ? msg.data : msg.data instanceof ArrayBuffer ? Buffer.from(msg.data) : null;
-      if (!buf || !buf.length) return reply({ error: 'Não deu pra ler a imagem.' });
+      if (!buf || !buf.length) return reply({ error: 'Não foi possível ler a imagem.' });
       if (buf.length > FX_IMAGE_MAX_BYTES) return reply({ error: 'A imagem passa de 2 MB.' });
       const type = avatarType(buf);
       if (!type) return reply({ error: 'Use PNG, GIF, WebP ou JPG.' });

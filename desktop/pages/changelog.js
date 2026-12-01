@@ -147,7 +147,7 @@ function render(value) {
   } else {
     $('eyebrow').textContent = 'Novidades';
     $('title').textContent = 'Tudo o que mudou no app';
-    $('subtitle').replaceChildren('Você está na ', el('b', null, value.current), '. Da mais nova pra mais antiga.');
+    $('subtitle').replaceChildren('Você está na ', el('b', null, value.current), '. Da mais nova para a mais antiga.');
   }
   const stat = (n, label) => { const s = el('span', 'stat'); s.append(el('b', null, String(n)), label); return s; };
   $('stats').replaceChildren(stat(versions.length, versions.length === 1 ? 'versão' : 'versões'), stat(total, total === 1 ? 'novidade' : 'novidades'));
@@ -235,7 +235,7 @@ $('idea').addEventListener('submit', async (event) => {
   const status = $('idea-status');
   const send = $('idea-send');
   send.disabled = true;
-  const result = await api.idea($('idea-text').value, $('idea-credit').value).catch(() => ({ ok: false, error: 'Não deu pra abrir o navegador.' }));
+  const result = await api.idea($('idea-text').value, $('idea-credit').value).catch(() => ({ ok: false, error: 'Não foi possível abrir o navegador.' }));
   send.disabled = false;
   status.classList.toggle('bad', !result.ok);
   status.textContent = result.ok ? 'Abrimos o GitHub no navegador: é só conferir e clicar em "Create". Valeu pela ideia!' : (result.error || 'Não deu certo.');

@@ -597,7 +597,7 @@
     $('newpass-btn').disabled = true;
     socket.emit('auth:password', { next }, (res) => {
       $('newpass-btn').disabled = false;
-      if (!res || res.error) { error.textContent = (res && res.error) || 'Não deu pra salvar a senha.'; return; }
+      if (!res || res.error) { error.textContent = (res && res.error) || 'Não foi possível salvar a senha.'; return; }
       account = res.account;
       afterAuth(true);
     });
@@ -686,7 +686,7 @@
         if (!socket.connected) socket.connect();
         socket.emit('auth:login', { nick: name, password }, (res) => {
           if (!res || res.error) {
-            showLogin((res && res.error) || 'Não deu pra entrar.');
+            showLogin((res && res.error) || 'Não foi possível entrar.');
             passwordInput.select();
             return;
           }
@@ -2398,7 +2398,7 @@
     if (sample.decoded > log.last.decoded) log.lastFrameAt = now;
     const decoder = decoderName(video);
     if (decoder && decoder !== log.decoder) {
-      appLog(log.decoder ? `${watchName(s)}: trocou do ${log.decoder} pro ${decoder}.` : `${watchName(s)}: ${decoder}.`, log.decoder ? 'warn' : 'info');
+      appLog(log.decoder ? `${watchName(s)}: trocou do ${log.decoder} para o ${decoder}.` : `${watchName(s)}: ${decoder}.`, log.decoder ? 'warn' : 'info');
       log.decoder = decoder;
     }
     const seconds = (now - log.last.at) / 1000;
@@ -2416,7 +2416,7 @@
     const bad = fps < log.fps * 0.6 || decodeMs > 25 || freezes > 0 || dropped > frames * 0.05;
     if (bad || now - log.loggedAt >= 5 * 60000) {
       log.loggedAt = now;
-      appLog(`${watchName(s)}: ${Math.round(fps)} fps, ${decodeMs.toFixed(1).replace('.', ',')} ms por quadro pra decodificar, `
+      appLog(`${watchName(s)}: ${Math.round(fps)} fps, ${decodeMs.toFixed(1).replace('.', ',')} ms por quadro para decodificar, `
         + `${dropped} quadros descartados, ${freezes} travadas (${freezeTime.toFixed(1).replace('.', ',')} s), ${lost} pacotes perdidos `
         + `(último minuto, ${video.frameWidth || '?'}x${video.frameHeight || '?'}).`, bad ? 'warn' : 'info');
     }
@@ -2564,7 +2564,7 @@
     } catch (err) {
       if (!current()) return;
       console.warn('Falha ao assistir a transmissão do OBS', err);
-      setStatus(s, 'Não deu pra conectar. Tentando de novo…', true);
+      setStatus(s, 'Não foi possível conectar. Tentando de novo…', true);
       scheduleRetry(s);
     }
   }
@@ -4573,7 +4573,7 @@
   const fsInput = el('input');
   fsInput.maxLength = 500;
   fsInput.placeholder = 'Mensagem';
-  fsInput.setAttribute('aria-label', 'Mensagem pra sala');
+  fsInput.setAttribute('aria-label', 'Mensagem');
   fsInput.autocomplete = 'off';
   fsForm.hidden = true;
   fsForm.append(fsInput);
@@ -5090,7 +5090,7 @@
     if (!canAdjustVoice(u)) return state;
     const btn = el('button', 'user-voice-btn');
     btn.type = 'button';
-    btn.title = `${state.title}. Clique pra mudar o volume`;
+    btn.title = `${state.title}. Clique para mudar o volume`;
     state.removeAttribute('title');
     btn.setAttribute('aria-label', `Volume da voz de ${u.name}`);
     btn.setAttribute('aria-expanded', String(volumeOpenFor === u.id));
@@ -5583,7 +5583,7 @@
     try {
       bitmap = await createImageBitmap(file);
     } catch {
-      throw new Error('Não deu pra abrir essa imagem.');
+      throw new Error('Não foi possível abrir esta imagem.');
     }
     const side = Math.min(bitmap.width, bitmap.height);
     const canvas = document.createElement('canvas');
@@ -5592,7 +5592,7 @@
     canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 256, 256);
     if (bitmap.close) bitmap.close();
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9));
-    if (!blob) throw new Error('Não deu pra preparar a foto.');
+    if (!blob) throw new Error('Não foi possível preparar a foto.');
     return blob;
   }
 
@@ -5678,12 +5678,12 @@
 
   // Escolheu um arquivo no editor: prepara (lê .cur/.ani, reduz...), manda e guarda.
   async function uploadFxImage(kind, file) {
-    if (!window.WssFxImage) return { error: 'Recarregue a página pra usar imagens próprias.' };
+    if (!window.WssFxImage) return { error: 'Recarregue a página para usar imagens próprias.' };
     let prepared;
     try {
       prepared = await window.WssFxImage.prepare(file, kind);
     } catch (err) {
-      return { error: err.message || 'Não deu pra usar essa imagem.' };
+      return { error: err.message || 'Não foi possível usar esta imagem.' };
     }
     const res = await sendFxImage(kind, prepared.blob);
     if (res.error) return res;
@@ -5831,7 +5831,7 @@
   function changeNick(nick) {
     return new Promise((resolve) => {
       socket.emit('auth:nick', { nick }, (res) => {
-        if (!res || res.error) { resolve({ error: (res && res.error) || 'Não deu pra trocar o nick.' }); return; }
+        if (!res || res.error) { resolve({ error: (res && res.error) || 'Não foi possível trocar o nick.' }); return; }
         const renamed = account && res.account.nick !== account.nick;
         account = res.account;
         if (renamed) rejoin();
@@ -5842,7 +5842,7 @@
   function changePassword(current, next) {
     return new Promise((resolve) => {
       socket.emit('auth:password', { current, next }, (res) => {
-        if (!res || res.error) { resolve({ error: (res && res.error) || 'Não deu pra trocar a senha.' }); return; }
+        if (!res || res.error) { resolve({ error: (res && res.error) || 'Não foi possível trocar a senha.' }); return; }
         account = res.account;
         resolve({ ok: true });
       });
@@ -6145,7 +6145,7 @@
       if (res.error) throw new Error(res.error);
       if (!(await photoStore.set(blob))) showToast('Foto aplicada, mas o navegador não permitiu salvá-la.');
     } catch (err) {
-      error.textContent = err.message || 'Não deu pra usar essa foto.';
+      error.textContent = err.message || 'Não foi possível usar esta foto.';
       error.hidden = false;
     } finally {
       btn.disabled = false;
@@ -6292,7 +6292,7 @@
         s.cursorHint = el('div', 'cursor-hint');
         s.media.append(s.cursorHint);
       }
-      s.cursorHint.textContent = 'Clique na transmissão pra mostrar o seu mouse';
+      s.cursorHint.textContent = 'Clique na transmissão para mostrar o seu ponteiro';
       s.cursorHint.classList.add('show');
       s.hintTimer = setTimeout(() => hideCursorHint(s), 2200);
     }, 450);
@@ -6924,7 +6924,7 @@
     socket.emit('control:grant', { stream, to: user.id, devices, protocol, features }, (res) => {
       if (!res || res.error) {
         showToast((res && res.error) || 'Não foi possível liberar o controle.');
-        done({ error: res?.error || 'Não deu pra dar o controle.' });
+        done({ error: res?.error || 'Não foi possível liberar o controle.' });
         return;
       }
       controlGrants.set(user.id, { to: user.id, name: user.name, stream, devices: res.devices || devices, session: res.session });
@@ -7695,7 +7695,7 @@
     } catch (err) {
       const name = err && err.name;
       fail(name === 'NotAllowedError' ? 'O app não liberou a câmera.' : name === 'NotReadableError' ? 'A câmera está sendo usada por outro programa.'
-        : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'Não achei essa câmera.' : (err && err.message) || 'Não deu pra ligar a câmera.');
+        : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'Não achei essa câmera.' : (err && err.message) || 'Não foi possível ligar a câmera.');
     }
   }
 

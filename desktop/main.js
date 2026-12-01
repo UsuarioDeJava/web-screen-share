@@ -250,7 +250,7 @@ function saveConfig() {
     writeConfig(configFile(), config);
     return true;
   } catch (err) {
-    console.error('Não deu pra salvar a configuração:', err.message);
+    console.error('Não foi possível salvar a configuração:', err.message);
     return false;
   }
 }
@@ -1228,7 +1228,7 @@ function toggleDrawMode() {
     new Notification({
       title: 'Web Screen Share',
       body: OVERLAY_SUPPORTED
-        ? 'Pra desenhar na sua tela, transmita a tela inteira pelo app (ou pelo OBS, com o app aberto na sala).'
+        ? 'Para desenhar na sua tela, transmita a tela inteira pelo app.'
         : 'Desenhar na tela não funciona neste sistema.',
       icon: ICON,
     }).show();

@@ -87,7 +87,7 @@ async function until(check, label, timeout = 12000) {
     assert.equal(setupCalls, 1);
     assert.equal(await inPanel('document.getElementById("drivers-restart").hidden'), false);
     // A DLL é carregada uma vez por sessão: se a sala já tinha pedido (e no Linux não carrega), pede pra reiniciar.
-    assert.ok(['Pronto', 'Instalado: reinicie o app pra usar'].includes((await driverRow('gamepad')).state), JSON.stringify(await driverRow('gamepad')));
+    assert.ok(['Pronto', 'Instalado: reinicie o app para usar'].includes((await driverRow('gamepad')).state), JSON.stringify(await driverRow('gamepad')));
     assert.deepEqual((await driverRow('gamepad')).buttons, ['Reinstalar']);
     await inPanel('document.querySelector("#driver-gamepad [data-driver-action=gamepad-repair]").click()');
     await until(async () => repairCalls === 1 && await inPanel('document.getElementById("drivers-card").getAttribute("aria-busy") === "false"'), 'reinstalar o gamepad');

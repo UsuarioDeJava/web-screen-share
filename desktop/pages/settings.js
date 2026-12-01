@@ -268,13 +268,13 @@ const DRIVER_WORKING = {
 function gamepadDriverState(g) {
   if (g.driver === 'missing') return { tone: 'off', text: 'Não instalado', actions: ['gamepad-install'] };
   if (g.driver === 'stopped') return { tone: 'bad', text: 'Instalado, mas parado: reinicie o PC ou reinstale', actions: ['gamepad-repair'] };
-  if (g.driver === 'unknown') return { tone: 'warn', text: 'Não deu pra verificar', actions: ['gamepad-install', 'gamepad-repair'] };
+  if (g.driver === 'unknown') return { tone: 'warn', text: 'Não foi possível verificar', actions: ['gamepad-install', 'gamepad-repair'] };
   if (g.dll !== 'ok') return { tone: 'warn', text: 'Falta a ViGEmClient.dll', actions: ['gamepad-install'] };
-  if (g.loaded?.attempted && !g.loaded.available) return { tone: 'warn', text: 'Instalado: reinicie o app pra usar', actions: ['gamepad-repair'], restart: true };
+  if (g.loaded?.attempted && !g.loaded.available) return { tone: 'warn', text: 'Instalado: reinicie o app para usar', actions: ['gamepad-repair'], restart: true };
   return { tone: 'ok', text: 'Pronto', actions: ['gamepad-repair'] };
 }
 function virtualDriverState(v) {
-  if (v.ok === false) return { tone: 'warn', text: 'Não deu pra verificar', actions: ['virtual-repair'] };
+  if (v.ok === false) return { tone: 'warn', text: 'Não foi possível verificar', actions: ['virtual-repair'] };
   if (!v.installed) return { tone: 'off', text: 'Não instalado', actions: ['virtual-install'] };
   if (v.problem) return { tone: 'bad', text: `Erro no Windows, código ${v.problem}`, actions: ['virtual-repair'] };
   if (v.started === false || !v.ready) return { tone: 'bad', text: 'Instalado, mas não ligou: reinicie o PC ou reinstale', actions: ['virtual-repair'] };
@@ -308,7 +308,7 @@ async function refreshDrivers() {
   for (const state of document.querySelectorAll('#drivers-card .driver-state')) { state.textContent = 'Verificando…'; state.dataset.tone = 'wait'; }
   setDriversBusy(true);
   try { const status = await api.drivers(); setDriversBusy(false); renderDrivers(status); }
-  catch (error) { setDriversBusy(false); $('drivers-status').textContent = 'Não deu pra verificar os drivers: ' + error.message; }
+  catch (error) { setDriversBusy(false); $('drivers-status').textContent = 'Não foi possível verificar os drivers: ' + error.message; }
 }
 $('drivers-check').addEventListener('click', () => { $('drivers-status').textContent = ''; refreshDrivers(); });
 $('drivers-restart').addEventListener('click', async () => {
@@ -377,7 +377,7 @@ async function refreshMobile() {
     const value = await api.mobilePairing();
     $('mobile-qr').src = value.qr; $('mobile-qr').hidden = !value.inRoom;
     $('mobile-ip').textContent = value.ips[0] || 'sem rede';
-    $('mobile-status').textContent = value.inRoom ? '' : 'Entre na sala pra parear.';
+    $('mobile-status').textContent = value.inRoom ? '' : 'Entre na sala para parear.';
     renderMobileDevices(value.devices);
   } catch (error) { $('mobile-status').textContent = error.message; }
   mobileTimer = setTimeout(() => { if (activeTab === 'connection' && !document.hidden) refreshMobile(); }, 9 * 60 * 1000);
@@ -964,7 +964,7 @@ function fxLook() {
 function renderFx() {
   const supported = roomState.available && roomState.style !== undefined;
   $('fx-editor').hidden = !supported;
-  $('fx-status').textContent = roomState.available && !supported ? 'Atualize o servidor da sala pra escolher o estilo do mouse e das marcações.' : '';
+  $('fx-status').textContent = roomState.available && !supported ? 'Atualize o servidor para escolher o estilo do ponteiro e das marcações.' : '';
   if (!supported) return;
   if (!fxEditor) {
     fxEditor = window.WssFx.editor($('fx-editor'), {

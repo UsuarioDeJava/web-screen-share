@@ -72,7 +72,7 @@ function createRooms({ file = null, members = () => 0, onChange = () => {}, log 
     // Administração.
     create(rawName) {
       const name = cleanRoomName(rawName);
-      if (!name) return { error: 'Dê um nome pra sala.' };
+      if (!name) return { error: 'Dê um nome para a sala.' };
       if (fixed.length >= maxFixed) return { error: `No máximo ${maxFixed} salas fixas.` };
       const room = { id: `f_${crypto.randomBytes(6).toString('hex')}`, name };
       const done = commit([...fixed, room]);
@@ -80,7 +80,7 @@ function createRooms({ file = null, members = () => 0, onChange = () => {}, log 
     },
     rename(id, rawName) {
       const name = cleanRoomName(rawName);
-      if (!name) return { error: 'Dê um nome pra sala.' };
+      if (!name) return { error: 'Dê um nome para a sala.' };
       const t = temp.get(id);
       if (t) { t.name = name; onChange(); return { ok: true }; }
       if (!fixed.some((r) => r.id === id)) return { error: 'Essa sala não existe mais.' };
@@ -89,7 +89,7 @@ function createRooms({ file = null, members = () => 0, onChange = () => {}, log 
     // dir: -1 (sobe) ou 1 (desce). A primeira é a sala de entrada.
     move(id, dir) {
       const i = fixed.findIndex((r) => r.id === id), j = i + (dir < 0 ? -1 : 1);
-      if (i < 0 || j < 0 || j >= fixed.length) return { error: 'Não dá pra mover essa sala.' };
+      if (i < 0 || j < 0 || j >= fixed.length) return { error: 'Não é possível mover esta sala.' };
       const next = fixed.slice();
       [next[i], next[j]] = [next[j], next[i]];
       return commit(next);
@@ -105,7 +105,7 @@ function createRooms({ file = null, members = () => 0, onChange = () => {}, log 
     // Qualquer pessoa: uma sala temporária, que some quando fica vazia.
     createTemp(rawName, by) {
       const name = cleanRoomName(rawName);
-      if (!name) return { error: 'Dê um nome pra sala.' };
+      if (!name) return { error: 'Dê um nome para a sala.' };
       if (temp.size >= maxTemp) return { error: 'Já tem salas temporárias demais. Tente de novo daqui a pouco.' };
       const room = { id: `t_${crypto.randomBytes(8).toString('hex')}`, name, temp: true, by: by || null, createdAt: Date.now(), timer: null };
       temp.set(room.id, room);

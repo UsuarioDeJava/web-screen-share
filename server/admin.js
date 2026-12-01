@@ -160,7 +160,7 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     roomRoute('room-rename', (body, req) => {
       const before = rooms.name(String(body.id || ''));
       const result = rooms.rename(String(body.id || ''), body.name);
-      if (result.ok) logEvent(`${who(req)} renomeou a sala ${before} pra ${rooms.name(body.id)}.`);
+      if (result.ok) logEvent(`${who(req)} renomeou a sala ${before} para ${rooms.name(body.id)}.`);
       return result;
     });
     roomRoute('room-move', (body) => rooms.move(String(body.id || ''), Number(body.dir) < 0 ? -1 : 1));
@@ -174,7 +174,7 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
       const user = users.get(String(body.id || ''));
       if (!user) return { error: 'Essa pessoa já saiu.' };
       const result = rooms.moveUser(user.id, String(body.room || ''));
-      if (result.ok) logEvent(`${who(req)} levou ${user.name} pra sala ${rooms.name(body.room)}.`);
+      if (result.ok) logEvent(`${who(req)} levou ${user.name} para a sala ${rooms.name(body.room)}.`);
       return result;
     });
   }
@@ -200,7 +200,7 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
       if (result.error) return res.status(400).json(result);
       const renamed = result.bot.name !== before.name;
       botControl.refresh(id, { renamed });
-      if (renamed) logEvent(`${who(req)} renomeou o bot ${before.name} pra ${result.bot.name}.`);
+      if (renamed) logEvent(`${who(req)} renomeou o bot ${before.name} para ${result.bot.name}.`);
       else logEvent(`${who(req)} mudou o perfil do bot ${result.bot.name}.`);
       res.json(result);
     });
@@ -232,7 +232,7 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
       const result = bots.rotate(String(req.body?.id || ''));
       if (result.error) return res.status(400).json(result);
       botControl.kick(result.bot.id, 'token');
-      logEvent(`${who(req)} gerou outro token pro bot ${result.bot.name}.`);
+      logEvent(`${who(req)} gerou outro token para o bot ${result.bot.name}.`);
       res.json(result);
     });
     router.post('/api/bot-delete', (req, res) => {

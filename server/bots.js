@@ -65,7 +65,7 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
     color: b.color || null, avatar: b.avatar ? b.avatar.hash : null, room: b.room || null });
   function nameProblem(name, except = null) {
     const clean = cleanName(name);
-    if (!clean) return 'Dê um nome pro bot.';
+    if (!clean) return 'Dê um nome para o bot.';
     if (bots.some((b) => b.id !== except && nameKey(b.name) === nameKey(clean))) return 'Já existe um bot com esse nome.';
     return null;
   }
@@ -80,7 +80,7 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
       const token = newToken();
       const bot = { id: crypto.randomBytes(16).toString('hex'), name: cleanName(name), tokenHash: sha256(token), createdAt: now(), seenAt: null };
       bots.push(bot);
-      if (!saveNow()) { bots.pop(); return { error: 'Não deu pra salvar.' }; }
+      if (!saveNow()) { bots.pop(); return { error: 'Não foi possível salvar.' }; }
       return { bot: publicBot(bot), token };
     },
     rename(id, name) {
@@ -141,7 +141,7 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
         } else memoryAvatars.set(id, buf);
       } catch (err) {
         log(`AVISO: não deu pra salvar a foto do bot (${err.message}).`);
-        return { error: 'Não deu pra salvar a foto.' };
+        return { error: 'Não foi possível salvar a foto.' };
       }
       bot.avatar = { hash: crypto.createHash('sha256').update(buf).digest('hex').slice(0, 32), type };
       saveNow();

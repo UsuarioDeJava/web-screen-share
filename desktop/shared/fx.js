@@ -1073,10 +1073,10 @@
       try {
         res = await images.upload(kind, file);
       } catch (err) {
-        res = { error: (err && err.message) || 'Não deu pra usar essa imagem.' };
+        res = { error: (err && err.message) || 'Não foi possível usar esta imagem.' };
       }
       if (!res || res.error) {
-        status.textContent = (res && res.error) || 'Não deu pra usar essa imagem.';
+        status.textContent = (res && res.error) || 'Não foi possível usar esta imagem.';
         status.classList.add('wfx-ed-error');
         return;
       }
@@ -1114,7 +1114,7 @@
     customRow.append(el('div', 'wfx-ed-label', 'Sua setinha'));
     const customBody = el('div', 'wfx-ed-custom-body');
     const hotBox = el('div', 'wfx-ed-hot');
-    hotBox.title = 'Clique na imagem pra marcar a ponta do mouse';
+    hotBox.title = 'Clique na imagem para marcar a ponta do ponteiro';
     const hotImg = el('img');
     hotImg.alt = 'A sua setinha';
     hotImg.draggable = false;

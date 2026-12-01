@@ -77,7 +77,7 @@ test('registro: temporária some vazia (com espera na queda), fixas ficam no arq
   assert.deepEqual(r.list(), [{ id: 'sala', name: 'Geral' }]);
   const made = r.create('  Jogos   de   sexta ');
   assert.equal(made.room.name, 'Jogos de sexta');
-  assert.equal(r.create('').error, 'Dê um nome pra sala.');
+  assert.equal(r.create('').error, 'Dê um nome para a sala.');
   assert.ok(r.move(made.room.id, -1).ok);
   assert.equal(r.defaultId(), made.room.id);
   const again = createRooms({ file });

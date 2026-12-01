@@ -294,7 +294,7 @@
     return c;
   };
   const toPng = (canvas) => new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => (blob ? blob.arrayBuffer().then((b) => resolve(new Uint8Array(b)), reject) : reject(new Error('Não deu pra preparar a imagem.'))), 'image/png');
+    canvas.toBlob((blob) => (blob ? blob.arrayBuffer().then((b) => resolve(new Uint8Array(b)), reject) : reject(new Error('Não foi possível preparar a imagem.'))), 'image/png');
   });
   // Cabe em 128 px (sem aumentar).
   const fit = (w, h) => {
@@ -374,7 +374,7 @@
     const name = String(file.name || '').toLowerCase();
     let result = null;
     if (ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'ACON') {
-      if (kind !== 'cursor') fail('Pro ping, use PNG, JPG, WebP ou GIF.');
+      if (kind !== 'cursor') fail('Para o ping, use PNG, JPG, WebP ou GIF.');
       const ani = parseAni(bytes);
       const decoded = [];
       let hot = null;
@@ -386,7 +386,7 @@
       const blob = await animated(ani.order.map((i) => decoded[i]), ani.delays);
       result = { blob, hx: hot[0], hy: hot[1] };
     } else if (bytes.length > 6 && u16(bytes, 0) === 0 && (u16(bytes, 2) === 2 || (u16(bytes, 2) === 1 && /\.(ico|cur)$/.test(name)))) {
-      if (kind !== 'cursor') fail('Pro ping, use PNG, JPG, WebP ou GIF.');
+      if (kind !== 'cursor') fail('Para o ping, use PNG, JPG, WebP ou GIF.');
       const entry = bestEntry(parseIco(bytes));
       const blob = await animated([await entryCanvas(entry)], [0]);
       result = { blob, hx: entry.cursor ? entry.hotX / entry.w : 0, hy: entry.cursor ? entry.hotY / entry.h : 0 };
@@ -397,7 +397,7 @@
       try {
         bitmap = await createImageBitmap(new Blob([bytes], { type }));
       } catch {
-        fail('Não deu pra abrir essa imagem.');
+        fail('Não foi possível abrir esta imagem.');
       }
       const { width, height } = bitmap;
       // Pequena e leve: vai do jeito que está (GIF/APNG/WebP animados continuam animados).

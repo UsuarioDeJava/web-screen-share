@@ -27,7 +27,7 @@ test('cria o bot: o token aparece uma vez e confere; no arquivo só o hash', () 
 
 test('nome: obrigatório, sem repetir (maiúscula e acento contam igual)', () => {
   const bots = createBots({ file: tmpFile(), log: () => {} });
-  assert.equal(bots.create('').error, 'Dê um nome pro bot.');
+  assert.equal(bots.create('').error, 'Dê um nome para o bot.');
   bots.create('DJ');
   assert.equal(bots.create('dj').error, 'Já existe um bot com esse nome.');
   const other = bots.create('Rádio').bot;

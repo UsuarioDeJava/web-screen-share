@@ -204,7 +204,7 @@
       };
       cam.timer = setTimeout(() => { if (c.cameraSession === cam) { send(client, { type: 'camera', on: false }); cameraEnded(client, 'O celular não respondeu.'); } }, 15000);
       send(client, { type: 'camera', on: true, facing: facing === 'environment' ? 'environment' : 'user' });
-      offer(client, peer).catch(() => { if (c.cameraSession === cam) cameraEnded(client, 'Não deu pra conectar a câmera do celular.'); });
+      offer(client, peer).catch(() => { if (c.cameraSession === cam) cameraEnded(client, 'Não foi possível conectar a câmera do celular.'); });
     });
   }
 

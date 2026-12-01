@@ -163,7 +163,7 @@
         if (!manage && !self) tools.append(el('small', 'admin-hint', 'Só o dono do servidor mexe nesta conta.'));
         if (manage || self) tools.append(button('Renomear', 'btn btn-small', () => openEditor((box) => {
           const field = input({ value: a.nick, maxLength: 24 });
-          field.setAttribute('aria-label', `Nick novo pra ${a.nick}`);
+          field.setAttribute('aria-label', `Novo nick para ${a.nick}`);
           const save = button('Salvar', 'btn btn-primary btn-small');
           const cancel = button('Cancelar', 'btn btn-small', () => { editor.hidden = true; });
           const out = el('span', 'admin-msg');
@@ -180,7 +180,7 @@
         })));
         if (!self && manage) tools.append(button('Senha nova', 'btn btn-small', () => openEditor((box) => {
           const field = input({ value: readablePassword(), maxLength: 200 });
-          field.setAttribute('aria-label', `Senha provisória nova pra ${a.nick}`);
+          field.setAttribute('aria-label', `Nova senha provisória para ${a.nick}`);
           const save = button('Dar essa senha', 'btn btn-primary btn-small');
           const cancel = button('Cancelar', 'btn btn-small', () => { editor.hidden = true; });
           const out = el('span', 'admin-msg');
@@ -471,7 +471,7 @@
           }
           where.addEventListener('change', async () => {
             const res = await ask('user-move', { id: u.id, room: where.value });
-            message(msg, res.error || `${u.name} foi pra outra sala.`, !res.error);
+            message(msg, res.error || `${u.name} foi para outra sala.`, !res.error);
             view.refresh();
           });
           tools.append(where);
@@ -581,7 +581,7 @@
             message(listMsg, res.error || `Chat da sala ${r.name} apagado.`, !res.error);
           }));
           const del = button('Apagar', 'btn btn-small btn-danger-soft', async () => {
-            const extra = people || r.bots ? ` Quem está nela vai pra ${r.id === fixed[0]?.id ? fixed[1]?.name : fixed[0]?.name}.` : '';
+            const extra = people || r.bots ? ` Quem está nela vai para ${r.id === fixed[0]?.id ? fixed[1]?.name : fixed[0]?.name}.` : '';
             if (!window.confirm(`Apagar a sala ${r.name}?${extra}`)) return;
             const res = await ask('room-delete', { id: r.id });
             message(listMsg, res.error || `Sala ${r.name} apagada.`, !res.error);
@@ -602,7 +602,7 @@
   function buildRoom(panel, view, me) {
     const card = el('div', 'admin-card');
     card.append(el('h2', null, 'Configurações'));
-    card.append(el('p', 'admin-hint', 'Valem na hora, pra todo mundo, e ficam salvas no servidor.'));
+    card.append(el('p', 'admin-hint', 'Valem na hora para todos e ficam salvas no servidor.'));
     const form = el('div', 'admin-form');
     const field = (label, control, hint) => {
       const row = el('label', 'admin-field');
@@ -612,14 +612,14 @@
       return control;
     };
     const roomName = field('Nome do servidor', input({ maxLength: 40, placeholder: 'Web Screen Share' }), 'Aparece na tela de entrada e em cima da lista de salas.');
-    const notice = field('Recado na tela de entrada', input({ maxLength: 200, placeholder: me ? 'Ex.: peça a sua conta pro fulano' : 'Bem-vindos à sala' }));
+    const notice = field('Recado na tela de entrada', input({ maxLength: 200, placeholder: me ? 'Exemplo: peça a sua conta ao administrador' : 'Bem-vindos à sala' }));
     const sharing = el('select', 'admin-input');
     for (const [value, label] of [['all', 'Todo mundo'], ['admins', 'Só contas com administração']]) {
       const o = el('option', null, label);
       o.value = value;
       sharing.append(o);
     }
-    if (me) field('Quem pode transmitir', sharing, 'Vale pra transmitir pela sala, pelo app e pelo OBS.');
+    if (me) field('Quem pode transmitir', sharing, 'Vale para transmissões pela sala, pelo app e pelo OBS.');
     const check = (label, hint) => {
       const row = el('label', 'admin-check');
       const box = input({ type: 'checkbox' });
@@ -630,7 +630,7 @@
       return box;
     };
     const tempRooms = check('Salas temporárias', 'Qualquer pessoa pode criar uma sala, que some quando a última pessoa sai.');
-    const control = check('Controle remoto', 'Deixa quem transmite liberar teclado, mouse e gamepad pros outros. Desligando, os controles liberados acabam na hora.');
+    const control = check('Controle remoto', 'Permite que quem transmite libere teclado, mouse e gamepad para os outros.');
     const obs = check('Transmissão pelo OBS', '');
     // O texto depende de o servidor ter o OBS (preenchido no render).
     const obsHint = el('small', 'admin-hint admin-check-hint');
@@ -668,7 +668,7 @@
       view.refresh();
     });
     clear.addEventListener('click', async () => {
-      if (!window.confirm('Apagar todas as mensagens do chat de todas as salas, pra todo mundo?')) return;
+      if (!window.confirm('Apagar todas as mensagens do chat de todas as salas?')) return;
       const res = await ask('chat-clear', {});
       message(msg, res.error || 'O histórico do chat foi apagado.', !res.error);
     });
@@ -863,7 +863,7 @@
     if (next.length < 6) { newpassError.textContent = 'A senha precisa de pelo menos 6 caracteres.'; return; }
     if (next !== document.getElementById('newpass2').value) { newpassError.textContent = 'As duas senhas não estão iguais.'; return; }
     const result = await ask('new-password', { ticket, next });
-    if (!result.ok) { newpassError.textContent = result.error || 'Não deu pra salvar a senha.'; return; }
+    if (!result.ok) { newpassError.textContent = result.error || 'Não foi possível salvar a senha.'; return; }
     ticket = null;
     newpassForm.reset();
     enter();

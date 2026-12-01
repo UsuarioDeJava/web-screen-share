@@ -196,7 +196,7 @@ function render() {
     if (!same) grid.replaceChildren(...order);
   }
   empty.hidden = sources.length > 0;
-  empty.textContent = loaded ? 'Nada aberto pra compartilhar.' : 'Procurando telas e janelas…';
+  empty.textContent = loaded ? 'Nada aberto para compartilhar.' : 'Procurando telas e janelas…';
   if (selected && !wanted.has(selected)) select(null);
   const screens = sources.filter((s) => s.kind === 'screen' && !s.special);
   if (!selected && screens.length === 1) select(screens[0].id);
