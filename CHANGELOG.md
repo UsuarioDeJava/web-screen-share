@@ -5,6 +5,10 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.0.2 — 2026-12-01
+
+- Melhorias na interface.
+
 ## 4.0.1 — 2026-12-01
 
 - **Drivers:** em Configurações > Aplicativo, um cartão mostra se os drivers do gamepad e do

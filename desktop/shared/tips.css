@@ -1,0 +1,25 @@
+/* Balão do mouse no tema do app (desktop/shared/tips.js). Usa as cores da sala quando
+   existem e as do app nas outras páginas. */
+.wss-tip {
+  position: fixed;
+  z-index: 2147483000;
+  display: grid;
+  gap: 1px;
+  max-width: 260px;
+  padding: 6px 10px;
+  border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.12);
+  border-radius: calc(8px * var(--radius-scale, 1));
+  background: rgb(var(--surface-rgb, 21 25 39) / 0.97);
+  box-shadow: 0 10px 26px -10px rgb(var(--shade-rgb, 0 0 0) / 0.9);
+  color: var(--text, #eef0f8);
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+  pointer-events: none;
+  animation: wss-tip-in 0.12s ease-out;
+}
+.wss-tip[hidden] { display: none; }
+.wss-tip b { font-weight: 600; }
+.wss-tip span { color: var(--muted, #9ca6bf); font-size: 11px; }
+@keyframes wss-tip-in { from { opacity: 0; transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) { .wss-tip { animation: none; } }

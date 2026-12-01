@@ -89,7 +89,8 @@ const frames = (win) => win.webContents.executeJavaScript(`document.querySelecto
     await until(() => evaluate(panel, 'Boolean(window.desktopSettings && document.getElementById("environment").textContent)'), 'configurações carregadas');
     const preferences = await evaluate(panel, 'desktopSettings.read()');
     const setOverlay = async (enabled) => {
-      const value = { server: preferences.server, preferences: { ...preferences.preferences, overlay: enabled } };
+      // Fora do Windows, só a tela cheia nativa é aceita ao salvar.
+      const value = { server: preferences.server, preferences: { ...preferences.preferences, overlay: enabled, ...(process.platform === 'win32' ? {} : { fullscreen: 'native' }) } };
       assert.equal((await evaluate(panel, `desktopSettings.save(${JSON.stringify(value)})`)).ok, true);
       await until(async () => (await roomState()).overlay.share === enabled, 'estado sincronizado');
       assert.equal(await evaluate(room, 'document.querySelector(".tile-self .tag-overlay").hidden'), !enabled);

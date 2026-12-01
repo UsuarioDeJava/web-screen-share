@@ -2438,24 +2438,6 @@ button.room-head:focus-visible { outline: 2px solid rgb(var(--accent-rgb) / 0.7)
   .rooms .room-head.is-current .room-count { display: none; }
   .rooms .user-list { flex: 1; min-width: 0; }
 }
-.float-tip {
-  position: fixed;
-  z-index: 3000;
-  display: grid;
-  gap: 1px;
-  max-width: 240px;
-  padding: 6px 10px;
-  border: 1px solid rgb(var(--ink-rgb) / 0.12);
-  border-radius: calc(8px * var(--radius-scale));
-  background: rgb(var(--surface-rgb) / 0.97);
-  box-shadow: 0 10px 26px -10px rgb(var(--shade-rgb) / 0.9);
-  color: var(--text);
-  font-size: 12px;
-  pointer-events: none;
-  animation: pop-in 0.12s ease-out;
-}
-.float-tip[hidden] { display: none; }
-.float-tip span { color: var(--muted); font-size: 11px; }
 .room-new .btn { flex: none; padding: 6px 12px; font-size: 13px; }
 /* O nome do servidor em cima da lista: numa linha só. */
 .sidebar-head .room-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

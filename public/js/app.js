@@ -197,7 +197,7 @@
 
   function setIcon(btn, name, label) {
     btn.replaceChildren(icon(name));
-    btn.title = label;
+    btn.dataset.tip = label; // o balão do tema (shared/tips.js)
     btn.setAttribute('aria-label', label);
   }
 
@@ -1179,27 +1179,6 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !roomMenu.hidden) { e.stopPropagation(); closeRoomMenu(); } }, true);
   window.addEventListener('resize', () => { if (!roomMenu.hidden) placeRoomMenu(); });
 
-  // O balãozinho dos ícones das salas (ex.: "Temporária"): fica por cima de tudo, fora
-  // da lista (que corta o que passa da borda).
-  const tipEl = el('div', 'float-tip');
-  tipEl.hidden = true;
-  document.body.append(tipEl);
-  function showTip(target) {
-    tipEl.replaceChildren(el('b', null, target.dataset.tip));
-    if (target.dataset.tipSub) tipEl.append(el('span', null, target.dataset.tipSub));
-    tipEl.hidden = false;
-    const r = target.getBoundingClientRect(), t = tipEl.getBoundingClientRect();
-    const left = Math.min(window.innerWidth - t.width - 8, Math.max(8, r.left + r.width / 2 - t.width / 2));
-    const above = r.top - t.height - 8;
-    tipEl.style.left = `${left}px`;
-    tipEl.style.top = `${above >= 8 ? above : r.bottom + 8}px`;
-  }
-  document.addEventListener('pointerover', (e) => {
-    const target = e.target.closest && e.target.closest('[data-tip]');
-    if (target) showTip(target);
-    else if (!tipEl.hidden) tipEl.hidden = true;
-  });
-  document.addEventListener('scroll', () => { tipEl.hidden = true; }, true);
 
   // ---------- renderização ----------
 
