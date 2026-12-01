@@ -1,0 +1,121 @@
+// Ativa e Monitor virtual no app (Linux, worker e monitor de mentira): os cartões aparecem no
+// seletor, a Ativa liga a captura que segue o mouse (o worker avisa as trocas de tela) e o
+// monitor virtual instala, liga na resolução escolhida, transmite com a prévia sempre ligada
+// (sem "Parar de assistir") e desliga quando a transmissão para.
+const { _electron: electron, chromium } = require('./playwright.cjs');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const ROOT = path.resolve(__dirname, '..', '..');
+const H264 = path.join(__dirname, 'game/test.h264');
+const SHOTS = process.env.SHOTS || '/tmp';
+let failures = 0;
+const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); if (!ok) failures += 1; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function logLines(userData) {
+  try { return JSON.parse(fs.readFileSync(path.join(userData, 'activity-log.json'), 'utf8')).rows.map((r) => r.message); } catch { return []; }
+}
+async function waitLog(userData, re, ms = 10000) {
+  for (let t = 0; t < ms; t += 300) { const hit = logLines(userData).find((m) => re.test(m)); if (hit) return hit; await sleep(300); }
+  return null;
+}
+const relayTile = (page, ms = 25000) => page.waitForFunction(() => {
+  const t = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay' && x.querySelector('.tile-name')?.textContent.includes('Ana') && !x.hidden);
+  const v = t && t.querySelector('video');
+  return v && v.readyState >= 2 && v.currentTime > 0.3 && v.videoWidth > 0;
+}, null, { timeout: ms }).then(() => true, () => false);
+
+async function pickSpecial(app, win, id, mode) {
+  const pickerP = app.waitForEvent('window');
+  await win.click('#btn-share');
+  const picker = await pickerP;
+  await picker.waitForSelector(`.group[data-kind="screen"] .source.special-${id}`, { timeout: 20000 });
+  const cards = await picker.evaluate(() => [...document.querySelectorAll('.group[data-kind="screen"] .source')].map((c) => c.textContent.trim()));
+  await picker.click(`.source.special-${id}`);
+  let row = null;
+  if (mode) {
+    row = await picker.evaluate(() => ({ hidden: document.getElementById('virtual-row').hidden,
+      res: [...document.querySelectorAll('#virtual-res option')].map((o) => o.value), rate: [...document.querySelectorAll('#virtual-rate option')].map((o) => o.value) }));
+    await picker.selectOption('#virtual-res', mode.res);
+    await picker.selectOption('#virtual-rate', mode.rate);
+  }
+  const hint = await picker.evaluate(() => document.getElementById('hint').textContent);
+  await picker.screenshot({ path: `${SHOTS}/picker-${id}.png` });
+  await picker.click('#share');
+  return { cards, row, hint };
+}
+async function stop(win) {
+  await win.click('#btn-share');
+  await win.waitForFunction(() => document.getElementById('btn-share').textContent.includes('Compartilhar'), null, { timeout: 8000 }).catch(() => {});
+}
+
+(async () => {
+  const errors = [];
+  const browser = await chromium.launch({ args: ['--no-proxy-server', '--autoplay-policy=no-user-gesture-required'] });
+  const bruno = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+  bruno.on('pageerror', (e) => errors.push(`bruno: ${e.message}`));
+  await bruno.goto('http://localhost:3002/');
+  await bruno.evaluate(() => localStorage.removeItem('wss-room'));
+  await bruno.fill('#nick', 'Bruno'); await bruno.click('#login-btn');
+  await bruno.waitForSelector('#app:not([hidden])');
+
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-vf-'));
+  fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ server: 'http://localhost:3002', desktop: { captureQuality: '720p30' } }));
+  const app = await electron.launch({ executablePath: `${ROOT}/node_modules/electron/dist/electron`, args: ['--no-sandbox', ROOT],
+    env: { ...process.env, WSS_USER_DATA: userData, WSS_SERVER: 'http://localhost:3002', WSS_FORCE_OVERLAY: '1', WSS_FAKE_WINDOW_AUDIO: '1',
+      WSS_FAKE_GAME_CAPTURE: `${ROOT}/test/helpers/fake-game-worker.cjs`, WSS_FAKE_GAME_H264: H264, WSS_FAKE_GAMES: 'Jogo de teste',
+      WSS_FAKE_FOLLOW_RECTS: JSON.stringify([[0, 0, 1920, 1080], [1920, 0, 1920, 1080]]), WSS_FAKE_FOLLOW_SWITCH_MS: '1500', WSS_FAKE_VDISPLAY: '1' } });
+  const win = await app.firstWindow();
+  win.on('pageerror', (e) => errors.push(`app: ${e.message}`));
+  await win.waitForSelector('#login-form', { timeout: 20000 });
+  await win.evaluate(() => localStorage.removeItem('wss-room'));
+  await win.fill('#nick', 'Ana'); await win.click('#login-btn');
+  await win.waitForSelector('#app:not([hidden])');
+  await win.waitForTimeout(1500);
+  const enabled = await win.waitForFunction(() => !document.getElementById('btn-share').disabled, null, { timeout: 10000 }).then(() => true, () => false);
+  if (!enabled) { console.log('ERROS:', JSON.stringify(errors), await win.evaluate(() => document.getElementById('btn-share').outerHTML)); }
+
+  // ---- Ativa
+  const follow = await pickSpecial(app, win, 'follow');
+  check(/Ativa/.test(follow.cards[0] || '') && /Monitor virtual/.test(follow.cards[1] || ''), `os cartões Ativa e Monitor virtual vêm primeiro nas Telas (${JSON.stringify(follow.cards.slice(0, 3))})`);
+  check(/segue o mouse/.test(follow.hint), `a dica explica a Ativa (${follow.hint})`);
+  const args = await waitLog(userData, /Captura nativa, follow/);
+  check(Boolean(await waitLog(userData, /Captura Ativa: foi pra tela/)), 'o app recebe o aviso de troca de tela do worker');
+  check(await relayTile(bruno), 'o Bruno vê a captura Ativa');
+  const toast = await win.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | '));
+  check(/segue o mouse/.test(toast), `aviso na sala (${toast})`);
+  await sleep(3500);
+  const switches = logLines(userData).filter((m) => /Captura Ativa: foi pra tela/.test(m)).length;
+  check(switches >= 2, `as trocas de tela seguem chegando (${switches})`);
+  await stop(win);
+  void args;
+  await sleep(1500);
+
+  // ---- Monitor virtual: instala (de mentira), liga em 2560x1440 a 144 Hz, prévia fixa
+  const virtual = await pickSpecial(app, win, 'virtual', { res: '2560x1440', rate: '144' });
+  check(virtual.row && !virtual.row.hidden && virtual.row.res.includes('1920x1080') && virtual.row.rate.includes('144'), `resolução e taxa pra escolher (${JSON.stringify(virtual.row)})`);
+  check(/Uma tela a mais/.test(virtual.hint), `a dica explica o monitor virtual`);
+  check(Boolean(await waitLog(userData, /Monitor virtual: ligar 2560x1440@144/)), 'liga na resolução e na taxa escolhidas');
+  check(await relayTile(bruno), 'o Bruno vê o monitor virtual');
+  const preview = await win.waitForFunction(() => {
+    const tile = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay');
+    const v = tile && tile.querySelector('video');
+    return tile && !tile.hidden && v && v.readyState >= 2 && v.videoWidth > 0;
+  }, null, { timeout: 15000 }).then(() => true, () => false);
+  check(preview, 'a prévia do monitor virtual aparece sozinha');
+  const closeBtn = await win.evaluate(() => {
+    const tile = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay');
+    const close = tile && [...tile.querySelectorAll('.tile-tools .icon-btn')].find((b) => /Parar de assistir/.test(b.title || b.getAttribute('aria-label') || ''));
+    return close ? !close.hidden : null;
+  });
+  check(closeBtn === false, `sem "Parar de assistir" na prévia do monitor virtual (${closeBtn})`);
+  await win.screenshot({ path: `${SHOTS}/virtual-preview.png` });
+  await stop(win);
+  check(Boolean(await waitLog(userData, /Monitor virtual: desligar/)), 'parou: o monitor virtual desliga');
+  check(errors.length === 0, `sem erros nas páginas ${JSON.stringify(errors)}`);
+  await app.close();
+  await browser.close();
+  console.log(failures ? `${failures} falha(s)` : 'TUDO OK');
+  process.exit(failures ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -80,3 +80,21 @@ Se algum dia essa pasta tiver ido pro `main` por engano:
     git push --force --tags origin
 
 Use `pip install git-filter-repo` se precisar, e faça isso num clone novo.
+
+Testes da 4.0 (salas, Ativa e monitor virtual):
+
+    DISPLAY=:99 sh with-wm.sh node rooms-test.js            # salas no navegador (3 pessoas, voz, chat, celular)
+    DISPLAY=:99 sh with-wm.sh node app-rooms-test.js        # captura nativa trocando de sala junto
+    DISPLAY=:99 sh with-wm.sh node virtual-follow-test.js   # seletor: Ativa e Monitor virtual (de mentira)
+    DISPLAY=:99 sh with-wm.sh node mouse-game-test.js       # mouse no modo Jogo (3.9)
+
+- `rooms-test.js`: criar sala temporária pelo +, o ícone e o balão "Temporária", transmissão e
+  chat só na sala, voz indo junto, a temporária sumindo, menu das salas e o celular.
+- `app-rooms-test.js`: a captura nativa (pelo servidor de mídia) muda de sala com a pessoa, a
+  prévia local continua.
+- `virtual-follow-test.js`: os cartões Ativa e Monitor virtual, os avisos de troca de tela do
+  worker (WSS_FAKE_FOLLOW_RECTS), a instalação e o ligar/desligar do monitor de mentira
+  (WSS_FAKE_VDISPLAY=1) e a prévia sem "Parar de assistir".
+- No Windows de verdade, a Ativa e o monitor virtual são testados no CI (game-capture-check.yml,
+  passo "Virtual display and Ativa capture"): instala o driver, liga o monitor, captura, troca
+  de tela sem quadro preto e desliga.
