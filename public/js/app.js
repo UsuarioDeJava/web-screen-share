@@ -42,6 +42,7 @@
     phoneOff: '<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91M22 2 2 22"/>',
     pointer: '<path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z"/>',
     pointerOff: '<path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z"/><path d="m2 2 20 20"/>',
+    mouse: '<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>',
     gamepad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.59C2.6 9.42 2 14.46 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.41-1.41A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.54-.6-6.58-.68-7.26A4 4 0 0 0 17.32 5z"/>',
     broadcast: '<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/>',
   };
@@ -2728,6 +2729,12 @@
     // Controlando: esconde tudo que fica por cima da transmissão (pra clicar em qualquer
     // canto da tela de lá). Volta pelo botão na barra de baixo ou Ctrl+Shift+H.
     const btnHudHide = btnControl ? iconButton('eyeOff', 'Esconder os botões de cima da transmissão (Ctrl+Shift+H)') : null;
+    const btnMouse = btnControl ? iconButton('mouse', 'Mouse: Apontar') : null;
+    if (btnMouse) {
+      btnMouse.classList.add('mouse-btn');
+      btnMouse.hidden = true;
+      tools.append(btnMouse);
+    }
     if (btnHudHide) {
       btnHudHide.classList.add('hud-btn');
       btnHudHide.hidden = true;
@@ -2778,8 +2785,30 @@
       reactPop.append(choice);
     });
     base.tile.append(reactPop);
+    // Mouse: Apontar ou Jogo, e a sensibilidade do Jogo.
+    const mousePop = btnMouse ? el('div', 'mouse-pop') : null;
+    if (mousePop) {
+      mousePop.hidden = true;
+      mousePop.innerHTML = `<div class="mouse-modes" role="group" aria-label="Modo do mouse">
+          <button type="button" data-mode="point"><b>Apontar</b><span>Vai pro ponto clicado</span></button>
+          <button type="button" data-mode="game"><b>Jogo</b><span>Preso, só o movimento</span></button>
+        </div>
+        <label class="mouse-sens">Sensibilidade <input type="range" min="0.25" max="4" step="0.05" aria-label="Sensibilidade" /><output></output></label>
+        <p class="mouse-tip">No Jogo, clique na transmissão pra prender o mouse. Esc solta.</p>`;
+      const range = mousePop.querySelector('input'), out = mousePop.querySelector('output');
+      const showSens = () => { range.value = String(mouseSens); out.textContent = `${mouseSens.toFixed(2)}×`; };
+      showSens();
+      range.addEventListener('input', () => {
+        mouseSens = Math.min(4, Math.max(0.25, Number(range.value) || 1));
+        store('wss.mouseSens', String(mouseSens)); showSens();
+      });
+      for (const b of mousePop.querySelectorAll('[data-mode]')) b.addEventListener('click', () => setMouseMode(b.dataset.mode));
+      mousePop.addEventListener('pointerdown', (e) => e.stopPropagation());
+      btnMouse.addEventListener('click', (e) => { e.stopPropagation(); mousePop.hidden = !mousePop.hidden; if (!mousePop.hidden) showSens(); });
+      base.media.append(mousePop);
+    }
     base.bar.append(actions, audio);
-    Object.assign(s, { qualitySelect, btnStats, btnPin, btnPip, btnControl, btnHudHide, btnHudShow, stats, audio, btnMute, slider, btnReact, reactPop });
+    Object.assign(s, { qualitySelect, btnStats, btnPin, btnPip, btnControl, btnMouse, mousePop, btnHudHide, btnHudShow, stats, audio, btnMute, slider, btnReact, reactPop });
 
     btnMute.addEventListener('click', () => {
       s.muted = !s.muted;
@@ -6594,7 +6623,8 @@
     if(stream===myObsStreamId() && !obsOverlay && !(desktopOverlay && localGame?.live) && (devices.keyboard || devices.mouse))
       return done({error:'Ative as marcações para liberar teclado ou mouse. O gamepad pode ser liberado sozinho.'});
     const protocol = desktop?.controlReset && desktop?.controlPulse ? 1 : 0;
-    socket.emit('control:grant', { stream, to: user.id, devices, protocol }, (res) => {
+    const features = Array.isArray(desktop?.controlFeatures) ? desktop.controlFeatures.slice(0, 8) : [];
+    socket.emit('control:grant', { stream, to: user.id, devices, protocol, features }, (res) => {
       if (!res || res.error) {
         showToast((res && res.error) || 'Não deu pra dar o controle.');
         done({ error: res?.error || 'Não deu pra dar o controle.' });
@@ -6685,6 +6715,22 @@
   let hudKeyDown = false; // o H do Ctrl+Shift+H ainda apertado (a repetição não conta)
   const controlKeys = new Set();
   const controlButtons = new Set();
+  // Mouse "Jogo": preso na transmissão, manda só o quanto andou (pra jogo em primeira
+  // pessoa, câmera...). "Apontar": o mouse vai pro ponto da tela de lá.
+  const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+  const store = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
+  let mouseMode = stored('wss.mouseMode') === 'game' ? 'game' : 'point';
+  let mouseSens = Math.min(4, Math.max(0.25, Number(stored('wss.mouseSens')) || 1));
+  const gameAllowed = (id) => Boolean(controlAllowed.get(id)?.devices.mouse && controlAllowed.get(id)?.features?.includes('mrel'));
+  const gameMode = () => Boolean(controlling) && mouseMode === 'game' && gameAllowed(controlling);
+  const unlockMouse = () => { if (document.pointerLockElement) document.exitPointerLock?.(); };
+  function setMouseMode(mode) {
+    mouseMode = mode === 'game' ? 'game' : 'point';
+    store('wss.mouseMode', mouseMode);
+    if (mouseMode === 'point') unlockMouse();
+    const s = controlling && streams.get(controlling);
+    if (s) renderControlButton(s);
+  }
 
   // Caiu a conexão: o servidor cancela as permissões dos dois lados.
   function resetControl() {
@@ -6708,6 +6754,13 @@
     s.tile.classList.toggle('hud-hidden', hud);
     s.btnHudHide.hidden = controlling !== s.id;
     s.btnHudShow.hidden = !hud;
+    const game = controlling === s.id && gameAllowed(s.id);
+    s.btnMouse.hidden = !game;
+    s.btnMouse.classList.toggle('active', game && mouseMode === 'game');
+    setIcon(s.btnMouse, 'mouse', mouseMode === 'game' ? 'Mouse: Jogo' : 'Mouse: Apontar');
+    if (!game) s.mousePop.hidden = true;
+    for (const b of s.mousePop.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mouseMode));
+    s.mousePop.querySelector('.mouse-sens').hidden = mouseMode !== 'game';
   }
 
   // Esconde (ou mostra) tudo que fica por cima da transmissão que você controla: os
@@ -6761,6 +6814,7 @@
 
   function stopControlling() {
     if (!controlling) return;
+    unlockMouse();
     releaseControl();
     sendControlMode(controlling, false);
     const s = streams.get(controlling);
@@ -6795,6 +6849,7 @@
         hudKeyDown = true;
         return true;
       }
+      if (code === 'Escape') unlockMouse(); // Esc solta o mouse preso (e vai pra lá também)
       controlKeys.add(code);
       sendControl({ kind: 'key', code, down: true });
       return true;
@@ -6844,7 +6899,32 @@
     const mouseActive = () => active() && controlAllowed.get(s.id)?.devices.mouse;
     const moves = window.WssInputPacing.createLatest({ canSend: mouseActive,
       deliver: e => sendControl({ kind: 'move', ...point(e) }) });
-    s.controlPointerReset = () => moves.clear();
+    // Jogo: o total andado desde o começo (inteiro, em contagens do mouse de lá).
+    const rel = { x: 0, y: 0 };
+    const rels = window.WssInputPacing.createLatest({ canSend: mouseActive,
+      deliver: (v) => sendControl({ kind: 'mrel', rx: v.rx, ry: v.ry }) });
+    const locked = () => document.pointerLockElement === media;
+    s.controlPointerReset = () => { moves.clear(); rels.flush(); };
+    let lockTip = stored('wss.mouseLockTip') === '1';
+    async function lockMouse() {
+      try { await media.requestPointerLock({ unadjustedMovement: true }); }
+      catch { try { await media.requestPointerLock(); } catch {} }
+      if (!lockTip && locked()) { lockTip = true; store('wss.mouseLockTip', '1'); showToast('Mouse preso na transmissão. Esc solta.'); }
+    }
+    document.addEventListener('pointerlockchange', () => {
+      if (locked()) {
+        if (!active() || !gameMode()) { unlockMouse(); return; }
+        s.tile.classList.add('mouse-locked');
+        controlHover = true; syncKeyCapture();
+        return;
+      }
+      if (!s.tile.classList.contains('mouse-locked')) return;
+      s.tile.classList.remove('mouse-locked');
+      rels.flush();
+      // Soltou o mouse: nada fica apertado lá.
+      for (const button of controlButtons) sendControl({ kind: 'button', button, down: false });
+      controlButtons.clear();
+    });
     media.addEventListener('pointerenter', () => {
       if (!active()) return;
       controlHover = true;
@@ -6852,7 +6932,7 @@
     });
     media.addEventListener('pointerleave', () => {
       moves.clear();
-      if (!active()) return;
+      if (!active() || locked()) return;
       controlHover = false;
       syncKeyCapture();
       for (const code of controlKeys) sendControl({ kind: 'key', code, down: false });
@@ -6860,6 +6940,12 @@
     });
     media.addEventListener('pointermove', (e) => {
       if (!active()) return;
+      if (locked()) {
+        if (!mouseActive()) return;
+        rel.x += (e.movementX || 0) * mouseSens; rel.y += (e.movementY || 0) * mouseSens;
+        rels.offer({ rx: Math.round(rel.x), ry: Math.round(rel.y) });
+        return;
+      }
       if (!controlHover) {
         controlHover = true;
         syncKeyCapture();
@@ -6870,9 +6956,18 @@
       moves.offer({ clientX: e.clientX, clientY: e.clientY });
     });
     media.addEventListener('pointerdown', (e) => {
-      if (!mouseActive() || e.target.closest('.tile-tools')) return;
+      if (!mouseActive() || (!locked() && e.target.closest('.tile-tools, .mouse-pop'))) return;
+      if (s.mousePop && !s.mousePop.hidden) s.mousePop.hidden = true;
       moves.clear();
       e.preventDefault();
+      if (gameMode() && !locked()) { lockMouse(); return; } // o clique que prende não vai pra lá
+      if (locked()) {
+        rels.flush();
+        const button = e.button === 1 ? 1 : e.button === 2 ? 2 : 0;
+        controlButtons.add(button);
+        sendControl({ kind: 'button', button, down: true });
+        return;
+      }
       try { media.setPointerCapture(e.pointerId); } catch {}
       const button = e.button === 1 ? 1 : e.button === 2 ? 2 : 0;
       controlButtons.add(button);
@@ -6883,6 +6978,7 @@
       if (!active()) return;
       const button = e.button === 1 ? 1 : e.button === 2 ? 2 : 0;
       if (!controlButtons.delete(button)) return;
+      if (locked()) { rels.flush(); sendControl({ kind: 'button', button, down: false }); return; }
       sendControl({ kind: 'button', button, down: false, ...point(e) });
     });
     media.addEventListener('pointercancel', () => {
@@ -6898,7 +6994,7 @@
       // dx: rolagem pros lados (Shift + rodinha vira deltaX no navegador; touchpad).
       const notches = (d) => Math.round((e.deltaMode === 1 ? d / 3 : e.deltaMode === 2 ? d * 3 : d / 100) * 100) / 100;
       const dx = notches(e.deltaX || 0);
-      sendControl({ kind: 'wheel', dy: notches(e.deltaY || 0), ...(dx ? { dx } : {}), ...point(e) });
+      sendControl({ kind: 'wheel', dy: notches(e.deltaY || 0), ...(dx ? { dx } : {}), ...(locked() ? {} : point(e)) });
     }, { passive: false });
     media.addEventListener('contextmenu', (e) => {
       if (mouseActive()) e.preventDefault();
@@ -6935,9 +7031,10 @@
     syncKeyCapture();
   });
 
-  socket.on('control:granted', ({ stream, from, devices, session, owner, protocol }) => {
+  socket.on('control:granted', ({ stream, from, devices, session, owner, protocol, features }) => {
     if (controlling === stream) stopControlling();
-    controlAllowed.set(stream, { from, owner, session, devices: devices ? window.WssGamepad.permissions(devices) : { keyboard: true, mouse: true, gamepad: false } });
+    controlAllowed.set(stream, { from, owner, session, devices: devices ? window.WssGamepad.permissions(devices) : { keyboard: true, mouse: true, gamepad: false },
+      features: Array.isArray(features) ? features.filter((f) => typeof f === 'string') : [] });
     if (protocol === 1 && session && owner) controlTransport.guest({ session, peer: owner, stream, devices });
     const s = streams.get(stream);
     if(s?.obsDirect)obsRoutes.lost(s);

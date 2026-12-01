@@ -214,6 +214,8 @@ if (receiverPage) {
     onControlBlocked: (callback) => { ipcRenderer.on('desktop:control-blocked', (_event, value) => callback(value)); },
     // Controlando alguém: o app pega todas as teclas (Win, Alt+Tab...) e manda pra cá.
     captureKeys: (on) => ipcRenderer.invoke('desktop:capture-keys', Boolean(on)),
+    // O que o controle remoto deste app sabe fazer além do básico (mrel: mouse "Jogo").
+    controlFeatures: ['mrel'],
     onCapturedKey: (callback) => { ipcRenderer.on('desktop:captured-key', (_event, data) => callback(data)); },
     // Versão nova do app: o estado agora e as mudanças; update() é o botão do aviso.
     onUpdate: (callback) => {

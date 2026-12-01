@@ -4,6 +4,7 @@ const { cleanControl } = require('../public/js/signaling');
 const { cleanPacket, cleanFeedback, MAX_BYTES } = require('../desktop/shared/control-wire');
 
 // Formatos do mouse de quem transmite (nomes de cursor do CSS) que quem controla pode usar.
+const FEATURES = ['mrel'];
 const CURSOR_SHAPES = new Set(['default', 'text', 'wait', 'crosshair', 'nwse-resize', 'nesw-resize', 'ew-resize', 'ns-resize', 'move', 'not-allowed', 'pointer', 'progress', 'help', 'none']);
 
 // enabled(): o dono deixou o controle remoto ligado na sala (painel de administração).
@@ -112,12 +113,14 @@ function createControl({ io, users, ownsStream, allow, logEvent, now = Date.now,
       // Teclado e mouse são dispositivos únicos do PC; evitam teclas de pessoas diferentes se misturarem.
       if (others.some((g) => (devices.keyboard && g.devices.keyboard) || (devices.mouse && g.devices.mouse))) return reply({ error: 'Teclado ou mouse já está liberado para outra pessoa. Revogue antes de transferir.' });
       revoke(owner, target.id);
+      // features: o que o app de quem transmite sabe fazer (mrel: o mouse "Jogo", relativo).
+      const features = Array.isArray(msg.features) ? msg.features.filter((f) => FEATURES.includes(f)) : [];
       const grant = { to: target.id, stream: msg.stream, devices, session: randomUUID(), protocol: msg.protocol === 1 ? 1 : 0,
-        receiverToken: randomBytes(32).toString('hex') };
+        receiverToken: randomBytes(32).toString('hex'), features };
       grants(owner).set(target.id, grant);
       if (!recipients.has(target.id)) recipients.set(target.id, new Set());
       recipients.get(target.id).add(owner.id);
-      io.to(target.id).emit('control:granted', { stream: msg.stream, from: owner.name, devices, session: grant.session, owner: owner.id, protocol: grant.protocol });
+      io.to(target.id).emit('control:granted', { stream: msg.stream, from: owner.name, devices, session: grant.session, owner: owner.id, protocol: grant.protocol, features });
       logEvent(`${owner.name} liberou ${Object.keys(devices).filter((k) => devices[k]).join(', ')} para ${target.name}`);
       reply({ ok: true, devices, session: grant.session, protocol: grant.protocol,
         ...(grant.protocol === 1 ? { receiverToken: grant.receiverToken } : {}) });
@@ -258,6 +261,10 @@ function createControl({ io, users, ownsStream, allow, logEvent, now = Date.now,
         } else if (msg.kind === 'key') {
           if (typeof msg.code !== 'string' || !/^[A-Za-z0-9]{1,24}$/.test(msg.code)) return;
           out.code = msg.code; out.down = msg.down === true;
+        } else if (msg.kind === 'mrel') {
+          // Mouse "Jogo": o total andado (o app de lá aplica a diferença).
+          if (!Number.isSafeInteger(msg.rx) || !Number.isSafeInteger(msg.ry) || Math.abs(msg.rx) > 1e12 || Math.abs(msg.ry) > 1e12) return;
+          out.rx = msg.rx; out.ry = msg.ry;
         } else {
           if (Number.isFinite(msg.x) && msg.x >= 0 && msg.x <= 1 && Number.isFinite(msg.y) && msg.y >= 0 && msg.y <= 1) { out.x = msg.x; out.y = msg.y; }
           if (msg.kind === 'button') {

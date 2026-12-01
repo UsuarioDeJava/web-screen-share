@@ -26,6 +26,11 @@ const SCAN = {
   PageUp: [0x49, true], ArrowLeft: [0x4b, true], ArrowRight: [0x4d, true], End: [0x4f, true],
   ArrowDown: [0x50, true], PageDown: [0x51, true], Insert: [0x52, true], Delete: [0x53, true],
   MetaLeft: [0x5b, true], MetaRight: [0x5c, true], ContextMenu: [0x5d, true],
+  F13: [0x64], F14: [0x65], F15: [0x66], F16: [0x67], F17: [0x68], F18: [0x69], F19: [0x6a],
+  F20: [0x6b], F21: [0x6c], F22: [0x6d], F23: [0x6e], F24: [0x76],
+  AudioVolumeMute: [0x20, true], AudioVolumeDown: [0x2e, true], AudioVolumeUp: [0x30, true],
+  MediaPlayPause: [0x22, true], MediaStop: [0x24, true], MediaTrackNext: [0x19, true],
+  MediaTrackPrevious: [0x10, true],
 };
 SCAN.OSLeft = SCAN.MetaLeft; // nome antigo da tecla do Windows (Firefox)
 SCAN.OSRight = SCAN.MetaRight;
@@ -54,13 +59,16 @@ const XKEYS = {
   ArrowLeft: 'Left', ArrowRight: 'Right', End: 'End', ArrowDown: 'Down', PageDown: 'Next',
   Insert: 'Insert', Delete: 'Delete', ContextMenu: 'Menu', MetaLeft: 'Super_L', MetaRight: 'Super_R',
   OSLeft: 'Super_L', OSRight: 'Super_R',
+  AudioVolumeMute: 'XF86AudioMute', AudioVolumeDown: 'XF86AudioLowerVolume', AudioVolumeUp: 'XF86AudioRaiseVolume',
+  MediaPlayPause: 'XF86AudioPlay', MediaStop: 'XF86AudioStop', MediaTrackNext: 'XF86AudioNext',
+  MediaTrackPrevious: 'XF86AudioPrev',
 };
 for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') XKEYS[`Key${c}`] = c.toLowerCase();
 for (let d = 0; d <= 9; d += 1) {
   XKEYS[`Digit${d}`] = String(d);
   XKEYS[`Numpad${d}`] = `KP_${d}`;
 }
-for (let f = 1; f <= 12; f += 1) XKEYS[`F${f}`] = `F${f}`;
+for (let f = 1; f <= 24; f += 1) XKEYS[`F${f}`] = `F${f}`;
 
 function windowsInput() {
   const koffi = require('koffi');
@@ -69,9 +77,23 @@ function windowsInput() {
   const mouseEvent = user32.func('__stdcall', 'mouse_event', 'void', ['uint32', 'uint32', 'uint32', 'int32', 'uintptr_t']);
   const keybdEvent = user32.func('__stdcall', 'keybd_event', 'void', ['uint8', 'uint8', 'uint32', 'uintptr_t']);
   const getAsyncKeyState = user32.func('__stdcall', 'GetAsyncKeyState', 'short', ['int']);
+  // Movimento de mouse de verdade (com sinal), não só "teletransportar" o cursor: jogos e
+  // programas que leem o mouse direto (raw input) também veem.
+  const mouseMove = user32.func('__stdcall', 'mouse_event', 'void', ['uint32', 'int32', 'int32', 'int32', 'uintptr_t']);
+  const getSystemMetrics = user32.func('__stdcall', 'GetSystemMetrics', 'int', ['int']);
   const BUTTONS = [[0x0002, 0x0004], [0x0020, 0x0040], [0x0008, 0x0010]]; // esquerdo, meio, direito
+  const MOVE = 0x0001, ABSOLUTE = 0x8000, VIRTUALDESK = 0x4000;
   return {
-    move: (x, y) => SetCursorPos(Math.round(x), Math.round(y)),
+    // Apontar: posição absoluta na área de trabalho inteira (todas as telas), em 0..65535.
+    move: (x, y) => {
+      const left = getSystemMetrics(76), top = getSystemMetrics(77), width = getSystemMetrics(78), height = getSystemMetrics(79);
+      if (width < 2 || height < 2) return SetCursorPos(Math.round(x), Math.round(y));
+      const nx = Math.round(((Math.round(x) - left) * 65535) / (width - 1));
+      const ny = Math.round(((Math.round(y) - top) * 65535) / (height - 1));
+      mouseMove(MOVE | ABSOLUTE | VIRTUALDESK, Math.max(0, Math.min(65535, nx)), Math.max(0, Math.min(65535, ny)), 0, 0);
+    },
+    // Jogo: só o quanto andou.
+    moveRelative: (dx, dy) => { if (dx || dy) mouseMove(MOVE, dx, dy, 0, 0); },
     button: (button, down) => mouseEvent(BUTTONS[button][down ? 0 : 1], 0, 0, 0, 0),
     wheel: (notches) => mouseEvent(0x0800, 0, 0, Math.round(-notches * 120), 0),
     hwheel: (notches) => mouseEvent(0x1000, 0, 0, Math.round(notches * 120), 0), // MOUSEEVENTF_HWHEEL: + = direita
@@ -104,6 +126,7 @@ function createInput({ onFailure = () => {} } = {}) {
     available: () => backend.available ? backend.available() : true,
     settled: backend.settled || Promise.resolve(true),
     move: (x, y) => backend.move(x, y),
+    moveRelative: (dx, dy) => backend.moveRelative?.(dx, dy),
     button(button, down) {
       if (![0, 1, 2].includes(button)) return;
       if (down) buttons.add(button);

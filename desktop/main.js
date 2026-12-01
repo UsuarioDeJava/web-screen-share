@@ -1149,6 +1149,14 @@ const LOCAL_PRIORITY_MS = 1500;
 const CONTROL_TICK_MS = 50;
 const NEAR = 3; // DIP (arredondamento da escala de tela)
 let recentMoves = []; // onde o controle pôs o mouse nos últimos instantes: { x, y, at } (DIP)
+// Mouse "Jogo": o total que cada pessoa já mandou; aplica só a diferença.
+const relativeBase = new Map();
+const RELATIVE_JUMP = 4000; // mais que isso de uma vez: recomeça a conta (não dá um tranco)
+function noteCursor() {
+  const p = screen.getCursorScreenPoint();
+  recentMoves.push({ x: p.x, y: p.y, at: Date.now() });
+  if (recentMoves.length > 64) recentMoves.shift();
+}
 let lastCursor = null; // onde o mouse estava na última olhada
 let localUntil = 0;
 let localPaused = false;
@@ -1424,6 +1432,7 @@ ipcMain.on('desktop:control-mode', (event, data) => {
 // A permissão e o formato são conferidos aqui também: o DataChannel não passa
 // pela validação do servidor e a página não pode fornecer coordenadas arbitrárias.
 function resetPeerInput(id) {
+  relativeBase.delete(id);
   const devices = controlPeople.get(id);
   if (!devices) return;
   input?.releaseDevices?.(devices);
@@ -1470,7 +1479,24 @@ function receiveControl(msg) {
   if (!device || !display) return;
   // Você mexendo no seu mouse: o da pessoa espera (só soltar tecla/botão passa).
   const release = (msg.kind === 'button' || msg.kind === 'key') && !msg.down;
+  let rel = null;
+  if (msg.kind === 'mrel') {
+    const base = relativeBase.get(msg.from);
+    relativeBase.set(msg.from, { rx: msg.rx, ry: msg.ry });
+    if (!base) return;
+    rel = { dx: msg.rx - base.rx, dy: msg.ry - base.ry };
+    if (Math.abs(rel.dx) > RELATIVE_JUMP || Math.abs(rel.dy) > RELATIVE_JUMP || (!rel.dx && !rel.dy)) return;
+  }
   if (localActive() && !release) return;
+  if (rel) {
+    // O jogo pode devolver o cursor pro meio: anota onde ele ficou (agora e logo depois),
+    // pra pausa automática não achar que foi você mexendo.
+    device.moveRelative?.(rel.dx, rel.dy);
+    noteCursor();
+    for (const ms of [16, 50]) setTimeout(noteCursor, ms).unref?.();
+    lastMouseFrom = msg.from;
+    return;
+  }
   if (kind === 'mouse' && Number.isFinite(msg.x) && Number.isFinite(msg.y) && !release) {
     const point = toScreen(display, msg.x, msg.y);
     const target = toDevice(point);

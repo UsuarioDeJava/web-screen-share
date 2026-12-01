@@ -41,7 +41,7 @@
     }
     function transmit(s, input) {
       if (s.closed || !socket.connected) return false;
-      let lane = s.direct && input?.kind === 'move' ? 'move' : s.direct && input?.kind === 'analog' ? 'analog' : 'event';
+      let lane = s.direct && (input?.kind === 'move' || input?.kind === 'mrel') ? 'move' : s.direct && input?.kind === 'analog' ? 'analog' : 'event';
       let channel = lane === 'event' ? s.events : s.moves;
       if (s.direct && (s.events?.readyState !== 'open' || s.events.bufferedAmount > MAX_BUFFER)) {
         fallback(s, 'Fila de comandos congestionada; usando servidor.');

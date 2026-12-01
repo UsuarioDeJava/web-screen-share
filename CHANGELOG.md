@@ -5,6 +5,20 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.9.0 — 2026-12-01
+
+- **Mouse no modo Jogo:** controlando o PC de alguém, o botão do mouse em cima da transmissão
+  troca entre **Apontar** (o mouse vai pro ponto onde você clica, como antes) e **Jogo**. No
+  Jogo, o primeiro clique prende o mouse na transmissão e só o movimento vai pra lá, igual a
+  um mouse ligado no PC: a câmera de jogo em primeira pessoa gira sem travar na borda. **Esc**
+  solta. Dá pra ajustar a sensibilidade, e o modo fica lembrado.
+- **Mouse de verdade no Windows:** quem controla agora mexe o mouse como um mouse físico, em
+  vez de só mudar o cursor de lugar. Jogos e programas que liam o mouse direto passam a
+  responder.
+- **Mais teclas no controle:** F13 a F24 e as teclas de mídia (tocar/pausar, próxima,
+  anterior, parar, volume e mudo).
+- O modo Jogo aparece quando quem transmite está com o app na 3.9 ou mais nova.
+
 ## 3.8.0 — 2026-12-01
 
 - **Novidades:** depois de atualizar, a primeira vez que você entra na sala aparece uma tela

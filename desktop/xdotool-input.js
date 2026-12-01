@@ -78,6 +78,11 @@ function createXdotoolInput({ keyNames, onFailure = () => {}, spawn = childProce
     command.at = time;
     const tail = queue.at(-1);
     if (command.move && tail?.move) queue[queue.length - 1] = command;
+    // Movimento relativo: soma com o que ainda não foi (nada se perde).
+    else if (command.rel && tail?.rel) {
+      tail.dx += command.dx; tail.dy += command.dy;
+      tail.line = `mousemove_relative -- ${tail.dx} ${tail.dy}`;
+    }
     else {
       if (queue.length >= maxPending) { stop('A fila de entrada excedeu o limite.'); return false; }
       queue.push(command);
@@ -132,6 +137,11 @@ function createXdotoolInput({ keyNames, onFailure = () => {}, spawn = childProce
       const px = Math.round(x), py = Math.round(y);
       if (Math.abs(px) > 2147483647 || Math.abs(py) > 2147483647) return false;
       return enqueue({ mouse: true, move: true, line: `mousemove -- ${px} ${py}` });
+    },
+    moveRelative(dx, dy) {
+      if (!Number.isInteger(dx) || !Number.isInteger(dy) || Math.abs(dx) > 100000 || Math.abs(dy) > 100000) return false;
+      if (!dx && !dy) return true;
+      return enqueue({ mouse: true, rel: true, dx, dy, line: `mousemove_relative -- ${dx} ${dy}` });
     },
     button(button, down) {
       if (![0, 1, 2].includes(button) || typeof down !== 'boolean') return false;

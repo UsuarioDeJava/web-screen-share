@@ -8,6 +8,9 @@
   const axes = value => Array.isArray(value) && value.length === 4 && Array.from(value).every(v => Number.isFinite(v) && v >= -1 && v <= 1);
   const triggers = value => Array.isArray(value) && value.length === 2 && Array.from(value).every(point);
   const code = (v) => typeof v === 'string' && /^[A-Za-z0-9]{1,24}$/.test(v);
+  // Mouse "Jogo" (relativo): o total andado desde que começou a controlar, em contagens do
+  // mouse. Vai o total (e não cada pedaço): perdeu um pacote, o próximo põe em dia.
+  const total = (v) => Number.isSafeInteger(v) && Math.abs(v) <= 1e12;
   function cleanFeedback(p, session) {
     if (!p || p.v !== 1 || p.session !== session || !Number.isSafeInteger(p.epoch) || p.epoch < 1
       || !Number.isSafeInteger(p.seq) || p.seq < 1 || !point(p.strong) || !point(p.weak)
@@ -25,6 +28,9 @@
     } else if (value.kind === 'key') {
       if (!code(value.code) || typeof value.down !== 'boolean') return null;
       out.code = value.code; out.down = value.down;
+    } else if (value.kind === 'mrel') {
+      if (!total(value.rx) || !total(value.ry)) return null;
+      out.rx = value.rx; out.ry = value.ry;
     } else {
       if (point(value.x) && point(value.y)) { out.x = value.x; out.y = value.y; }
       if (value.kind === 'move' && out.x === undefined) return null;
@@ -56,7 +62,7 @@
     }
     const input = p.input == null ? null : cleanInput(p.input, devices);
     if (p.input != null && !input) return null;
-    if (p.lane === 'move') return input?.kind === 'move' ? { v: 1, session, epoch: p.epoch, seq: p.seq, lane: 'move', input } : null;
+    if (p.lane === 'move') return input?.kind === 'move' || input?.kind === 'mrel' ? { v: 1, session, epoch: p.epoch, seq: p.seq, lane: 'move', input } : null;
     if (p.lane !== 'event' || !p.held || !Array.isArray(p.held.keys) || p.held.keys.length > 32
       || !p.held.keys.every(code) || !Array.isArray(p.held.buttons) || p.held.buttons.length > 3
       || !p.held.buttons.every(b => [0, 1, 2].includes(b))) return null;
@@ -67,15 +73,21 @@
         pad: p.held.pad == null ? null : { axes: p.held.pad.axes.slice(), buttons: p.held.pad.buttons.slice() } } };
   }
   // Identidade vem do DataChannel de uma única concessão, nunca dos bytes.
-  // WS, versão 1, tipo 1=mouse/2=analógico; Float64 preserva valores e seq uint53.
+  // WS, versão 1, tipo 1=mouse/2=analógico/3=mouse relativo; Float64 preserva valores e seq uint53.
   function encodeFast(p) {
     const analog = p?.lane === 'analog' && p.input?.kind === 'analog';
     const move = p?.lane === 'move' && p.input?.kind === 'move';
-    if ((!analog && !move) || p.v !== 1 || typeof p.session !== 'string' || !p.session
+    const rel = p?.lane === 'move' && p.input?.kind === 'mrel';
+    if ((!analog && !move && !rel) || p.v !== 1 || typeof p.session !== 'string' || !p.session
       || !Number.isSafeInteger(p.epoch) || p.epoch < 1 || !Number.isSafeInteger(p.seq) || p.seq < 1
-      || (analog ? !axes(p.input.axes) || !triggers(p.input.triggers) : !point(p.input.x) || !point(p.input.y))) return null;
+      || (analog ? !axes(p.input.axes) || !triggers(p.input.triggers) : rel ? !total(p.input.rx) || !total(p.input.ry) : !point(p.input.x) || !point(p.input.y))) return null;
     const data = new ArrayBuffer(analog ? FAST_MAX_BYTES : 36), view = new DataView(data);
-    view.setUint32(0, 0x57530100 | (analog ? 2 : 1));
+    view.setUint32(0, 0x57530100 | (analog ? 2 : rel ? 3 : 1));
+    if (rel) {
+      view.setFloat64(4, p.epoch, true); view.setFloat64(12, p.seq, true);
+      view.setFloat64(20, p.input.rx, true); view.setFloat64(28, p.input.ry, true);
+      return data;
+    }
     view.setFloat64(4, p.epoch, true); view.setFloat64(12, p.seq, true);
     if (analog) {
       for (let i = 0; i < 4; i++) view.setFloat64(20 + i * 8, p.input.axes[i], true);
@@ -88,8 +100,10 @@
   function decodeFast(data, devices, session) {
     if (!(data instanceof ArrayBuffer) || ![36, FAST_MAX_BYTES].includes(data.byteLength)
       || typeof session !== 'string' || !session) return null;
-    const view = new DataView(data), header = view.getUint32(0), analog = header === 0x57530102;
-    if ((!analog && header !== 0x57530101) || data.byteLength !== (analog ? FAST_MAX_BYTES : 36)) return null;
+    const view = new DataView(data), header = view.getUint32(0), analog = header === 0x57530102, rel = header === 0x57530103;
+    if ((!analog && !rel && header !== 0x57530101) || data.byteLength !== (analog ? FAST_MAX_BYTES : 36)) return null;
+    if (rel) return cleanPacket({ v: 1, session, epoch: view.getFloat64(4, true), seq: view.getFloat64(12, true), lane: 'move',
+      input: { kind: 'mrel', rx: view.getFloat64(20, true), ry: view.getFloat64(28, true) } }, devices, session);
     const p = { v: 1, session, epoch: view.getFloat64(4, true), seq: view.getFloat64(12, true),
       lane: analog ? 'analog' : 'move', input: analog ? {
         kind: 'analog', axes: Array.from({ length: 4 }, (_, i) => view.getFloat64(20 + i * 8, true)),
@@ -143,6 +157,9 @@
       const input = p.input;
       if (input?.x !== undefined && p.seq > positionSeq) {
         positionSeq = p.seq; deliver({ kind: 'move', x: input.x, y: input.y });
+      }
+      if (input?.kind === 'mrel' && p.seq > positionSeq) {
+        positionSeq = p.seq; deliver({ kind: 'mrel', rx: input.rx, ry: input.ry });
       }
       positionSeq = Math.max(positionSeq, p.seq);
       const nextKeys = new Set(p.held.keys), nextButtons = new Set(p.held.buttons);
