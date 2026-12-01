@@ -283,6 +283,7 @@ $('export').addEventListener('click', async () => {
   try { const result = await api.exportLog(); if (result.saved) status('Log exportado.'); }
   catch (error) { status(error.message, true); }
 });
+$('open-changelog').addEventListener('click', () => api.openChangelog?.());
 $('check-update').addEventListener('click', async () => {
   const button = $('check-update'); button.disabled = true; $('update-status').textContent = 'Verificando…';
   try { const value = await api.checkUpdate(); $('update-status').textContent = value.message; }

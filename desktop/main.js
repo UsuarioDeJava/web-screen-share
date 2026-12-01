@@ -192,6 +192,44 @@ let failure = null; // { message, timer }: aviso de falha esperando a página de
 const declined = new Set(); // certificados recusados nesta sessão
 let pendingPreferences = { ...activePreferences };
 let settingsPanel;
+let changelogPanel;
+// Novidades: a versão de antes (a última cujas novidades a pessoa viu), quando o app acabou
+// de atualizar; null quando não tem o que mostrar. A tela abre ao entrar na sala.
+let changelogFrom = null;
+let changelogCache = null;
+const changelogVersions = () => (changelogCache ||= require('./changelog').read({ packaged: app.isPackaged, resourcesPath: process.resourcesPath }));
+function changelogData(mode) {
+  const lib = require('./changelog');
+  const all = changelogVersions();
+  const current = app.getVersion();
+  const versions = mode === 'all' ? all.filter((v) => lib.compare(v.version, current) <= 0) : lib.between(all, changelogFrom, current);
+  return { mode, current, from: mode === 'all' ? null : changelogFrom, versions, total: lib.count(versions), allCount: all.filter((v) => lib.compare(v.version, current) <= 0).length };
+}
+// Na primeira abertura depois de atualizar (o app já vem do instalador com a versão nova).
+function prepareChangelog() {
+  const lib = require('./changelog');
+  const current = app.getVersion();
+  const before = process.env.WSS_CHANGELOG_FROM || config.changelogSeen || config.lastVersion || null; // WSS_CHANGELOG_FROM: testes
+  // Instalação nova (nada antes) ou voltou de versão: só marca como visto.
+  if (!before || lib.compare(before, current) >= 0) {
+    if (config.changelogSeen !== current) { config.changelogSeen = current; saveConfig(); }
+    return;
+  }
+  changelogFrom = before;
+}
+// Entrou na sala (a página mostra a sala: #app visível): abre as novidades uma vez.
+let changelogWatch = null;
+function watchRoomForChangelog(webContents) {
+  clearInterval(changelogWatch);
+  if (!changelogFrom || !isServerUrl(webContents.getURL())) return;
+  changelogWatch = setInterval(async () => {
+    if (!changelogFrom || webContents.isDestroyed()) { clearInterval(changelogWatch); return; }
+    const inRoom = await webContents.executeJavaScript('(() => { const a = document.getElementById("app"); return Boolean(a && !a.hidden); })()').catch(() => false);
+    if (!inRoom || !changelogFrom || settingsPanel?.isOpen?.()) return;
+    clearInterval(changelogWatch);
+    changelogPanel?.open('update');
+  }, 1500);
+}
 let roomSettings;
 
 // ---------- configuração ----------
@@ -359,6 +397,7 @@ function createMainWindow() {
     publishOverlayState();
     publishVisualMode();
     log('connection', isServerUrl(webContents.getURL()) ? 'Página da sala carregada.' : 'Tela de configuração carregada.');
+    watchRoomForChangelog(webContents);
     if (SELF_TEST) {
       const keys = await selfTestKeys();
       console.log(`SELF-TEST ${keys === 'ok' ? 'OK' : `TECLADO: ${keys}`}: ${webContents.getURL().split('?')[0]}`);
@@ -1685,7 +1724,21 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform === 'win32') app.setAppUserModelId('com.webscreenshare.desktop');
     Menu.setApplicationMenu(null);
     roomSettings = createRoomSettings({ getContents: () => mainWindow?.webContents, isServer: isServerUrl });
+    prepareChangelog();
+    changelogPanel = require('./changelog-panel').createChangelogPanel({
+      getParent: () => mainWindow,
+      getInset: () => (BORDERLESS_FULLSCREEN && mainWindow && !borderlessFullscreen?.active ? 32 * mainWindow.webContents.getZoomFactor() : 0),
+      getData: changelogData,
+      visualMode: () => pendingPreferences.visualMode,
+      // Viu as novidades desta versão: não abre de novo.
+      onClose: () => {
+        changelogFrom = null;
+        if (config.changelogSeen !== app.getVersion()) { config.changelogSeen = app.getVersion(); saveConfig(); }
+      },
+    });
     settingsPanel = createSettingsPanel({
+      // "Ver novidades" (Configurações > Aplicativo): fecha as Configurações e mostra tudo.
+      openChangelog: () => { setImmediate(() => { settingsPanel.close(); changelogPanel.open('all'); }); return { ok: true }; },
       readGamepadProfiles, saveGamepadProfile,
       prepareGamepad: () => gamepadSetup.prepare(),
       getParent: () => mainWindow, getState: settingsState, save: saveSettings, activity, getShortcuts: shortcutState, shortcutAction,

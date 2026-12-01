@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('desktopSettings', {
   subscribeLog: (value) => ipcRenderer.invoke('settings:log-subscribe', value),
   exportLog: () => ipcRenderer.invoke('settings:export-log'),
   checkUpdate: () => ipcRenderer.invoke('settings:check-update'),
+  openChangelog: () => ipcRenderer.invoke('settings:changelog'),
   setAutoUpdate: (value) => ipcRenderer.invoke('settings:auto-update', value === true),
   setCloseToTray: (value) => ipcRenderer.invoke('settings:close-to-tray', value === true),
   mobilePairing: () => ipcRenderer.invoke('settings:mobile-pairing'),

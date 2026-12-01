@@ -1,0 +1,32 @@
+name: 💡 Ideia pro app
+description: Uma função que falta, algo que podia ser mais fácil, um detalhe que incomoda.
+title: "Ideia: "
+labels: ["ideia"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Valeu por ajudar a melhorar o Web Screen Share! As ideias boas entram numa próxima versão, com o crédito nas novidades do app.
+  - type: textarea
+    id: ideia
+    attributes:
+      label: Sua ideia
+      description: O que você queria que o app fizesse, e por quê.
+      placeholder: "Ex.: poder salvar um trecho da transmissão como vídeo"
+    validations:
+      required: true
+  - type: input
+    id: credito
+    attributes:
+      label: Crédito (opcional)
+      description: O @ do Discord ou o nome que vai aparecer nas novidades se a ideia entrar.
+      placeholder: "@seu_nick"
+    validations:
+      required: false
+  - type: input
+    id: versao
+    attributes:
+      label: Versão do app
+      description: Vem preenchida pelo app.
+    validations:
+      required: false

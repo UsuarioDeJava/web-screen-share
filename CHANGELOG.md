@@ -5,6 +5,15 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 3.8.0 — 2026-12-01
+
+- **Novidades:** depois de atualizar, a primeira vez que você entra na sala aparece uma tela
+  com tudo o que mudou desde a versão que você usava, inclusive as que você pulou. Pra ver de
+  novo (com o histórico inteiro), é só ir em Configurações › Aplicativo › **Ver novidades**.
+- **Sugira uma ideia:** na tela de novidades, o botão **Sugerir uma ideia** abre o GitHub com
+  ela preenchida, e dá pra colocar o seu @ do Discord ou um nome pro crédito. As que entrarem
+  aparecem aqui, com o seu nome.
+
 ## 3.7.1 — 2026-11-30
 
 - **Um app só no celular:** o WSS Mobile agora também é a câmera do celular. O app WSS

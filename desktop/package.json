@@ -1,7 +1,7 @@
 {
   "name": "web-screen-share-desktop",
   "productName": "Web Screen Share",
-  "version": "3.7.1",
+  "version": "3.8.0",
   "description": "App de desktop do Web Screen Share: a sala do seu servidor, com as marcações na tela de verdade e o som do PC.",
   "author": {
     "name": "Web Screen Share"
@@ -60,6 +60,9 @@
       "gamepad-setup.js",
       "obs-local.js",
       "mobile-local.js",
+      "changelog.js",
+      "changelog-panel.js",
+      "changelog-preload.js",
       "obs-rtp.js",
       "av1-info.js",
       "pacer.js",
@@ -103,6 +106,12 @@
       "artifactName": "Web-Screen-Share-${version}.${ext}"
     },
     "beforePack": "./build-native.cjs",
+    "extraResources": [
+      {
+        "from": "../CHANGELOG.md",
+        "to": "CHANGELOG.md"
+      }
+    ],
     "asarUnpack": [
       "native/bin/**",
       "native/obs-capture/**",

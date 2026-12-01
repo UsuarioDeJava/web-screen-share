@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'" />
+  <title>Novidades</title>
+  <link rel="stylesheet" href="common.css" />
+  <link rel="stylesheet" href="changelog.css" />
+</head>
+<body>
+  <div id="backdrop" class="backdrop"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="title">
+    <header class="hero">
+      <span class="orb orb-a" aria-hidden="true"></span>
+      <span class="orb orb-b" aria-hidden="true"></span>
+      <span class="orb orb-c" aria-hidden="true"></span>
+      <img class="logo" src="icon.png" alt="" width="64" height="64" />
+      <div class="hero-text">
+        <p id="eyebrow" class="eyebrow">Novidades</p>
+        <h1 id="title">Novidades</h1>
+        <p id="subtitle" class="subtitle"></p>
+        <div id="stats" class="stats"></div>
+      </div>
+      <button id="close" class="close" type="button" title="Fechar (Esc)" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </header>
+
+    <div class="body">
+      <nav id="rail" class="rail" aria-label="Versões"></nav>
+      <main id="feed" class="feed" tabindex="-1"></main>
+    </div>
+
+    <form id="idea" class="idea" hidden>
+      <button id="idea-back" class="link" type="button">← Voltar pras novidades</button>
+      <h2>Qual ideia faria o app ficar ainda melhor?</h2>
+      <p class="muted">Uma função que falta, algo que podia ser mais fácil, um detalhe que incomoda. As boas entram numa próxima versão, com o seu nome nas novidades.</p>
+      <label for="idea-text">Sua ideia</label>
+      <textarea id="idea-text" maxlength="1500" rows="6" required placeholder="Ex.: poder salvar um trecho da transmissão como vídeo"></textarea>
+      <div class="counter"><span id="idea-count">0</span> / 1500</div>
+      <label for="idea-credit">Crédito <span class="muted">(opcional)</span></label>
+      <input id="idea-credit" maxlength="80" autocomplete="off" placeholder="@ do Discord ou o nome que vai aparecer" />
+      <p class="note">Abre o GitHub com tudo preenchido: lá você confirma com a sua conta (é grátis) e a ideia fica pública no projeto, junto com o crédito.</p>
+      <p id="idea-status" class="status" role="status"></p>
+      <div class="idea-actions">
+        <button id="idea-send" class="btn btn-primary" type="submit">Continuar no GitHub</button>
+      </div>
+    </form>
+
+    <footer id="foot" class="foot">
+      <div class="cta">
+        <span class="cta-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V17h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/></svg>
+        </span>
+        <div><b>Tem uma ideia pro app?</b><span class="muted">Conta pra gente o que falta.</span></div>
+        <button id="idea-open" class="btn" type="button">Sugerir uma ideia</button>
+      </div>
+      <button id="done" class="btn btn-primary" type="button">Bora!</button>
+    </footer>
+  </section>
+  <script src="changelog.js"></script>
+</body>
+</html>
