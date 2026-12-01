@@ -59,7 +59,9 @@ window.WssGamepadClient = {
     window.addEventListener('blur', stopVibration);
     document.addEventListener('visibilitychange', () => { if (document.hidden) stopVibration(); });
     const panelVisible = () => !panel.closest('[hidden],details:not([open]),dialog:not([open])');
-    const diagnostic = make('section'); diagnostic.className = 'gamepad-diagnostic'; diagnostic.append(make('h4', 'Leituras técnicas'), preview, vibrationStatus);
+    // A leitura crua do controle fica recolhida em "Detalhes técnicos".
+    const technical = make('details'); technical.append(make('summary', 'Detalhes técnicos'), preview);
+    const diagnostic = make('section'); diagnostic.className = 'gamepad-diagnostic'; diagnostic.append(technical, vibrationStatus);
     presetHint.textContent = 'Escolha o modelo e teste os comandos. Os ajustes são salvos automaticamente.';
     view.mapping.append(extras, remap);
     panel.append(select, presetRow, status, feedback, monitor, diagnostic);
