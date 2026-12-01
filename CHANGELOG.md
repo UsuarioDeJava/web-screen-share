@@ -18,6 +18,7 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 - **Mais teclas no controle:** F13 a F24 e as teclas de mídia (tocar/pausar, próxima,
   anterior, parar, volume e mudo).
 - O modo Jogo aparece quando quem transmite está com o app na 3.9 ou mais nova.
+- A sala não mostra mais uma barra de rolagem embaixo com o chat recolhido.
 
 ## 3.8.0 — 2026-12-01
 

@@ -2804,7 +2804,14 @@
       });
       for (const b of mousePop.querySelectorAll('[data-mode]')) b.addEventListener('click', () => setMouseMode(b.dataset.mode));
       mousePop.addEventListener('pointerdown', (e) => e.stopPropagation());
-      btnMouse.addEventListener('click', (e) => { e.stopPropagation(); mousePop.hidden = !mousePop.hidden; if (!mousePop.hidden) showSens(); });
+      btnMouse.addEventListener('click', (e) => {
+        e.stopPropagation();
+        mousePop.hidden = !mousePop.hidden;
+        if (mousePop.hidden) return;
+        showSens();
+        // Logo abaixo dos botões (no celular eles quebram em duas linhas).
+        mousePop.style.top = `${tools.offsetTop + tools.offsetHeight + 6}px`;
+      });
       base.media.append(mousePop);
     }
     base.bar.append(actions, audio);
@@ -6247,6 +6254,7 @@
   }
 
   function mirrorCursor(s, e) {
+    if (e && document.pointerLockElement === s.media) e = null; // mouse preso (modo Jogo)
     const on = Boolean(e && me);
     if (on) buildMyCursor();
     // Controlando: o programa de lá escondeu o mouse (jogo em primeira pessoa): aqui também.
@@ -6279,6 +6287,8 @@
   // O seu clique/rolagem: a animaçãozinha fica onde você clicou (como os outros veem). Não
   // depende da sua setinha estar desenhada por cima (antes, sem ela, o efeito sumia só aqui).
   function showMyClick(s, e, kind) {
+    // Mouse preso (o ponto não muda) ou o clique que prende (não vai pra lá): sem marquinha.
+    if (document.pointerLockElement === s.media || (controlling === s.id && gameMode())) return;
     const rect = s.media.getBoundingClientRect();
     showClick(s.media, `${e.clientX - rect.left}px`, `${e.clientY - rect.top}px`, kind, me.name);
   }
@@ -6757,6 +6767,7 @@
     const game = controlling === s.id && gameAllowed(s.id);
     s.btnMouse.hidden = !game;
     s.btnMouse.classList.toggle('active', game && mouseMode === 'game');
+    s.tile.classList.toggle('mouse-game', game && mouseMode === 'game');
     setIcon(s.btnMouse, 'mouse', mouseMode === 'game' ? 'Mouse: Jogo' : 'Mouse: Apontar');
     if (!game) s.mousePop.hidden = true;
     for (const b of s.mousePop.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mouseMode));
