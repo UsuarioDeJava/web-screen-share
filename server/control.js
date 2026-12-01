@@ -104,6 +104,7 @@ function createControl({ io, users, ownsStream, allow, logEvent, now = Date.now,
       const owner = users.get(socket.id);
       const target = msg && users.get(msg.to);
       if (!owner || !target || target.id === owner.id || target.kind === 'obs' || target.bot || !ownsStream(owner, msg.stream)) return reply({ error: 'Não deu pra dar o controle.' });
+      if (target.room !== owner.room) return reply({ error: 'Essa pessoa está em outra sala.' });
       if (!enabled()) return reply({ error: 'O controle remoto está desligado nesta sala.' });
       // Clientes antigos continuam recebendo somente teclado e mouse.
       const devices = msg.devices === undefined ? { keyboard: true, mouse: true, gamepad: false } : permissions(msg.devices);

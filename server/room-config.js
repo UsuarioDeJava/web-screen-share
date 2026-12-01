@@ -11,6 +11,7 @@ const DEFAULTS = Object.freeze({
   control: true, // dá pra liberar o controle remoto (teclado, mouse, gamepad)
   obs: true, // dá pra transmitir pelo OBS
   maxUsers: 0, // limite de pessoas na sala (0: sem limite; com contas, quem tem administração sempre entra)
+  tempRooms: true, // qualquer pessoa pode criar uma sala temporária (some quando fica vazia)
 });
 
 const text = (max) => (value) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : undefined);
@@ -24,6 +25,7 @@ const RULES = {
   control: bool,
   obs: bool,
   maxUsers: int(0, 500),
+  tempRooms: bool,
 };
 
 function createRoomConfig({ file, log = console.log } = {}) {

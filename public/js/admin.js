@@ -37,8 +37,9 @@
   // Com contas (ACCOUNTS=on), as abas Contas e Minha conta entram.
   const TABS = [
     ['accounts', 'Contas', true],
-    ['online', 'Na sala agora'],
-    ['room', 'Sala'],
+    ['online', 'Online agora'],
+    ['rooms', 'Salas'],
+    ['room', 'Configurações'],
     ['bots', 'Bots'],
     ['me', 'Minha conta', true],
     ['server', 'Servidor e contêiner'],
@@ -269,9 +270,11 @@
     listCard.append(list, listMsg);
     panel.append(card, listCard);
     const editing = new Set(); // bots com o editor aberto
+    let lastRooms = [];
     const editors = new Map(); // id -> o editor
 
     return function render(state) {
+      lastRooms = state.rooms || lastRooms;
       const rows = (state.bots || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
       if (!rows.length) { list.replaceChildren(el('li', 'admin-empty', 'Nenhum bot ainda.')); return; }
       list.replaceChildren(...rows.map((b) => {
@@ -285,7 +288,9 @@
         info.append(nameText);
         const badges = el('span', 'admin-badges');
         badges.append(el('span', 'admin-badge', 'BOT'));
-        if (b.online) badges.append(el('span', 'admin-badge is-online', 'Na sala'));
+        if (b.online) badges.append(el('span', 'admin-badge is-online', 'Online'));
+        const home = (state.rooms || []).find((r) => r.id === b.room) || (state.rooms || [])[0];
+        if (home && (state.rooms || []).filter((r) => !r.temp).length > 1) badges.append(el('span', 'admin-badge', home.name));
         else if (b.seenAt) badges.append(el('span', 'admin-badge', `Visto em ${when(b.seenAt)}`));
         info.append(badges);
         who.append(info);
@@ -366,10 +371,23 @@
       autoLabel.append(autoBox, el('span', null, 'Cor automática'));
       const nameRow = el('div', 'admin-bot-field');
       nameRow.append(field, color, autoLabel);
+      const fixedRooms = (lastRooms || []).filter((r) => !r.temp);
+      const roomPick = el('select', 'admin-input');
+      roomPick.setAttribute('aria-label', `Sala do ${b.name}`);
+      fixedRooms.forEach((r, i) => {
+        const o = el('option', null, i === 0 ? `${r.name} (a de entrada)` : r.name);
+        o.value = i === 0 ? '' : r.id;
+        o.selected = b.room ? b.room === r.id : i === 0;
+        roomPick.append(o);
+      });
+      const roomRow = el('label', 'admin-bot-field');
+      roomRow.append(el('span', 'admin-label', 'Sala'), roomPick);
+      roomRow.hidden = fixedRooms.length < 2;
 
       const save = button('Salvar', 'btn btn-primary btn-small', async () => {
         save.disabled = true;
-        const res = await ask('bot-update', { id: b.id, name: field.value, color: auto ? null : color.value });
+        const res = await ask('bot-update', { id: b.id, name: field.value, color: auto ? null : color.value,
+          ...(roomRow.hidden ? {} : { room: roomPick.value || null }) });
         save.disabled = false;
         if (res.error) { message(out, res.error); return; }
         done(res.bot.name !== b.name ? `Agora é ${res.bot.name} (ele reconecta na sala).` : `Perfil do ${res.bot.name} salvo.`);
@@ -378,7 +396,7 @@
       const cancel = button('Fechar', 'btn btn-small', () => { editing.delete(b.id); box.hidden = true; });
       const actions = el('div', 'admin-bot-field');
       actions.append(save, cancel, out);
-      box.append(photoRow, nameRow, actions);
+      box.append(photoRow, nameRow, roomRow, actions);
     }
   }
 
@@ -411,7 +429,7 @@
 
   function buildOnline(panel, view, me) {
     const card = el('div', 'admin-card');
-    card.append(el('h2', null, 'Na sala agora'));
+    card.append(el('h2', null, 'Online agora'));
     card.append(el('p', 'admin-hint', me
       ? 'Desconectar tira a pessoa da sala agora (ela pode entrar de novo com a conta; pra não entrar mais, dê uma senha nova ou apague a conta).'
       : 'Desconectar tira a pessoa da sala agora (ela pode entrar de novo com o nick).'));
@@ -422,9 +440,12 @@
     panel.append(card);
     return function render(state) {
       if (!state.online.length) {
-        list.replaceChildren(el('li', 'admin-empty', 'Ninguém na sala agora. Quem entrar aparece aqui, com o botão Desconectar.'));
+        list.replaceChildren(el('li', 'admin-empty', 'Ninguém online agora. Quem entrar aparece aqui, com o botão Desconectar.'));
         return;
       }
+      // Com o menu de sala aberto, espera fechar (a lista atualiza a cada 5 s).
+      if (list.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
+      const roomList = state.rooms || [];
       list.replaceChildren(...state.online.map((u) => {
         const li = el('li', 'admin-row');
         const who = el('div', 'admin-who');
@@ -439,12 +460,130 @@
         name.append(badges);
         who.append(name);
         const tools = el('div', 'admin-tools');
+        if (roomList.length > 1) {
+          const where = el('select', 'admin-input admin-input-small');
+          where.setAttribute('aria-label', `Sala de ${u.name}`);
+          for (const r of roomList) {
+            const o = el('option', null, r.temp ? `${r.name} (temporária)` : r.name);
+            o.value = r.id;
+            o.selected = r.id === u.room;
+            where.append(o);
+          }
+          where.addEventListener('change', async () => {
+            const res = await ask('user-move', { id: u.id, room: where.value });
+            message(msg, res.error || `${u.name} foi pra outra sala.`, !res.error);
+            view.refresh();
+          });
+          tools.append(where);
+        } else if (roomList[0]) badges.append(el('span', 'admin-badge', roomList[0].name));
         tools.append(button('Desconectar', 'btn btn-small btn-danger-soft', async () => {
           if (!window.confirm(`Desconectar ${u.name} da sala?`)) return;
           const res = await ask('kick', { id: u.id });
           message(msg, res.error || `${u.name} foi desconectado.`, !res.error);
           view.refresh();
         }));
+        li.append(who, tools);
+        return li;
+      }));
+    };
+  }
+
+  // ---------- salas ----------
+  // As fixas ficam sempre lá (a primeira é onde todo mundo entra). As temporárias aparecem
+  // aqui também, enquanto existem.
+  function buildRooms(panel, view) {
+    const card = el('div', 'admin-card');
+    card.append(el('h2', null, 'Criar sala'));
+    card.append(el('p', 'admin-hint', 'Cada sala tem as próprias transmissões, voz e chat. Quem entra no servidor cai na primeira da lista.'));
+    const row = el('div', 'admin-create');
+    const name = input({ placeholder: 'Nome da sala', maxLength: 32, autocomplete: 'off' });
+    name.setAttribute('aria-label', 'Nome da sala nova');
+    const create = button('Criar', 'btn btn-primary');
+    row.append(name, create);
+    const msg = el('p', 'admin-msg');
+    msg.setAttribute('role', 'status');
+    card.append(row, msg);
+    create.addEventListener('click', async () => {
+      create.disabled = true;
+      const res = await ask('room-create', { name: name.value });
+      create.disabled = false;
+      if (res.error) { message(msg, res.error); return; }
+      message(msg, `Sala ${res.room.name} criada.`, true);
+      name.value = '';
+      view.refresh();
+    });
+    name.addEventListener('keydown', (e) => { if (e.key === 'Enter') create.click(); });
+
+    const listCard = el('div', 'admin-card');
+    listCard.append(el('h2', null, 'Salas'));
+    const list = el('ul', 'admin-list admin-rooms');
+    const listMsg = el('p', 'admin-msg');
+    listMsg.setAttribute('role', 'status');
+    listCard.append(list, listMsg);
+    panel.append(card, listCard);
+    let renaming = null; // id da sala com o nome sendo editado
+
+    return function render(state) {
+      if (renaming && list.contains(document.activeElement)) return; // não atropela quem está digitando
+      const all = state.rooms || [];
+      const fixed = all.filter((r) => !r.temp);
+      if (!all.length) { list.replaceChildren(el('li', 'admin-empty', 'Nenhuma sala.')); return; }
+      list.replaceChildren(...all.map((r) => {
+        const li = el('li', 'admin-row');
+        li.dataset.room = r.id;
+        const who = el('div', 'admin-who');
+        const info = el('div', 'admin-name');
+        const title = el('b', null, r.name);
+        info.append(title);
+        const badges = el('span', 'admin-badges');
+        if (r.id === fixed[0]?.id) badges.append(el('span', 'admin-badge is-online', 'Entrada'));
+        if (r.temp) badges.append(el('span', 'admin-badge', 'Temporária'));
+        const people = r.people || 0;
+        badges.append(el('span', 'admin-badge', people === 1 ? '1 pessoa' : `${people} pessoas`));
+        if (r.bots) badges.append(el('span', 'admin-badge', r.bots === 1 ? '1 bot' : `${r.bots} bots`));
+        info.append(badges);
+        who.append(info);
+        const tools = el('div', 'admin-tools');
+        if (renaming === r.id) {
+          const field = input({ value: r.name, maxLength: 32, autocomplete: 'off' });
+          field.setAttribute('aria-label', `Nome novo da sala ${r.name}`);
+          const save = button('Salvar', 'btn btn-primary btn-small', async () => {
+            const res = await ask('room-rename', { id: r.id, name: field.value });
+            if (res.error) { message(listMsg, res.error); return; }
+            renaming = null;
+            message(listMsg, 'Nome salvo.', true);
+            view.refresh();
+          });
+          field.addEventListener('keydown', (e) => { if (e.key === 'Enter') save.click(); if (e.key === 'Escape') { renaming = null; view.refresh(); } });
+          info.replaceChildren(field);
+          tools.append(save, button('Cancelar', 'btn btn-small', () => { renaming = null; view.refresh(); }));
+          setTimeout(() => field.focus(), 0);
+        } else {
+          tools.append(button('Renomear', 'btn btn-small', () => { renaming = r.id; render(state); }));
+          if (!r.temp) {
+            const i = fixed.indexOf(r);
+            const up = button('↑', 'btn btn-small', async () => { const res = await ask('room-move', { id: r.id, dir: -1 }); if (res.error) message(listMsg, res.error); view.refresh(); });
+            up.title = 'Subir'; up.setAttribute('aria-label', `Subir ${r.name}`); up.disabled = i === 0;
+            const down = button('↓', 'btn btn-small', async () => { const res = await ask('room-move', { id: r.id, dir: 1 }); if (res.error) message(listMsg, res.error); view.refresh(); });
+            down.title = 'Descer'; down.setAttribute('aria-label', `Descer ${r.name}`); down.disabled = i === fixed.length - 1;
+            tools.append(up, down);
+          }
+          tools.append(button('Apagar o chat', 'btn btn-small', async () => {
+            if (!window.confirm(`Apagar as mensagens do chat da sala ${r.name}?`)) return;
+            const res = await ask('chat-clear', { room: r.id });
+            message(listMsg, res.error || `Chat da sala ${r.name} apagado.`, !res.error);
+          }));
+          const del = button('Apagar', 'btn btn-small btn-danger-soft', async () => {
+            const extra = people || r.bots ? ` Quem está nela vai pra ${r.id === fixed[0]?.id ? fixed[1]?.name : fixed[0]?.name}.` : '';
+            if (!window.confirm(`Apagar a sala ${r.name}?${extra}`)) return;
+            const res = await ask('room-delete', { id: r.id });
+            message(listMsg, res.error || `Sala ${r.name} apagada.`, !res.error);
+            view.refresh();
+          });
+          del.disabled = !r.temp && fixed.length < 2;
+          if (del.disabled) del.title = 'Precisa ter pelo menos uma sala fixa.';
+          tools.append(del);
+        }
         li.append(who, tools);
         return li;
       }));
@@ -465,7 +604,7 @@
       form.append(row);
       return control;
     };
-    const roomName = field('Nome da sala', input({ maxLength: 40, placeholder: 'Web Screen Share' }), 'Aparece na tela de entrada e no topo da lista de pessoas.');
+    const roomName = field('Nome do servidor', input({ maxLength: 40, placeholder: 'Web Screen Share' }), 'Aparece na tela de entrada e em cima da lista de salas.');
     const notice = field('Recado na tela de entrada', input({ maxLength: 200, placeholder: me ? 'Ex.: peça a sua conta pro fulano' : 'Bem-vindos à sala' }));
     const sharing = el('select', 'admin-input');
     for (const [value, label] of [['all', 'Todo mundo'], ['admins', 'Só contas com administração']]) {
@@ -483,13 +622,14 @@
       if (hint) form.append(el('small', 'admin-hint admin-check-hint', hint));
       return box;
     };
+    const tempRooms = check('Salas temporárias', 'Qualquer pessoa pode criar uma sala, que some quando a última pessoa sai.');
     const control = check('Controle remoto', 'Deixa quem transmite liberar teclado, mouse e gamepad pros outros. Desligando, os controles liberados acabam na hora.');
     const obs = check('Transmissão pelo OBS', '');
     // O texto depende de o servidor ter o OBS (preenchido no render).
     const obsHint = el('small', 'admin-hint admin-check-hint');
     form.append(obsHint);
-    const maxUsers = field('Limite de pessoas na sala', input({ type: 'number', min: 0, max: 500, step: 1 }), '0: sem limite.');
-    const chatHistory = field('Mensagens guardadas no chat', input({ type: 'number', min: 0, max: 1000, step: 1 }), 'Quem entra vê as últimas mensagens (0: o chat não guarda nada).');
+    const maxUsers = field('Limite de pessoas no servidor', input({ type: 'number', min: 0, max: 500, step: 1 }), '0: sem limite (somando todas as salas).');
+    const chatHistory = field('Mensagens guardadas no chat', input({ type: 'number', min: 0, max: 1000, step: 1 }), 'Em cada sala: quem entra vê as últimas mensagens (0: o chat não guarda nada).');
     const actions = el('div', 'admin-actions');
     const save = button('Salvar', 'btn btn-primary');
     const clear = button('Apagar o histórico do chat', 'btn btn-danger-soft');
@@ -507,6 +647,7 @@
         notice: notice.value,
         ...(me ? { sharing: sharing.value } : {}),
         control: control.checked,
+        tempRooms: tempRooms.checked,
         obs: obs.checked,
         maxUsers: Math.max(0, Math.min(500, Math.round(Number(maxUsers.value) || 0))),
         chatHistory: Math.max(0, Math.min(1000, Math.round(Number(chatHistory.value) || 0))),
@@ -520,7 +661,7 @@
       view.refresh();
     });
     clear.addEventListener('click', async () => {
-      if (!window.confirm('Apagar todas as mensagens do chat, pra todo mundo?')) return;
+      if (!window.confirm('Apagar todas as mensagens do chat de todas as salas, pra todo mundo?')) return;
       const res = await ask('chat-clear', {});
       message(msg, res.error || 'O histórico do chat foi apagado.', !res.error);
     });
@@ -531,6 +672,7 @@
       notice.value = s.notice;
       sharing.value = s.sharing === 'admins' ? 'admins' : 'all';
       control.checked = s.control;
+      tempRooms.checked = s.tempRooms !== false;
       obs.checked = s.obs;
       obs.disabled = !state.server.obs;
       obsHint.textContent = state.server.obs ? 'Desligando, ninguém começa a transmitir pelo OBS (quem já está no ar continua até parar).' : 'Este servidor não está com o OBS configurado (o MediaMTX vem na imagem Docker).';
@@ -599,6 +741,7 @@
     const renders = [
       ...(me ? [buildAccounts(ui.panels.accounts, view, me), buildMe(ui.panels.me, me)] : []),
       buildOnline(ui.panels.online, view, me),
+      buildRooms(ui.panels.rooms, view),
       buildRoom(ui.panels.room, view, me),
       buildBots(ui.panels.bots, view),
       buildServer(ui.panels.server),

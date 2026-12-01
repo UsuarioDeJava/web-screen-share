@@ -380,10 +380,24 @@ function checkLocalTurn(attempt = 1) {
   });
 }
 
-const ROOM = 'sala';
 const MAX_NAME_LENGTH = 24;
 
-const users = new Map(); // socket.id -> { id, name, sharing, clientId }
+const users = new Map(); // socket.id -> { id, name, sharing, clientId, room }
+
+// ---------- salas ----------
+// Cada pessoa está numa sala (user.room): a lista, as transmissões, a voz, o chat e as
+// marcações vão só pra quem está na mesma sala. As fixas vêm da administração; as
+// temporárias, qualquer um cria, e somem quando a última pessoa sai.
+const { createRooms } = require('./rooms');
+const roomKey = (id) => `room:${id}`;
+const MEMBERS = 'members'; // todo mundo que entrou numa sala (recebe a lista das salas)
+const toRoom = (id) => io.to(roomKey(id));
+const rooms = createRooms({
+  file: process.env.ROOMS_FILE || path.join(DATA_DIR, 'rooms.json'),
+  members: (id) => { let n = 0; for (const u of users.values()) if (u.room === id) n += 1; return n; },
+  onChange: (info) => roomsUpdated(info),
+});
+const usersIn = (room) => [...users.values()].filter((u) => u.room === room);
 
 function cleanName(raw) {
   return typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LENGTH) : '';
@@ -454,7 +468,12 @@ const voiceState = (raw) => ({ muted: Boolean(raw && raw.muted), deafened: Boole
 const chatLimit = () => roomConfig.get().chatHistory;
 const CHAT_MAX_LENGTH = 500;
 const REACTIONS = ['🔥', '😂', '😮', '👏', '❤️', '💀'];
-const chatHistory = [];
+const chats = new Map(); // sala -> mensagens (as das fixas ficam no arquivo)
+const chatOf = (room) => {
+  let list = chats.get(room);
+  if (!list) chats.set(room, list = []);
+  return list;
+};
 // Id da mensagem: cresce sempre, inclusive depois de o servidor reiniciar (é a hora em
 // ms), pra quem estava na sala saber o que ainda não leu.
 let lastChatId = 0;
@@ -483,7 +502,8 @@ function cleanChatText(raw) {
 // lá depois de reiniciar ou atualizar o app.
 const CHAT_FILE = process.env.CHAT_FILE || null;
 const chatStore = require('./snapshot-store').createSnapshotStore({
-  file: CHAT_FILE, snapshot: () => chatHistory,
+  file: CHAT_FILE,
+  snapshot: () => ({ v: 2, rooms: Object.fromEntries(rooms.fixed().map((r) => [r.id, chats.get(r.id) || []]).filter(([, list]) => list.length)) }),
   onError: err => console.log(`AVISO: não deu pra salvar o histórico do chat (${err.message}).`),
 });
 
@@ -491,26 +511,33 @@ function loadChatHistory() {
   if (!CHAT_FILE) return;
   try {
     const saved = JSON.parse(fs.readFileSync(CHAT_FILE, 'utf8'));
-    if (!Array.isArray(saved)) return;
-    for (const m of chatLimit() ? saved.slice(-chatLimit()) : []) {
-      if (!m || !Number.isFinite(m.id) || !Number.isFinite(m.at)) continue;
-      const name = cleanName(m.name);
-      const text = cleanChatText(m.text);
-      if (!name || !text) continue;
-      chatHistory.push({ id: m.id, name, text, at: m.at });
-      lastChatId = Math.max(lastChatId, m.id);
+    // Antes das salas o arquivo era uma lista só: vira o chat da primeira sala.
+    const byRoom = Array.isArray(saved) ? { [rooms.DEFAULT_ID]: saved } : saved && saved.rooms && typeof saved.rooms === 'object' ? saved.rooms : {};
+    for (const [room, list] of Object.entries(byRoom)) {
+      if (!rooms.has(room) || !Array.isArray(list)) continue;
+      for (const m of chatLimit() ? list.slice(-chatLimit()) : []) {
+        if (!m || !Number.isFinite(m.id) || !Number.isFinite(m.at)) continue;
+        const name = cleanName(m.name);
+        const text = cleanChatText(m.text);
+        if (!name || !text) continue;
+        chatOf(room).push({ id: m.id, name, text, at: m.at });
+        lastChatId = Math.max(lastChatId, m.id);
+      }
     }
   } catch (err) {
     if (err.code !== 'ENOENT') console.log(`AVISO: não deu pra ler o histórico do chat (${err.message}).`);
   }
 }
 
-// Painel: "Apagar o histórico do chat" (pra todo mundo, na hora).
-function clearChat() {
-  chatHistory.length = 0;
+// Painel: "Apagar o histórico do chat" (pra todo mundo, na hora): de uma sala ou de todas.
+function clearChat(room = null) {
+  for (const [id, list] of chats) {
+    if (room && id !== room) continue;
+    list.length = 0;
+    toRoom(id).emit('chat:cleared');
+  }
   chatStore.changed();
   void chatStore.flush();
-  io.to(ROOM).emit('chat:cleared');
 }
 
 loadChatHistory();
@@ -561,7 +588,8 @@ const obs = MEDIAMTX_WEBRTC_URL && MEDIAMTX_API_URL && LOCAL_TURN_SECRET
       if (!user) return;
       user.voice = live ? botVoiceState(botId) : null;
       logEvent(`Bot ${user.name} ${live ? 'entrou na' : 'saiu da'} voz`);
-      io.to(ROOM).emit('user:updated', publicUser(user));
+      toRoom(user.room).emit('user:updated', publicUser(user));
+      roomsChanged();
     },
     publisherAuth(req, res, next) {
       res.set('Cache-Control', 'no-store');
@@ -576,17 +604,17 @@ const obs = MEDIAMTX_WEBRTC_URL && MEDIAMTX_API_URL && LOCAL_TURN_SECRET
     },
     onStreamUpdated(stream) {
       revokeControlFor(stream.id);
-      io.to(ROOM).emit('user:updated', publicUser(stream));
+      placeStream(stream);
     },
     onStreamsChanged(added, removed) {
       for (const stream of added) {
         logEvent(`${relayLabel(stream)}: ${stream.name} começou a transmitir`);
-        io.to(ROOM).emit('user:joined', publicUser(stream));
+        placeStream(stream);
       }
       for (const stream of removed) {
         revokeControlFor(stream.id);
         logEvent(`${relayLabel(stream)}: ${stream.name} parou de transmitir (ficou no ar ${formatDuration(Date.now() - stream.startedAt)})`);
-        io.to(ROOM).emit('user:left', { id: stream.id });
+        unplaceStream(stream);
       }
     },
   })
@@ -598,6 +626,110 @@ function botStreamInfo(id) {
   if (!bot) return null;
   const user = botUser(id);
   return { name: user ? user.name : bot.name, ownerId: user ? user.id : null, bot: true };
+}
+
+// ---------- transmissões do OBS/app nas salas ----------
+// A transmissão aparece na sala de quem é dona. Sem dona (a pessoa caiu e ainda pode
+// voltar), fica onde estava; sem dona desde o começo (OBS antigo, sem contas), na primeira.
+const streamRooms = new Map(); // id da transmissão -> sala onde aparece
+function placeOf(stream) {
+  const owner = stream.ownerId && users.get(stream.ownerId);
+  if (owner && rooms.has(owner.room)) return owner.room;
+  const shown = streamRooms.get(stream.id);
+  return shown && rooms.has(shown) ? shown : rooms.defaultId();
+}
+function placeStream(stream) {
+  const room = placeOf(stream), shown = streamRooms.get(stream.id);
+  if (shown === room) {
+    toRoom(room).emit('user:updated', publicUser(stream));
+  } else {
+    if (shown) {
+      revokeControlFor(stream.id);
+      toRoom(shown).emit('user:left', { id: stream.id });
+    }
+    streamRooms.set(stream.id, room);
+    toRoom(room).emit('user:joined', publicUser(stream));
+  }
+  roomsChanged();
+}
+function unplaceStream(stream) {
+  const shown = streamRooms.get(stream.id);
+  streamRooms.delete(stream.id);
+  if (shown) toRoom(shown).emit('user:left', { id: stream.id });
+  roomsChanged();
+}
+const streamsIn = (room) => (obs ? obs.list().filter((stream) => streamRooms.get(stream.id) === room) : []);
+const everyoneIn = (room) => [...usersIn(room), ...streamsIn(room)];
+
+// A lista das salas com quem está em cada uma (pra todo mundo que entrou).
+function roomsSummary() {
+  const byRoom = new Map(rooms.list().map((r) => [r.id, { ...r, members: [], live: 0 }]));
+  const owners = new Set();
+  for (const stream of obs ? obs.list() : []) {
+    if (stream.ownerId) owners.add(stream.ownerId);
+    const room = byRoom.get(streamRooms.get(stream.id));
+    if (room) room.live += 1;
+  }
+  for (const u of users.values()) {
+    const room = byRoom.get(u.room);
+    if (!room) continue;
+    const m = { id: u.id, name: u.name };
+    if (u.avatar) m.avatar = `/avatar/${u.avatar}`;
+    if (u.color) m.color = u.color;
+    if (Number.isInteger(u.hue)) m.hue = u.hue;
+    if (u.bot) m.bot = true;
+    if (u.sharing || owners.has(u.id)) m.live = true;
+    if (u.sharing) room.live += 1;
+    if (u.voice) m.voice = { muted: Boolean(u.voice.muted), deafened: Boolean(u.voice.deafened) };
+    room.members.push(m);
+  }
+  return [...byRoom.values()];
+}
+let roomsTimer = null;
+function roomsChanged() {
+  if (roomsTimer) return;
+  roomsTimer = setTimeout(() => { roomsTimer = null; io.to(MEMBERS).emit('rooms:list', roomsSummary()); }, 120);
+  roomsTimer.unref?.();
+}
+// Uma sala sumiu (a administração apagou, ou a temporária ficou vazia): quem estava nela vai
+// pra primeira, as transmissões também, e o chat dela acaba.
+function roomsUpdated(info) {
+  const gone = info && info.removed;
+  if (gone) {
+    for (const user of usersIn(gone)) {
+      const socket = io.sockets.sockets.get(user.id);
+      if (socket) moveUser(socket, rooms.defaultId(), 'removed');
+      else user.room = rooms.defaultId();
+    }
+    if (obs) for (const stream of obs.list()) if (streamRooms.get(stream.id) === gone) placeStream(stream);
+    if (chats.delete(gone)) chatStore.changed();
+  }
+  roomsChanged();
+}
+const snapshotOf = (room) => ({ room: rooms.get(room), users: everyoneIn(room).map(publicUser), chat: chatOf(room), rooms: roomsSummary(), now: Date.now() });
+// Trocar de sala sem sair do servidor: some da lista de uma e aparece na outra, com as
+// transmissões (do OBS/app) dela junto. A voz é de cada sala: o app entra de novo na outra.
+function moveUser(socket, to, how = 'switch') {
+  const user = users.get(socket.id);
+  const room = rooms.get(to);
+  if (!user || !room) return false;
+  const from = user.room;
+  if (from === to) return true;
+  revokeControlFor(socket.id);
+  guided.cancel(socket.id);
+  if (!user.bot) user.voice = null;
+  socket.leave(roomKey(from));
+  toRoom(from).emit('user:left', { id: socket.id });
+  user.room = to;
+  rooms.occupied(to);
+  toRoom(to).emit('user:joined', publicUser(user));
+  socket.join(roomKey(to));
+  socket.emit('room:moved', { ...snapshotOf(to), how });
+  if (obs) for (const stream of obs.list()) if (stream.ownerId === user.id) placeStream(stream);
+  rooms.vacated(from);
+  logEvent(`${user.name} foi pra sala ${room.name}`);
+  roomsChanged();
+  return true;
 }
 
 // ---------- contas e configurações da sala ----------
@@ -643,8 +775,8 @@ function obsRefusal(user) {
 const sharingRefused = (user) => Boolean(accounts) && roomConfig.get().sharing === 'admins' && !(user && user.admin);
 // O que a sala mostra (todo mundo, inclusive na tela de entrada).
 function publicSettings() {
-  const { roomName, notice, control, sharing } = roomConfig.get();
-  return { roomName, notice, control, sharing: accounts ? sharing : 'all' };
+  const { roomName, notice, control, sharing, tempRooms } = roomConfig.get();
+  return { roomName, notice, control, sharing: accounts ? sharing : 'all', tempRooms };
 }
 
 // IP de onde o cliente chega até este servidor (ex.: o do Tailscale). Vai junto dos
@@ -671,8 +803,8 @@ function applySettings(changed) {
       if (user.sharing && !user.admin) io.to(user.id).emit('share:refused', { reason: 'Agora nesta sala só contas com administração transmitem.' });
     }
   }
-  if (changed.chatHistory !== undefined && chatHistory.length > changed.chatHistory) {
-    chatHistory.splice(0, chatHistory.length - changed.chatHistory);
+  if (changed.chatHistory !== undefined) {
+    for (const list of chats.values()) if (list.length > changed.chatHistory) list.splice(0, list.length - changed.chatHistory);
     chatStore.changed();
   }
   if (changed.control === false) for (const user of users.values()) remoteControl.revoke(user);
@@ -695,7 +827,27 @@ async function checkServices() {
 const accountAuth = accounts ? createAccountAuth({ io, accounts, users, removeUser, logEvent, allow, clientAddress }) : null;
 createAdmin({ guided,checkServices,router: adminRouter, password: process.env.ADMIN_PASSWORD, io, users, config: roomConfig, diagnostics,
   removeUser, clearChat, onSettings: applySettings, logEvent, version: VERSION, obsAvailable: Boolean(obs), accounts, accountAuth,
-  bots, botControl: { online: (id) => Boolean(botUser(id)), kick: kickBot, refresh: refreshBot, imageType: avatarType } });
+  bots, botControl: { online: (id) => Boolean(botUser(id)), kick: kickBot, refresh: refreshBot, imageType: avatarType,
+    room(id, room) {
+      const user = botUser(id), socket = user && io.sockets.sockets.get(user.id);
+      if (socket) moveUser(socket, room && rooms.has(room) ? room : rooms.defaultId(), 'admin');
+    } },
+  rooms: {
+    list: () => rooms.list().map((r) => ({ ...r, people: usersIn(r.id).filter((u) => !u.bot).length, bots: usersIn(r.id).filter((u) => u.bot).length })),
+    name: (id) => rooms.get(id)?.name || null,
+    fixedIds: () => rooms.fixed().map((r) => r.id),
+    create: (name) => rooms.create(name),
+    rename: (id, name) => rooms.rename(id, name),
+    move: (id, dir) => rooms.move(id, dir),
+    remove: (id) => rooms.remove(id),
+    moveUser(id, room) {
+      const socket = io.sockets.sockets.get(id);
+      if (!socket || !users.has(id)) return { error: 'Essa pessoa já saiu.' };
+      if (!rooms.has(room)) return { error: 'Essa sala não existe mais.' };
+      moveUser(socket, room, 'admin');
+      return { ok: true };
+    },
+  } });
 const revokeControlFor = remoteControl.revokeFor;
 const assetUploads = require('./asset-uploads').createAssetUploads({ getOwner: socket => users.get(socket.id) });
 app.post('/asset-upload', assetUploads.http);
@@ -712,10 +864,11 @@ function sendChat(socket, raw, ack) {
   if (Number.isInteger(user.hue)) message.hue = user.hue; // a cor fica no histórico
   if (user.color) message.color = user.color;
   if (user.bot) message.bot = true;
-  if (chatLimit()) chatHistory.push(message);
-  while (chatHistory.length > chatLimit()) chatHistory.shift();
-  chatStore.changed();
-  io.to(ROOM).emit('chat:message', message);
+  const history = chatOf(user.room);
+  if (chatLimit()) history.push(message);
+  while (history.length > chatLimit()) history.shift();
+  if (!user.room.startsWith('t_')) chatStore.changed();
+  toRoom(user.room).emit('chat:message', message);
   reply({ ok: true });
 }
 
@@ -763,7 +916,8 @@ function refreshBot(botId, { renamed = false } = {}) {
   const socket = io.sockets.sockets.get(user.id);
   if (renamed && socket) { removeUser(socket); socket.disconnect(true); return; }
   applyBotLook(user);
-  io.to(ROOM).emit('user:updated', publicUser(user));
+  toRoom(user.room).emit('user:updated', publicUser(user));
+  roomsChanged();
 }
 // Capas mandadas como imagem (data:): ficam na memória e saem por /bot-cover/<hash>.
 const botCovers = new Map(); // hash -> { type, data }
@@ -811,17 +965,21 @@ function connectBot(socket) {
     const old = io.sockets.sockets.get(previous.id);
     if (old) { old.emit('bot:removed', { reason: 'replaced' }); removeUser(old); old.disconnect(true); }
   }
-  const user = { id: socket.id, name: uniqueName(bot.name), sharing: false, bot: true, botId: bot.id, joinedAt: Date.now() };
+  // A sala do bot vem da administração (sem sala ou se ela sumiu: a primeira).
+  const room = bot.room && rooms.has(bot.room) && !bot.room.startsWith('t_') ? bot.room : rooms.defaultId();
+  const user = { id: socket.id, name: uniqueName(bot.name), sharing: false, bot: true, botId: bot.id, joinedAt: Date.now(), room };
   if (botVoices.has(bot.id)) user.voice = botVoiceState(bot.id);
   applyBotLook(user);
   users.set(socket.id, user);
-  socket.join(ROOM);
-  socket.to(ROOM).emit('user:joined', publicUser(user));
+  socket.join(roomKey(room));
+  socket.join(MEMBERS);
+  socket.to(roomKey(room)).emit('user:joined', publicUser(user));
   bots.seen(bot.id);
-  logEvent(`Bot ${user.name} entrou na sala`);
+  logEvent(`Bot ${user.name} entrou na sala ${rooms.get(room).name}`);
   if (obs) obs.refreshOwners();
-  const everyone = [...users.values(), ...(obs ? obs.list() : [])].filter((u) => u.id !== socket.id);
-  socket.emit('bot:ready', { id: socket.id, name: user.name, users: everyone.map(publicUser), now: Date.now(), boot: BOOT_ID });
+  roomsChanged();
+  const everyone = everyoneIn(room).filter((u) => u.id !== socket.id);
+  socket.emit('bot:ready', { id: socket.id, name: user.name, users: everyone.map(publicUser), now: Date.now(), boot: BOOT_ID, room: rooms.get(room) });
   socket.on('chat:send', (raw, ack) => sendChat(socket, raw, ack));
   // Resposta: { ok: true, nowPlaying } (o que a sala mostra) ou { error }.
   socket.on('bot:now-playing', (info, ack) => {
@@ -831,7 +989,7 @@ function connectBot(socket) {
     const next = info ? cleanNowPlaying(info) : null;
     if (info && !next) return reply({ error: 'Falta o title (o nome da música).' });
     user.nowPlaying = next;
-    io.to(ROOM).emit('user:updated', publicUser(user));
+    toRoom(user.room).emit('user:updated', publicUser(user));
     reply({ ok: true, nowPlaying: next });
   });
   socket.on('disconnect', () => {
@@ -856,9 +1014,13 @@ function removeUser(socket, revokePublication = true) {
     releaseAvatar(user.pingImg);
   }
   if (!users.delete(socket.id)) return;
-  socket.leave(ROOM);
-  io.to(ROOM).emit('user:left', { id: socket.id });
+  socket.leave(roomKey(user.room));
+  socket.leave(MEMBERS);
+  toRoom(user.room).emit('user:left', { id: socket.id });
+  // Caiu a conexão (revokePublication falso): a temporária espera um pouco a volta.
+  rooms.vacated(user.room, { grace: !revokePublication });
   if (obs && user && user.account) obs.refreshOwners();
+  roomsChanged();
 }
 
 function listLanAddresses() {
@@ -919,7 +1081,9 @@ io.on('connection', (socket) => {
       }
     }
 
-    const user = { id: socket.id, name: uniqueName(name), sharing: false, clientId, joinedAt: Date.now() };
+    // A sala que a pessoa pediu (a última em que estava) ou a primeira.
+    const room = typeof payload.room === 'string' && rooms.has(payload.room) ? payload.room : rooms.defaultId();
+    const user = { id: socket.id, name: uniqueName(name), sharing: false, clientId, joinedAt: Date.now(), room };
     if (account) {
       user.account = account.id;
       user.admin = Boolean(account.admin);
@@ -932,13 +1096,38 @@ io.on('connection', (socket) => {
     user.look = profileLook.normalize(payload.look);
     if (style) user.style = style;
     users.set(socket.id, user);
-    logEvent(`${user.name} entrou na sala (${clientAddress(socket)})`);
-    socket.join(ROOM);
-    socket.to(ROOM).emit('user:joined', publicUser(user));
+    rooms.occupied(room);
+    logEvent(`${user.name} entrou na sala ${rooms.get(room).name} (${clientAddress(socket)})`);
+    socket.join(roomKey(room));
+    socket.join(MEMBERS);
+    socket.to(roomKey(room)).emit('user:joined', publicUser(user));
     if (obs && user.account) obs.refreshOwners(); // o OBS dela (endereço antigo) já no ar: fica dela
-    const everyone = [...users.values(), ...(obs ? obs.list() : [])];
-    ack({ me: { ...publicUser(user), admin: Boolean(user.admin) }, users: everyone.map(publicUser), chat: chatHistory, now: Date.now(), version: VERSION,
-      settings: { ...publicSettings(), obs: obsOn() }, assetUpload: 1, obsPublication: obs ? 1 : 0 });
+    roomsChanged();
+    ack({ me: { ...publicUser(user), admin: Boolean(user.admin) }, users: everyoneIn(room).map(publicUser), chat: chatOf(room), now: Date.now(), version: VERSION,
+      settings: { ...publicSettings(), obs: obsOn() }, assetUpload: 1, obsPublication: obs ? 1 : 0, room: rooms.get(room), rooms: roomsSummary() });
+  });
+
+  // Trocar de sala (ou criar uma temporária e já ir pra ela).
+  socket.on('room:switch', (msg, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const user = users.get(socket.id);
+    if (!user) return reply({ error: 'Você não está na sala.' });
+    if (!msg || typeof msg.room !== 'string' || !rooms.has(msg.room)) return reply({ error: 'Essa sala não existe mais.' });
+    if (!allow(socket, 'room-switch', 12, 10000)) return reply({ error: 'Calma aí: muitas trocas de sala seguidas.' });
+    moveUser(socket, msg.room);
+    reply({ ok: true, room: rooms.get(msg.room) });
+  });
+  socket.on('room:create', (msg, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const user = users.get(socket.id);
+    if (!user) return reply({ error: 'Você não está na sala.' });
+    if (!roomConfig.get().tempRooms) return reply({ error: 'Criar salas está desligado neste servidor.' });
+    if (!allow(socket, 'room-create', 4, 60000)) return reply({ error: 'Calma aí: muitas salas criadas seguidas.' });
+    const made = rooms.createTemp(msg && msg.name, user.id);
+    if (made.error) return reply(made);
+    logEvent(`${user.name} criou a sala temporária ${made.room.name}`);
+    moveUser(socket, made.room.id, 'created');
+    reply({ ok: true, room: made.room });
   });
   socket.on('obs:credentials', (previous, ack) => {
     if (typeof ack !== 'function') return;
@@ -974,7 +1163,8 @@ io.on('connection', (socket) => {
       ? (Number.isFinite(startedAt) && startedAt <= now && now - startedAt < 86400000 ? startedAt : now)
       : null;
     if (!user.sharing) remoteControl.revokeStream(user.id);
-    socket.to(ROOM).emit('user:updated', publicUser(user));
+    socket.to(roomKey(user.room)).emit('user:updated', publicUser(user));
+    roomsChanged();
   });
 
   // Perfil: a cor escolhida (null volta pra cor automática do nick) e/ou o estilo do
@@ -996,7 +1186,8 @@ io.on('connection', (socket) => {
       else delete user.style;
     }
     if ('look' in msg) user.look = profileLook.normalize(msg.look);
-    socket.to(ROOM).emit('user:updated', publicUser(user));
+    socket.to(roomKey(user.room)).emit('user:updated', publicUser(user));
+    if ('hue' in msg || 'color' in msg) roomsChanged();
   });
 
   // Foto de perfil: os bytes da imagem (ou null pra tirar).
@@ -1018,7 +1209,8 @@ io.on('connection', (socket) => {
     releaseAvatar(user.avatar);
     if (hash) user.avatar = hash;
     else delete user.avatar;
-    socket.to(ROOM).emit('user:updated', publicUser(user));
+    socket.to(roomKey(user.room)).emit('user:updated', publicUser(user));
+    roomsChanged();
     reply({ ok: true, avatar: hash ? `/avatar/${hash}` : null });
   };
   socket.on('avatar', (data, ack) => updateAvatar(data, ack));
@@ -1048,7 +1240,7 @@ io.on('connection', (socket) => {
     releaseAvatar(user[field]);
     if (hash) user[field] = hash;
     else delete user[field];
-    socket.to(ROOM).emit('user:updated', publicUser(user));
+    socket.to(roomKey(user.room)).emit('user:updated', publicUser(user));
     reply({ ok: true, url: hash ? `/avatar/${hash}` : null });
   };
   socket.on('fx:image', (msg, ack) => updateFxImage(msg, ack));
@@ -1067,11 +1259,13 @@ io.on('connection', (socket) => {
 
   socket.on('chat:send', (raw, ack) => sendChat(socket, raw, ack));
 
+  // Uma transmissão no ar na sala de quem mandou.
   const isLive = (id) => {
-    if (typeof id !== 'string') return false;
+    const me = users.get(socket.id);
+    if (typeof id !== 'string' || !me) return false;
     const user = users.get(id);
-    if (user) return user.sharing;
-    return Boolean(obs && obs.list().some((stream) => stream.id === id));
+    if (user) return user.sharing && user.room === me.room;
+    return streamRooms.get(id) === me.room;
   };
 
   // Emoji que sobe por cima da transmissão, pra todo mundo que está vendo.
@@ -1079,7 +1273,7 @@ io.on('connection', (socket) => {
     const user = users.get(socket.id);
     if (!user || !msg || !REACTIONS.includes(msg.emoji) || !isLive(msg.stream)) return;
     if (!allow(socket, 'react', 12, 3000)) return;
-    io.to(ROOM).emit('react', { stream: msg.stream, emoji: msg.emoji, name: user.name });
+    toRoom(user.room).emit('react', { stream: msg.stream, emoji: msg.emoji, name: user.name });
   });
 
   // Chat de voz: o áudio vai direto entre as pessoas (pelo relay de sinalização); aqui
@@ -1090,14 +1284,16 @@ io.on('connection', (socket) => {
     const first = !user.voice;
     user.voice = voiceState(state);
     if (first) logEvent(`${user.name} entrou na voz`);
-    socket.to(ROOM).emit('user:updated', publicUser(user));
+    socket.to(roomKey(user.room)).emit('user:updated', publicUser(user));
+    roomsChanged();
   });
 
   socket.on('voice:state', (state) => {
     const user = users.get(socket.id);
     if (!user || !user.voice || !allow(socket, 'voice', 20, 10000)) return;
     user.voice = voiceState(state);
-    socket.to(ROOM).emit('user:updated', publicUser(user));
+    socket.to(roomKey(user.room)).emit('user:updated', publicUser(user));
+    roomsChanged();
   });
 
   socket.on('voice:leave', () => {
@@ -1105,7 +1301,8 @@ io.on('connection', (socket) => {
     if (!user || !user.voice) return;
     user.voice = null;
     logEvent(`${user.name} saiu da voz`);
-    socket.to(ROOM).emit('user:updated', publicUser(user));
+    socket.to(roomKey(user.room)).emit('user:updated', publicUser(user));
+    roomsChanged();
   });
 
 
@@ -1131,27 +1328,27 @@ io.on('connection', (socket) => {
     if (msg.arrow === true) out.arrow = true; // Alt + Shift: o traço termina numa flecha
     if (owner && Number.isInteger(msg.hue) && msg.hue >= -1 && msg.hue < 360) out.hue = msg.hue;
     if (owner && cleanColor(msg.color)) out.color = cleanColor(msg.color);
-    socket.to(ROOM).emit('draw', out);
+    socket.to(roomKey(user.room)).emit('draw', out);
   });
 
   // Desfazer um traço / limpar os traços que ficaram: só quem transmite, na própria.
   socket.on('draw:undo', (msg) => {
     const user = users.get(socket.id);
     if (!user || !msg || typeof msg.id !== 'string' || msg.id.length > 32 || !ownsStream(user, msg.stream)) return;
-    socket.to(ROOM).emit('draw:undo', { stream: msg.stream, id: msg.id, name: user.name });
+    socket.to(roomKey(user.room)).emit('draw:undo', { stream: msg.stream, id: msg.id, name: user.name });
   });
 
   socket.on('draw:clear', (msg) => {
     const user = users.get(socket.id);
     if (!user || !msg || !ownsStream(user, msg.stream)) return;
-    socket.to(ROOM).emit('draw:clear', { stream: msg.stream, name: user.name });
+    socket.to(roomKey(user.room)).emit('draw:clear', { stream: msg.stream, name: user.name });
   });
 
   // Soltou o Alt: os rabiscos que a pessoa fez segurando o Alt somem, pra todo mundo.
   socket.on('draw:release', () => {
     const user = users.get(socket.id);
     if (!user || !allow(socket, 'draw-release', 20, 5000)) return;
-    socket.to(ROOM).emit('draw:release', { name: user.name });
+    socket.to(roomKey(user.room)).emit('draw:release', { name: user.name });
   });
 
   const unit = (v) => Number.isFinite(v) && v >= 0 && v <= 1;
@@ -1170,7 +1367,7 @@ io.on('connection', (socket) => {
       : { stream: msg.stream, id: socket.id, name: user.name, x: msg.x, y: msg.y };
     // Clique (esquerdo, rodinha, direito) ou rolagem: vira uma animaçãozinha no mouse.
     if (!msg.gone && CLICKS.has(msg.click)) out.click = msg.click;
-    socket.to(ROOM).emit('cursor', out);
+    socket.to(roomKey(user.room)).emit('cursor', out);
   });
 
   socket.on('obs:direct',msg=>{
@@ -1195,13 +1392,13 @@ io.on('connection', (socket) => {
     const { x, y } = msg;
     if (![x, y].every((v) => Number.isFinite(v) && v >= 0 && v <= 1)) return;
     if (!allow(socket, 'ping', 4, 2000)) return;
-    io.to(ROOM).emit('ping', { stream: msg.stream, x, y, name: user.name });
+    toRoom(user.room).emit('ping', { stream: msg.stream, x, y, name: user.name });
   });
 
   // Relay ponto a ponto da sinalização WebRTC (watch/offer/answer/candidate/...).
   socket.on('signal', (msg) => {
     if (!users.has(socket.id) || !msg || typeof msg.to !== 'string' || msg.to.length > 128 || !users.has(msg.to)
-      || !allow(socket, 'signal', 400, 1000)) return;
+      || users.get(msg.to).room !== users.get(socket.id).room || !allow(socket, 'signal', 400, 1000)) return;
     const data = signaling.clean(msg.data);
     if (data) io.to(msg.to).emit('signal', { from: socket.id, address: clientAddress(socket), data });
   });

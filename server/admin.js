@@ -5,7 +5,7 @@ const { createAdminSessions } = require('./admin-sessions');
 // accounts/accountAuth (só com ACCOUNTS=on): o painel abre com o nick e a senha de uma conta
 // com administração (no lugar do ADMIN_PASSWORD) e ganha as contas.
 function createAdmin({ router, password, io, users, config, diagnostics, removeUser, clearChat, onSettings, logEvent, version, obsAvailable, checkServices, guided,
-  accounts = null, accountAuth = null, bots = null, botControl = null }) {
+  accounts = null, accountAuth = null, bots = null, botControl = null, rooms = null }) {
   let services=null, pendingCheck=null;
   const startedAt = Date.now();
   const sessions = createAdminSessions({
@@ -96,8 +96,9 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
   router.get('/api/state', (req, res) => res.json({
     settings: config.get(), changes:config.history?.(), services, guided:guided?.state(),
     diagnostics: diagnostics?.state(),
-    online: [...users.values()].map(({ id, name, sharing, voice, joinedAt, admin }) => ({ id, name, sharing, voice: Boolean(voice), since: joinedAt,
-      admin: Boolean(admin) })),
+    online: [...users.values()].map(({ id, name, sharing, voice, joinedAt, admin, room, bot }) => ({ id, name, sharing, voice: Boolean(voice), since: joinedAt,
+      admin: Boolean(admin), room: room || null, bot: Boolean(bot) })),
+    ...(rooms ? { rooms: rooms.list() } : {}),
     server: { startedAt, version, obs: obsAvailable },
     ...(bots ? { bots: bots.list().map((b) => ({ ...b, online: botControl.online(b.id) })) } : {}),
     ...(accounts ? { accounts: accountAuth.list(), me: { id: req.by.id, nick: req.by.nick, root: Boolean(req.by.root) } } : {}),
@@ -138,10 +139,45 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     res.json({ ok: true });
   });
   router.post('/api/chat-clear', (req, res) => {
-    clearChat();
-    logEvent(`${who(req)} apagou o histórico do chat.`);
+    const room = typeof req.body?.room === 'string' ? req.body.room : null;
+    if (room && !(rooms && rooms.name(room))) return res.status(404).json({ error: 'Essa sala não existe mais.' });
+    clearChat(room);
+    logEvent(room ? `${who(req)} apagou o chat da sala ${rooms.name(room)}.` : `${who(req)} apagou o histórico do chat.`);
     res.json({ ok: true });
   });
+
+  // ---------- salas: as fixas (criar, renomear, ordenar, apagar) e mudar alguém de sala ----------
+  if (rooms) {
+    const roomRoute = (name, handler) => router.post(`/api/${name}`, (req, res) => {
+      const result = handler(req.body || {}, req);
+      res.status(result && result.error ? 400 : 200).json(result || { ok: true });
+    });
+    roomRoute('room-create', (body, req) => {
+      const result = rooms.create(body.name);
+      if (result.ok) logEvent(`${who(req)} criou a sala ${result.room.name}.`);
+      return result;
+    });
+    roomRoute('room-rename', (body, req) => {
+      const before = rooms.name(String(body.id || ''));
+      const result = rooms.rename(String(body.id || ''), body.name);
+      if (result.ok) logEvent(`${who(req)} renomeou a sala ${before} pra ${rooms.name(body.id)}.`);
+      return result;
+    });
+    roomRoute('room-move', (body) => rooms.move(String(body.id || ''), Number(body.dir) < 0 ? -1 : 1));
+    roomRoute('room-delete', (body, req) => {
+      const name = rooms.name(String(body.id || ''));
+      const result = rooms.remove(String(body.id || ''));
+      if (result.ok) logEvent(`${who(req)} apagou a sala ${name}.`);
+      return result;
+    });
+    roomRoute('user-move', (body, req) => {
+      const user = users.get(String(body.id || ''));
+      if (!user) return { error: 'Essa pessoa já saiu.' };
+      const result = rooms.moveUser(user.id, String(body.room || ''));
+      if (result.ok) logEvent(`${who(req)} levou ${user.name} pra sala ${rooms.name(body.room)}.`);
+      return result;
+    });
+  }
 
   // ---------- bots (BOTS.md): nome, cor, foto e token; o token aparece só na hora ----------
   if (bots) {
@@ -153,6 +189,14 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
       let result = { bot: before };
       if (typeof req.body.name === 'string' && req.body.name !== before.name) result = bots.rename(id, req.body.name);
       if (!result.error && 'color' in req.body) result = bots.setColor(id, req.body.color);
+      if (!result.error && 'room' in req.body) {
+        const room = req.body.room == null || req.body.room === '' ? null : String(req.body.room);
+        if (room && !(rooms && rooms.fixedIds().includes(room))) result = { error: 'Escolha uma das salas fixas.' };
+        else {
+          result = bots.setRoom(id, room);
+          if (!result.error) botControl.room?.(id, room);
+        }
+      }
       if (result.error) return res.status(400).json(result);
       const renamed = result.bot.name !== before.name;
       botControl.refresh(id, { renamed });

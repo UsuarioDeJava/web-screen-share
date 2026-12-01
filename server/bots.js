@@ -17,6 +17,8 @@ const nameKey = (name) => cleanName(name).normalize('NFKC').toLocaleLowerCase('p
 const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
 const newToken = () => TOKEN_PREFIX + crypto.randomBytes(32).toString('base64url');
 const cleanColor = (raw) => (typeof raw === 'string' && /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : null);
+// A sala fixa onde o bot entra (sem: a primeira). Quem confere se ela existe é a administração.
+const cleanRoom = (raw) => (typeof raw === 'string' && /^(sala|f_[a-f0-9]{12})$/.test(raw) ? raw : null);
 const AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 
@@ -33,6 +35,7 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
       bots = data.bots.filter((b) => b && /^[0-9a-f]{32}$/.test(b.id) && cleanName(b.name) && /^[0-9a-f]{64}$/.test(b.tokenHash));
       for (const b of bots) {
         if (!cleanColor(b.color)) delete b.color;
+        if (!cleanRoom(b.room)) delete b.room;
         if (!b.avatar || !/^[0-9a-f]{32}$/.test(b.avatar.hash) || !AVATAR_TYPES.includes(b.avatar.type)) delete b.avatar;
       }
     }
@@ -59,7 +62,7 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
 
   const byId = (id) => bots.find((b) => b.id === id) || null;
   const publicBot = (b) => ({ id: b.id, name: b.name, createdAt: b.createdAt, seenAt: b.seenAt || null,
-    color: b.color || null, avatar: b.avatar ? b.avatar.hash : null });
+    color: b.color || null, avatar: b.avatar ? b.avatar.hash : null, room: b.room || null });
   function nameProblem(name, except = null) {
     const clean = cleanName(name);
     if (!clean) return 'Dê um nome pro bot.';
@@ -105,6 +108,15 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
       if (color != null && !cleanColor(color)) return { error: 'Cor inválida.' };
       if (color == null) delete bot.color;
       else bot.color = cleanColor(color);
+      saveNow();
+      return { bot: publicBot(bot) };
+    },
+    setRoom(id, room) {
+      const bot = byId(id);
+      if (!bot) return { error: 'Bot não encontrado.' };
+      if (room != null && !cleanRoom(room)) return { error: 'Sala inválida.' };
+      if (room == null) delete bot.room;
+      else bot.room = room;
       saveNow();
       return { bot: publicBot(bot) };
     },
