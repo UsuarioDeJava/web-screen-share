@@ -66,18 +66,18 @@ function renderHint() {
   const screenPicked = source ? source.kind === 'screen' : true;
   if (source?.special === 'follow') {
     hint.classList.add('on');
-    hint.textContent = 'A transmissão segue o mouse: passou pra outra tela, ela vai junto, sem tela preta.';
+    hint.textContent = 'A transmissão segue o mouse entre as telas.';
     return;
   }
   if (source?.special === 'virtual') {
     hint.classList.add('on');
-    hint.textContent = 'Uma tela a mais, à direita das suas, ligada só enquanto transmite. Leve as janelas pra lá; a prévia mostra o que vai. Na primeira vez, o Windows pede permissão pra instalar.';
+    hint.textContent = 'Uma tela extra à direita das suas, ligada só durante a transmissão.';
     return;
   }
   hint.classList.toggle('on', info.overlay && screenPicked);
-  if (!info.overlay) hint.textContent = 'Quando alguém apontar ou desenhar na sua transmissão, aparece pra quem assiste.';
-  else if (screenPicked) hint.textContent = 'Quando alguém apontar ou desenhar na sua transmissão, aparece aqui na sua tela também.';
-  else hint.textContent = 'Compartilhando só uma janela, as marcações aparecem só pra quem assiste (pra ver na sua tela, escolha a tela inteira).';
+  if (!info.overlay) hint.textContent = 'As marcações de quem assiste aparecem na transmissão.';
+  else if (screenPicked) hint.textContent = 'As marcações de quem assiste também aparecem na sua tela.';
+  else hint.textContent = 'Com uma janela, as marcações aparecem só para quem assiste.';
 }
 
 // "Só o som deste programa": só pra janelas (e com o som ligado). Fica lembrado. Num jogo, o

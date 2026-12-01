@@ -168,12 +168,12 @@ function setAutoUpdate(value) {
   return { ok: true, auto: autoUpdateOn() };
 }
 const UPDATE_MESSAGES = {
-  off: () => 'Rodando do código-fonte: aqui não tem atualização automática.',
-  available: (r) => `Saiu a versão ${r.version}: o aviso está no topo da sala.`,
-  ready: (r) => `A versão ${r.version} está pronta: reinicie pelo aviso da sala pra aplicar.`,
+  off: () => 'Atualização automática indisponível ao rodar pelo código-fonte.',
+  available: (r) => `Versão ${r.version} disponível.`,
+  ready: (r) => `A versão ${r.version} está pronta. Reinicie para aplicar.`,
   busy: (r) => `Baixando a versão ${r.version}…`,
-  current: (r) => `O app está atualizado (versão ${r.current}).`,
-  error: () => 'Não deu pra verificar agora (sem internet?).',
+  current: (r) => `O app está atualizado: versão ${r.current}.`,
+  error: () => 'Não foi possível verificar atualizações.',
 };
 let lastSources = new Map(); // id -> fonte do desktopCapturer mostrada no seletor
 let picked = null; // última escolha do seletor: { kind, displayId }
@@ -388,7 +388,7 @@ function createMainWindow() {
     // sem desenhar: espera ela terminar de carregar (ou um tempo, se não vier).
     if (failure) clearTimeout(failure.timer);
     failure = {
-      message: `Não deu pra abrir ${config.server} (${description}). Veja se o servidor está ligado e se este PC alcança ele (mesma rede ou Tailscale).`,
+      message: `Não foi possível abrir ${config.server}: ${description}. Verifique se o servidor está ligado e acessível deste PC.`,
       timer: setTimeout(showFailure, 1500),
     };
   });
@@ -904,7 +904,7 @@ ipcMain.handle('picker:sources', async (event) => {
   // As opções especiais vão no começo das Telas (o cartão desenha o próprio ícone).
   const specials = [];
   if (followOffered()) specials.push({ id: 'special:follow', kind: 'screen', special: 'follow', name: 'Ativa', note: 'A tela onde está o mouse' });
-  if (virtualOffered()) specials.push({ id: 'special:virtual', kind: 'screen', special: 'virtual', name: 'Monitor virtual', note: 'Uma tela a mais, só pra transmitir' });
+  if (virtualOffered()) specials.push({ id: 'special:virtual', kind: 'screen', special: 'virtual', name: 'Monitor virtual', note: 'Tela extra para transmitir' });
   for (const s of specials) lastSources.set(s.id, { id: s.id, name: s.name, display_id: '' });
   return [...specials, ...list.map((s) => {
     lastSources.set(s.id, s);
@@ -1273,12 +1273,12 @@ const getInput = (retry = false) => {
       if (generation !== inputGeneration) return;
       inputFailedAt = performance.now();
       setController(null); toPage('desktop:control-revoke');
-      toPage('desktop:input-error', reason + ' Controle interrompido; abra Controle na sala para tentar novamente após a neutralização.');
+      toPage('desktop:input-error', reason + ' Controle interrompido.');
     } });
     input?.settled?.then(ok => {
       if (generation !== inputGeneration) return;
       inputRecoveryReady = ok === true;
-      if (!ok) toPage('desktop:input-error', 'A neutralização não foi confirmada. O controle permanece bloqueado; verifique as teclas/botões localmente e reinicie o app.');
+      if (!ok) toPage('desktop:input-error', 'Não foi possível liberar as teclas e botões. O controle ficou bloqueado. Reinicie o app.');
     });
   }
   return input;
@@ -1886,8 +1886,8 @@ app.on('certificate-error', (event, webContents, url, error, certificate, callba
     defaultId: 1,
     cancelId: 1,
     title: 'Certificado não reconhecido',
-    message: `O certificado HTTPS de ${host} não é reconhecido (${error}).`,
-    detail: 'Se este é o seu servidor, com o certificado autoassinado do app, pode confiar. '
+    message: `O certificado HTTPS de ${host} não é reconhecido: ${error}.`,
+    detail: 'Confie apenas se for o seu servidor com o certificado do app.\n\n'
       + `Impressão digital:\n${certificate.fingerprint}`,
   });
   if (choice === 0) {
@@ -1995,9 +1995,9 @@ if (!app.requestSingleInstanceLock()) {
           virtualToken = 'starting';
           const monitor = await virtualDisplay.on(choice.virtual, (text) => toPage('desktop:game-capture', { type: 'notice', text }));
           const target = await displayForRect({ x: monitor.left, y: monitor.top, width: monitor.width, height: monitor.height });
-          if (!target) throw Error('O monitor virtual ligou, mas o Windows não mostrou a tela nova.');
+          if (!target) throw Error('O monitor virtual ligou, mas o Windows não exibiu a tela.');
           const source = await virtualScreenSource(target.id);
-          if (!source) throw Error('O monitor virtual ligou, mas a captura não achou a tela dele.');
+          if (!source) throw Error('O monitor virtual ligou, mas a tela não foi encontrada.');
           picked = { kind: 'screen', displayId: String(target.id), virtual: true };
           watchVirtualBrowser();
           log('stream', 'Monitor virtual pela captura do navegador.', 'info');
@@ -2025,7 +2025,7 @@ if (!app.requestSingleInstanceLock()) {
             virtualAudio = Boolean(choice.audio);
             const monitor = await virtualDisplay.on(choice.virtual, (text) => toPage('desktop:game-capture', { type: 'notice', text }));
             const target = await displayForRect({ x: monitor.left, y: monitor.top, width: monitor.width, height: monitor.height });
-            if (!target) throw Error('O monitor virtual ligou, mas o Windows não mostrou a tela nova.');
+            if (!target) throw Error('O monitor virtual ligou, mas o Windows não exibiu a tela.');
             picked = { kind: 'screen', displayId: String(target.id), virtual: true };
             started = gameCapture.start({ sourceId: 'special:virtual', kind: 'screen', point: screenCenter(target), name: 'o monitor virtual', sound });
             virtualToken = started.token;

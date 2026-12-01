@@ -172,7 +172,7 @@ const frames = (win) => win.webContents.executeJavaScript(`document.querySelecto
     await evaluate(peer, canvasCapture + 'document.getElementById("btn-share").click()');
     await until(async () => await frames(room) > 5, 'vídeo recebido na janela principal', 30000);
     const before = await frames(room);
-    await evaluate(room, `document.querySelector('.tile:not(.tile-self) button[aria-label="Tela cheia (F)"]').click()`);
+    await evaluate(room, `document.querySelector('.tile:not(.tile-self) button[aria-label="Tela cheia"]').click()`);
     await until(() => evaluate(room, 'document.documentElement.hasAttribute("data-wss-fullscreen")'), 'fullscreen do vídeo');
     assert.equal(room.isFullScreen(), false);
     await until(async () => await frames(room) > before + 10, 'vídeo continua decodificando em fullscreen');

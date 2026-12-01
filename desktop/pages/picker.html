@@ -12,7 +12,7 @@
   <main class="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
     <header class="head">
       <h1 id="picker-title">Escolha o que compartilhar</h1>
-      <button id="settings" class="icon-btn" type="button" title="Perfil e qualidade da transmissão" aria-label="Perfil e qualidade da transmissão">
+      <button id="settings" class="icon-btn" type="button" title="Qualidade da transmissão" aria-label="Qualidade da transmissão">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
       </button>
       <button id="close" class="icon-btn icon-close" type="button" title="Fechar" aria-label="Fechar">
@@ -23,18 +23,18 @@
       <section class="group" data-kind="screen" hidden><h2>Telas</h2><div class="grid"></div></section>
       <section class="group" data-kind="window" hidden><h2>Janelas</h2><div class="grid"></div></section>
       <section class="group" data-kind="game" hidden><h2>Jogos</h2><div class="grid"></div></section>
-      <p id="empty" class="empty" hidden>Nada pra mostrar aqui.</p>
+      <p id="empty" class="empty" hidden>Nada para mostrar.</p>
     </div>
     <footer class="foot">
       <div class="options">
         <label id="audio-row" class="check" hidden>
           <input id="audio" type="checkbox" checked />
-          <span id="audio-pc">Compartilhar o som do PC <small>(quem está na voz: use fone, senão quem assiste ouve o próprio eco)</small></span>
+          <span id="audio-pc">Compartilhar o som do PC <small>Na voz, use fone para evitar eco.</small></span>
           <span id="audio-game" hidden>Compartilhar o som do jogo</span>
         </label>
         <label id="window-audio-row" class="check check-sub" hidden>
           <input id="window-audio" type="checkbox" />
-          <span>Só o som deste programa <small>(experimental: em vez do som do PC inteiro, vai só o do programa da janela escolhida)</small></span>
+          <span>Só o som deste programa <small>Experimental</small></span>
         </label>
         <div id="virtual-row" class="virtual-row" hidden>
           <label>Resolução <select id="virtual-res"></select></label>

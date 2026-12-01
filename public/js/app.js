@@ -410,7 +410,7 @@
     const when = days <= 0
       ? `venceu em ${date}`
       : `vence ${days === 1 ? 'amanhã' : `em ${days} dias`}, em ${date}`;
-    const text = `O certificado HTTPS deste servidor${name} ${when}. Pra renovar, rode de novo o "tailscale cert" no NAS e reinicie o app.`;
+    const text = `O certificado HTTPS deste servidor${name} ${when}. Para renovar, execute "tailscale cert" no servidor e reinicie o app.`;
     for (const el of certWarningEls) {
       el.textContent = text;
       el.classList.toggle('is-expired', days <= 0);
@@ -443,9 +443,8 @@
   // Aberta por um proxy reverso (ex.: Caddy numa porta "+30000") sem PUBLIC_PORT: o
   // TURN do servidor não atravessa o proxy.
   function proxyWarningText(port) {
-    return `Esta página foi aberta por um proxy (porta ${port}), e o vídeo que passa pelo servidor (TURN) não atravessa o proxy: `
-      + 'quem depende dele pra assistir e as transmissões pelo OBS podem não conectar. '
-      + 'Pra corrigir, defina a variável PUBLIC_PORT do app com a porta em que ele está publicado direto no servidor, sem o proxy, e reinicie (veja o README).';
+    return `Página aberta por um proxy na porta ${port}: o TURN do servidor não passa por ele e algumas conexões podem falhar. `
+      + 'Defina PUBLIC_PORT com a porta publicada diretamente no servidor e reinicie.';
   }
 
   $('btn-reload').addEventListener('click', () => window.location.reload());
@@ -490,7 +489,7 @@
     accountsMode = true;
     passwordInput.hidden = false;
     $('login-sub').textContent = 'Entre com a sua conta.';
-    $('login-hint').textContent = 'A sua conta é criada pelo dono do servidor: peça pra ele.';
+    $('login-hint').textContent = 'Peça uma conta ao administrador do servidor.';
     $('ptab-account').hidden = false;
     if (session && socket.connected) resumeSession();
   }
@@ -536,7 +535,7 @@
         window.open(adminUrl(), '_blank', 'noopener');
         socket.emit('auth:logout');
         forgetAccount();
-        showLogin('A conta Admin só abre a administração: ela abriu no seu navegador (/admin).');
+        showLogin('A conta Admin só acessa a administração, que foi aberta no navegador.');
       } else location.assign(adminUrl());
       return;
     }
@@ -982,8 +981,8 @@
     window.WssMobileHost?.chatReset?.();
     const name = currentRoom.name;
     if (snap.how === 'created') chatNote(`Sala ${name} criada: chame a galera.`);
-    else if (snap.how === 'removed') { chatNote(`A sala em que você estava foi apagada. Você está na ${name}.`); showToast(`Você foi pra sala ${name}.`); }
-    else if (snap.how === 'admin') showToast(`A administração levou você pra sala ${name}.`);
+    else if (snap.how === 'removed') { chatNote(`A sala em que você estava foi apagada. Você está na ${name}.`); showToast(`Você foi para a sala ${name}.`); }
+    else if (snap.how === 'admin') showToast(`A administração moveu você para a sala ${name}.`);
     sounds.play('join');
     renderAll();
   });
@@ -1306,7 +1305,7 @@
     const unwatched = [...streams.values()].some((s) => !s.watching && !s.mine);
     btnPeople.classList.toggle('has-unwatched', unwatched);
     btnPeople.title = unwatched
-      ? 'Pessoas na sala (tem transmissão que você parou de assistir)'
+      ? 'Pessoas na sala · há transmissões que você não está assistindo'
       : 'Pessoas na sala';
     renderVoice();
     syncObsOverlay();
@@ -1526,8 +1525,8 @@
       btnShare.hidden = true;
       shareHint.hidden = false;
       shareHint.textContent = window.isSecureContext
-        ? 'Este navegador não permite compartilhar a tela, só assistir.'
-        : 'Compartilhar a tela exige HTTPS (ou localhost). Você ainda pode assistir.';
+        ? 'Este navegador não permite compartilhar a tela.'
+        : 'Compartilhar a tela exige HTTPS.';
       return;
     }
     // No celular o texto some e fica só o ícone; o nome vai no title/aria-label.
@@ -1558,15 +1557,15 @@
     if (count) return;
     if ([...streams.values()].some((s) => !s.watching && !s.mine)) {
       emptyTitle.textContent = 'Você não está assistindo nenhuma transmissão';
-      emptyHint.textContent = 'Tem transmissão no ar: abra a lista de pessoas e clique em Assistir.';
+      emptyHint.textContent = 'Há transmissões no ar. Clique em Assistir na lista de pessoas.';
     } else if ((localStream && selfHiddenNow()) || [...streams.values()].some((s) => s.mine)) {
       const obs = [...streams.values()].some((s) => s.mine && !users.get(s.id)?.source);
       emptyTitle.textContent = obs && !localStream ? 'A sua transmissão do OBS está no ar' : 'A sua transmissão está no ar';
-      emptyHint.textContent = 'Pra ver, clique em Assistir ao lado do seu nome, na lista da sala.';
+      emptyHint.textContent = 'Para ver, clique em Assistir ao lado do seu nome.';
     } else {
       emptyTitle.textContent = defaultEmptyTitle;
       if (canShare) emptyHint.innerHTML = defaultEmptyHint;
-      else emptyHint.textContent = 'Assim que alguém começar a transmitir, a tela aparece aqui.';
+      else emptyHint.textContent = 'As transmissões aparecem aqui.';
     }
   }
 
@@ -1698,7 +1697,7 @@
       meta.append(viewers);
       if (!localStream.getAudioTracks().length) meta.append(el('span', 'tag', 'sem áudio'));
       const overlayTag = el('span', 'tag tag-overlay', 'na sua tela');
-      overlayTag.title = 'Quando alguém apontar, desenhar ou reagir na sua transmissão, aparece também na sua tela de verdade';
+      overlayTag.title = 'As marcações também aparecem na sua tela';
       overlayTag.hidden = true;
       meta.prepend(overlayTag);
       base.bar.append(meta);
@@ -1789,7 +1788,7 @@
       lines.push('Limite máximo de sessões do driver: desconhecido; sessões não são unidades físicas de encoder.');
     }
     if (captureCodecEstimates) {
-      lines.push('Estimativas de capacidade (não comprovam aceleração em uso):');
+      lines.push('Capacidades estimadas:');
       for (const [codec, capability] of Object.entries(captureCodecEstimates)) {
         lines.push(`${codec.toUpperCase()}: ${capability.supported ? 'suportado' : 'não indicado'}; eficiente ${capability.powerEfficient === true ? 'sim' : capability.powerEfficient === false ? 'não' : 'desconhecido'}`);
       }
@@ -1797,7 +1796,7 @@
     }
     if (state.active) {
       lines.push(`Captura: ${state.actual.width || '?'}×${state.actual.height || '?'} · ${state.actual.frameRate?.toFixed(1) || '?'} FPS`);
-      if (state.sourceState?.muted) lines.push('Fonte temporariamente indisponível; aguardando a retomada da mesma captura.');
+      if (state.sourceState?.muted) lines.push('Fonte temporariamente indisponível.');
       const ceiling = state.senders.reduce((total, o) => total + (o.policy?.maxBitrate || 0), 0);
       lines.push(`${state.senders.length} conexão(ões) de vídeo · teto somado ${(ceiling / 1e6).toFixed(1)} Mbps, sem overhead`);
       lines.push('Conexões não comprovam quantas sessões físicas de encoder a GPU utiliza.');
@@ -1813,7 +1812,7 @@
         else lines.push('Aguardando estatísticas do encoder.');
         if (sender.error) lines.push(sender.error);
       }
-    } else lines.push(capturePending ? 'Aguardando escolha da fonte…' : 'Nenhuma transmissão ativa. O OBS usa as configurações do próprio OBS.');
+    } else lines.push(capturePending ? 'Aguardando escolha da fonte…' : 'Nenhuma transmissão ativa.');
     $('capture-status').textContent = lines.join('\n');
   }
   function saveCaptureSettings() {
@@ -1873,8 +1872,8 @@
       localGame = { token: value.token, name: value.name || '', kind: value.kind || 'game', live: false,
         virtual: value.virtual === true, follow: value.follow === true };
       if (localGame.kind === 'game') showToast('Ligando a captura de jogo…');
-      else if (localGame.virtual) showToast('Monitor virtual ligado, à direita das suas telas: leve as janelas pra lá.', 9000);
-      else if (localGame.follow) showToast('Captura Ativa: a transmissão segue o mouse de uma tela pra outra.', 7000);
+      else if (localGame.virtual) showToast('Monitor virtual ligado à direita das suas telas.', 9000);
+      else if (localGame.follow) showToast('Captura Ativa: a transmissão segue o mouse entre as telas.', 7000);
       renderShareButton();
       return;
     }
@@ -1883,9 +1882,9 @@
       localGame = null;
       renderShareButton();
       showToast(kind === 'game'
-        ? (value.stage === 'encoder' ? 'A placa de vídeo não aceitou a captura de jogo: indo pela captura normal da janela.'
-          : 'A captura de jogo não pegou nesse jogo: indo pela captura normal da janela.')
-        : `${value.stage === 'encoder' ? 'A placa de vídeo não aceitou a captura' : 'A captura não ligou'}: indo pela captura do navegador.`, 8000);
+        ? (value.stage === 'encoder' ? 'A placa de vídeo não aceitou a captura de jogo. Usando a captura da janela.'
+          : 'A captura de jogo não funcionou neste jogo. Usando a captura da janela.')
+        : `${value.stage === 'encoder' ? 'A placa de vídeo não aceitou a captura' : 'A captura nativa não iniciou'}. Usando a captura do navegador.`, 8000);
       startSharing();
       return;
     }
@@ -1899,15 +1898,15 @@
       localGame = null;
       if (live) stopDesktopOverlay();
       renderShareButton();
-      if (value.type === 'ended') showToast(kind === 'game' ? 'O jogo fechou: transmissão encerrada.' : kind === 'window' ? 'A janela fechou: transmissão encerrada.' : 'Transmissão encerrada.');
-      else if (value.type === 'error') showToast(`A transmissão parou: ${value.error || 'erro'}`, 8000);
+      if (value.type === 'ended') showToast(kind === 'game' ? 'O jogo foi fechado. Transmissão encerrada.' : kind === 'window' ? 'A janela foi fechada. Transmissão encerrada.' : 'Transmissão encerrada.');
+      else if (value.type === 'error') showToast(`A transmissão parou: ${value.error || 'erro desconhecido'}.`, 8000);
     }
   });
 
   async function startSharing() {
     if (capturePending || captureProbePending || localStream || localGame || !me) return;
     if (!shareAllowed()) {
-      showToast('Nesta sala só contas com administração transmitem.');
+      showToast('Nesta sala, só administradores transmitem.');
       return;
     }
     capturePending = true;
@@ -1932,8 +1931,8 @@
       // Restrições max/exact não são permitidas na chamada inicial getDisplayMedia.
       // Depois da escolha, tenta limitar a captura; o sender também aplica os tetos.
       try { await track.applyConstraints(Video.captureConstraints(options)); }
-      catch { showToast('A fonte não aceitou todos os limites de captura; o envio será limitado pelo app.'); }
-      if (track.readyState !== 'live') throw new Error('A fonte foi encerrada antes de iniciar a transmissão. Escolha novamente.');
+      catch { showToast('A fonte não aceitou os limites de captura. O app vai limitar o envio.'); }
+      if (track.readyState !== 'live') throw new Error('A fonte foi encerrada antes de a transmissão começar.');
     } catch (err) {
       stream?.getTracks().forEach(t => t.stop());
       // Cancelar a escolha não é erro (no app de desktop, o cancelamento chega assim).
@@ -1974,7 +1973,7 @@
       });
       captureState = captureMonitor.read();
     } catch {
-      stopSharing(); showToast('A fonte foi encerrada antes de iniciar a transmissão. Escolha novamente.'); return;
+      stopSharing(); showToast('A fonte foi encerrada antes de a transmissão começar.'); return;
     }
     users.get(me.id).sharing = true;
     socket.emit('share', true, shareStartedAt + serverOffset);
@@ -1992,7 +1991,7 @@
     const status = await desktop.windowAudio().catch(() => null);
     if (!status || !status.wanted) return;
     if (!status.ok) {
-      showToast(`Não deu pra pegar só o som do programa${status.error ? ` (${status.error})` : ''}: vai o som do PC.`);
+      showToast('Não foi possível capturar só o som do programa. Usando o som do PC.');
       return;
     }
     let ctx = null;
@@ -2015,7 +2014,7 @@
       if (unsubscribe) unsubscribe();
       if (ctx) ctx.close().catch(() => {});
       desktop.windowAudioStop?.();
-      showToast(`Não deu pra pegar só o som do programa (${err.message}): vai o som do PC.`);
+      showToast('Não foi possível capturar só o som do programa. Usando o som do PC.');
     }
   }
   function stopWindowAudio() {
@@ -2476,7 +2475,7 @@
 
   // ---------- assistir uma transmissão do OBS (WHEP) ----------
 
-  const OBS_CODEC_ERROR = 'O player e a transmissão OBS precisam de um codec em comum. Confira o suporte a AV1 ou H.264 em Conexão e testes.';
+  const OBS_CODEC_ERROR = 'Sem codec em comum com a transmissão do OBS. Confira o suporte a AV1 e H.264 em Conexão e testes.';
 
   // Sem trickle: manda a oferta já com os candidatos (o caminho é sempre pelo TURN
   // do servidor, que responde rápido), com um limite pra não travar se demorar.
@@ -2676,8 +2675,8 @@
     return {
       ok,
       text: ok
-        ? `Porta ${port}/UDP do servidor respondendo: é por ela que o OBS manda o vídeo.`
-        : `A porta ${port}/UDP do servidor não respondeu daqui, e o OBS precisa dela pra mandar o vídeo. No CasaOS, edite o app e adicione a porta ${port} → 3478 com protocolo UDP (veja o README).`,
+        ? `Porta ${port}/UDP do servidor acessível.`
+        : `A porta ${port}/UDP do servidor não respondeu. O OBS precisa dela para enviar o vídeo. Publique a porta ${port} → 3478/UDP no servidor.`,
     };
   }
 
@@ -2826,12 +2825,12 @@
       const observed = await window.WssNetworkHealth.inspectRoute(entry.pc, { readStats: pc => peerStats.read(pc) });
       return { ...entry, route: entry.owner.pc === entry.pc ? observed : window.WssNetworkHealth.route() };
     }));
-    print('Rotas da sessão (consulta passiva, sem endereços dos jogadores):');
+    print('Rotas da sessão:');
     routes.forEach((entry, index) => print(`${entry.label} ${index + 1}: ${entry.route.label}${entry.route.result === 'timeout' ? ' (consulta expirou)' : ''}.`));
     const controls = [...controlTransport.snapshot(),...await desktop?.receiverSnapshot?.()||[]];
     controls.slice(0, 16).forEach((s, index) => {
       const kind = s.route === 'turn' ? 'TURN' : s.route === 'p2p' ? 'P2P WebRTC' : 'desconhecida';
-      print(`Comandos ${index + 1}: ${s.transport === 'webrtc' ? `${kind} (última rota observada)` : 'Socket.IO via servidor'}.`);
+      print(`Comandos ${index + 1}: ${s.transport === 'webrtc' ? `${kind}, última rota observada` : 'Socket.IO via servidor'}.`);
     });
     if (!peers.length && !controls.length) print('Nenhuma conexão de vídeo ou comandos ativa.');
     if (peers.length > 16 || controls.length > 16) print('Exibição limitada a 16 conexões de cada tipo.');
@@ -2952,7 +2951,7 @@
       const sel = window.getSelection();
       sel.removeAllRanges();
       sel.addRange(range);
-      showToast('Selecionei o resultado: copie com Ctrl+C.');
+      showToast('Resultado selecionado. Copie com Ctrl+C.');
     }
   });
   diagDialog.addEventListener('click', (e) => {
@@ -3007,7 +3006,7 @@
     // A qualidade vem do próprio OBS (um vídeo só, igual pra todo mundo).
     const qualitySelect = isObs ? null : el('select');
     if (qualitySelect) {
-      qualitySelect.title = 'Qualidade (só pra você)';
+      qualitySelect.title = 'Qualidade';
       qualitySelect.setAttribute('aria-label', 'Qualidade');
       for (const [key, preset] of Object.entries(PRESETS)) {
         const opt = el('option', null, preset.label);
@@ -3021,7 +3020,7 @@
     btnStats.classList.add('stats-btn');
     const btnPin = iconButton('pin', 'Fixar em destaque');
     btnPin.classList.add('pin-btn');
-    const btnFull = iconButton('maximize', 'Tela cheia (F)');
+    const btnFull = iconButton('maximize', 'Tela cheia');
     const btnClose = iconButton('close', 'Parar de assistir');
     if (forcedPreview) { btnClose.hidden = true; s.forcedPreview = true; }
     tools.append(btnStats, btnPin);
@@ -3037,7 +3036,7 @@
     const btnControl = isMine ? null : iconButton('gamepad', `Controlar o mouse e o teclado de ${user.name}`);
     // Controlando: esconde tudo que fica por cima da transmissão (pra clicar em qualquer
     // canto da tela de lá). Volta pelo botão na barra de baixo ou Ctrl+Shift+H.
-    const btnHudHide = btnControl ? iconButton('eyeOff', 'Esconder os botões de cima da transmissão (Ctrl+Shift+H)') : null;
+    const btnHudHide = btnControl ? iconButton('eyeOff', 'Ocultar botões') : null;
     const btnMouse = btnControl ? iconButton('mouse', 'Mouse: Apontar') : null;
     if (btnMouse) {
       btnMouse.classList.add('mouse-btn');
@@ -3073,12 +3072,12 @@
       audio.append(slider);
     }
     const actions = el('div', 'tile-actions');
-    const btnReact = iconButton('smile', 'Reagir (teclas 1 a 6)');
+    const btnReact = iconButton('smile', 'Reagir');
     btnReact.classList.add('react-btn');
-    const btnShot = iconButton('camera', 'Salvar um print da transmissão (S)');
+    const btnShot = iconButton('camera', 'Capturar imagem');
     btnShot.classList.add('shot-btn');
     actions.append(btnReact, btnShot);
-    const btnHudShow = btnControl ? iconButton('eye', 'Mostrar os botões em cima da transmissão (Ctrl+Shift+H)') : null;
+    const btnHudShow = btnControl ? iconButton('eye', 'Mostrar botões') : null;
     if (btnHudShow) {
       btnHudShow.classList.add('hud-show-btn');
       btnHudShow.hidden = true;
@@ -3089,7 +3088,7 @@
     REACTIONS.forEach((emoji, i) => {
       const choice = el('button', 'react-choice', emoji);
       choice.type = 'button';
-      choice.title = `${emoji} (tecla ${i + 1})`;
+      choice.title = emoji;
       choice.addEventListener('click', () => sendReaction(s.id, emoji));
       reactPop.append(choice);
     });
@@ -3178,7 +3177,7 @@
 
     if (isMine && window.wssDesktop) {
       s.overlayTag = el('span', 'tag tag-overlay', 'na sua tela');
-      s.overlayTag.title = 'Quando alguém apontar, desenhar ou reagir na sua transmissão do OBS, aparece também na sua tela de verdade';
+      s.overlayTag.title = 'As marcações também aparecem na sua tela';
       s.overlayTag.hidden = true;
       base.bar.firstElementChild.append(s.overlayTag);
     }
@@ -3319,7 +3318,7 @@
       s.muted = true;
       renderAudio(s);
       s.video.play().catch(() => {});
-      showToast('O navegador bloqueou o som automático. Clique no alto-falante pra ativar.');
+      showToast('O navegador bloqueou o som. Clique no alto-falante para ativar.');
     });
   }
 
@@ -4594,7 +4593,7 @@
   const fsForm = el('form', 'fs-chat-form');
   const fsInput = el('input');
   fsInput.maxLength = 500;
-  fsInput.placeholder = 'Mensagem pra sala (Enter envia)';
+  fsInput.placeholder = 'Mensagem';
   fsInput.setAttribute('aria-label', 'Mensagem pra sala');
   fsInput.autocomplete = 'off';
   fsForm.hidden = true;
@@ -4747,7 +4746,7 @@
   async function joinVoice() {
     if (voice.joined || voice.joining || !me) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showToast('O chat de voz precisa de HTTPS (ou localhost) pra usar o microfone.');
+      showToast('O microfone exige HTTPS.');
       return;
     }
     voice.joining = true;
@@ -4760,10 +4759,10 @@
       if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
         voice.joining = false;
         renderVoice();
-        showToast('O navegador não liberou o microfone. Libere no cadeado ao lado do endereço e tente de novo.');
+        showToast('Permissão do microfone negada. Libere no cadeado ao lado do endereço.');
         return;
       }
-      showToast('Não achei um microfone: você entrou na voz só pra ouvir.');
+      showToast('Nenhum microfone encontrado. Você entrou na voz só para ouvir.');
     }
     voice.joining = false;
     if (!me) {
@@ -5172,10 +5171,10 @@
     btnVoice.replaceChildren(icon('headphones'), el('span', 'btn-label', voice.joining ? 'Entrando…' : 'Voz'));
     btnVoice.setAttribute('aria-label', 'Entrar no chat de voz');
     const on = micOn();
-    setIcon(btnMic, on ? 'mic' : 'micOff', voice.noMic ? 'Sem microfone: só ouvindo' : on ? 'Desligar o microfone (V)' : 'Ligar o microfone (V)');
+    setIcon(btnMic, on ? 'mic' : 'micOff', voice.noMic ? 'Sem microfone' : on ? 'Desligar microfone' : 'Ligar microfone');
     btnMic.classList.toggle('is-off', !on);
     btnMic.disabled = voice.noMic;
-    setIcon(btnDeafen, voice.deafened ? 'headphonesOff' : 'headphones', voice.deafened ? 'Voltar a ouvir a voz' : 'Parar de ouvir a voz (ensurdecer)');
+    setIcon(btnDeafen, voice.deafened ? 'headphonesOff' : 'headphones', voice.deafened ? 'Ativar áudio da voz' : 'Silenciar a voz');
     btnDeafen.classList.toggle('is-off', voice.deafened);
     setIcon(btnVoiceLeave, 'phoneOff', 'Sair da voz');
     $('voice-bar').classList.toggle('is-joined', voice.joined);
@@ -5407,25 +5406,25 @@
     const bar = $('app-update-bar');
     let text;
     if (u.state === 'ready') {
-      text = `A versão ${u.version} do app está pronta. Reinicie pra aplicar.`;
+      text = `A versão ${u.version} está pronta. Reinicie para aplicar.`;
       button.textContent = 'Reiniciar';
-      button.title = 'Fecha e abre o app de novo, já na versão nova';
+      button.title = 'Reiniciar na versão nova';
     } else if (u.state === 'available' && u.mode === 'install') {
-      text = `Saiu a versão ${u.version} do app (você está na ${u.current}).`;
+      text = `Versão ${u.version} disponível. Você está na ${u.current}.`;
       button.textContent = 'Atualizar';
-      button.title = 'Baixa a versão nova, instala e abre o app de novo';
+      button.title = 'Baixar e instalar';
     } else if (u.state === 'available') {
-      text = `Saiu a versão ${u.version} do app (você está na ${u.current}). Baixe a nova e use no lugar desta.`;
+      text = `Versão ${u.version} disponível. Você está na ${u.current}.`;
       button.textContent = 'Baixar';
-      button.title = 'Abre a página da versão nova no navegador';
+      button.title = 'Abrir a página de download';
     } else if (u.state === 'downloading') {
       text = `Baixando a versão ${u.version}… ${u.percent || 0}%`;
     } else if (u.state === 'installing') {
-      text = `Instalando a versão ${u.version}. O app fecha e abre de novo sozinho.`;
+      text = `Instalando a versão ${u.version}. O app será reiniciado.`;
     } else {
-      text = `Não deu pra atualizar sozinho. Baixe a versão ${u.version} pela página.`;
+      text = `Não foi possível atualizar automaticamente. Baixe a versão ${u.version}.`;
       button.textContent = 'Baixar';
-      button.title = 'Abre a página da versão nova no navegador';
+      button.title = 'Abrir a página de download';
     }
     $('app-update-text').textContent = text;
     appUpdateEl.querySelector('.update-actions').hidden = busy;
@@ -5438,9 +5437,9 @@
     if (!appUpdate) return;
     const busyWith = localStream ? 'transmitindo' : voice.joined ? 'na voz' : null;
     if (busyWith && appUpdate.state === 'ready'
-      && !window.confirm(`Você está ${busyWith}. O app fecha e abre de novo pra aplicar a versão nova. Reiniciar agora?`)) return;
+      && !window.confirm(`Você está ${busyWith}. O app será reiniciado para aplicar a versão nova. Reiniciar agora?`)) return;
     if (busyWith && appUpdate.state === 'available' && appUpdate.mode === 'install'
-      && !window.confirm(`Você está ${busyWith}. Pra atualizar, o app fecha e abre de novo quando terminar de baixar. Atualizar agora?`)) return;
+      && !window.confirm(`Você está ${busyWith}. O app será reiniciado depois do download. Atualizar agora?`)) return;
     try { sessionStorage.removeItem(APP_UPDATE_LATER); } catch {}
     desktop.update().catch(() => {});
   }
@@ -5465,21 +5464,21 @@
     if (found.result === 'available') {
       try { sessionStorage.removeItem(APP_UPDATE_LATER); } catch {} // mesmo se tinha clicado em "Depois"
       renderAppUpdate();
-      text = `Saiu a versão ${found.version} do app: o aviso está no topo.`;
+      text = `Versão ${found.version} disponível.`;
     } else if (found.result === 'ready') {
       try { sessionStorage.removeItem(APP_UPDATE_LATER); } catch {}
       renderAppUpdate();
-      text = `A versão ${found.version} do app está pronta: reinicie pelo aviso no topo.`;
+      text = `A versão ${found.version} está pronta para instalar.`;
     } else if (found.result === 'busy') {
-      text = 'A versão nova do app já está sendo baixada.';
+      text = 'A versão nova já está sendo baixada.';
     } else if (found.result === 'current') {
-      text = `O app está atualizado (versão ${found.current}).`;
+      text = `O app está atualizado: versão ${found.current}.`;
     } else if (found.result === 'off') {
-      text = 'Rodando do código-fonte: aqui não tem atualização automática.';
+      text = 'Atualização automática indisponível ao rodar pelo código-fonte.';
     } else {
-      text = 'Não deu pra verificar o app agora (sem internet?).';
+      text = 'Não foi possível verificar atualizações.';
     }
-    if (serverNew) text += ' E o servidor tem versão nova: clique em Recarregar, no topo.';
+    if (serverNew) text += ' O servidor também tem versão nova: recarregue a página.';
     showToast(text);
     return text;
   }
@@ -5671,7 +5670,7 @@
       photoStore.get(`fx-${kind}`).then(async (saved) => {
         if (!saved || !me) return;
         const res = await sendFxImage(kind, saved);
-        if (res.error) showToast(`Imagem do ${kind === 'cursor' ? 'mouse' : 'ping'}: ${res.error}`);
+        if (res.error) showToast(`Imagem do ${kind === 'cursor' ? 'ponteiro' : 'ping'}: ${res.error}`);
       });
     }
     const blob = await photoStore.get();
@@ -5709,7 +5708,7 @@
     }
     const res = await sendFxImage(kind, prepared.blob);
     if (res.error) return res;
-    if (!(await photoStore.set(prepared.blob, `fx-${kind}`))) showToast('A imagem foi aplicada, mas não deu pra salvar neste PC.');
+    if (!(await photoStore.set(prepared.blob, `fx-${kind}`))) showToast('Imagem aplicada, mas não foi possível salvá-la neste dispositivo.');
     return { ok: true, url: myImages[kind], hx: prepared.hx, hy: prepared.hy };
   }
 
@@ -6165,7 +6164,7 @@
       const blob = await preparePhoto(file);
       const res = await sendPhoto(blob);
       if (res.error) throw new Error(res.error);
-      if (!(await photoStore.set(blob))) showToast('A foto entrou, mas este navegador não deixou salvar: na próxima vez, escolha de novo.');
+      if (!(await photoStore.set(blob))) showToast('Foto aplicada, mas o navegador não permitiu salvá-la.');
     } catch (err) {
       error.textContent = err.message || 'Não deu pra usar essa foto.';
       error.hidden = false;
@@ -6296,10 +6295,8 @@
     const on = cursorOnFor(s);
     const live = on && activeStream === s.id;
     setIcon(s.btnCursorShare, on ? 'pointer' : 'pointerOff', !on
-      ? `O seu mouse está desligado nesta transmissão. Clique pra ligar (ele aparece quando você clica na transmissão de ${s.name}).`
-      : live
-        ? `O seu mouse aparece nesta transmissão agora. Clique aqui pra desligar só nesta.`
-        : `O seu mouse aparece aqui quando você clica na transmissão de ${s.name}. Clique pra desligar só nesta.`);
+      ? 'Mostrar meu ponteiro nesta transmissão'
+      : 'Ocultar meu ponteiro nesta transmissão');
     s.btnCursorShare.classList.toggle('cursor-off', !on);
     s.btnCursorShare.classList.toggle('active', live);
     s.btnCursorShare.setAttribute('aria-pressed', String(on));
@@ -6740,10 +6737,10 @@
     $('sharing-receiving').textContent = String(counts.receiving);
     $('sharing-allowed').textContent = `${counts.allowed} / ${sharingState.options.maxGamepads}`;
     if (!sharingDialog.open) return;
-    const problem = !canGrantControl() ? 'Para liberar dispositivos, use o aplicativo Windows com as marcações habilitadas.'
-      : !myControlStream() ? 'Inicie a transmissão de tela inteira para liberar dispositivos.' : '';
-    $('sharing-note').textContent = problem || (sharingState.options.gamepadPaused ? 'Os gamepads estão pausados. As permissões foram mantidas.' : 'Contagem confirmada pelo aplicativo que recebe os controles.');
-    $('sharing-physical').textContent = `${counts.physical} controle(s) físico(s) conectado(s) entre os participantes autorizados. Cada pessoa precisa clicar em Controlar na sua transmissão.`;
+    const problem = !canGrantControl() ? 'Liberar dispositivos exige o app no Windows com as marcações ativadas.'
+      : !myControlStream() ? 'Transmita a tela inteira para liberar dispositivos.' : '';
+    $('sharing-note').textContent = problem || (sharingState.options.gamepadPaused ? 'Gamepads pausados. As permissões foram mantidas.' : '');
+    $('sharing-physical').textContent = counts.physical === 1 ? '1 controle físico conectado.' : `${counts.physical} controles físicos conectados.`;
     if (!sharingOptionsDirty) {
       $('sharing-paused').checked = sharingState.options.gamepadPaused;
       $('sharing-limit').value = String(sharingState.options.maxGamepads);
@@ -6866,11 +6863,11 @@
     const list = $('control-list');
     const stream = myControlStream();
     let problem = '';
-    if (typeof desktop.caps !== 'function') problem = 'Atualize o app de desktop pra usar o mouse de quem assiste e o controle.';
-    else if (!canGrantControl()) problem = 'O controle remoto não funciona neste sistema (precisa do app no Windows).';
-    else if (!stream) problem = 'Comece a transmitir a tela inteira pelo app (ou pelo OBS, com as marcações na sua tela ligadas) pra poder dar o controle.';
+    if (typeof desktop.caps !== 'function') problem = 'Atualize o app para usar o controle remoto.';
+    else if (!canGrantControl()) problem = 'O controle remoto exige o app no Windows.';
+    else if (!stream) problem = 'Transmita a tela inteira para liberar o controle.';
     note.hidden = !problem;
-    note.textContent = problem || (desktopCaps?.gamepad?.available ? 'Até quatro gamepads. Teclado e mouse: uma pessoa por dispositivo.' : desktopCaps?.gamepad?.reason || 'Atualize o app para receber gamepads.');
+    note.textContent = problem || (desktopCaps?.gamepad?.available ? 'Até quatro gamepads. Teclado e mouse: uma pessoa por vez.' : desktopCaps?.gamepad?.reason || 'Atualize o app para receber gamepads.');
     note.hidden = false;
     note.className = problem ? 'obs-check is-bad' : 'obs-check';
     const people = [...users.values()].filter((u) => u.kind !== 'obs' && !u.bot && me && u.id !== me.id) // bots não controlam
@@ -6947,7 +6944,7 @@
     const features = Array.isArray(desktop?.controlFeatures) ? desktop.controlFeatures.slice(0, 8) : [];
     socket.emit('control:grant', { stream, to: user.id, devices, protocol, features }, (res) => {
       if (!res || res.error) {
-        showToast((res && res.error) || 'Não deu pra dar o controle.');
+        showToast((res && res.error) || 'Não foi possível liberar o controle.');
         done({ error: res?.error || 'Não deu pra dar o controle.' });
         return;
       }
@@ -6961,7 +6958,7 @@
           revokeControl(user.id);showToast(error.message||'Receptor de comandos indisponível.');
         });
       } else if (res.protocol === 1) controlTransport.host({ session: res.session, peer: user.id, stream, devices: res.devices || devices });
-      chatNote(`${user.name} recebeu as permissões selecionadas (Ctrl+Shift+X revoga tudo)`);
+      chatNote(`${user.name} recebeu as permissões selecionadas.`);
       renderUsers(); // acende o 🎮 na lista (e atualiza o painel, se estiver aberto)
       done({ ok: true });
     });
@@ -6989,17 +6986,17 @@
   if (desktop && typeof desktop.onControlRevoke === 'function') desktop.onControlRevoke(revokeControl);
   // O app repassando o OBS viu AV1 de 10 bits (ou 4:4:4): ninguém vai ver a imagem.
   desktop?.onObsWarning?.((value) => {
-    if (value?.type === 'av1') showToast(`O OBS está mandando AV1 de ${value.bitDepth} bits${value.profile ? ' (4:4:4)' : ''}: ninguém vê a imagem. No OBS: Configurações > Avançado > Formato de cor: NV12.`, 20000);
-    else if (value?.type === 'loss') showToast(value.source === 'camera' ? `Perdendo ${value.percent}% do vídeo da câmera até o servidor: a conexão não aguenta essa qualidade.`
-      : value.source === 'app' || value.source === 'game' ? `Perdendo ${value.percent}% do vídeo até o servidor. Baixe a qualidade em Configurações > Aplicativo.`
-      : `Perdendo ${value.percent}% do vídeo do OBS até o servidor. Baixe o bitrate no OBS (Saída > Taxa de bits).`, 20000);
-    else if (value?.type === 'keyframe') showToast(`${value.seconds ? `O OBS manda quadro-chave a cada ${value.seconds} s` : 'O OBS passou mais de 10 s sem mandar quadro-chave'}: quem entra fica esse tempo sem imagem. No OBS: Saída > Intervalo de quadro-chave: 1.`, 20000);
+    if (value?.type === 'av1') showToast(`O OBS está enviando AV1 de ${value.bitDepth} bits${value.profile ? ' 4:4:4' : ''}, que não é exibido. No OBS, use Avançado › Formato de cor: NV12.`, 20000);
+    else if (value?.type === 'loss') showToast(value.source === 'camera' ? `${value.percent}% do vídeo da câmera está se perdendo. A conexão não suporta essa qualidade.`
+      : value.source === 'app' || value.source === 'game' ? `${value.percent}% do vídeo está se perdendo. Reduza a qualidade em Configurações › Aplicativo.`
+      : `${value.percent}% do vídeo do OBS está se perdendo. Reduza a taxa de bits no OBS.`, 20000);
+    else if (value?.type === 'keyframe') showToast(`${value.seconds ? `O OBS envia quadro-chave a cada ${value.seconds} s` : 'O OBS está há mais de 10 s sem enviar quadro-chave'}. Quem entra demora para ver a imagem. Use intervalo de 1 s no OBS.`, 20000);
   });
   desktop?.onControlBlocked?.(value => {
     const grant = controlGrants.get(value?.from);
     if (!grant || (grant.session || '') !== value.session) return;
     revokeControl(value.from);
-    showToast('Controle revogado por excesso de comandos. Confira o participante antes de liberar novamente.');
+    showToast('Controle revogado por excesso de comandos.');
   });
 
   // O que quem você deixou controlar fez em cima da sua transmissão (o servidor só manda
@@ -7231,7 +7228,7 @@
     async function lockMouse() {
       try { await media.requestPointerLock({ unadjustedMovement: true }); }
       catch { try { await media.requestPointerLock(); } catch {} }
-      if (!lockTip && locked()) { lockTip = true; store('wss.mouseLockTip', '1'); showToast('Mouse preso na transmissão. Esc solta.'); }
+      if (!lockTip && locked()) { lockTip = true; store('wss.mouseLockTip', '1'); showToast('Mouse preso na transmissão. Pressione Esc para soltar.'); }
     }
     document.addEventListener('pointerlockchange', () => {
       if (locked()) {
@@ -7362,7 +7359,7 @@
     if(s?.obsDirect)obsRoutes.lost(s);
     if (s) {s.directCooldown=0;obsRoutes.watch(s);renderControlButton(s);}
     chatNote(`${from} liberou dispositivos para você na transmissão`);
-    showToast(`${from} liberou controle: clique no 🎮 em cima da transmissão.`);
+    showToast(`${from} liberou o controle. Clique em 🎮 na transmissão.`);
   });
 
   socket.on('control:revoked', ({ stream, mine, to }) => {
@@ -7474,7 +7471,7 @@
         const blob = command.type === 'photo' ? await preparePhoto(new File([Uint8Array.from(atob(command.data), (c) => c.charCodeAt(0))], command.name, { type: command.mime })) : null;
         const response = await sendPhoto(blob);
         if (response.error) throw new Error(response.error);
-        if (!(await photoStore.set(blob))) showToast('A foto foi aplicada, mas não foi possível salvá-la neste PC.');
+        if (!(await photoStore.set(blob))) showToast('Foto aplicada, mas não foi possível salvá-la neste dispositivo.');
         renderProfileDialog();
       } else if (command.type === 'account-nick') {
         const res = await changeNick(command.nick);
@@ -7531,7 +7528,7 @@
   function decideConsent(yes) {
     reporting.setConsent(yes);
     consentDialog.close();
-    if (yes) showToast('Obrigado! O compartilhamento de dados está ligado.');
+    if (yes) showToast('Compartilhamento de dados ativado.');
   }
   $('consent-yes').addEventListener('click', () => decideConsent(true));
   $('consent-no').addEventListener('click', () => decideConsent(false));
@@ -7597,7 +7594,7 @@
     try { localStorage.setItem('wss-voice-mic', deviceId); } catch {}
     if (!voice.joined) return;
     let stream;
-    try { stream = await getMic(); } catch { showToast('Não deu pra abrir esse microfone.'); return; }
+    try { stream = await getMic(); } catch { showToast('Não foi possível abrir este microfone.'); return; }
     if (!voice.joined) { stream.getTracks().forEach((t) => t.stop()); return; }
     // Voz no celular (WSS Mobile): troca o do PC guardado; volta quando o celular soltar.
     if (voice.ownStream) {
@@ -7745,7 +7742,7 @@
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed' && localCamera === state) {
         stopCamera();
-        showToast('A câmera perdeu a conexão com o app.');
+        showToast('A câmera perdeu a conexão.');
       }
     };
   }
