@@ -108,7 +108,7 @@ async function stop(win) {
   // ---- Monitor virtual: instala (de mentira), liga em 2560x1440 a 144 Hz, prévia fixa
   const virtual = await pickSpecial(app, win, 'virtual', { res: '2560x1440', rate: '144' });
   check(virtual.row && !virtual.row.hidden && virtual.row.res.includes('1920x1080') && virtual.row.rate.includes('144'), `resolução e taxa pra escolher (${JSON.stringify(virtual.row)})`);
-  check(/Uma tela a mais/.test(virtual.hint), `a dica explica o monitor virtual`);
+  check(/tela extra/.test(virtual.hint), `a dica explica o monitor virtual`);
   check(Boolean(await waitLog(userData, /Monitor virtual: ligar 2560x1440@144/)), 'liga na resolução e na taxa escolhidas');
   check(await relayTile(bruno), 'o Bruno vê o monitor virtual');
   const preview = await win.waitForFunction(() => {
@@ -142,7 +142,7 @@ async function stop(win) {
   check(await ownPreview(win), 'a prévia (local) aparece sozinha');
   check(await ownClose(win) === true, `sem "Parar de assistir" na prévia (${await ownClose(win)})`);
   check(await browserTile(bruno), 'o Bruno vê o monitor virtual pela captura do navegador');
-  check(toasts.some((t) => /indo pela captura do navegador/.test(t)), `aviso na sala ${JSON.stringify([...new Set(toasts)])}`);
+  check(toasts.some((t) => /Usando a captura do navegador/.test(t)), `aviso na sala ${JSON.stringify([...new Set(toasts)])}`);
   check(!logLines(userData).slice(from).some((m) => /Monitor virtual: desligar/.test(m)), 'o monitor fica ligado durante a transmissão');
   await win.screenshot({ path: `${SHOTS}/virtual-browser-preview.png` });
   await stop(win);

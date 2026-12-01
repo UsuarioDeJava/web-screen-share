@@ -79,8 +79,8 @@ const tileOf = (page, name) => page.evaluate((n) => {
   check(await waitRooms(cid, `(list) => list.some((x) => x.name === 'Jogatina' && x.temp && x.members.join() === 'Ana')`, 'cid vê a sala'), 'o Cid vê a temporária na lista com a Ana');
   // O balãozinho do ícone.
   await cid.hover('#rooms .room-icon.is-temp');
-  await sleep(200);
-  const tip = await cid.evaluate(() => { const t = document.querySelector('.float-tip'); return t && !t.hidden ? t.textContent : null; });
+  await sleep(600);
+  const tip = await cid.evaluate(() => { const t = document.querySelector('.wss-tip'); return t && !t.hidden ? t.textContent : null; });
   check(/Temporária/.test(tip || ''), `passando o mouse no ícone: "${tip}"`);
   await cid.locator('#sidebar').screenshot({ path: `${SHOTS}/rooms-sidebar.png` });
 

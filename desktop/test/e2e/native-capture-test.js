@@ -139,7 +139,7 @@ async function stop(win) {
   const t0 = o.time; await win.waitForTimeout(1000); o = await own();
   check(o.time - t0 > 0.7, `e a imagem anda (${(o.time - t0).toFixed(2)} s)`);
   check(await readers() === 1, `no servidor, o único leitor é o Bruno (${await readers()})`);
-  await win.evaluate(() => [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay').querySelector('.tile-tools .icon-btn[title="Parar de assistir"]').click());
+  await win.evaluate(() => [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay').querySelector('.tile-tools .icon-btn[aria-label="Parar de assistir"]').click());
   await win.waitForTimeout(500);
   o = await own();
   check(o.hidden && o.watchBtn && o.emptyTitle === 'A sua transmissão está no ar', `o × esconde a prévia ${JSON.stringify(o)}`);
@@ -152,7 +152,7 @@ async function stop(win) {
   }, null, { timeout: 15000 }).then(() => true, () => false);
   check(back, '"Assistir" traz a prévia de volta, pelo caminho local');
   // Esconde de novo: vale pra próxima transmissão (a da janela, mais embaixo).
-  await win.evaluate(() => [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay').querySelector('.tile-tools .icon-btn[title="Parar de assistir"]').click());
+  await win.evaluate(() => [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay').querySelector('.tile-tools .icon-btn[aria-label="Parar de assistir"]').click());
   const overlayOpen = app.windows().some((w) => /overlay\.html/.test(w.url()));
   check(overlayOpen, 'tela: a camada de marcações abre');
   await stop(win);
@@ -185,7 +185,7 @@ async function stop(win) {
   await pick(app, win, 'screen');
   check(await tileOf(bruno, false), 'não ligou: a Ana transmite a tela pela captura do navegador e o Bruno vê');
   check(pickers === 1, `sem abrir o seletor de novo (${pickers})`);
-  check(toasts.some((t) => /indo pela captura do navegador/.test(t)), `avisa curto ${JSON.stringify([...new Set(toasts)])}`);
+  check(toasts.some((t) => /Usando a captura do navegador/.test(t)), `avisa curto ${JSON.stringify([...new Set(toasts)])}`);
   await stop(win);
   await app.close();
 
@@ -197,7 +197,7 @@ async function stop(win) {
   await win.evaluate(() => { new MutationObserver(() => { const t = document.querySelector('.toast'); if (t) window.__toast(t.textContent); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
   await pick(app, win, 'screen');
   check(await tileOf(bruno, false), 'sem codificador: vai pela captura do navegador');
-  check(toasts3.some((t) => /A placa de vídeo não aceitou a captura: indo pela captura do navegador/.test(t)), `e avisa que é a placa ${JSON.stringify([...new Set(toasts3)])}`);
+  check(toasts3.some((t) => /A placa de vídeo não aceitou a captura\. Usando a captura do navegador/.test(t)), `e avisa que é a placa ${JSON.stringify([...new Set(toasts3)])}`);
   await stop(win);
   toasts3.length = 0;
   let spawned = false;
