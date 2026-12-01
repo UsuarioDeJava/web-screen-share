@@ -323,6 +323,17 @@ eco); o de uma janela pode ser só o do programa.
 
 Na sala, a transmissão aparece como a da pessoa; a de jogo leva a etiqueta **Jogo**.
 
+Nas Telas do seletor também tem:
+
+- **Ativa** (com duas telas ou mais): transmite a tela onde está o mouse e troca sozinha quando
+  ele passa pra outra, sem religar a transmissão (o mesmo codificador; a tela nova só entra
+  quando a primeira imagem dela chega).
+- **Monitor virtual**: uma tela a mais, só pra transmitir, na resolução e na taxa escolhidas.
+  Usa, sem alteração, o [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)
+  25.7.23 (MIT), baixado e conferido pelo SHA-256 no build (`scripts/fetch-virtual-display.ps1`).
+  O app instala uma vez (pede permissão de administrador), deixa a tela desligada da área de
+  trabalho e só liga enquanto transmite. A prévia dessa transmissão fica sempre ligada.
+
 Usa, sem alteração, o gancho de captura de jogo do [OBS Studio](https://obsproject.com/)
 32.2.2 (`graphics-hook`, `inject-helper` e `get-graphics-offsets`, GPL-2.0), baixado do
 release oficial e conferido por SHA-256 e assinatura digital no build. A licença e o link

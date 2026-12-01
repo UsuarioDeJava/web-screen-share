@@ -5,6 +5,26 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.0.0 — 2026-12-01
+
+- **Salas:** o servidor agora pode ter várias salas, cada uma com as próprias transmissões,
+  voz e chat. A lista do lado mostra todas, com quem está em cada uma (ao vivo e na voz), e
+  clicar numa sala entra nela. A sua transmissão e a voz vão junto quando você troca de sala.
+- **Salas temporárias:** pelo **+** da lista, ou clicando no nome da sala lá em cima, qualquer
+  pessoa cria uma sala e já entra nela. Ela leva um ícone de ampulheta (passe o mouse:
+  "Temporária") e some sozinha quando todo mundo sai.
+- **Salas fixas:** quem cuida do servidor cria, renomeia, ordena e apaga as salas fixas, cada
+  uma com o próprio chat. A primeira da lista é onde todo mundo entra.
+- **Captura Ativa:** no app do Windows, o seletor tem a opção **Ativa**, que transmite a tela
+  onde está o mouse. Passou o mouse pra outra tela, a transmissão vai junto na hora, sem tela
+  preta e sem recomeçar. As marcações e o controle remoto acompanham.
+- **Monitor virtual:** também no app do Windows, uma tela a mais só pra transmitir, na
+  resolução e na taxa que você escolher (até 4K e 240 Hz). Ela liga à direita das suas telas
+  enquanto você transmite e desliga quando para. Como ninguém vê essa tela no PC, a prévia
+  dela fica sempre ligada, vinda do próprio PC. Na primeira vez, o Windows pede permissão pra
+  instalar o driver (Virtual Display Driver, de código aberto).
+- No celular, a sala atual aparece na faixa de cima: toque nela pra trocar de sala ou criar uma.
+
 ## 3.9.0 — 2026-12-01
 
 - **Mouse no modo Jogo:** controlando o PC de alguém, o botão do mouse em cima da transmissão

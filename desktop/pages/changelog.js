@@ -30,6 +30,7 @@ function svg(paths) {
 // O ícone e a cor de cada novidade, pelo assunto (a primeira regra que bate).
 const TOPICS = [
   [/corrigid|corrige|consertad|não .*mais|travava|travamento|falha|erro\b|bug/i, '52 217 135', ['M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z']],
+  [/(^|[^a-zà-ÿ])salas?(?![a-zà-ÿ])/i, '90 214 190', ['M13 4h3a2 2 0 0 1 2 2v14', 'M2 20h3M13 20h9M10 12v.01', 'M13 4.56v16.16a1 1 0 0 1-1.24.97L5 20V5.56a2 2 0 0 1 1.52-1.94l4-1A2 2 0 0 1 13 4.56z']],
   [/câmera|camera/i, '255 120 170', ['M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z', 'M12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z']],
   [/celular|mobile|android|apk/i, '139 224 255', ['M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z', 'M12 18h.01']],
   [/ideia|sugir|sugest/i, '245 176 65', ['M9 18h6M10 22h4', 'M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V17h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z']],
