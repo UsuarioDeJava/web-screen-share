@@ -1739,7 +1739,7 @@
     selfPreviewHidden = !show;
     try { localStorage.setItem('wss-self-preview', show ? 'on' : 'off'); } catch {}
     for (const s of [...streams.values()]) {
-      if (!s.mine) continue;
+      if (!s.mine || s.forcedPreview) continue;
       if (show && !s.watching) { s.previewAsked = true; resumeWatching(s); }
       else if (!show && s.watching) stopWatching(s);
     }
@@ -1858,9 +1858,18 @@
   }
   window.wssDesktop?.onGameCapture?.((value) => {
     if (!value || typeof value !== 'object') return;
+    // Avisos do app (ex.: instalando o monitor virtual).
+    if (value.type === 'notice') {
+      if (typeof value.text === 'string' && value.text) showToast(value.text.slice(0, 300), Math.min(15000, Number(value.ms) || 7000));
+      return;
+    }
+    if (value.type === 'display') return; // a "Ativa" foi pra outra tela (as marcações vão junto, no app)
     if (value.type === 'started') {
-      localGame = { token: value.token, name: value.name || '', kind: value.kind || 'game', live: false };
+      localGame = { token: value.token, name: value.name || '', kind: value.kind || 'game', live: false,
+        virtual: value.virtual === true, follow: value.follow === true };
       if (localGame.kind === 'game') showToast('Ligando a captura de jogo…');
+      else if (localGame.virtual) showToast('Monitor virtual ligado, à direita das suas telas: leve as janelas pra lá.', 9000);
+      else if (localGame.follow) showToast('Captura Ativa: a transmissão segue o mouse de uma tela pra outra.', 7000);
       renderShareButton();
       return;
     }
@@ -2958,7 +2967,10 @@
     const prefs = prefsFor(key, !isMine);
     // No app, a sua transmissão pelo repasse é a prévia local (do próprio PC): começa sozinha,
     // a não ser que você tenha escondido as prévias.
-    if (isMine && desktop?.obsDirect) prefs.watching = !selfPreviewHidden;
+    // Monitor virtual: ninguém vê essa tela no PC, então a prévia fica sempre ligada (vem do
+    // próprio PC, não do servidor) e não tem "Parar de assistir".
+    const forcedPreview = Boolean(isMine && localGame?.virtual);
+    if (isMine && desktop?.obsDirect) prefs.watching = forcedPreview || !selfPreviewHidden;
     const s = {
       ...base,
       id: user.id,
@@ -3005,6 +3017,7 @@
     btnPin.classList.add('pin-btn');
     const btnFull = iconButton('maximize', 'Tela cheia (F)');
     const btnClose = iconButton('close', 'Parar de assistir');
+    if (forcedPreview) { btnClose.hidden = true; s.forcedPreview = true; }
     tools.append(btnStats, btnPin);
     // Janelinha por cima de tudo, pra continuar vendo enquanto usa outro programa.
     const btnPip = document.pictureInPictureEnabled && base.video.requestPictureInPicture

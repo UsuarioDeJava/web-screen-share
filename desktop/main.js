@@ -33,6 +33,7 @@ const { createTrayIcon } = require('./tray');
 const { createKeyHook } = require('./keyhook');
 const { createBorderlessFullscreen } = require('./borderless-fullscreen');
 const { resolveCaptureDisplay, findSelectedDisplay, snapshotInputDisplay } = require('./capture-display');
+const { createVirtualDisplay, RESOLUTIONS: VD_RESOLUTIONS, RATES: VD_RATES, DEFAULT_MODE: VD_DEFAULT, cleanMode: cleanVirtualMode } = require('./virtual-display');
 const { normalizePreferences, startupPreferences } = require('./preferences');
 const { createActivityLog } = require('./activity-log');
 const { createHealthLog } = require('./health-log');
@@ -626,11 +627,21 @@ ipcMain.on('desktop:mobile-send',(event,value)=>{
 let nativeChoice=null,nativeFallback=null,gamePage=false;
 // A placa não tem codificador H.264 que aceite: até fechar o app, vai direto pela captura do navegador.
 let nativeNoEncoder=false;
+// Monitor virtual ligado pra transmissão (o token da captura): desliga quando ela acaba.
+let virtualToken=null;
+const virtualDisplay=createVirtualDisplay({log:(message)=>log('stream',message,'info'),fakeBounds:()=>screen.getPrimaryDisplay().bounds});
+function stopVirtualDisplay(){
+  if(!virtualToken)return;
+  virtualToken=null;
+  virtualDisplay.off().catch((e)=>log('stream',`Monitor virtual: não desligou (${e.message})`,'warn'));
+}
 const gameCapture=require('./game-capture').createGameCapture({
   obs:obsLocal,
   quality:()=>pendingPreferences.captureQuality,
   log:(message)=>log('stream',message,'info'),
+  onMonitor:(rect,token)=>followCaptureDisplay(rect,token),
   notify:(value)=>{
+    if(['fallback','ended','error','stopped'].includes(value.type)&&value.token&&value.token===virtualToken)stopVirtualDisplay();
     // Deu certo nesse programa: na próxima, ele já aparece em Jogos (mesmo em janela).
     if(value.type==='live' && nativeChoice?.exePath && !gameList('notGameExes').includes(nativeChoice.exePath.toLowerCase()) && !gameList('gameExes').includes(nativeChoice.exePath.toLowerCase()))rememberGame(nativeChoice.exePath,true);
     if(value.type==='fallback' && value.stage==='encoder')nativeNoEncoder=true;
@@ -758,8 +769,13 @@ const gameOffered = () => Boolean(picker) && !picker.nativeWindow && gamePage &&
 // Tela e janela também pela captura nativa: precisa do som do PC sem o app (Windows 10 2004+);
 // o experimental "captura do navegador" volta pro jeito antigo.
 const nativeOffered = () => gameOffered() && windowAudio.supported && !pendingPreferences.browserCapture;
+// "Ativa" (a tela onde está o mouse) com duas telas ou mais; monitor virtual com o driver no app.
+const followOffered = () => nativeOffered() && !picker?.nativeWindow
+  && (screen.getAllDisplays().length >= 2 || Boolean(process.env.WSS_FAKE_GAME_CAPTURE && process.env.WSS_FAKE_FOLLOW_RECTS));
+const virtualOffered = () => nativeOffered() && !picker?.nativeWindow && virtualDisplay.available();
 ipcMain.handle('picker:info', () => ({ systemAudio: (SYSTEM_AUDIO || nativeOffered()) && !picker?.nativeWindow, windowAudio: windowAudio.supported && !picker?.nativeWindow,
-  overlay: OVERLAY_SUPPORTED, nativeWindow: !!picker?.nativeWindow, gameCapture: gameOffered(), nativeCapture: nativeOffered() }));
+  overlay: OVERLAY_SUPPORTED, nativeWindow: !!picker?.nativeWindow, gameCapture: gameOffered(), nativeCapture: nativeOffered(),
+  virtual: virtualOffered() ? { resolutions: VD_RESOLUTIONS, rates: VD_RATES, mode: cleanVirtualMode(config.virtualMode) || VD_DEFAULT } : null }));
 
 // Janela ou jogo: o que o usuário marcou (pelo caminho do programa) vale mais que o reconhecido.
 const GAME_LIST_MAX = 200;
@@ -806,7 +822,12 @@ ipcMain.handle('picker:sources', async (event) => {
     }
   }
   lastSources = new Map();
-  return list.map((s) => {
+  // As opções especiais vão no começo das Telas (o cartão desenha o próprio ícone).
+  const specials = [];
+  if (followOffered()) specials.push({ id: 'special:follow', kind: 'screen', special: 'follow', name: 'Ativa', note: 'A tela onde está o mouse' });
+  if (virtualOffered()) specials.push({ id: 'special:virtual', kind: 'screen', special: 'virtual', name: 'Monitor virtual', note: 'Uma tela a mais, só pra transmitir' });
+  for (const s of specials) lastSources.set(s.id, { id: s.id, name: s.name, display_id: '' });
+  return [...specials, ...list.map((s) => {
     lastSources.set(s.id, s);
     const hwnd = /^window:(\d+):/.exec(s.id)?.[1];
     const info = hwnd ? currentPicker.games.get(hwnd) : null;
@@ -820,7 +841,7 @@ ipcMain.handle('picker:sources', async (event) => {
       thumbnail: s.thumbnail && !s.thumbnail.isEmpty() ? s.thumbnail.toDataURL() : null,
       icon: s.appIcon && !s.appIcon.isEmpty() ? s.appIcon.toDataURL() : null,
     };
-  });
+  })];
 });
 
 // "É jogo" / "Não é jogo" num cartão: fica lembrado pelo caminho do programa.
@@ -840,6 +861,14 @@ ipcMain.on('picker:choose', (event, choice) => {
   if (!picker || event.sender !== picker.win.webContents || !choice) return;
   const source = lastSources.get(choice.id);
   if (!source) return;
+  if (choice.id === 'special:follow' || choice.id === 'special:virtual') {
+    const virtual = choice.id === 'special:virtual' ? cleanVirtualMode(choice.mode) : null;
+    if ((virtual ? !virtualOffered() : !followOffered()) || (choice.id === 'special:virtual' && !virtual)) return;
+    if (virtual) { config.virtualMode = virtual; saveConfig(); }
+    picker.finish({ source, kind: 'screen', displayId: null, audio: Boolean(choice.audio), windowAudio: false, gameCapture: false, native: true,
+      follow: !virtual, virtual });
+    return;
+  }
   const kind = source.id.startsWith('screen:') ? 'screen' : 'window';
   if(picker.nativeWindow && kind!=='window') return;
   // Jogo (reconhecido ou marcado): captura de jogo. A escolha vem daqui, não da página.
@@ -919,6 +948,37 @@ function reconcileOverlays() {
   else if (obsWanted) openObsOverlay();
   else closeOverlay();
   publishOverlayState();
+}
+
+// A tela do Electron pra um retângulo em pixels de verdade (o monitor virtual acabou de ligar:
+// espera o Electron ver a tela nova).
+async function displayForRect(rect) {
+  const dip = process.platform === 'win32' && screen.screenToDipRect ? screen.screenToDipRect(null, rect) : rect;
+  for (let i = 0; i < 40; i++) {
+    const exact = screen.getAllDisplays().find((d) => Math.abs(d.bounds.x - dip.x) <= 2 && Math.abs(d.bounds.y - dip.y) <= 2);
+    if (exact) return exact;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return null;
+}
+// Captura "Ativa": o worker avisou que foi pra outra tela. As marcações e o controle remoto vão
+// junto (a camada por cima da tela muda de lugar).
+function followCaptureDisplay(rect, token) {
+  const active = gameCapture.active();
+  if (!active || active.token !== token || active.kind !== 'follow') return;
+  const dip = process.platform === 'win32' && screen.screenToDipRect ? screen.screenToDipRect(null, rect) : rect;
+  const display = screen.getDisplayMatching(dip);
+  if (!display) return;
+  if (picked) picked.displayId = String(display.id);
+  log('stream', `Captura Ativa: foi pra tela ${display.id} (${rect.width}×${rect.height})`, 'info');
+  if (overlay && !overlay.isDestroyed() && overlay.displayId !== display.id) {
+    const inputDisplay = snapshotInputDisplay(display);
+    if (!inputDisplay) return;
+    overlay.displayId = inputDisplay.id;
+    overlay.inputDisplay = inputDisplay;
+    overlay.setBounds(inputDisplay.bounds);
+  }
+  toPage('desktop:game-capture', { type: 'display', token, displayId: String(display.id) });
 }
 
 function openOverlay(display, owner) {
@@ -1826,6 +1886,41 @@ if (!app.requestSingleInstanceLock()) {
       picked = { kind: choice.kind, displayId: display ? String(display.id) : choice.displayId || null };
       // Captura nativa (tela, janela, jogo): o app publica sozinho (a sala recebe "started");
       // aqui não sai vídeo. Som: o do programa, ou o do PC menos o app (sem a voz da sala).
+      if (choice.native && (choice.follow || choice.virtual)) {
+        try {
+          const busy = obsLocal.session();
+          if (busy && !['game', 'app'].includes(busy.source)) throw Error(busy.source === 'camera' ? 'A câmera do celular já está transmitindo.' : 'O OBS já está transmitindo.');
+          const sound = choice.audio ? 'system' : null;
+          let started;
+          if (choice.virtual) {
+            stopVirtualDisplay();
+            const monitor = await virtualDisplay.on(choice.virtual, (text) => toPage('desktop:game-capture', { type: 'notice', text }));
+            const target = await displayForRect({ x: monitor.left, y: monitor.top, width: monitor.width, height: monitor.height });
+            if (!target) throw Error('O monitor virtual ligou, mas o Windows não mostrou a tela nova.');
+            picked = { kind: 'screen', displayId: String(target.id), virtual: true };
+            started = gameCapture.start({ sourceId: 'special:virtual', kind: 'screen', point: screenCenter(target), name: 'o monitor virtual', sound });
+            virtualToken = started.token;
+            nativeChoice = null;
+          } else {
+            const cursor = screen.getCursorScreenPoint();
+            const here = screen.getDisplayNearestPoint(cursor);
+            const physical = process.platform === 'win32' && screen.dipToScreenPoint ? screen.dipToScreenPoint(cursor) : cursor;
+            picked = { kind: 'screen', displayId: String(here.id), follow: true };
+            started = gameCapture.start({ sourceId: 'special:follow', kind: 'follow', point: { x: Math.round(physical.x), y: Math.round(physical.y) }, name: 'a tela ativa', sound });
+            // Se a captura nativa não ligar: a tela onde o mouse está, pela captura do navegador.
+            const screenSource = [...lastSources.values()].find((s) => String(s.id).startsWith('screen:') && String(s.display_id) === String(here.id));
+            nativeChoice = screenSource ? { source: screenSource, kind: 'screen', displayId: String(here.id), audio: choice.audio, windowAudio: false, native: false, gameCapture: false } : null;
+          }
+          toPage('desktop:game-capture', { type: 'started', ...started, virtual: Boolean(choice.virtual), follow: Boolean(choice.follow) });
+        } catch (e) {
+          if (choice.virtual) { virtualToken = virtualToken || 'starting'; stopVirtualDisplay(); }
+          nativeChoice = null;
+          log('stream', `${choice.virtual ? 'Monitor virtual' : 'Captura Ativa'}: ${e.message}`, 'warn');
+          toPage('desktop:game-capture', { type: 'notice', text: e.message, ms: 9000 });
+        }
+        callback({});
+        return;
+      }
       if (choice.native) {
         const kind = choice.gameCapture ? 'game' : choice.kind;
         try {
@@ -1909,6 +2004,8 @@ if (!app.requestSingleInstanceLock()) {
     input.settled.finally(() => { inputQuitReady = true; app.quit(); });
   });
   app.on('will-quit', () => {
+    // O monitor virtual não fica ligado depois que o app fecha.
+    if (virtualToken) { try { virtualDisplay.offSync(); } catch {} virtualToken = null; }
     // O WebRTC nativo do OBS local (node-datachannel) tem threads próprias: sem o
     // cleanup(), depois da primeira transmissão do OBS pelo app o processo não termina.
     try { require('node-datachannel').cleanup(); } catch {}

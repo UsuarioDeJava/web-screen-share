@@ -11,6 +11,9 @@ const windowAudioBox = document.getElementById('window-audio');
 const audioPcLabel = document.getElementById('audio-pc');
 const audioGameLabel = document.getElementById('audio-game');
 const hint = document.getElementById('hint');
+const virtualRow = document.getElementById('virtual-row');
+const virtualRes = document.getElementById('virtual-res');
+const virtualRate = document.getElementById('virtual-rate');
 const KINDS = ['screen', 'window', 'game'];
 const groups = Object.fromEntries([...document.querySelectorAll('.group')].map((g) => [g.dataset.kind, { section: g, grid: g.querySelector('.grid') }]));
 
@@ -28,13 +31,49 @@ function el(tag, className, text) {
 }
 
 const current = () => sources.find((s) => s.id === selected) || null;
+const special = () => current()?.special || null;
 const pickedWindow = () => ['window', 'game'].includes(current()?.kind);
 const gameOn = () => current()?.kind === 'game';
 const audioOn = () => !info.systemAudio || audioBox.checked;
 
+// Os cartões especiais desenham o próprio ícone (não têm miniatura).
+const SPECIAL_ICONS = {
+  follow: '<rect x="2" y="4" width="13" height="9" rx="1.5"/><rect x="9" y="11" width="13" height="9" rx="1.5"/><path d="M13.5 8.5l3.2 7.6 1.1-3.1 3.1-1.1z"/>',
+  virtual: '<rect x="2" y="4" width="20" height="13" rx="2" stroke-dasharray="3 2.4"/><path d="M8 21h8M12 17v4M12 7.5v6M9 10.5h6"/>',
+};
+function renderVirtual() {
+  virtualRow.hidden = special() !== 'virtual' || !info.virtual;
+}
+function fillVirtual() {
+  if (!info.virtual || virtualRes.options.length) return;
+  const { resolutions, rates, mode } = info.virtual;
+  for (const [w, h] of resolutions) {
+    const o = el('option', null, `${w} × ${h}`);
+    o.value = `${w}x${h}`;
+    o.selected = w === mode.width && h === mode.height;
+    virtualRes.append(o);
+  }
+  for (const r of rates) {
+    const o = el('option', null, `${r} Hz`);
+    o.value = String(r);
+    o.selected = r === mode.refresh;
+    virtualRate.append(o);
+  }
+}
+
 function renderHint() {
   const source = current();
   const screenPicked = source ? source.kind === 'screen' : true;
+  if (source?.special === 'follow') {
+    hint.classList.add('on');
+    hint.textContent = 'A transmissão segue o mouse: passou pra outra tela, ela vai junto, sem tela preta.';
+    return;
+  }
+  if (source?.special === 'virtual') {
+    hint.classList.add('on');
+    hint.textContent = 'Uma tela a mais, à direita das suas, ligada só enquanto transmite. Leve as janelas pra lá; a prévia mostra o que vai. Na primeira vez, o Windows pede permissão pra instalar.';
+    return;
+  }
   hint.classList.toggle('on', info.overlay && screenPicked);
   if (!info.overlay) hint.textContent = 'Quando alguém apontar ou desenhar na sua transmissão, aparece pra quem assiste.';
   else if (screenPicked) hint.textContent = 'Quando alguém apontar ou desenhar na sua transmissão, aparece aqui na sua tela também.';
@@ -70,13 +109,16 @@ function select(id) {
   shareBtn.disabled = !id;
   renderHint();
   renderAudio();
+  renderVirtual();
 }
 
 function share() {
   if (!selected) return;
   const game = gameOn();
+  const [w, h] = virtualRes.value.split('x').map(Number);
+  const mode = special() === 'virtual' ? { width: w, height: h, refresh: Number(virtualRate.value) } : null;
   window.picker.choose(selected, info.systemAudio && audioBox.checked && !game,
-    info.windowAudio && pickedWindow() && audioOn() && (game || windowAudioBox.checked));
+    info.windowAudio && pickedWindow() && audioOn() && (game || windowAudioBox.checked), mode);
 }
 
 // "É jogo" / "Não é jogo": muda de seção na hora; o app lembra pelo programa.
@@ -99,6 +141,14 @@ function cardFor(source) {
     const thumb = el('div', 'thumb');
     const img = el('img');
     img.alt = '';
+    if (source.special && SPECIAL_ICONS[source.special]) {
+      card.classList.add('special', `special-${source.special}`);
+      img.hidden = true;
+      const art = el('span', 'special-art');
+      art.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SPECIAL_ICONS[source.special]}</svg>`;
+      thumb.append(art);
+      if (source.note) thumb.append(el('span', 'special-note', source.note));
+    }
     thumb.append(img);
     const label = el('div', 'label');
     if (source.icon) {
@@ -148,7 +198,7 @@ function render() {
   empty.hidden = sources.length > 0;
   empty.textContent = loaded ? 'Nada aberto pra compartilhar.' : 'Procurando telas e janelas…';
   if (selected && !wanted.has(selected)) select(null);
-  const screens = sources.filter((s) => s.kind === 'screen');
+  const screens = sources.filter((s) => s.kind === 'screen' && !s.special);
   if (!selected && screens.length === 1) select(screens[0].id);
 }
 
@@ -185,6 +235,7 @@ document.addEventListener('keydown', (event) => {
 
 (async () => {
   info = await window.picker.info();
+  fillVirtual();
   renderHint();
   renderAudio();
   render();

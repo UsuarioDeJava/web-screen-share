@@ -68,6 +68,7 @@
       "pacer.js",
       "ice-servers.js",
     "game-capture.js",
+    "virtual-display.js",
     "game-capture-host.cjs",
     "game-audio-preload.js",
     "native/bin/game-capture-worker.exe",

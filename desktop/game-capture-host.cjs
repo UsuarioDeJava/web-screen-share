@@ -160,7 +160,7 @@ function worker(){
 
 function initialize(value){
   if(config)throw Error('Já iniciou.');
-  if(!/^(?:(?:game|window):\d+|screen:-?\d+,-?\d+)$/.test(String(value.source||'')))throw Error('Fonte inválida.');
+  if(!/^(?:(?:game|window):\d+|(?:screen|follow):-?\d+,-?\d+)$/.test(String(value.source||'')))throw Error('Fonte inválida.');
   config=value;
   // Fora do Windows (só nos testes, com o worker de mentira): parar = SIGTERM.
   stopEvent=process.platform==='win32'?createStopEvent():{name:'Local\\WSS-Native-Stop-test',signal(){child?.kill('SIGTERM');},close(){}};

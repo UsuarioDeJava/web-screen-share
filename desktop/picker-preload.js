@@ -6,7 +6,8 @@ contextBridge.exposeInMainWorld('picker', {
   sources: () => ipcRenderer.invoke('picker:sources'),
   // windowAudio: "só o som deste programa" (transmitindo uma janela) ou o som do jogo. Jogo ou
   // janela quem decide é o app (pela seção do cartão).
-  choose: (id, audio, windowAudio) => ipcRenderer.send('picker:choose', { id: String(id), audio: Boolean(audio), windowAudio: Boolean(windowAudio) }),
+  choose: (id, audio, windowAudio, mode) => ipcRenderer.send('picker:choose', { id: String(id), audio: Boolean(audio), windowAudio: Boolean(windowAudio),
+    ...(mode ? { mode: { width: Number(mode.width), height: Number(mode.height), refresh: Number(mode.refresh) } } : {}) }),
   // "É jogo" / "Não é jogo" num cartão de janela.
   markGame: (id, game) => ipcRenderer.invoke('picker:mark-game', { id: String(id), game: Boolean(game) }),
   cancel: () => ipcRenderer.send('picker:cancel'),
