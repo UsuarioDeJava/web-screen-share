@@ -5,6 +5,19 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.0.1 — 2026-12-01
+
+- **Drivers:** em Configurações > Aplicativo, um cartão mostra se os drivers do gamepad e do
+  monitor virtual estão funcionando, com **Instalar** e **Reinstalar** (pra erros que não
+  aparecem). Se o monitor virtual ficar ligado sem transmitir, dá pra desligar por ali.
+- **Monitor virtual com vídeo integrado:** quando a placa de vídeo não aceita a captura nativa
+  (como as Intel integradas mais antigas), o monitor virtual vai pela captura do navegador,
+  com a prévia sempre ligada do mesmo jeito. Antes, dava erro.
+- Depois de um erro na captura, as opções do seletor (Ativa, monitor virtual, jogo) não somem
+  mais até reiniciar o app. E antes de desistir da placa, a captura tenta um modo mais
+  compatível.
+- Corrigidos detalhes de interface.
+
 ## 4.0.0 — 2026-12-01
 
 - **Salas:** o servidor agora pode ter várias salas, cada uma com as próprias transmissões,

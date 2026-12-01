@@ -316,6 +316,45 @@ jobs:
           Write-Host "Ligou de novo em 2560x1440 a $($again.refresh) Hz."
           $off = Vd @('off')
           if (-not $off.ok -or $off.attached) { throw 'O monitor virtual não desligou (2).' }
+          # 1366x768: se nenhum codificador aceitar, o worker tenta no modo compatível no mesmo
+          # tamanho e depois em 1280x720 (largura em múltiplo de 16). Aqui não tem codificador de
+          # placa: as três tentativas aparecem no relatório, e ele desiste na etapa do codificador.
+          $odd = Vd @('on', '1366', '768', '60')
+          if (-not $odd.ok -or $odd.width -ne 1366 -or $odd.height -ne 768) { throw 'O monitor virtual não ligou em 1366x768.' }
+          $name = 'Local\WSS-Native-Stop-' + [guid]::NewGuid()
+          $stop = New-Object System.Threading.EventWaitHandle($false, [System.Threading.EventResetMode]::ManualReset, $name)
+          $env:WSS_NATIVE_STOP_EVENT = $name
+          $psi = New-Object System.Diagnostics.ProcessStartInfo $worker
+          $psi.Arguments = "--run screen:$([int]$odd.left + 683),$([int]$odd.top + 384) $PID `"$hook`" 60 1920 1080 8000000"
+          $psi.UseShellExecute = $false; $psi.RedirectStandardError = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardInput = $true
+          $p = [System.Diagnostics.Process]::Start($psi)
+          $err = $p.StandardError.ReadToEndAsync()
+          $out = $p.StandardOutput.BaseStream.CopyToAsync([IO.Stream]::Null)
+          if (-not $p.WaitForExit(15000)) { $stop.Set() | Out-Null; if (-not $p.WaitForExit(10000)) { $p.Kill(); throw 'O worker não parou.' } }
+          $report = ($err.Result.Trim() -split "`n")[-1]
+          Write-Host "--run (1366x768) -> $($p.ExitCode)"
+          Write-Host $report
+          $r = $report | ConvertFrom-Json
+          $tries = @($r.refusals | ForEach-Object { "$($_.mode) $($_.output)" }) -join ', '
+          Write-Host "Tentativas recusadas: $tries"
+          if ($r.refusals) {
+            if ($tries -ne 'normal 1366x768, compatible 1366x768, compatible 1280x720') { throw "Tentativas erradas: $tries" }
+            if ($r.stage -ne 'encoder' -or -not $r.compatible) { throw 'Devia desistir na etapa do codificador, depois do modo compatível.' }
+          } elseif ("$($r.output.width)x$($r.output.height)" -ne '1366x768') { throw "Tamanho errado: $($r.output.width)x$($r.output.height)" }
+          $off = Vd @('off')
+          if (-not $off.ok -or $off.attached) { throw 'O monitor virtual não desligou (3).' }
+          # Reinstalar (Configurações > Drivers): remove o aparelho e instala de novo; fica pronto e desligado.
+          $result = Join-Path $env:RUNNER_TEMP 'vdd-reinstall.json'
+          & $worker --vdisplay reinstall $vdd $result | Out-Host
+          Write-Host "reinstall -> $LASTEXITCODE"
+          $again = Get-Content $result -Raw | ConvertFrom-Json
+          Write-Host ($again | ConvertTo-Json -Compress)
+          if (-not $again.ok -or -not $again.reinstalled -or $again.removed -lt 1) { throw "O monitor virtual não reinstalou: $($again.error)" }
+          if (-not $again.ready -or $again.attached) { throw 'Depois de reinstalar, o monitor virtual devia ficar pronto e desligado.' }
+          $back = Vd @('on', '1920', '1080', '60')
+          if (-not $back.ok -or $back.width -ne 1920) { throw 'Depois de reinstalar, o monitor virtual não ligou.' }
+          $off = Vd @('off')
+          if (-not $off.ok -or $off.attached) { throw 'O monitor virtual não desligou (4).' }
           Write-Host 'Monitor virtual e captura Ativa: ok'
           exit 0
 

@@ -2341,7 +2341,8 @@ button.room-head:focus-visible { outline: 2px solid rgb(var(--accent-rgb) / 0.7)
 }
 .room-new input:focus { outline: none; border-color: rgb(var(--accent-rgb) / 0.8); }
 .sidebar-section .room-new-btn { width: 24px; height: 24px; margin: -4px 0 -4px auto; color: var(--muted); }
-.sidebar-section .room-new-btn .icon { width: 15px; height: 15px; }
+.sidebar-section .room-new-btn .icon,
+.sidebar-section .room-new-btn .icon svg { width: 15px; height: 15px; }
 .sidebar-section .room-new-btn:hover { color: var(--text); }
 .room-title-wrap { display: flex; min-width: 0; margin: 0; font: inherit; }
 .room-title {

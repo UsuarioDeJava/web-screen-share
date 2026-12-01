@@ -332,7 +332,10 @@ Nas Telas do seletor também tem:
   Usa, sem alteração, o [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)
   25.7.23 (MIT), baixado e conferido pelo SHA-256 no build (`scripts/fetch-virtual-display.ps1`).
   O app instala uma vez (pede permissão de administrador), deixa a tela desligada da área de
-  trabalho e só liga enquanto transmite. A prévia dessa transmissão fica sempre ligada.
+  trabalho e só liga enquanto transmite. A prévia dessa transmissão fica sempre ligada. Se a
+  placa não codifica (vídeo integrado antigo), vai pela captura do navegador do próprio
+  monitor. Em **Configurações → Aplicativo → Drivers** dá pra ver o estado dele e do driver do
+  gamepad, instalar e reinstalar.
 
 Usa, sem alteração, o gancho de captura de jogo do [OBS Studio](https://obsproject.com/)
 32.2.2 (`graphics-hook`, `inject-helper` e `get-graphics-offsets`, GPL-2.0), baixado do

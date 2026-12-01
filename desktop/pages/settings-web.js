@@ -52,7 +52,8 @@
     clearLog: onlyInApp,
     exportLog: onlyInApp,
     checkUpdate: onlyInApp,
-    prepareGamepad: onlyInApp,
+    drivers: onlyInApp,
+    driverAction: onlyInApp,
     // Sem readGamepadProfiles: o mapeamento do gamepad fica no localStorage, o mesmo da sala.
   };
 })();

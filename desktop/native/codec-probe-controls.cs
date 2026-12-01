@@ -57,6 +57,28 @@ internal static class CodecProbeControls {
       if(current.type!=19||current.number!=pictures)throw new InvalidOperationException("GOP size readback differs from request");
     }finally{VariantClear(ref value);VariantClear(ref current);if(api!=IntPtr.Zero)Marshal.Release(api);}
   }
+  // Modo compatível: liga ou desliga a baixa latência antes do formato. Não conseguiu: fica
+  // registrado e segue.
+  internal static void TrySetLowLatency(IntPtr transform,bool on,Dictionary<string,object> result){
+    IntPtr api=IntPtr.Zero;Variant value=new Variant();
+    try{
+      Guid iid=new Guid("901db4c7-31ce-41a2-85dc-8fa0bf41b8da");Marshal.ThrowExceptionForHR(Marshal.QueryInterface(transform,ref iid,out api));
+      Guid key=new Guid("9c27891a-ed7a-40e1-88e8-b22727a024ee");value.type=11;value.boolean=(short)(on?-1:0);
+      result["lowLatencySetHR"]=Slot<ValueFn>(api,9)(api,ref key,ref value).ToString("x8");
+    }catch(Exception error){result["lowLatencyError"]=error.GetType().Name+": "+error.Message;}
+    finally{VariantClear(ref value);if(api!=IntPtr.Zero)Marshal.Release(api);}
+  }
+  // Sem quadros B (perfis Main e High do modo compatível): a sala não reordena quadros. Não
+  // conseguiu: fica registrado e segue (o codificador decide).
+  internal static void TryNoBFrames(IntPtr transform,Dictionary<string,object> result){
+    IntPtr api=IntPtr.Zero;Variant value=new Variant();
+    try{
+      Guid iid=new Guid("901db4c7-31ce-41a2-85dc-8fa0bf41b8da");Marshal.ThrowExceptionForHR(Marshal.QueryInterface(transform,ref iid,out api));
+      Guid key=new Guid("8d390aac-dc5c-4200-b57f-814d04babab2");value.type=19;value.number=0;
+      result["bFramesSetHR"]=Slot<ValueFn>(api,9)(api,ref key,ref value).ToString("x8");
+    }catch(Exception error){result["bFramesError"]=error.GetType().Name+": "+error.Message;}
+    finally{VariantClear(ref value);if(api!=IntPtr.Zero)Marshal.Release(api);}
+  }
   internal static Dictionary<string,object> SetHrdBuffer(IntPtr transform,uint bytes,Dictionary<string,object> diagnostic=null){
     if(bytes<800 || bytes>MaxHrdBytes)throw new ArgumentOutOfRangeException("bytes");
     IntPtr api=IntPtr.Zero;Variant value=new Variant(),current=new Variant();

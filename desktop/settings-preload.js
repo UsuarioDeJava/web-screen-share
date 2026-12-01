@@ -14,7 +14,8 @@ contextBridge.exposeInMainWorld('desktopSettings', {
     ipcRenderer.on('desktop:gamepad-profiles', listener);
     return () => ipcRenderer.removeListener('desktop:gamepad-profiles', listener);
   },
-  prepareGamepad: () => ipcRenderer.invoke('settings:gamepad-setup'),
+  drivers: () => ipcRenderer.invoke('settings:drivers'),
+  driverAction: (action) => ipcRenderer.invoke('settings:driver-action', String(action || '')),
   saveGamepadProfile: (value) => ipcRenderer.invoke('settings:gamepad-profile-save', value),
   read: () => ipcRenderer.invoke('settings:read'),
   readShortcuts: () => ipcRenderer.invoke('settings:shortcuts-read'),

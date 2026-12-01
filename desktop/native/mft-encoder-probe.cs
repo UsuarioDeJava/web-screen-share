@@ -47,7 +47,7 @@ internal static class MftEncoderProbe {
   private static void Set32(IntPtr a, string key, uint value) { Guid id = new Guid(key); Check(Slot<Set32Fn>(a, 21)(a, ref id, value)); }
   private static void Set64(IntPtr a, string key, ulong value) { Guid id = new Guid(key); Check(Slot<Set64Fn>(a, 22)(a, ref id, value)); }
   private static void SetGuid(IntPtr a, string key, Guid value) { Guid id = new Guid(key); Check(Slot<SetGuidFn>(a, 24)(a, ref id, ref value)); }
-  private static IntPtr VideoType(bool encoded,uint width,uint height) {
+  private static IntPtr VideoType(bool encoded,uint width,uint height,uint profile=66) {
     IntPtr type; Check(MFCreateMediaType(out type));
     try {
       SetGuid(type, "48eba18e-f8c9-4687-bf11-0a74c9f96a8f", new Guid("73646976-0000-0010-8000-00aa00389b71"));
@@ -56,7 +56,7 @@ internal static class MftEncoderProbe {
       Set64(type, "c459a2e8-3d2c-4e44-b132-fee5156c7bb0", ((ulong)60 << 32) | 1);
       Set64(type, "c6376a1e-8d0a-4027-be45-6d9a0ad39bb6", ((ulong)1 << 32) | 1);
       Set32(type, "e2724bb8-e676-4806-b4b2-a8d6efb44ccd", 2);
-      if (encoded) { Set32(type, "20332624-fb0d-4d9e-bd0d-cbf6786c102e", InitialBitRate); Set32(type, "ad76a80b-2d5c-4e0b-b375-64e520137036", 66); }
+      if (encoded) { Set32(type, "20332624-fb0d-4d9e-bd0d-cbf6786c102e", InitialBitRate); Set32(type, "ad76a80b-2d5c-4e0b-b375-64e520137036", profile); }
       IntPtr result = type; type = IntPtr.Zero; return result;
     } finally { if (type != IntPtr.Zero) Marshal.Release(type); }
   }
@@ -71,11 +71,33 @@ internal static class MftEncoderProbe {
     result["interlaceMode"] = UInt32Attribute(type, "e2724bb8-e676-4806-b4b2-a8d6efb44ccd");
     return result;
   }
+  // Modo compatível (o worker liga quando nenhum codificador aceitou o formato de sempre; ex.: o
+  // Quick Sync de Intel antiga): sem o buffer pequeno de controle de taxa e, se o Baseline for
+  // recusado, Main e High sem quadros B (o Chrome decodifica os três; o SDP segue Baseline). Só
+  // por último sem a baixa latência (aí ela é pedida de novo depois do formato).
+  internal static bool Compatible = false;
   private static void Negotiate(IntPtr transform, Dictionary<string, object> entry,uint width,uint height) {
     IntPtr output = IntPtr.Zero, input = IntPtr.Zero, current = IntPtr.Zero;
     try {
-      output = VideoType(true,width,height); input = VideoType(false,width,height);
-      int hr = Slot<SetTypeFn>(transform, 16)(transform, 0, output, 0); entry["setOutputTypeHR"] = hr.ToString("x8"); Check(hr);
+      List<object> attempts = new List<object>();
+      int hr = 0;
+      foreach (bool latency in Compatible ? new bool[] { true, false } : new bool[] { true }) {
+        Dictionary<string, object> latencyStep = null;
+        if (Compatible) { latencyStep = new Dictionary<string, object>(); latencyStep["lowLatency"] = latency; attempts.Add(latencyStep); CodecProbeControls.TrySetLowLatency(transform, latency, latencyStep); }
+        foreach (uint profile in Compatible ? new uint[] { 66, 77, 100 } : new uint[] { 66 }) {
+          Dictionary<string, object> attempt = new Dictionary<string, object>(); attempt["profile"] = profile; attempts.Add(attempt);
+          if (profile != 66) CodecProbeControls.TryNoBFrames(transform, attempt);
+          output = VideoType(true, width, height, profile);
+          hr = Slot<SetTypeFn>(transform, 16)(transform, 0, output, 0); attempt["hr"] = hr.ToString("x8");
+          Marshal.Release(output); output = IntPtr.Zero;
+          if (hr >= 0) break;
+        }
+        if (hr >= 0) break;
+      }
+      entry["setOutputTypeHR"] = hr.ToString("x8");
+      if (Compatible) { entry["compatible"] = true; entry["outputTypeAttempts"] = attempts; }
+      Check(hr);
+      input = VideoType(false,width,height);
       hr = Slot<SetTypeFn>(transform, 15)(transform, 0, input, 0); entry["setInputTypeHR"] = hr.ToString("x8"); Check(hr);
       Check(Slot<CurrentTypeFn>(transform, 18)(transform, 0, out current));
       Dictionary<string, object> outDescription = DescribeType(current);
@@ -137,11 +159,11 @@ internal static class MftEncoderProbe {
                   Dictionary<string, object> controls = new Dictionary<string, object>(); entry["controlsBeforeTypes"] = controls;
                   CodecProbeControls.ApplyOrRead(transform, true, controls);
                 }
-                if(mode=="external-sequence"||mode=="external-sequence-hrd"){
+                if((mode=="external-sequence"||mode=="external-sequence-hrd")&&!Compatible){
                   Dictionary<string,object> controls=new Dictionary<string,object>();entry["lowLatencyBeforeTypes"]=controls;CodecProbeControls.ApplyOrRead(transform,true,controls,false);
                 }
                 if(mode=="external-sequence-hrd"){Dictionary<string,object> hrd=new Dictionary<string,object>();entry["hrdInitial"]=hrd;CodecProbeControls.SetHrdBuffer(transform,50000,hrd);}
-                if(MftTextureEncodeProbe.ApplicationMode){
+                if(MftTextureEncodeProbe.ApplicationMode&&!Compatible){
                   Dictionary<string,object> hrd=new Dictionary<string,object>();entry["applicationHrd"]=hrd;
                   // Codificador que recusa o buffer pedido segue com o dele (não é motivo pra desistir).
                   try{CodecProbeControls.SetHrdBuffer(transform,ApplicationHrdBytes,hrd);hrd["acceptedBeforeTypes"]=true;}
@@ -151,7 +173,9 @@ internal static class MftEncoderProbe {
                 Negotiate(transform, entry,width,height);
                 if(longGop){Dictionary<string,object> gop=new Dictionary<string,object>();entry["gopControl"]=gop;CodecProbeControls.ConfigureGopSize(transform,120,gop,false);}
                 if(mode=="external-sequence"||mode=="external-sequence-hrd"){
-                  Dictionary<string,object> controls=new Dictionary<string,object>();entry["lowLatencyAfterTypes"]=controls;CodecProbeControls.ApplyOrRead(transform,false,controls,false);
+                  Dictionary<string,object> controls=new Dictionary<string,object>();entry["lowLatencyAfterTypes"]=controls;
+                  if(!Compatible)CodecProbeControls.ApplyOrRead(transform,false,controls,false);
+                  else try{CodecProbeControls.ApplyOrRead(transform,true,controls,false);}catch(Exception error){controls["error"]=error.GetType().Name+": "+error.Message;}
                   Dictionary<string,object> rates=CodecProbeControls.ReadRateState(transform);entry["rateStateAfterTypes"]=rates;if(mode=="external-sequence-hrd"){Dictionary<string,object> hrd=(Dictionary<string,object>)rates["hrdBufferBytes"];if(!hrd.ContainsKey("value")||Convert.ToUInt32(hrd["value"])!=50000)throw new InvalidOperationException("HRD buffer changed during type negotiation");}
                   if(MftTextureEncodeProbe.ApplicationMode){Dictionary<string,object> hrd=(Dictionary<string,object>)rates["hrdBufferBytes"];entry["applicationHrdReadbackConfirmed"]=hrd.ContainsKey("value")&&Convert.ToUInt32(hrd["value"])==ApplicationHrdBytes;}
                 }
@@ -205,7 +229,7 @@ internal static class MftEncoderProbe {
       report["conversionRequested"] = probeConversion;
       report["encodeRequested"] = probeEncode;
       report["allChecksPassed"] = allActivated; report["usableCandidateFound"] = encoders.Count > 0 && allActivated;
-      report["scope"] = "Adapter-filtered hardware MFT and D3D11 device. Optional strict controls, synthetic GPU conversion or single-frame DXGI encoding: inspect requested flags, allChecksPassed and each error. No WGC integration, continuous throughput, WebRTC, internal copy count, session capacity, quality or input-to-photon proof.";
+      if (!MftTextureEncodeProbe.ApplicationMode) report["scope"] = "Adapter-filtered hardware MFT and D3D11 device. Optional strict controls, synthetic GPU conversion or single-frame DXGI encoding: inspect requested flags, allChecksPassed and each error. No WGC integration, continuous throughput, WebRTC, internal copy count, session capacity, quality or input-to-photon proof.";
       return report;
     }
     finally {

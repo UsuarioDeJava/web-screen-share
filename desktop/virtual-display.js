@@ -27,10 +27,11 @@ const powershell = () => path.join(process.env.SystemRoot || 'C:\\Windows', 'Sys
 
 // Instala como administrador (um pedido do Windows, "Sim/Não"): o worker cria o aparelho e
 // instala o driver; a resposta vem num arquivo (o processo elevado não tem saída pra cá).
+// Reinstalar (WSS_VD_COMMAND=reinstall): remove o aparelho e instala de novo.
 const INSTALL = `
 $ErrorActionPreference = 'Stop'
 try {
-  try { $p = Start-Process -FilePath $env:WSS_VD_WORKER -ArgumentList @('--vdisplay','install',('"' + $env:WSS_VD_DRIVER + '"'),('"' + $env:WSS_VD_RESULT + '"')) -Verb RunAs -WindowStyle Hidden -Wait -PassThru }
+  try { $p = Start-Process -FilePath $env:WSS_VD_WORKER -ArgumentList @('--vdisplay',$env:WSS_VD_COMMAND,('"' + $env:WSS_VD_DRIVER + '"'),('"' + $env:WSS_VD_RESULT + '"')) -Verb RunAs -WindowStyle Hidden -Wait -PassThru }
   catch { Write-Output 'CANCELLED'; exit 0 }
   Write-Output ('EXIT:' + $p.ExitCode)
 } catch { Write-Output ('FAILED:' + $_.Exception.Message); exit 1 }
@@ -70,14 +71,21 @@ function createVirtualDisplay({ executable = unpacked(path.join(__dirname, 'nati
 
   const status = () => run(['status']);
 
-  async function install() {
+  // Uma instalação por vez: quem pedir no meio (a transmissão, o botão) espera a mesma.
+  let installing = null;
+  function install({ repair = false } = {}) {
+    if (!installing) installing = runInstall(repair).finally(() => { installing = null; });
+    return installing;
+  }
+  async function runInstall(repair) {
     if (fake) {
       await new Promise((r) => setTimeout(r, 300));
-      fakeState.installed = true;
-      return { ok: true };
+      fakeState.installed = true; fakeState.attached = false;
+      log(`Monitor virtual: ${repair ? 'reinstalação' : 'instalação'} (teste)`);
+      return { ok: true, ready: true };
     }
     const result = path.join(os.tmpdir(), `wss-vdisplay-${crypto.randomUUID()}.json`);
-    const env = { ...process.env, WSS_VD_WORKER: executable, WSS_VD_DRIVER: driverDir, WSS_VD_RESULT: result };
+    const env = { ...process.env, WSS_VD_WORKER: executable, WSS_VD_DRIVER: driverDir, WSS_VD_RESULT: result, WSS_VD_COMMAND: repair ? 'reinstall' : 'install' };
     for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
     let stdout = '';
     try {
@@ -90,7 +98,7 @@ function createVirtualDisplay({ executable = unpacked(path.join(__dirname, 'nati
     let answer = null;
     try { answer = JSON.parse(fs.readFileSync(result, 'utf8')); } catch {}
     try { fs.rmSync(result, { force: true }); } catch {}
-    log(`Monitor virtual: instalação ${JSON.stringify(answer || stdout.trim()).slice(0, 600)}`);
+    log(`Monitor virtual: ${repair ? 'reinstalação' : 'instalação'} ${JSON.stringify(answer || stdout.trim()).slice(0, 600)}`);
     if (!answer) throw new Error('A instalação do monitor virtual não respondeu.');
     if (!answer.ok) throw new Error(answer.error || 'O monitor virtual não instalou.');
     if (answer.reboot && !answer.ready) throw new Error('Reinicie o computador pra terminar de instalar o monitor virtual.');

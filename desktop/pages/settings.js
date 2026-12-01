@@ -158,8 +158,8 @@ async function load() {
     return;
   }
   renderShortcuts(value.shortcuts);
-  $('gamepad-client-path').textContent = `Componente para receber gamepads: ${value.gamepadClientPath || 'indisponível'}. Reinicie o aplicativo após configurar o driver e a DLL.`;
   runtime=value;
+  if (!driversLoaded) { driversLoaded = true; refreshDrivers(); }
   if (!initialized || !dirty) {
     $('server').value = value.server || '';
     $('fullscreen').value = value.preferences.fullscreen;
@@ -176,7 +176,6 @@ async function load() {
   $('capture-card').hidden = $('browser-capture-card').hidden = !value.nativeCapture;
   // Os modos "sem bordas" e "vídeo ampliado na janela" só existem no Windows.
   const windows = /^win32/.test(value.environment.platform);
-  $('gamepad-install').hidden = value.environment.platform !== 'win32 x64';
   for (const option of $('fullscreen').options) option.hidden = option.disabled = !windows && option.value !== 'native';
   pendingRestart = value.restartRequired;
   updateSaveActions();
@@ -256,20 +255,85 @@ $('settings-form').addEventListener('submit', async (event) => {
 $('restart').addEventListener('click', async () => {
   try { await api.restart(); } catch (error) { status(error.message, true); }
 });
-$('gamepad-install').addEventListener('click', async () => {
-  const button = $('gamepad-install'), message = $('gamepad-setup-status');
-  button.disabled = true; $('gamepad-setup-restart').hidden = true;
-  message.textContent = 'Preparando componentes oficiais. Confirme o pedido de administrador do Windows, se aparecer, e aguarde.';
-  try {
-    const result = await api.prepareGamepad();
-    message.textContent = result.message;
-    $('gamepad-setup-restart').hidden = !result.restartRequired || result.rebootRequired;
-  } catch (error) { message.textContent = 'Não foi possível preparar o gamepad: ' + error.message; }
-  finally { button.disabled = false; }
+// Drivers (app no Windows): como estão o do gamepad e o do monitor virtual, com instalar,
+// reinstalar e desligar a tela virtual que ficou ligada. Uma ação por vez.
+let driversLoaded = false, driversBusy = false;
+const DRIVER_WORKING = {
+  'gamepad-install': 'Baixando e instalando o driver do gamepad. Confirme o aviso do Windows, se aparecer.',
+  'gamepad-repair': 'Reinstalando o driver do gamepad. Confirme o aviso do Windows, se aparecer.',
+  'virtual-install': 'Instalando o monitor virtual. Confirme o aviso do Windows.',
+  'virtual-repair': 'Reinstalando o monitor virtual. Confirme o aviso do Windows.',
+  'virtual-off': 'Desligando o monitor virtual…',
+};
+function gamepadDriverState(g) {
+  if (g.driver === 'missing') return { tone: 'off', text: 'Não instalado', actions: ['gamepad-install'] };
+  if (g.driver === 'stopped') return { tone: 'bad', text: 'Instalado, mas parado: reinicie o PC ou reinstale', actions: ['gamepad-repair'] };
+  if (g.driver === 'unknown') return { tone: 'warn', text: 'Não deu pra verificar', actions: ['gamepad-install', 'gamepad-repair'] };
+  if (g.dll !== 'ok') return { tone: 'warn', text: 'Falta a ViGEmClient.dll', actions: ['gamepad-install'] };
+  if (g.loaded?.attempted && !g.loaded.available) return { tone: 'warn', text: 'Instalado: reinicie o app pra usar', actions: ['gamepad-repair'], restart: true };
+  return { tone: 'ok', text: 'Pronto', actions: ['gamepad-repair'] };
+}
+function virtualDriverState(v) {
+  if (v.ok === false) return { tone: 'warn', text: 'Não deu pra verificar', actions: ['virtual-repair'] };
+  if (!v.installed) return { tone: 'off', text: 'Não instalado', actions: ['virtual-install'] };
+  if (v.problem) return { tone: 'bad', text: `Com erro no Windows (código ${v.problem})`, actions: ['virtual-repair'] };
+  if (v.started === false || !v.ready) return { tone: 'bad', text: 'Instalado, mas não ligou: reinicie o PC ou reinstale', actions: ['virtual-repair'] };
+  if (v.streaming) return { tone: 'ok', text: 'Em uso na transmissão', actions: [] };
+  if (v.attached) return { tone: 'warn', text: `Ligado (${v.width}×${v.height}) sem transmitir`, actions: ['virtual-off', 'virtual-repair'] };
+  return { tone: 'ok', text: 'Pronto', actions: ['virtual-repair'] };
+}
+function renderDrivers(status) {
+  const rows = { gamepad: status?.gamepad ? gamepadDriverState(status.gamepad) : null, virtual: status?.virtual ? virtualDriverState(status.virtual) : null };
+  $('drivers-card').hidden = !rows.gamepad && !rows.virtual;
+  for (const [name, row] of Object.entries(rows)) {
+    const line = $(`driver-${name}`);
+    line.hidden = !row;
+    if (!row) continue;
+    const state = line.querySelector('.driver-state');
+    state.textContent = row.text; state.dataset.tone = row.tone;
+    for (const button of line.querySelectorAll('[data-driver-action]')) button.hidden = !row.actions.includes(button.dataset.driverAction);
+  }
+  // Onde fica a DLL do gamepad (pra quem quiser conferir), passando o mouse no nome.
+  $('driver-gamepad').querySelector('.driver-info').title = status?.gamepad?.dllPath ? `DLL: ${status.gamepad.dllPath}` : '';
+  if (rows.gamepad?.restart) $('drivers-restart').hidden = false;
+  setDriversBusy(driversBusy);
+}
+function setDriversBusy(busy) {
+  driversBusy = busy;
+  for (const button of document.querySelectorAll('#drivers-card button')) button.disabled = busy && button.id !== 'drivers-restart';
+  $('drivers-card').setAttribute('aria-busy', String(busy));
+}
+async function refreshDrivers() {
+  if (!api.drivers) return;
+  for (const state of document.querySelectorAll('#drivers-card .driver-state')) { state.textContent = 'Verificando…'; state.dataset.tone = 'wait'; }
+  setDriversBusy(true);
+  try { const status = await api.drivers(); setDriversBusy(false); renderDrivers(status); }
+  catch (error) { setDriversBusy(false); $('drivers-status').textContent = 'Não deu pra verificar os drivers: ' + error.message; }
+}
+$('drivers-check').addEventListener('click', () => { $('drivers-status').textContent = ''; refreshDrivers(); });
+$('drivers-restart').addEventListener('click', async () => {
+  try { await api.restart(); } catch (error) { $('drivers-status').textContent = error.message; }
 });
-$('gamepad-setup-restart').addEventListener('click', async () => {
-  try { await api.restart(); } catch (error) { $('gamepad-setup-status').textContent = error.message; }
-});
+for (const button of document.querySelectorAll('[data-driver-action]')) {
+  button.addEventListener('click', async () => {
+    if (driversBusy) return;
+    const action = button.dataset.driverAction;
+    const message = $('drivers-status');
+    message.textContent = DRIVER_WORKING[action] || '';
+    setDriversBusy(true);
+    try {
+      const result = await api.driverAction(action);
+      message.textContent = result.message || 'Pronto.';
+      setDriversBusy(false);
+      renderDrivers(result.status);
+      if (result.restartRequired && !result.rebootRequired) $('drivers-restart').hidden = false;
+    } catch (error) {
+      setDriversBusy(false);
+      message.textContent = 'Não deu: ' + String(error.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+      refreshDrivers();
+    }
+  });
+}
 for (const id of ['search', 'category', 'level', 'direction']) $(id).addEventListener('input', () => renderLog(true));
 $('pause').addEventListener('click', async () => {
   paused = !paused;

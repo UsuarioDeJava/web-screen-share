@@ -21,6 +21,15 @@ const QUALITIES = {
 };
 const DEFAULT_QUALITY = '1080p60';
 
+// O que cada codificador recusou ou aceitou em cada tentativa, numa linha curta (o relatório
+// inteiro passa do limite de uma linha do log).
+function encoderLine(report) {
+  const brief = (e) => (e && typeof e === 'object' ? { name: e.name, out: e.setOutputTypeHR, in: e.setInputTypeHR, tries: e.outputTypeAttempts,
+    profile: e.currentOutputType?.profile, error: e.error } : null);
+  const last = Array.isArray(report.encoder?.encoders) ? report.encoder.encoders.map(brief) : [];
+  return JSON.stringify({ output: report.output, compatible: Boolean(report.compatible), refusals: report.refusals || [], last });
+}
+
 function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAULT_QUALITY, onMonitor = () => {},
   executable = unpacked(path.join(__dirname, 'native/bin/game-capture-worker.exe')),
   hookDir = unpacked(path.join(__dirname, 'native/obs-capture')) }) {
@@ -109,6 +118,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
     child.on('message', async (msg) => {
       if (!msg || typeof msg !== 'object') return;
       // O relatório do worker vai pro log mesmo depois de parar (é o que diz o que aconteceu).
+      if (msg.report && (msg.report.compatible || msg.report.stage === 'encoder')) log(`Captura nativa, ${kind}, codificador: ${encoderLine(msg.report)}`);
       if (msg.report) log(`Captura nativa, ${kind} (${msg.type}): ${JSON.stringify(msg.report).slice(0, 4000)}`);
       if (row.cleaned) return;
       if (msg.type === 'offer') {

@@ -39,7 +39,7 @@ const TOPICS = [
   [/(^|[^a-zà-ÿ])bots?(?![a-zà-ÿ])/i, '160 140 255', ['M12 8V4H8', 'M4 8h16v12H4z', 'M2 14h2M20 14h2M9 13v2M15 13v2']],
   [/chat|mensage/i, '120 200 255', ['M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z']],
   [/jogo|gamepad|controle/i, '255 176 65', ['M6 11h4M8 9v4M15 12h.01M18 10h.01', 'M17.3 5H6.7a4 4 0 0 0-4 3.6C2.6 9.4 2 14.5 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.4-1.4A2 2 0 0 1 9.8 16h4.4a2 2 0 0 1 1.4.6L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.5-.6-6.6-.7-7.4A4 4 0 0 0 17.3 5z']],
-  [/instala|atualiza|versão|release|janela de início/i, '107 160 255', ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5M12 15V3']],
+  [/instala|atualiza|versão|release|janela de início|driver/i, '107 160 255', ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5M12 15V3']],
   [/lista|pessoas|alfinete|painel|fixa/i, '150 170 255', ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8']],
   [/foto|avatar|tema|cor\b|visual|anima|fundo/i, '255 140 90', ['M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-2a2 2 0 0 0-1.5 3.3A2 2 0 0 1 12 22z', 'M7.5 10.5h.01M12 7.5h.01M16.5 10.5h.01']],
   [/tela|transmiss|captura|seletor|prévia|obs\b|repasse/i, '139 123 255', ['M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M8 21h8M12 17v4']],

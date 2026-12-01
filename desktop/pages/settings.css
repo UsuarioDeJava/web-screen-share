@@ -172,3 +172,28 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .pair-devices { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 8px; }
 .pair-devices li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 1px solid #252a3c; border-radius: 10px; background: #0d1120; }
 .pair-devices li span::before { content: '📱 '; }
+/* Drivers: uma linha por driver (ícone, nome, estado e botões); no estreito, os botões descem. */
+.driver-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 10px; }
+.driver { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid #252a3c; border-radius: 12px; background: #0d111c; }
+.driver[hidden] { display: none; }
+.driver-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; background: #1a2033; color: #aeb7ff; }
+.driver-icon svg { width: 20px; height: 20px; }
+.driver-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.driver-info strong { color: #eef0f8; font-size: 14px; }
+.driver-info span { color: #9ca6bf; font-size: 12px; line-height: 1.45; }
+.driver-state { display: inline-flex; align-items: center; gap: 7px; max-width: 230px; color: #9ca6bf; font-size: 12.5px; line-height: 1.35; }
+.driver-state::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.driver-state[data-tone="ok"] { color: #7fe0a8; }
+.driver-state[data-tone="warn"] { color: #f6cd85; }
+.driver-state[data-tone="bad"] { color: #ff9b9b; }
+.driver-state[data-tone="wait"]::before { animation: driver-wait 0.9s ease-in-out infinite alternate; }
+@keyframes driver-wait { from { opacity: 0.2; } }
+.driver-buttons { display: flex; gap: 8px; justify-content: flex-end; }
+.driver-buttons .btn { height: 34px; padding: 0 14px; font-size: 13px; }
+.driver-buttons:not(:has(.btn:not([hidden]))) { display: none; }
+@media (max-width: 760px) {
+  .driver { grid-template-columns: 38px minmax(0, 1fr); row-gap: 10px; }
+  .driver-state { grid-column: 2; max-width: none; }
+  .driver-buttons { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { .driver-state[data-tone="wait"]::before { animation: none; } }

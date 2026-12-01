@@ -536,7 +536,6 @@ function settingsState() {
   return {
     nativeCapture: gameCapture.available(),
     server: config.pendingServer || config.server, activeServer: config.server,
-    gamepadClientPath: path.join(app.getPath('userData'), 'gamepad', process.arch, 'ViGEmClient.dll'),
     preferences: pendingPreferences, active: activePreferences, restartRequired, log: activity.snapshot(), shortcuts: shortcutState(),
     update: { mode: updates.mode, auto: autoUpdateOn() },
     tray: { supported: TRAY_SUPPORTED, on: closeToTrayOn() },
@@ -625,8 +624,10 @@ ipcMain.on('desktop:mobile-send',(event,value)=>{
 // pede de novo, sem abrir o seletor). gamePage: a sala carregada sabe lidar com a captura
 // nativa (servidor novo).
 let nativeChoice=null,nativeFallback=null,gamePage=false;
-// A placa não tem codificador H.264 que aceite: até fechar o app, vai direto pela captura do navegador.
-let nativeNoEncoder=false;
+// A placa não tem codificador H.264 que aceite (nem em 1280x720): por 10 minutos, vai direto pela
+// captura do navegador; depois tenta a nativa de novo (sem precisar reiniciar o app).
+let nativeNoEncoderAt=0;
+const nativeNoEncoder=()=>Boolean(nativeNoEncoderAt)&&Date.now()-nativeNoEncoderAt<10*60000;
 // Monitor virtual ligado pra transmissão (o token da captura): desliga quando ela acaba.
 let virtualToken=null;
 const virtualDisplay=createVirtualDisplay({log:(message)=>log('stream',message,'info'),fakeBounds:()=>screen.getPrimaryDisplay().bounds});
@@ -635,22 +636,99 @@ function stopVirtualDisplay(){
   virtualToken=null;
   virtualDisplay.off().catch((e)=>log('stream',`Monitor virtual: não desligou (${e.message})`,'warn'));
 }
+// Monitor virtual pela captura do navegador (a placa não codifica, ou a captura nativa está
+// desligada): o monitor liga e a tela dele vai pro Chromium. virtualToken 'browser': desliga
+// quando a sala avisar que a transmissão parou (desktop:sharing) ou, se ela nem começar, em 30 s.
+let virtualAudio=false,virtualBrowserTimer=null;
+async function virtualScreenSource(displayId){
+  for(let i=0;i<6;i++){
+    const sources=await desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:0,height:0}});
+    // Uma tela só (testes no Linux: o monitor de mentira liga em cima da principal).
+    const found=sources.find((s)=>String(s.display_id)===String(displayId))||(sources.length===1&&screen.getAllDisplays().length===1?sources[0]:null);
+    if(found)return {id:found.id,name:found.name,display_id:found.display_id};
+    await new Promise((r)=>setTimeout(r,300));
+  }
+  return null;
+}
+function watchVirtualBrowser(){
+  virtualToken='browser';
+  clearTimeout(virtualBrowserTimer);
+  virtualBrowserTimer=setTimeout(()=>{virtualBrowserTimer=null;if(virtualToken==='browser'&&!shareWanted)stopVirtualDisplay();},30000);
+}
+// A captura nativa do monitor virtual não ligou (ex.: a placa não aceitou codificar): ele
+// continua ligado e a sala pede de novo pela captura do navegador, sem abrir o seletor.
+async function virtualViaBrowser(value){
+  const displayId=picked?.virtual?picked.displayId:null;
+  virtualToken='browser';
+  const source=displayId?await virtualScreenSource(displayId).catch(()=>null):null;
+  if(virtualToken!=='browser')return;
+  if(!source){
+    stopVirtualDisplay();
+    toPage('desktop:game-capture',{...value,type:'error',error:'a placa de vídeo não aceitou transmitir o monitor virtual'});
+    return;
+  }
+  log('stream',`Monitor virtual: a captura nativa não ligou (${value.stage||'?'}); indo pela captura do navegador.`,'warn');
+  nativeFallback={choice:{source,kind:'screen',displayId:String(displayId),audio:virtualAudio,windowAudio:false,native:false,gameCapture:false,virtualScreen:true},at:Date.now()};
+  watchVirtualBrowser();
+  toPage('desktop:game-capture',{...value,kind:'screen',virtual:true});
+}
+// Configurações > Drivers: como estão o do gamepad (ViGEmBus) e o do monitor virtual; instalar,
+// reinstalar (pra erros que não aparecem) e desligar a tela virtual que ficou ligada.
+async function driversStatus(){
+  const [gamepad,virtual]=await Promise.all([
+    gamepadSetup.status().catch((e)=>({supported:true,driver:'unknown',dll:'missing',error:e.message})),
+    virtualDisplay.available()?virtualDisplay.status().catch((e)=>({ok:false,error:e.message})):null,
+  ]);
+  return {
+    gamepad:gamepad.supported?{driver:gamepad.driver,dll:gamepad.dll,dllPath:gamepad.dllPath||'',loaded:gamepads.loaded()}:null,
+    virtual:virtual?{...virtual,streaming:Boolean(virtualToken)}:null,
+  };
+}
+async function driverAction(value){
+  const action=String(value||'');
+  if(action==='gamepad-install'||action==='gamepad-repair'){
+    const repair=action==='gamepad-repair';
+    try{
+      const result=await gamepadSetup.prepare({repair});
+      log('system',`Driver do gamepad: ${repair?'reinstalado':'instalado'} (${result.message})`,'info');
+      return {...result,status:await driversStatus()};
+    }catch(e){log('system',`Driver do gamepad: ${repair?'reinstalar':'instalar'} falhou (${e.message})`,'warn');throw e;}
+  }
+  if(!['virtual-install','virtual-repair','virtual-off'].includes(action))throw Error('Ação desconhecida.');
+  if(!virtualDisplay.available())throw Error('O monitor virtual não está disponível neste app.');
+  if(virtualToken)throw Error('Pare a transmissão do monitor virtual antes.');
+  let message;
+  if(action==='virtual-off'){
+    const result=await virtualDisplay.off();
+    if(!result.ok)throw Error(result.error||'O Windows não desligou o monitor virtual.');
+    message='Monitor virtual desligado.';
+  }else{
+    try{await virtualDisplay.install({repair:action==='virtual-repair'});}
+    catch(e){log('stream',`Monitor virtual: ${action==='virtual-repair'?'reinstalar':'instalar'} falhou (${e.message})`,'warn');throw e;}
+    message=action==='virtual-repair'?'Monitor virtual reinstalado.':'Monitor virtual instalado.';
+  }
+  return {message,status:await driversStatus()};
+}
 const gameCapture=require('./game-capture').createGameCapture({
   obs:obsLocal,
   quality:()=>pendingPreferences.captureQuality,
   log:(message)=>log('stream',message,'info'),
   onMonitor:(rect,token)=>followCaptureDisplay(rect,token),
   notify:(value)=>{
-    if(['fallback','ended','error','stopped'].includes(value.type)&&value.token&&value.token===virtualToken)stopVirtualDisplay();
+    // Monitor virtual: o plano B é a captura do navegador do próprio monitor (não marca a placa
+    // como sem codificador: as outras opções continuam no seletor).
+    if(value.type==='fallback'&&value.token&&value.token===virtualToken){virtualViaBrowser(value);return;}
+    if(['ended','error','stopped'].includes(value.type)&&value.token&&value.token===virtualToken)stopVirtualDisplay();
     // Deu certo nesse programa: na próxima, ele já aparece em Jogos (mesmo em janela).
     if(value.type==='live' && nativeChoice?.exePath && !gameList('notGameExes').includes(nativeChoice.exePath.toLowerCase()) && !gameList('gameExes').includes(nativeChoice.exePath.toLowerCase()))rememberGame(nativeChoice.exePath,true);
-    if(value.type==='fallback' && value.stage==='encoder')nativeNoEncoder=true;
+    if(value.type==='fallback' && value.stage==='encoder')nativeNoEncoderAt=Date.now();
     if(value.type==='fallback' && nativeChoice){nativeFallback={choice:nativeChoice,at:Date.now()};log('stream',`Captura nativa não ligou (${value.stage||'?'}): ${value.error||''}. Usando a captura do navegador.`,'warn');}
     if(['fallback','ended','error','stopped'].includes(value.type))nativeChoice=null;
     toPage('desktop:game-capture',value);
   },
 });
-ipcMain.on('desktop:game-capture-ready',(event)=>{if(fromServer(event))gamePage=true;});
+// A sala (re)carregou: uma transmissão pela captura do navegador que estava no ar acabou junto.
+ipcMain.on('desktop:game-capture-ready',(event)=>{if(!fromServer(event))return;gamePage=true;if(virtualToken==='browser')stopVirtualDisplay();});
 ipcMain.on('desktop:game-capture-stop',(event,token)=>{if(fromServer(event))gameCapture.stop(String(token||''));});
 ipcMain.handle('desktop:obs-local',async(event,value)=>{
   if(!fromServer(event))throw Error('Origem não autorizada.');
@@ -765,14 +843,15 @@ function screenLabel(source, displays) {
 }
 
 // Captura de jogo disponível neste seletor (app no Windows, sala do servidor novo, na sala).
-const gameOffered = () => Boolean(picker) && !picker.nativeWindow && gamePage && obsLocal.ready() && !nativeNoEncoder && gameCapture.available();
+const gameOffered = () => Boolean(picker) && !picker.nativeWindow && gamePage && obsLocal.ready() && !nativeNoEncoder() && gameCapture.available();
 // Tela e janela também pela captura nativa: precisa do som do PC sem o app (Windows 10 2004+);
 // o experimental "captura do navegador" volta pro jeito antigo.
 const nativeOffered = () => gameOffered() && windowAudio.supported && !pendingPreferences.browserCapture;
 // "Ativa" (a tela onde está o mouse) com duas telas ou mais; monitor virtual com o driver no app.
 const followOffered = () => nativeOffered() && !picker?.nativeWindow
   && (screen.getAllDisplays().length >= 2 || Boolean(process.env.WSS_FAKE_GAME_CAPTURE && process.env.WSS_FAKE_FOLLOW_RECTS));
-const virtualOffered = () => nativeOffered() && !picker?.nativeWindow && virtualDisplay.available();
+// O monitor virtual vai pela captura nativa e, sem ela, pela do navegador.
+const virtualOffered = () => Boolean(picker) && !picker.nativeWindow && virtualDisplay.available();
 ipcMain.handle('picker:info', () => ({ systemAudio: (SYSTEM_AUDIO || nativeOffered()) && !picker?.nativeWindow, windowAudio: windowAudio.supported && !picker?.nativeWindow,
   overlay: OVERLAY_SUPPORTED, nativeWindow: !!picker?.nativeWindow, gameCapture: gameOffered(), nativeCapture: nativeOffered(),
   virtual: virtualOffered() ? { resolutions: VD_RESOLUTIONS, rates: VD_RATES, mode: cleanVirtualMode(config.virtualMode) || VD_DEFAULT } : null }));
@@ -865,8 +944,10 @@ ipcMain.on('picker:choose', (event, choice) => {
     const virtual = choice.id === 'special:virtual' ? cleanVirtualMode(choice.mode) : null;
     if ((virtual ? !virtualOffered() : !followOffered()) || (choice.id === 'special:virtual' && !virtual)) return;
     if (virtual) { config.virtualMode = virtual; saveConfig(); }
-    picker.finish({ source, kind: 'screen', displayId: null, audio: Boolean(choice.audio), windowAudio: false, gameCapture: false, native: true,
-      follow: !virtual, virtual });
+    // O monitor virtual sem a captura nativa (placa sem codificador, captura do navegador
+    // escolhida) vai pela do navegador: decidido aqui, com o seletor aberto.
+    picker.finish({ source, kind: 'screen', displayId: null, audio: Boolean(choice.audio), windowAudio: false, gameCapture: false,
+      native: virtual ? nativeOffered() : true, follow: !virtual, virtual });
     return;
   }
   const kind = source.id.startsWith('screen:') ? 'screen' : 'window';
@@ -1691,13 +1772,18 @@ ipcMain.handle('desktop:sharing', (event, on) => {
   if (!fromServer(event)) return { overlay: false };
   shareWanted = Boolean(on);
   log('stream', on ? 'Captura local iniciada.' : 'Captura local encerrada.');
+  // Monitor virtual pela captura do navegador: fica ligado enquanto ela durar.
+  if (virtualToken === 'browser') {
+    if (on) { clearTimeout(virtualBrowserTimer); virtualBrowserTimer = null; }
+    else stopVirtualDisplay();
+  }
   if (!on) {
     closeOverlay('share');
     if (obsWanted && !overlay) openObsOverlay();
     return { overlay: false };
   }
   const display = shareDisplay();
-  return { overlay: display ? openOverlay(display, 'share') : false, kind: picked ? picked.kind : null };
+  return { overlay: display ? openOverlay(display, 'share') : false, kind: picked ? picked.kind : null, virtual: Boolean(picked?.virtual) };
 });
 
 // A sua transmissão do OBS entrou no ar (ou saiu): abre/fecha a camada no monitor dele.
@@ -1841,7 +1927,7 @@ if (!app.requestSingleInstanceLock()) {
       // "Ver novidades" (Configurações > Aplicativo): fecha as Configurações e mostra tudo.
       openChangelog: () => { setImmediate(() => { settingsPanel.close(); changelogPanel.open('all'); }); return { ok: true }; },
       readGamepadProfiles, saveGamepadProfile,
-      prepareGamepad: () => gamepadSetup.prepare(),
+      drivers: driversStatus, driverAction,
       getParent: () => mainWindow, getState: settingsState, save: saveSettings, activity, getShortcuts: shortcutState, shortcutAction,
       // A barra de título própria (janela sem bordas) fica de fora do popup.
       getInset: () => (BORDERLESS_FULLSCREEN && mainWindow && !borderlessFullscreen?.active
@@ -1898,9 +1984,35 @@ if (!app.requestSingleInstanceLock()) {
         return;
       }
       const display = resolveCaptureDisplay(choice, screen.getAllDisplays());
-      picked = { kind: choice.kind, displayId: display ? String(display.id) : choice.displayId || null };
+      picked = { kind: choice.kind, displayId: display ? String(display.id) : choice.displayId || null, virtual: choice.virtualScreen === true };
       // Captura nativa (tela, janela, jogo): o app publica sozinho (a sala recebe "started");
       // aqui não sai vídeo. Som: o do programa, ou o do PC menos o app (sem a voz da sala).
+      if (choice.virtual && !choice.native) {
+        // Sem a captura nativa (placa sem codificador, captura do navegador escolhida): liga o
+        // monitor e entrega a tela dele.
+        try {
+          stopVirtualDisplay();
+          virtualToken = 'starting';
+          const monitor = await virtualDisplay.on(choice.virtual, (text) => toPage('desktop:game-capture', { type: 'notice', text }));
+          const target = await displayForRect({ x: monitor.left, y: monitor.top, width: monitor.width, height: monitor.height });
+          if (!target) throw Error('O monitor virtual ligou, mas o Windows não mostrou a tela nova.');
+          const source = await virtualScreenSource(target.id);
+          if (!source) throw Error('O monitor virtual ligou, mas a captura não achou a tela dele.');
+          picked = { kind: 'screen', displayId: String(target.id), virtual: true };
+          watchVirtualBrowser();
+          log('stream', 'Monitor virtual pela captura do navegador.', 'info');
+          const streams = { video: source };
+          if (choice.audio && SYSTEM_AUDIO) streams.audio = 'loopback';
+          windowAudio.stop();
+          callback(streams);
+        } catch (e) {
+          virtualToken = virtualToken || 'starting'; stopVirtualDisplay();
+          log('stream', `Monitor virtual: ${e.message}`, 'warn');
+          toPage('desktop:game-capture', { type: 'notice', text: e.message, ms: 9000 });
+          callback({});
+        }
+        return;
+      }
       if (choice.native && (choice.follow || choice.virtual)) {
         try {
           const busy = obsLocal.session();
@@ -1909,6 +2021,8 @@ if (!app.requestSingleInstanceLock()) {
           let started;
           if (choice.virtual) {
             stopVirtualDisplay();
+            virtualToken = 'starting'; // os drivers não reinstalam no meio
+            virtualAudio = Boolean(choice.audio);
             const monitor = await virtualDisplay.on(choice.virtual, (text) => toPage('desktop:game-capture', { type: 'notice', text }));
             const target = await displayForRect({ x: monitor.left, y: monitor.top, width: monitor.width, height: monitor.height });
             if (!target) throw Error('O monitor virtual ligou, mas o Windows não mostrou a tela nova.');

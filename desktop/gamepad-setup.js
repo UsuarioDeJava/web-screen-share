@@ -20,16 +20,28 @@ async function download(url) {
   if (bytes.length > 32 * 1024 * 1024) throw new Error('Download excede o tamanho esperado.');
   return bytes;
 }
+// Reinstalar (WSS_GAMEPAD_REPAIR=1): o mesmo instalador oficial, mesmo com o driver rodando.
+// Com a mesma versão (1.22.0) instalada, vai com o reparo do Windows Installer (REINSTALL=ALL);
+// com outra, a instalação normal já troca pela nossa (numa atualização, o REINSTALL deixaria o
+// produto novo sem nada instalado).
 const INSTALL = `
 $ErrorActionPreference = 'Stop'
 try {
 $installer = $env:WSS_GAMEPAD_SETUP
+$repair = $env:WSS_GAMEPAD_REPAIR -eq '1'
 if ((Get-AuthenticodeSignature -LiteralPath $installer).Status -ne 'Valid') { throw 'Assinatura digital do driver invalida.' }
 $driver = Get-CimInstance Win32_SystemDriver -Filter "Name='ViGEmBus'"
-if ($driver.State -ne 'Running') {
-  try { $setup = Start-Process -FilePath $installer -ArgumentList '/quiet','/norestart' -Verb RunAs -WindowStyle Hidden -Wait -PassThru }
+if ($repair -or $driver.State -ne 'Running') {
+  $arguments = @('/quiet','/norestart')
+  if ($repair) {
+    $product = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+      Where-Object { $_.DisplayName -like '*ViGEm*Bus*' } | Select-Object -First 1
+    if ($product -and "$($product.DisplayVersion)" -like '1.22.0*') { $arguments += @('REINSTALL=ALL','REINSTALLMODE=vomus') }
+  }
+  try { $setup = Start-Process -FilePath $installer -ArgumentList $arguments -Verb RunAs -WindowStyle Hidden -Wait -PassThru }
   catch { throw 'Instalacao cancelada ou sem permissao de administrador.' }
   if ($setup.ExitCode -in 3010,1641) { Write-Output 'REBOOT'; exit 0 }
+  if ($setup.ExitCode -eq 1638) { throw 'Ja tem outra versao do ViGEmBus instalada (de outro programa). Remova pelo Windows e tente de novo.' }
   if ($setup.ExitCode -ne 0) { throw "Instalador terminou com codigo $($setup.ExitCode)." }
   $driver = Get-CimInstance Win32_SystemDriver -Filter "Name='ViGEmBus'"
   if ($driver.State -ne 'Running') { Write-Output 'REBOOT'; exit 0 }
@@ -37,8 +49,8 @@ if ($driver.State -ne 'Running') {
 Write-Output 'READY'
 } catch { Write-Output ('FAILED:' + $_.Exception.Message); exit 1 }
 `;
-async function installDriver(installer) {
-  const env = { ...process.env, WSS_GAMEPAD_SETUP: installer };
+async function installDriver(installer, { repair = false } = {}) {
+  const env = { ...process.env, WSS_GAMEPAD_SETUP: installer, WSS_GAMEPAD_REPAIR: repair ? '1' : '0' };
   // Um app iniciado pelo PowerShell 7 pode herdar módulos incompatíveis com o 5.1.
   for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
   let stdout;
@@ -52,9 +64,28 @@ async function installDriver(installer) {
   if (!/^(READY|REBOOT)$/m.test(stdout)) throw new Error('O instalador não confirmou o resultado.');
   return { reboot: /^REBOOT$/m.test(stdout) };
 }
-function createGamepadSetup({ directory, platform = process.platform, arch = process.arch, fetchFile = download, install = installDriver, assets = ASSETS } = {}) {
+// O driver ViGEmBus no Windows: running, stopped ou missing (unknown: não deu pra ver).
+const DRIVER_STATE = `$d = Get-CimInstance Win32_SystemDriver -Filter "Name='ViGEmBus'"; if ($d) { $d.State } else { 'MISSING' }`;
+async function readDriverState() {
+  try {
+    const { stdout } = await promisify(execFile)(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(DRIVER_STATE, 'utf16le').toString('base64')], { windowsHide: true, timeout: 20000 });
+    const state = stdout.trim();
+    return state === 'Running' ? 'running' : state === 'MISSING' ? 'missing' : state ? 'stopped' : 'unknown';
+  } catch { return 'unknown'; }
+}
+function createGamepadSetup({ directory, platform = process.platform, arch = process.arch, fetchFile = download, install = installDriver, assets = ASSETS,
+  driverState = readDriverState } = {}) {
   let pending = null;
-  async function prepare() {
+  // Como está: o driver no Windows e a DLL no perfil do app (conferida pelo SHA-256).
+  async function status() {
+    if (platform !== 'win32' || arch !== 'x64') return { supported: false };
+    const dllPath = path.join(directory, arch, 'ViGEmClient.dll');
+    let dll = 'missing';
+    try { dll = crypto.createHash('sha256').update(await fs.readFile(dllPath)).digest('hex') === assets[1].sha256 ? 'ok' : 'different'; } catch {}
+    return { supported: true, driver: await driverState(), dll, dllPath };
+  }
+  async function prepare({ repair = false } = {}) {
     if (platform !== 'win32' || arch !== 'x64') throw new Error('A instalação automática exige Windows x64 (Intel ou AMD).');
     const setupDirectory = path.join(directory, 'setup');
     await fs.mkdir(setupDirectory, { recursive: true });
@@ -66,7 +97,7 @@ function createGamepadSetup({ directory, platform = process.platform, arch = pro
       await fs.writeFile(path.join(setupDirectory, asset.name), bytes);
     }
     for (const [url, name] of LICENSES) await fs.writeFile(path.join(setupDirectory, name), await fetchFile(url));
-    const result = await install(path.join(setupDirectory, assets[0].name));
+    const result = await install(path.join(setupDirectory, assets[0].name), { repair });
     const dll = await fs.readFile(path.join(setupDirectory, assets[1].name));
     const dllDirectory = path.join(directory, arch);
     await fs.mkdir(dllDirectory, { recursive: true });
@@ -74,13 +105,16 @@ function createGamepadSetup({ directory, platform = process.platform, arch = pro
     let previous;
     try { previous = await fs.readFile(destination); } catch {}
     // Uma DLL já carregada não pode ser sobrescrita no Windows.
-    if (!previous?.equals(dll)) await fs.writeFile(destination, dll);
+    if (!previous?.equals(dll)) {
+      try { await fs.writeFile(destination, dll); }
+      catch { throw new Error('A ViGEmClient.dll está em uso: feche e abra o app e tente de novo.'); }
+    }
     return { restartRequired: true, rebootRequired: Boolean(result.reboot), message: result.reboot
       ? 'Componentes preparados. Reinicie o Windows antes de liberar o gamepad.'
       : 'Driver e DLL preparados. Reinicie o aplicativo para habilitar o recebimento de gamepads.' };
   }
-  return { prepare() {
-    if (!pending) pending = prepare().finally(() => { pending = null; });
+  return { status, prepare(options) {
+    if (!pending) pending = prepare(options).finally(() => { pending = null; });
     return pending;
   } };
 }

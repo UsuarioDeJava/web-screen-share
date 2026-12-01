@@ -38,10 +38,13 @@ async function until(check, label, timeout = 12000) {
     delete process.env.WSS_DISABLE_HARDWARE_ACCELERATION;
     delete process.env.WSS_WINDOWED_FULLSCREEN;
     await until(async () => { try { return (await fetch(process.env.WSS_SERVER + '/version')).ok; } catch { return false; } }, 'servidor local');
-    let setupCalls = 0;
+    // Drivers de mentira: o do gamepad (Windows simulado) e o monitor virtual de teste.
+    let setupCalls = 0, repairCalls = 0, gamepadDriver = 'missing';
+    process.env.WSS_FAKE_VDISPLAY = '1';
     require('../gamepad-setup');
     require.cache[require.resolve('../gamepad-setup')].exports = { createGamepadSetup: () => ({
-      prepare: async () => { setupCalls++; await new Promise(r=>setTimeout(r,100)); return {restartRequired:true,rebootRequired:false,message:'Driver e DLL preparados. Reinicie o aplicativo.'}; },
+      status: async () => ({ supported: true, driver: gamepadDriver, dll: gamepadDriver === 'running' ? 'ok' : 'missing', dllPath: 'C:\\teste\\ViGEmClient.dll' }),
+      prepare: async ({ repair = false } = {}) => { setupCalls++; if (repair) repairCalls++; await new Promise(r=>setTimeout(r,100)); gamepadDriver = 'running'; return {restartRequired:true,rebootRequired:false,message:'Driver e DLL preparados. Reinicie o aplicativo.'}; },
     }) };
     require('../main');
     await app.whenReady();
@@ -53,7 +56,8 @@ async function until(check, label, timeout = 12000) {
     await until(() => inRoom('document.getElementById("app").hidden === false'), 'entrada na sala');
     assert.equal(await inRoom('Boolean(document.querySelector(".me #wss-settings-open"))'), true);
     await until(() => inRoom('getComputedStyle(document.querySelector(".sidebar-links")).display === "none"'), 'links consolidados');
-    assert.equal(await inRoom('getComputedStyle(document.getElementById("btn-cursor")).display'), 'none');
+    // O botão antigo do ponteiro saiu da sala (ou fica escondido).
+    assert.equal(await inRoom('(() => { const b = document.getElementById("btn-cursor"); return b ? getComputedStyle(b).display : "none"; })()'), 'none');
     await inRoom('document.getElementById("btn-obs").hidden=false');
     assert.equal(await inRoom('getComputedStyle(document.getElementById("btn-obs")).display'), 'none');
     await inRoom('document.getElementById("wss-settings-open").click()');
@@ -63,12 +67,42 @@ async function until(check, label, timeout = 12000) {
     await until(() => inPanel('document.getElementById("profile-name").textContent === "Teste Perfil"'), 'perfil integrado');
     assert.equal(await inRoom('document.querySelectorAll("dialog[open]").length'), 0);
     console.log('OK: engrenagem ao lado do usuário, links antigos ocultos e perfil na página única.');
-    await inPanel('document.getElementById("tab-settings").click();document.getElementById("gamepad-install").click()');
-    assert.equal(await inPanel('document.getElementById("gamepad-install").disabled'), true);
-    await until(()=>inPanel('document.getElementById("gamepad-setup-status").textContent.includes("Driver e DLL preparados")'), 'preparação pelo IPC');
+    // Drivers: os dois aparecem com o estado; instalar e reinstalar pelo IPC, uma ação por vez.
+    await inPanel('document.getElementById("tab-settings").click()');
+    const driverRow = (name) => inPanel(`(() => { const row = document.getElementById("driver-${name}"); return { hidden: row.hidden,
+      state: row.querySelector(".driver-state").textContent, tone: row.querySelector(".driver-state").dataset.tone,
+      buttons: [...row.querySelectorAll("[data-driver-action]")].filter((b) => !b.hidden).map((b) => b.textContent) }; })()`);
+    await until(async () => (await driverRow('gamepad')).state === 'Não instalado' && (await driverRow('virtual')).state === 'Não instalado', 'estado dos drivers');
+    assert.equal(await inPanel('document.getElementById("drivers-card").hidden'), false);
+    assert.deepEqual((await driverRow('gamepad')).buttons, ['Instalar']);
+    assert.deepEqual((await driverRow('virtual')).buttons, ['Instalar']);
+    if (outputPath) {
+      fs.mkdirSync(outputPath, { recursive: true });
+      await inPanel('document.getElementById("drivers-card").scrollIntoView({block:"center"}); new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+      fs.writeFileSync(path.join(outputPath, 'drivers-before.png'), (await panel.webContents.capturePage()).toPNG());
+    }
+    await inPanel('document.querySelector("#driver-gamepad [data-driver-action=gamepad-install]").click()');
+    assert.equal(await inPanel('document.querySelector("#driver-virtual [data-driver-action=virtual-install]").disabled'), true);
+    await until(()=>inPanel('document.getElementById("drivers-status").textContent.includes("Driver e DLL preparados")'), 'instalar o gamepad pelo IPC');
     assert.equal(setupCalls, 1);
-    assert.equal(await inPanel('document.getElementById("gamepad-setup-restart").hidden'), false);
-    console.log('OK: botão de preparar driver/DLL usa IPC nativo e oferece reiniciar, com instalação simulada.');
+    assert.equal(await inPanel('document.getElementById("drivers-restart").hidden'), false);
+    // A DLL é carregada uma vez por sessão: se a sala já tinha pedido (e no Linux não carrega), pede pra reiniciar.
+    assert.ok(['Pronto', 'Instalado: reinicie o app pra usar'].includes((await driverRow('gamepad')).state), JSON.stringify(await driverRow('gamepad')));
+    assert.deepEqual((await driverRow('gamepad')).buttons, ['Reinstalar']);
+    await inPanel('document.querySelector("#driver-gamepad [data-driver-action=gamepad-repair]").click()');
+    await until(async () => repairCalls === 1 && await inPanel('document.getElementById("drivers-card").getAttribute("aria-busy") === "false"'), 'reinstalar o gamepad');
+    await inPanel('document.querySelector("#driver-virtual [data-driver-action=virtual-install]").click()');
+    await until(async () => (await driverRow('virtual')).state === 'Pronto', 'instalar o monitor virtual');
+    assert.equal((await driverRow('virtual')).tone, 'ok');
+    assert.deepEqual((await driverRow('virtual')).buttons, ['Reinstalar']);
+    assert.match(await inPanel('document.getElementById("drivers-status").textContent'), /Monitor virtual instalado/);
+    await inPanel('document.querySelector("#driver-virtual [data-driver-action=virtual-repair]").click()');
+    await until(()=>inPanel('document.getElementById("drivers-status").textContent.includes("Monitor virtual reinstalado")'), 'reinstalar o monitor virtual');
+    if (outputPath) {
+      await inPanel('document.getElementById("drivers-card").scrollIntoView({block:"center"}); new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+      fs.writeFileSync(path.join(outputPath, 'drivers-after.png'), (await panel.webContents.capturePage()).toPNG());
+    }
+    console.log('OK: Drivers mostra o estado do gamepad e do monitor virtual, instala e reinstala pelo IPC e oferece reiniciar.');
 
 
     await inPanel('window.desktopSettings.roomAction({type:"color",color:"#12ab34"})');
@@ -175,11 +209,12 @@ async function until(check, label, timeout = 12000) {
     if(outputPath){await inPanel('document.querySelector(".gpad-view").scrollIntoView({block:"start"});new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');fs.writeFileSync(path.join(outputPath,'gamepad-quick.png'),(await panel.webContents.capturePage()).toPNG());}
     assert.deepEqual(await inPanel('window.qaRumble.filter(x=>x.params)[1].params'),{duration:1000,startDelay:0,strongMagnitude:0,weakMagnitude:0.5});
     if (outputPath) {
-      panel.setSize(640, 820);
+      // O popup acompanha o tamanho da janela da sala.
+      room.setSize(640, 820); await new Promise((r) => setTimeout(r, 400));
       await inPanel('document.querySelector(".gpad-view").scrollIntoView({block:"start"});new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
       assert.equal(await inPanel('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true);
       fs.writeFileSync(path.join(outputPath, 'gamepad-narrow.png'), (await panel.webContents.capturePage()).toPNG());
-      panel.setSize(1050, 1100);
+      room.setSize(1050, 1100); await new Promise((r) => setTimeout(r, 400));
       await inPanel('document.querySelector(".gpad-view").scrollIntoView({block:"start"});new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
       fs.writeFileSync(path.join(outputPath, 'gamepad-complete.png'), (await panel.webContents.capturePage()).toPNG());
     }
@@ -203,7 +238,7 @@ async function until(check, label, timeout = 12000) {
     await until(() => inPanel('!document.getElementById("obs-monitor").disabled'), 'monitores disponíveis');
     const monitors = await inPanel('window.desktopSettings.readRoom("obs")');
     assert.ok(monitors.displays.length > 0);
-    assert.equal(await inRoom('document.getElementById("obs-dialog").open'), false);
+    assert.equal(await inRoom('Boolean(document.getElementById("obs-dialog")?.open)'), false);
     const selectDisplay = async (value) => {
       await inPanel(`document.getElementById("obs-monitor").value=${JSON.stringify(value)};document.getElementById("obs-monitor").dispatchEvent(new Event("change"));`);
       await until(async () => (await inPanel('window.desktopSettings.readRoom("obs")')).obsDisplay === value, 'monitor persistido');

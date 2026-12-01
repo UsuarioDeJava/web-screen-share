@@ -111,8 +111,11 @@ internal static class GameCaptureWorker {
       // Saída: o tamanho da fonte, cabendo em máx (pares). O codificador vai na placa padrão. Na
       // "Ativa", o tamanho é o da maior tela (as outras cabem nele sem esticar).
       uint baseWidth = layout != null ? layout.ReferenceWidth : inputWidth, baseHeight = layout != null ? layout.ReferenceHeight : inputHeight;
-      double scale = Math.Min(1.0, Math.Min(maxWidth / (double)baseWidth, maxHeight / (double)baseHeight));
-      uint outWidth = (uint)Math.Max(320, ((int)Math.Round(baseWidth * scale)) & ~1), outHeight = (uint)Math.Max(180, ((int)Math.Round(baseHeight * scale)) & ~1);
+      uint outWidth, outHeight;
+      OutputSize(baseWidth, baseHeight, maxWidth, maxHeight, false, out outWidth, out outHeight);
+      bool compatibleTried = false, smallerTried = false;
+      List<object> refusals = new List<object>();
+      MftEncoderProbe.Compatible = false;
       report["output"] = new Dictionary<string, object> { { "width", outWidth }, { "height", outHeight }, { "fps", fps }, { "initialBitRate", bitRate } };
       MftTextureEncodeProbe.ApplicationMode = true;
       MftTextureEncodeProbe.AnyOutputSize = true;
@@ -131,7 +134,7 @@ internal static class GameCaptureWorker {
       report["adapter"] = adapter;
 
       using (EventWaitHandle stop = EventWaitHandle.OpenExisting(stopName)) {
-        for (int attempt = 0; attempt < 2; attempt++) {
+        for (int attempt = 0; attempt < 4; attempt++) {
           bool drain = false; NativeFramePipe pipe = null; ICaptureSource capture = null; HookException sourceError = null;
           GpuConversionProbe.InputWidth = inputWidth; GpuConversionProbe.InputHeight = inputHeight;
           GpuConversionProbe.InputFormat = hook != null ? hook.Format : WgcCaptureSource.Format;
@@ -168,6 +171,26 @@ internal static class GameCaptureWorker {
             Console.Error.WriteLine(json.Serialize(report));
             return sourceError.Stage == "resized" ? ExitResized : sourceError.Stage == "exit" ? 0 : capture == null ? ExitHookFailed : 1;
           }
+          // Nenhum codificador aceitou: tenta de novo no modo compatível (ver MftEncoderProbe) e,
+          // por último, também em até 1280x720 com a largura em múltiplo de 16, antes de desistir
+          // da captura nativa. Cada tentativa fica no relatório.
+          if (capture == null) refusals.Add(Refusal(MftEncoderProbe.Compatible ? "compatible" : "normal", outWidth, outHeight, encoderReport));
+          if (capture == null && !compatibleTried) {
+            compatibleTried = true; MftEncoderProbe.Compatible = true;
+            report["refusals"] = refusals; report["compatible"] = true;
+            continue;
+          }
+          if (capture == null && !smallerTried) {
+            uint smallWidth, smallHeight;
+            OutputSize(baseWidth, baseHeight, 1280, 720, true, out smallWidth, out smallHeight);
+            if (smallWidth != outWidth || smallHeight != outHeight) {
+              smallerTried = true;
+              report["refusedOutput"] = outWidth + "x" + outHeight;
+              outWidth = smallWidth; outHeight = smallHeight;
+              report["output"] = new Dictionary<string, object> { { "width", outWidth }, { "height", outHeight }, { "fps", fps }, { "initialBitRate", bitRate }, { "smaller", true } };
+              continue;
+            }
+          }
           if (capture == null) { report["stage"] = "encoder"; throw new InvalidOperationException("nenhum codificador H.264 da placa aceitou"); }
           break;
         }
@@ -181,6 +204,29 @@ internal static class GameCaptureWorker {
       try { Console.Error.WriteLine(json.Serialize(report)); } catch { Console.Error.WriteLine("{\"error\":\"report\"}"); }
       return 1;
     } finally { if (hook != null) hook.Dispose(); }
+  }
+
+  // O essencial de uma tentativa recusada (o relatório inteiro do codificador não cabe no log).
+  private static Dictionary<string, object> Refusal(string mode, uint width, uint height, Dictionary<string, object> encoderReport) {
+    List<object> brief = new List<object>();
+    object encoders;
+    if (encoderReport != null && encoderReport.TryGetValue("encoders", out encoders) && encoders is List<object>)
+      foreach (object item in (List<object>)encoders) {
+        Dictionary<string, object> e = item as Dictionary<string, object>;
+        if (e == null) continue;
+        Dictionary<string, object> one = new Dictionary<string, object>();
+        foreach (string key in new[] { "name", "setOutputTypeHR", "setInputTypeHR", "outputTypeAttempts", "error" }) { object value; if (e.TryGetValue(key, out value)) one[key] = value; }
+        brief.Add(one);
+      }
+    return new Dictionary<string, object> { { "mode", mode }, { "output", width + "x" + height }, { "encoders", brief } };
+  }
+
+  // O tamanho da transmissão: a fonte cabendo em máx, pares (align16: largura em múltiplo de 16,
+  // que alguns codificadores exigem; a imagem fica até 15 pixels mais estreita, sem se notar).
+  private static void OutputSize(uint width, uint height, int maxWidth, int maxHeight, bool align16, out uint outWidth, out uint outHeight) {
+    double scale = Math.Min(1.0, Math.Min(maxWidth / (double)width, maxHeight / (double)height));
+    outWidth = (uint)Math.Max(320, ((int)Math.Round(width * scale)) & (align16 ? ~15 : ~1));
+    outHeight = (uint)Math.Max(180, ((int)Math.Round(height * scale)) & ~1);
   }
 
   private static int CaptureFailure(Dictionary<string, object> report, JavaScriptSerializer json, ObsGameHook hook, HookException error) {

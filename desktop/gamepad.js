@@ -156,6 +156,8 @@ function createGamepads({ directory, platform = process.platform, load = loadVig
   timer?.unref();
   return {
     status() { const available = init(); return { available, reason: error, max: 4, feedback: available && Boolean(api.subscribeFeedback) }; },
+    // Sem carregar nada: se o app já tentou carregar a DLL nesta sessão e como foi.
+    loaded() { return { attempted, available: Boolean(client), reason: error }; },
     update, remove, expire, flushFeedback,
     neutralize,
     retain(ids) { for (const id of targets.keys()) if (!ids.has(id)) remove(id); },

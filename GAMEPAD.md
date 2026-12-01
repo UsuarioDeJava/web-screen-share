@@ -128,13 +128,15 @@ que o PC consiga receber um controle virtual.
 
 ### Preparação pelo aplicativo (Windows x64)
 
-Em **Configurações → Ponteiro e controle → Meu gamepad**, clique em
-**Instalar driver e DLL do gamepad**. O aplicativo baixa o instalador oficial
+Em **Configurações → Aplicativo → Drivers**, a linha **Gamepad** mostra se o driver e a DLL
+estão funcionando. Clique em **Instalar**. O aplicativo baixa o instalador oficial
 ViGEmBus 1.22.0 e a DLL x64 de uma revisão fixa do repositório ViGEm.NET do fabricante,
 confere SHA256 e valida a assinatura do instalador. Se o driver não estiver ativo,
 o Windows solicita administrador para instalá-lo. O app continua como usuário normal.
 A DLL é preparada no perfil nativo, e as licenças são guardadas com os downloads.
 Internet é necessária nesse fluxo; uma falha ou cancelamento permite tentar novamente.
+**Reinstalar** roda o mesmo instalador oficial de novo (com a mesma versão instalada, pelo
+reparo do Windows Installer), pra erros que não aparecem no estado.
 
 Depois, clique em **Reiniciar aplicativo**. Se o instalador pedir reinicialização
 do Windows, reinicie o PC. A seção **Controle remoto** deve mostrar **Gamepad virtual
@@ -159,8 +161,8 @@ O script de empacotamento exige o portátil `1.5.0-gamepad-test` já compilado.
 ### Preparação manual
 
 Use os componentes do projeto oficial [ViGEmBus](https://github.com/nefarius/ViGEmBus)
-e do SDK, respeitando as respectivas licenças. Copie a DLL para o caminho exibido em
-**Meu gamepad**, no perfil nativo do aplicativo:
+e do SDK, respeitando as respectivas licenças. Copie a DLL para o caminho exibido
+passando o mouse em **Gamepad**, em **Drivers**, no perfil nativo do aplicativo:
 
 ```text
 <userData>/gamepad/<arquitetura>/ViGEmClient.dll

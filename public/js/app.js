@@ -161,6 +161,9 @@
   // assistir": sobra espaço pras outras. Fica lembrado; a transmissão segue igual.
   let selfPreviewHidden = false;
   try { selfPreviewHidden = localStorage.getItem('wss-self-preview') === 'off'; } catch {}
+  // Monitor virtual pela captura do navegador (app): a prévia fica sempre ligada, como na nativa.
+  let localVirtual = false;
+  const selfHiddenNow = () => selfPreviewHidden && !localVirtual;
   let uptimeTicker;
   const outgoing = new Map(); // viewerId -> { pc, sid, quality, pending }
   const streams = new Map(); // broadcasterId -> estado do tile de quem está transmitindo
@@ -1260,7 +1263,7 @@
       const tiles = entry.streamIds.map((id) => streams.get(id)).filter(Boolean);
       const watched = tiles.find((s) => s.watching);
       const unwatched = tiles.filter((s) => !s.watching);
-      const selfHidden = u.id === myId && Boolean(localStream) && selfPreviewHidden;
+      const selfHidden = u.id === myId && Boolean(localStream) && selfHiddenNow();
       const resume = () => (u.id === myId ? setSelfPreview(true) : unwatched.forEach(resumeWatching));
       if (unwatched.length || selfHidden) {
         const btn = el('button', 'watch-btn');
@@ -1556,7 +1559,7 @@
     if ([...streams.values()].some((s) => !s.watching && !s.mine)) {
       emptyTitle.textContent = 'Você não está assistindo nenhuma transmissão';
       emptyHint.textContent = 'Tem transmissão no ar: abra a lista de pessoas e clique em Assistir.';
-    } else if ((localStream && selfPreviewHidden) || [...streams.values()].some((s) => s.mine)) {
+    } else if ((localStream && selfHiddenNow()) || [...streams.values()].some((s) => s.mine)) {
       const obs = [...streams.values()].some((s) => s.mine && !users.get(s.id)?.source);
       emptyTitle.textContent = obs && !localStream ? 'A sua transmissão do OBS está no ar' : 'A sua transmissão está no ar';
       emptyHint.textContent = 'Pra ver, clique em Assistir ao lado do seu nome, na lista da sala.';
@@ -1705,19 +1708,21 @@
       btnClose.addEventListener('click', () => setSelfPreview(false));
       tools.append(btnClose);
       base.media.append(tools);
-      selfTile = { ...base, viewers, overlayTag };
+      selfTile = { ...base, viewers, overlayTag, btnClose };
       base.video.addEventListener('resize', () => captureMonitor?.refresh());
       // Quem transmite também pode apontar na própria tela, pra quem está assistindo.
       enableMarkup(base, () => me && me.id);
-      base.tile.hidden = selfPreviewHidden;
+      base.tile.hidden = selfHiddenNow();
       gridInner.prepend(base.tile);
       layoutGrid();
       renderUptimes();
     }
-    if (selfTile.tile.hidden !== selfPreviewHidden) { selfTile.tile.hidden = selfPreviewHidden; layoutGrid(); }
-    if (selfPreviewHidden) {
+    const hidden = selfHiddenNow();
+    selfTile.btnClose.hidden = localVirtual;
+    if (selfTile.tile.hidden !== hidden) { selfTile.tile.hidden = hidden; layoutGrid(); }
+    if (hidden) {
       selfTile.video.pause(); selfTile.video.srcObject = null;
-    } else if (captureOptions.preview) {
+    } else if (captureOptions.preview || localVirtual) {
       if (selfTile.video.srcObject !== localStream) { selfTile.video.srcObject = localStream; selfTile.video.play().catch(() => {}); }
       selfTile.video.hidden = false;
       setStatus(selfTile, captureState?.muted ? 'Captura temporariamente pausada; aguardando a fonte.' : '');
@@ -2035,6 +2040,7 @@
     for (const id of [...outgoing.keys()]) closeOutgoing(id);
     localStream.getTracks().forEach((t) => t.stop());
     localStream = null;
+    localVirtual = false;
     activeCapture = null;
     shareStartedAt = null;
     stopDesktopOverlay();
@@ -5302,6 +5308,8 @@
     if (!desktop) return;
     desktop.sharing(true).then((result) => {
       desktopOverlay = Boolean(result && result.overlay) && Boolean(localStream || localGame?.live);
+      const virtual = Boolean(result && result.virtual) && Boolean(localStream);
+      if (virtual !== localVirtual) { localVirtual = virtual; renderUsers(); }
       renderSelfTile();
       checkControlTargets();
     }).catch(() => {});

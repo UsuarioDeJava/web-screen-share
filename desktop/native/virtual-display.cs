@@ -16,6 +16,7 @@ using System.Web.Script.Serialization;
 //   --vdisplay off                            desliga
 //   --vdisplay install <pasta do driver> <arquivo de resposta>    (como administrador)
 //   --vdisplay uninstall <arquivo de resposta>                    (como administrador)
+//   --vdisplay reinstall <pasta do driver> <arquivo de resposta>  (como administrador: remove e instala)
 // O driver só lê as configurações quando carrega: as resoluções comuns vão todas no arquivo na
 // hora de instalar (C:\VirtualDisplayDriver\vdd_settings.xml).
 internal static class VirtualDisplay {
@@ -76,10 +77,11 @@ internal static class VirtualDisplay {
       else if (command == "off" && args.Length == 2) result = Off();
       else if (command == "install" && args.Length == 4) { result = Install(args[2]); File.WriteAllText(args[3], json.Serialize(result)); }
       else if (command == "uninstall" && args.Length == 3) { result = Uninstall(); File.WriteAllText(args[2], json.Serialize(result)); }
+      else if (command == "reinstall" && args.Length == 4) { result = Reinstall(args[2]); File.WriteAllText(args[3], json.Serialize(result)); }
       else throw new ArgumentException("invalid vdisplay invocation");
     } catch (Exception error) {
       result = new Dictionary<string, object> { { "ok", false }, { "error", error.Message } };
-      if (command == "install" && args.Length == 4) try { File.WriteAllText(args[3], json.Serialize(result)); } catch { }
+      if ((command == "install" || command == "reinstall") && args.Length == 4) try { File.WriteAllText(args[3], json.Serialize(result)); } catch { }
       if (command == "uninstall" && args.Length == 3) try { File.WriteAllText(args[2], json.Serialize(result)); } catch { }
     }
     Console.WriteLine(json.Serialize(result));
@@ -317,5 +319,17 @@ internal static class VirtualDisplay {
       } finally { SetupDiDestroyDeviceInfoList(set); }
     }
     return new Dictionary<string, object> { { "ok", true }, { "removed", removed } };
+  }
+
+  // Reinstalar (pra erros que não dá pra ver daqui): remove o aparelho, espera sumir e instala de novo.
+  internal static Dictionary<string, object> Reinstall(string folder) {
+    foreach (string file in new[] { "MttVDD.inf", "MttVDD.dll", "mttvdd.cat" })
+      if (!File.Exists(Path.Combine(folder, file))) throw new FileNotFoundException("Falta o arquivo do driver: " + file);
+    Dictionary<string, object> removed = Uninstall();
+    for (int i = 0; i < 50 && (FindDevice() != 0 || FindSource().HasValue); i++) Thread.Sleep(100);
+    Dictionary<string, object> r = Install(folder);
+    r["removed"] = removed["removed"];
+    r["reinstalled"] = true;
+    return r;
   }
 }
