@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -276,12 +277,25 @@ internal static class VirtualDisplay {
       }
     }
     r["reboot"] = reboot;
-    // Espera a tela aparecer e desliga da área de trabalho (só liga ao transmitir).
+    // Espera a tela aparecer e desliga da área de trabalho (só liga ao transmitir). O Windows liga
+    // a tela nova sozinho um instante depois de ela aparecer: desliga toda vez que ele ligar, até
+    // ficar 4 s quieto.
     DisplayDevice? source = null;
     for (int i = 0; i < 100 && !(source = FindSource()).HasValue; i++) Thread.Sleep(100);
     r["ready"] = source.HasValue;
-    if (source.HasValue && (source.Value.state & Attached) != 0 && (source.Value.state & Primary) == 0) {
-      try { r["detached"] = (bool)Off()["ok"]; } catch (Exception error) { r["detachError"] = error.Message; }
+    if (source.HasValue) {
+      Stopwatch watch = Stopwatch.StartNew();
+      long quietSince = 0; int detaches = 0;
+      while (watch.ElapsedMilliseconds < 12000) {
+        DisplayDevice? now = FindSource();
+        bool on = now.HasValue && (now.Value.state & Attached) != 0 && (now.Value.state & Primary) == 0;
+        if (on) {
+          try { Off(); detaches++; } catch (Exception error) { r["detachError"] = error.Message; break; }
+          quietSince = watch.ElapsedMilliseconds;
+        } else if (watch.ElapsedMilliseconds - quietSince >= 4000) break;
+        Thread.Sleep(150);
+      }
+      r["detaches"] = detaches;
     }
     Dictionary<string, object> now = Status();
     foreach (KeyValuePair<string, object> pair in now) if (pair.Key != "ok") r[pair.Key] = pair.Value;
