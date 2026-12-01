@@ -14,7 +14,7 @@ window.WssGamepadClient = {
     const presetRow = make('div'); presetRow.className = 'gamepad-profile-controls';
     const presetLabel = make('label', 'Preset do controle'); const presetSelect = make('select'); presetSelect.disabled = true; presetSelect.className = 'gamepad-preset'; presetSelect.setAttribute('aria-label', 'Preset do controle');
     for (const item of model.presets) { const option = make('option', item.name); option.value = item.id; presetSelect.append(option); } presetLabel.append(presetSelect);
-    const presetHint = make('p', 'Xbox e PlayStation aplicam o mapeamento padrão e seus símbolos. GameSir / personalizado permite combinar botões extras com os comandos do controle virtual.'); presetHint.className = 'dialog-sub';
+    const presetHint = make('p', 'Personalizado permite associar botões extras aos comandos do controle virtual.'); presetHint.className = 'dialog-sub';
     presetRow.append(presetLabel, presetHint);
     const status = make('p', 'Conecte o gamepad e pressione um botão para detectá-lo.'); status.className = 'dialog-sub';
     const feedback = make('p'); feedback.className = 'gamepad-feedback'; feedback.setAttribute('role', 'status');
@@ -99,7 +99,7 @@ window.WssGamepadClient = {
       extras.hidden = !pad || p.preset !== 'custom'; extraBindings.replaceChildren(); extraReadings.replaceChildren(); rawExtraNodes.length = 0;
       if (extras.hidden) return;
       layoutSelect.value = p.layout;
-      extraInfo.textContent = `O app detectou ${pad.buttons.length} botões físicos. Use Detectar botão para descobrir o índice da tecla desejada. Em controles padrão, as entradas adicionais começam em B17; em outros modos, a ordem pode variar. Se uma tecla traseira só repetir outro botão no firmware, ela precisa ser configurada no software do fabricante.`;
+      extraInfo.textContent = `${pad.buttons.length} botões detectados. Use Detectar botão para encontrar o índice de uma tecla.`;
       const labels = model.labelsFor(p);
       for (let i = 0; i < Math.min(64, pad.buttons.length); i++) { const chip = make('span', `B${i}: 0.00`); chip.className = 'gpad-extra-chip'; extraReadings.append(chip); rawExtraNodes.push({ chip, index: i }); }
       if (!rawExtraNodes.length) extraReadings.append(make('p', 'Nenhum botão extra independente detectado neste modo de conexão.'));

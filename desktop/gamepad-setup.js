@@ -41,7 +41,7 @@ if ($repair -or $driver.State -ne 'Running') {
   try { $setup = Start-Process -FilePath $installer -ArgumentList $arguments -Verb RunAs -WindowStyle Hidden -Wait -PassThru }
   catch { throw 'Instalacao cancelada ou sem permissao de administrador.' }
   if ($setup.ExitCode -in 3010,1641) { Write-Output 'REBOOT'; exit 0 }
-  if ($setup.ExitCode -eq 1638) { throw 'Ja tem outra versao do ViGEmBus instalada (de outro programa). Remova pelo Windows e tente de novo.' }
+  if ($setup.ExitCode -eq 1638) { throw 'Outra versao do ViGEmBus ja esta instalada. Remova pelo Windows e tente de novo.' }
   if ($setup.ExitCode -ne 0) { throw "Instalador terminou com codigo $($setup.ExitCode)." }
   $driver = Get-CimInstance Win32_SystemDriver -Filter "Name='ViGEmBus'"
   if ($driver.State -ne 'Running') { Write-Output 'REBOOT'; exit 0 }
@@ -110,8 +110,8 @@ function createGamepadSetup({ directory, platform = process.platform, arch = pro
       catch { throw new Error('A ViGEmClient.dll está em uso: feche e abra o app e tente de novo.'); }
     }
     return { restartRequired: true, rebootRequired: Boolean(result.reboot), message: result.reboot
-      ? 'Componentes preparados. Reinicie o Windows antes de liberar o gamepad.'
-      : 'Driver e DLL preparados. Reinicie o aplicativo para habilitar o recebimento de gamepads.' };
+      ? 'Driver instalado. Reinicie o Windows para usar.'
+      : 'Driver instalado. Reinicie o app para usar.' };
   }
   return { status, prepare(options) {
     if (!pending) pending = prepare(options).finally(() => { pending = null; });

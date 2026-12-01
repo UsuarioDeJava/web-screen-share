@@ -973,7 +973,7 @@
     const preview = el('div', 'wfx-ed-preview');
     preview.tabIndex = 0;
     // Igual a uma transmissão: clique e rodinha, e com o Alt o ping e o pincel.
-    const hint = el('div', 'wfx-ed-hint', 'Teste como numa transmissão: clique · rodinha · Alt + clique: ping · Alt + arrastar: pincel (+ Shift: flecha)');
+    const hint = el('div', 'wfx-ed-hint', 'Clique, role, Alt + clique para ping, Alt + arrastar para desenhar');
     const board = document.createElementNS(SVG_NS, 'svg');
     board.setAttribute('class', 'wfx-ed-board');
     board.setAttribute('viewBox', '0 0 1 1');
@@ -1129,7 +1129,7 @@
       demo('click');
     });
     const customSide = el('div', 'wfx-ed-custom-side');
-    customSide.append(el('p', 'wfx-ed-note', 'PNG, GIF (animado também), .cur ou .ani do Windows. Clique na imagem pra marcar onde fica a ponta.'));
+    customSide.append(el('p', 'wfx-ed-note', 'PNG, GIF, .cur ou .ani. Clique na imagem para marcar a ponta.'));
     const customBtns = el('div', 'wfx-ed-chips');
     const btnSkinFile = el('button', 'wfx-ed-chip', 'Enviar imagem…');
     btnSkinFile.type = 'button';

@@ -93,8 +93,8 @@
     const card = el('div', 'admin-card');
     card.append(el('h2', null, 'Criar conta'));
     card.append(el('p', 'admin-hint', owner
-      ? 'Só o nick e uma senha provisória: no primeiro acesso a pessoa troca por uma dela. Não pode repetir nick.'
-      : 'Só o nick e uma senha provisória: no primeiro acesso a pessoa troca por uma dela. Não pode repetir nick. Contas com administração, só o dono do servidor cria.'));
+      ? 'Nick e senha provisória. A pessoa cria a própria senha no primeiro acesso.'
+      : 'Nick e senha provisória. A pessoa cria a própria senha no primeiro acesso. Só o dono do servidor cria contas de administração.'));
     const row = el('div', 'admin-create');
     const nick = input({ placeholder: 'Nick', maxLength: 24, autocomplete: 'off' });
     nick.setAttribute('aria-label', 'Nick da conta nova');
@@ -105,7 +105,7 @@
     const adminLabel = el('label', 'admin-check');
     const adminBox = input({ type: 'checkbox' });
     adminBox.className = '';
-    adminLabel.append(adminBox, el('span', null, 'Conta com administração (também abre este painel)'));
+    adminLabel.append(adminBox, el('span', null, 'Administração'));
     adminLabel.hidden = !owner;
     const create = button('Criar conta', 'btn btn-primary admin-create-btn');
     const msg = el('p', 'admin-msg');
@@ -116,7 +116,7 @@
       const res = await ask('account-create', { nick: nick.value, password, admin: owner && adminBox.checked });
       create.disabled = false;
       if (res.error) { message(msg, res.error); return; }
-      message(msg, `Conta de ${res.account.nick} criada. Senha provisória: ${password} (passe pra pessoa; no primeiro acesso ela troca).`, true);
+      message(msg, `Conta de ${res.account.nick} criada. Senha provisória: ${password}`, true);
       nick.value = '';
       pass.value = '';
       adminBox.checked = false;
@@ -189,7 +189,7 @@
             const res = await ask('account-update', { id: a.id, password });
             if (res.error) { message(out, res.error); return; }
             editor.hidden = true;
-            message(listMsg, `Senha provisória de ${a.nick}: ${password} (no próximo acesso a pessoa troca; quem estava conectado com ela saiu).`, true);
+            message(listMsg, `Nova senha provisória de ${a.nick}: ${password}`, true);
             view.refresh();
           });
           box.append(field, save, cancel, out);
@@ -229,7 +229,7 @@
   function buildBots(panel, view) {
     const card = el('div', 'admin-card');
     card.append(el('h2', null, 'Criar bot'));
-    card.append(el('p', 'admin-hint', 'Um bot entra na sala com um token: fala no chat, toca na voz, transmite e mostra o que está tocando. Veja o BOTS.md.'));
+    card.append(el('p', 'admin-hint', 'Bots entram na sala com um token para usar o chat, a voz e transmitir.'));
     const row = el('div', 'admin-create admin-create-bot');
     const name = input({ placeholder: 'Nome do bot', maxLength: 24, autocomplete: 'off' });
     name.setAttribute('aria-label', 'Nome do bot novo');
@@ -247,7 +247,7 @@
       const copy = button('Copiar', 'btn btn-small', async () => {
         try { await navigator.clipboard.writeText(token); copy.textContent = 'Copiado'; } catch { copy.textContent = 'Selecione e copie'; }
       });
-      tokenBox.append(el('p', 'admin-hint', `Token do ${bot.name} (não aparece de novo):`), code, copy);
+      tokenBox.append(el('p', 'admin-hint', `Token de ${bot.name}. Ele não será exibido novamente.`), code, copy);
       tokenBox.hidden = false;
     }
     create.addEventListener('click', async () => {
@@ -309,7 +309,7 @@
           editor.hidden = false;
         }));
         tools.append(button('Gerar outro token', 'btn btn-small', async () => {
-          if (!window.confirm(`Gerar outro token pro ${b.name}? O de agora para de valer (e o bot sai da sala).`)) return;
+          if (!window.confirm(`Gerar um novo token para ${b.name}? O atual deixa de valer e o bot sai da sala.`)) return;
           const res = await ask('bot-token', { id: b.id });
           if (res.error) { message(listMsg, res.error); return; }
           showToken(res.bot, res.token);
@@ -390,7 +390,7 @@
           ...(roomRow.hidden ? {} : { room: roomPick.value || null }) });
         save.disabled = false;
         if (res.error) { message(out, res.error); return; }
-        done(res.bot.name !== b.name ? `Agora é ${res.bot.name} (ele reconecta na sala).` : `Perfil do ${res.bot.name} salvo.`);
+        done(res.bot.name !== b.name ? `Renomeado para ${res.bot.name}.` : `Perfil do ${res.bot.name} salvo.`);
       });
       field.addEventListener('keydown', (e) => { if (e.key === 'Enter') save.click(); });
       const cancel = button('Fechar', 'btn btn-small', () => { editing.delete(b.id); box.hidden = true; });
@@ -431,8 +431,8 @@
     const card = el('div', 'admin-card');
     card.append(el('h2', null, 'Online agora'));
     card.append(el('p', 'admin-hint', me
-      ? 'Desconectar tira a pessoa da sala agora (ela pode entrar de novo com a conta; pra não entrar mais, dê uma senha nova ou apague a conta).'
-      : 'Desconectar tira a pessoa da sala agora (ela pode entrar de novo com o nick).'));
+      ? 'Desconectar tira a pessoa da sala. Para impedir que volte, troque a senha ou apague a conta.'
+      : 'Desconectar tira a pessoa da sala.'));
     const list = el('ul', 'admin-list');
     const msg = el('p', 'admin-msg');
     msg.setAttribute('role', 'status');
@@ -494,7 +494,7 @@
   function buildRooms(panel, view) {
     const card = el('div', 'admin-card');
     card.append(el('h2', null, 'Criar sala'));
-    card.append(el('p', 'admin-hint', 'Cada sala tem as próprias transmissões, voz e chat. Quem entra no servidor cai na primeira da lista.'));
+    card.append(el('p', 'admin-hint', 'Cada sala tem transmissões, voz e chat próprios. Quem entra começa na primeira da lista.'));
     const row = el('div', 'admin-create admin-create-bot');
     const name = input({ placeholder: 'Nome da sala', maxLength: 32, autocomplete: 'off' });
     name.setAttribute('aria-label', 'Nome da sala nova');
@@ -682,7 +682,7 @@
       tempRooms.checked = s.tempRooms !== false;
       obs.checked = s.obs;
       obs.disabled = !state.server.obs;
-      obsHint.textContent = state.server.obs ? 'Desligando, ninguém começa a transmitir pelo OBS (quem já está no ar continua até parar).' : 'Este servidor não está com o OBS configurado (o MediaMTX vem na imagem Docker).';
+      obsHint.textContent = state.server.obs ? 'Desligado, ninguém inicia novas transmissões pelo OBS.' : 'O OBS não está configurado neste servidor.';
       maxUsers.value = String(s.maxUsers);
       chatHistory.value = String(s.chatHistory);
     };

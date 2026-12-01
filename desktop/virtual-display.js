@@ -94,7 +94,7 @@ function createVirtualDisplay({ executable = unpacked(path.join(__dirname, 'nati
     } catch (error) {
       throw new Error(error.stdout?.match(/FAILED:(.+)/)?.[1]?.trim() || 'O Windows não concluiu a instalação do monitor virtual.');
     }
-    if (/^CANCELLED$/m.test(stdout)) throw new Error('Instalação do monitor virtual cancelada (precisa do "Sim" do Windows).');
+    if (/^CANCELLED$/m.test(stdout)) throw new Error('Instalação do monitor virtual cancelada.');
     let answer = null;
     try { answer = JSON.parse(fs.readFileSync(result, 'utf8')); } catch {}
     try { fs.rmSync(result, { force: true }); } catch {}
@@ -110,7 +110,7 @@ function createVirtualDisplay({ executable = unpacked(path.join(__dirname, 'nati
     const wanted = cleanMode(mode) || DEFAULT_MODE;
     let now = await status();
     if (!now.installed || !now.ready) {
-      say('Instalando o monitor virtual: confirme no aviso do Windows (só desta vez).');
+      say('Instalando o monitor virtual. Confirme o aviso do Windows.');
       await install();
       now = await status();
       if (!now.ready) throw new Error('O monitor virtual foi instalado, mas não ligou. Reinicie o computador e tente de novo.');
