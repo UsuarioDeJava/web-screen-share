@@ -971,14 +971,29 @@ function followCaptureDisplay(rect, token) {
   if (!display) return;
   if (picked) picked.displayId = String(display.id);
   log('stream', `Captura Ativa: foi pra tela ${display.id} (${rect.width}×${rect.height})`, 'info');
-  if (overlay && !overlay.isDestroyed() && overlay.displayId !== display.id) {
-    const inputDisplay = snapshotInputDisplay(display);
+  if (overlay && !overlay.isDestroyed()) {
+    // O vídeo tem a proporção da maior tela: uma tela de outra proporção chega com faixas
+    // pretas. A camada (marcações e controle remoto) cobre a mesma área do vídeo, faixas inclusive.
+    const inputDisplay = snapshotInputDisplay({ id: display.id, bounds: followBounds(display) });
     if (!inputDisplay) return;
     overlay.displayId = inputDisplay.id;
     overlay.inputDisplay = inputDisplay;
     overlay.setBounds(inputDisplay.bounds);
   }
   toPage('desktop:game-capture', { type: 'display', token, displayId: String(display.id) });
+}
+
+// A área da captura "Ativa" pra uma tela: a tela, aumentada pra proporção do vídeo (a da
+// maior tela, em pixels de verdade), centralizada.
+function followBounds(display) {
+  const b = display.bounds;
+  const physical = (d) => d.size.width * d.scaleFactor * d.size.height * d.scaleFactor;
+  const reference = screen.getAllDisplays().reduce((best, d) => (physical(d) > physical(best) ? d : best), display);
+  const out = reference.size.width / reference.size.height, own = b.width / b.height;
+  if (Math.abs(own - out) < 0.01) return { ...b };
+  if (own < out) { const width = Math.round(b.height * out); return { x: Math.round(b.x - (width - b.width) / 2), y: b.y, width, height: b.height }; }
+  const height = Math.round(b.width / out);
+  return { x: b.x, y: Math.round(b.y - (height - b.height) / 2), width: b.width, height };
 }
 
 function openOverlay(display, owner) {
