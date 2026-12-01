@@ -43,6 +43,8 @@
     pointer: '<path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z"/>',
     pointerOff: '<path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z"/><path d="m2 2 20 20"/>',
     mouse: '<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>',
+    room: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    hourglass: '<path d="M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
     gamepad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.59C2.6 9.42 2 14.46 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.41-1.41A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.54-.6-6.58-.68-7.26A4 4 0 0 0 17.32 5z"/>',
     broadcast: '<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/>',
   };
@@ -498,8 +500,9 @@
       sharing: next.sharing === 'admins' ? 'admins' : 'all',
       control: next.control !== false,
     };
+    if (typeof next.tempRooms === 'boolean') { tempRoomsAllowed = next.tempRooms; renderRooms(); }
     $('login-title').textContent = roomSettings.roomName || 'Web Screen Share';
-    $('room-name').textContent = roomSettings.roomName || 'Sala';
+    $('room-name').textContent = roomSettings.roomName || 'Web Screen Share';
     $('login-notice').textContent = roomSettings.notice;
     $('login-notice').hidden = !roomSettings.notice;
     if (typeof next.obs === 'boolean') btnObs.hidden = !next.obs;
@@ -699,7 +702,8 @@
   });
 
   function join() {
-    socket.emit('join', { name: wantedName, clientId, look:myLookSettings, hue: myColor ? hexHue(myColor) : myHue, color: myColor, style: Fx.isDefault(myStyle) ? null : myStyle }, (res) => {
+    socket.emit('join', { name: wantedName, clientId, look:myLookSettings, hue: myColor ? hexHue(myColor) : myHue, color: myColor, style: Fx.isDefault(myStyle) ? null : myStyle,
+      room: currentRoom?.id || savedRoom() }, (res) => {
       if (!res || res.error) {
         wantedName = null;
         setAutoJoin(false);
@@ -734,6 +738,7 @@
       updateBanner.hidden = !res.version || res.version === pageVersion;
       users.clear();
       for (const u of res.users) users.set(u.id, u);
+      applyRoom(res.room, res.rooms);
       indexProfiles();
       sendDesktopIdentity();
       // Reconexão no meio de uma transmissão: continua transmitindo.
@@ -832,6 +837,7 @@
     socket.emit('leave');
     wantedName = null;
     leaveRoomLocally();
+    currentRoom = null;
     showLogin();
   });
 
@@ -908,6 +914,290 @@
     closeOutgoing(id);
     renderUsers();
   });
+
+  // ---------- salas ----------
+  // Cada sala tem as próprias pessoas, transmissões, voz e chat. A lista mostra todas; a
+  // sua abre com a lista completa. Trocar de sala leva junto a sua transmissão e a voz.
+  let currentRoom = null; // { id, name, temp }
+  let roomList = []; // [{ id, name, temp, live, members: [...] }]
+  let tempRoomsAllowed = true;
+  const roomsEl = $('rooms');
+  const roomNewForm = $('room-new');
+  const roomNewName = $('room-new-name');
+  const btnRoomNew = $('btn-room-new');
+  const roomTitle = $('room-title');
+  const savedRoom = () => { try { return localStorage.getItem('wss-room') || null; } catch { return null; } };
+  function applyRoom(room, list) {
+    if (room && typeof room.id === 'string') {
+      currentRoom = { id: room.id, name: String(room.name || ''), temp: room.temp === true };
+      try { localStorage.setItem('wss-room', currentRoom.id); } catch {}
+    }
+    if (Array.isArray(list)) roomList = list;
+    renderRooms();
+  }
+  socket.on('rooms:list', (list) => {
+    if (!me || !Array.isArray(list)) return;
+    roomList = list;
+    const mine = list.find((r) => r.id === currentRoom?.id);
+    if (mine && mine.name !== currentRoom.name) currentRoom.name = mine.name; // renomeada
+    renderRooms();
+  });
+
+  // Mudou de sala (você trocou, criou uma, a administração levou ou a sala foi apagada):
+  // quem não está na nova some sem aviso, quem está aparece, e a voz entra de novo.
+  socket.on('room:moved', (snap) => {
+    if (!me || !snap || !snap.room || !Array.isArray(snap.users)) return;
+    quietUntil = Date.now() + 3000;
+    const next = new Set(snap.users.map((u) => u.id));
+    for (const [id, u] of [...users]) {
+      if (id === me.id || next.has(id)) continue;
+      if (u.kind === 'obs' && u.ownerId === me.id) continue; // as suas transmissões vêm junto
+      signalQueue.remove(id);
+      closeVoicePeer(id);
+      users.delete(id);
+      if (u.kind !== 'obs') releaseAltStrokes(u.name);
+      clearPeerCursors((key) => key.endsWith(`|${id}`));
+      removeStreamTile(id, { ended: true });
+      closeOutgoing(id);
+    }
+    for (const u of snap.users) users.set(u.id, u);
+    const self = users.get(me.id);
+    if (self && localStream) self.sharing = true;
+    applyRoom(snap.room, snap.rooms);
+    indexProfiles();
+    if (voice.joined && self) {
+      self.voice = voiceState();
+      socket.emit('voice:join', voiceState());
+      for (const u of users.values()) {
+        if (u.id === me.id || !u.voice) continue;
+        if (u.voice.path) connectPathVoice(u.id);
+        else if (shouldOffer(u.id)) connectVoice(u.id);
+      }
+    }
+    for (const u of users.values()) if (u.sharing && u.id !== me.id) addStreamTile(u);
+    loadChat(snap.chat || []);
+    window.WssMobileHost?.chatReset?.();
+    const name = currentRoom.name;
+    if (snap.how === 'created') chatNote(`Sala ${name} criada: chame a galera.`);
+    else if (snap.how === 'removed') { chatNote(`A sala em que você estava foi apagada. Você está na ${name}.`); showToast(`Você foi pra sala ${name}.`); }
+    else if (snap.how === 'admin') showToast(`A administração levou você pra sala ${name}.`);
+    sounds.play('join');
+    renderAll();
+  });
+
+  function switchRoom(id) {
+    if (!me || !id || id === currentRoom?.id) return;
+    socket.emit('room:switch', { room: id }, (res) => {
+      if (res && res.error) showToast(res.error);
+    });
+  }
+  function openRoomForm(open) {
+    roomNewForm.hidden = !open;
+    if (!open) return;
+    roomNewName.value = me ? `Sala do ${me.name}`.slice(0, 32) : '';
+    roomsEl.scrollTop = roomsEl.scrollHeight;
+    roomNewName.focus();
+    roomNewName.select();
+  }
+  btnRoomNew.addEventListener('click', () => openRoomForm(roomNewForm.hidden));
+  roomNewName.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); openRoomForm(false); } });
+  roomNewForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = roomNewName.value.trim();
+    if (!name) { roomNewName.focus(); return; }
+    const button = roomNewForm.querySelector('button');
+    button.disabled = true;
+    socket.emit('room:create', { name }, (res) => {
+      button.disabled = false;
+      if (res && res.error) { showToast(res.error); return; }
+      openRoomForm(false);
+    });
+  });
+
+  // A bolinha pequena de quem está em outra sala (só o que a lista das salas traz).
+  function memberFace(m) {
+    const face = el('span', 'avatar avatar-xs');
+    const tone = toneOf(m.name, m);
+    face.textContent = m.avatar ? '' : [...m.name][0] || '?';
+    face.style.setProperty('--avatar', avatarFill(tone));
+    face.style.setProperty('--avatar-ink', inkFor(tone));
+    if (typeof m.avatar === 'string' && AVATAR_PATH.test(m.avatar)) { face.style.backgroundImage = `url("${m.avatar}")`; face.classList.add('has-photo'); }
+    return face;
+  }
+  function roomHead(r, current) {
+    const head = el('button', current ? 'room-head is-current' : 'room-head');
+    head.type = 'button';
+    if (!current) {
+      head.title = `Entrar na sala ${r.name}`;
+      head.addEventListener('click', () => switchRoom(r.id));
+    } else {
+      // No celular a lista vira a faixa de cima: a sala atual abre o menu das salas.
+      head.addEventListener('click', () => { if (!desktopLayout.matches) openRoomMenu(head); });
+    }
+    const mark = icon(r.temp ? 'hourglass' : 'room');
+    mark.classList.add('room-icon');
+    if (r.temp) {
+      mark.classList.add('is-temp');
+      mark.dataset.tip = 'Temporária';
+      mark.dataset.tipSub = 'Some quando todo mundo sair';
+      mark.setAttribute('aria-label', 'Sala temporária');
+      mark.setAttribute('role', 'img');
+    }
+    head.append(mark, el('span', 'room-name-text', r.name));
+    if (r.live) {
+      const live = el('span', 'room-live', String(r.live));
+      live.title = r.live === 1 ? '1 transmissão ao vivo' : `${r.live} transmissões ao vivo`;
+      head.append(live);
+    }
+    if (current) {
+      userCountEl.hidden = false;
+      head.append(userCountEl);
+    } else if (r.members.length) head.append(el('span', 'room-count', String(r.members.length)));
+    return head;
+  }
+  function renderRooms() {
+    if (!roomsEl) return;
+    btnRoomNew.hidden = !me || !tempRoomsAllowed;
+    if (!tempRoomsAllowed && !roomNewForm.hidden) openRoomForm(false);
+    roomTitle.replaceChildren();
+    roomTitle.disabled = !currentRoom;
+    if (currentRoom) {
+      if (currentRoom.temp) {
+        const mark = icon('hourglass');
+        mark.classList.add('room-icon', 'is-temp');
+        mark.dataset.tip = 'Temporária';
+        mark.dataset.tipSub = 'Some quando todo mundo sair';
+        roomTitle.append(mark);
+      }
+      roomTitle.append(el('span', 'room-title-text', currentRoom.name), icon('chevronDown'));
+      document.title = `${currentRoom.name} · ${roomSettings.roomName || 'Web Screen Share'}`;
+    } else roomTitle.textContent = 'Transmissões';
+    const list = roomList.length ? roomList : currentRoom ? [{ ...currentRoom, members: [], live: 0 }] : [];
+    const blocks = list.map((r) => {
+      const current = r.id === currentRoom?.id;
+      const block = el('section', current ? 'room is-current' : 'room');
+      block.dataset.room = r.id;
+      block.append(roomHead(r, current));
+      if (current) block.append(userListEl);
+      else if (r.members.length) {
+        const ul = el('ul', 'room-members');
+        for (const m of r.members) {
+          const li = el('li', 'room-member');
+          li.append(memberFace(m), el('span', 'room-member-name', m.name));
+          if (m.bot) li.append(el('span', 'tag tag-bot', 'BOT'));
+          if (m.live) { const dot = el('span', 'room-member-live'); dot.title = 'Ao vivo'; li.append(dot); }
+          if (m.voice) { const v = icon(m.voice.deafened ? 'headphonesOff' : m.voice.muted ? 'micOff' : 'headphones'); v.classList.add('room-member-voice'); v.title = 'Na voz'; li.append(v); }
+          li.title = `Entrar na sala ${r.name}`;
+          li.addEventListener('click', () => switchRoom(r.id));
+          ul.append(li);
+        }
+        block.append(ul);
+      }
+      return block;
+    });
+    // O formulário de sala nova fica no fim; a lista da sala atual é sempre o mesmo nó.
+    roomsEl.replaceChildren(...blocks, roomNewForm);
+    if (!currentRoom) roomsEl.append(userListEl);
+    if (!roomMenu.hidden) fillRoomMenu();
+  }
+
+  // O menu das salas (o nome da sala em cima; no celular, também a sala na faixa): entra
+  // em outra ou cria uma temporária.
+  const roomMenu = el('div', 'room-menu');
+  roomMenu.hidden = true;
+  roomMenu.setAttribute('role', 'menu');
+  document.body.append(roomMenu);
+  let roomMenuAnchor = null;
+  function fillRoomMenu() {
+    const items = (roomList.length ? roomList : currentRoom ? [{ ...currentRoom, members: [], live: 0 }] : []).map((r) => {
+      const item = el('button', r.id === currentRoom?.id ? 'room-menu-item is-current' : 'room-menu-item');
+      item.type = 'button';
+      item.setAttribute('role', 'menuitemradio');
+      item.setAttribute('aria-checked', String(r.id === currentRoom?.id));
+      const mark = icon(r.temp ? 'hourglass' : 'room');
+      mark.classList.add('room-icon');
+      if (r.temp) mark.classList.add('is-temp');
+      item.append(mark, el('span', 'room-name-text', r.name));
+      if (r.temp) item.append(el('span', 'room-menu-temp', 'temporária'));
+      if (r.live) item.append(el('span', 'room-live', String(r.live)));
+      item.append(el('span', 'room-count', String(r.members.length)));
+      item.addEventListener('click', () => { closeRoomMenu(); switchRoom(r.id); });
+      return item;
+    });
+    roomMenu.replaceChildren(...items);
+    if (tempRoomsAllowed) {
+      const form = el('form', 'room-menu-new');
+      const name = el('input');
+      name.maxLength = 32;
+      name.autocomplete = 'off';
+      name.placeholder = 'Nova sala temporária';
+      name.setAttribute('aria-label', 'Nome da sala nova');
+      const go = el('button', 'btn btn-primary', 'Criar');
+      go.type = 'submit';
+      form.append(name, go);
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!name.value.trim()) { name.focus(); return; }
+        go.disabled = true;
+        socket.emit('room:create', { name: name.value.trim() }, (res) => {
+          go.disabled = false;
+          if (res && res.error) { showToast(res.error); return; }
+          closeRoomMenu();
+        });
+      });
+      roomMenu.append(form);
+    }
+  }
+  function placeRoomMenu() {
+    if (!roomMenuAnchor) return;
+    const r = roomMenuAnchor.getBoundingClientRect();
+    const width = roomMenu.offsetWidth;
+    roomMenu.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, r.left))}px`;
+    roomMenu.style.top = `${r.bottom + 6}px`;
+  }
+  function openRoomMenu(anchor) {
+    if (!me) return;
+    if (!roomMenu.hidden && roomMenuAnchor === anchor) { closeRoomMenu(); return; }
+    roomMenuAnchor = anchor;
+    fillRoomMenu();
+    roomMenu.hidden = false;
+    anchor.setAttribute('aria-expanded', 'true');
+    placeRoomMenu();
+  }
+  function closeRoomMenu() {
+    if (roomMenu.hidden) return;
+    roomMenu.hidden = true;
+    roomMenuAnchor?.setAttribute('aria-expanded', 'false');
+    roomMenuAnchor = null;
+  }
+  roomTitle.addEventListener('click', () => openRoomMenu(roomTitle));
+  document.addEventListener('pointerdown', (e) => {
+    if (!roomMenu.hidden && !roomMenu.contains(e.target) && !roomMenuAnchor?.contains(e.target)) closeRoomMenu();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !roomMenu.hidden) { e.stopPropagation(); closeRoomMenu(); } }, true);
+  window.addEventListener('resize', () => { if (!roomMenu.hidden) placeRoomMenu(); });
+
+  // O balãozinho dos ícones das salas (ex.: "Temporária"): fica por cima de tudo, fora
+  // da lista (que corta o que passa da borda).
+  const tipEl = el('div', 'float-tip');
+  tipEl.hidden = true;
+  document.body.append(tipEl);
+  function showTip(target) {
+    tipEl.replaceChildren(el('b', null, target.dataset.tip));
+    if (target.dataset.tipSub) tipEl.append(el('span', null, target.dataset.tipSub));
+    tipEl.hidden = false;
+    const r = target.getBoundingClientRect(), t = tipEl.getBoundingClientRect();
+    const left = Math.min(window.innerWidth - t.width - 8, Math.max(8, r.left + r.width / 2 - t.width / 2));
+    const above = r.top - t.height - 8;
+    tipEl.style.left = `${left}px`;
+    tipEl.style.top = `${above >= 8 ? above : r.bottom + 8}px`;
+  }
+  document.addEventListener('pointerover', (e) => {
+    const target = e.target.closest && e.target.closest('[data-tip]');
+    if (target) showTip(target);
+    else if (!tipEl.hidden) tipEl.hidden = true;
+  });
+  document.addEventListener('scroll', () => { tipEl.hidden = true; }, true);
 
   // ---------- renderização ----------
 

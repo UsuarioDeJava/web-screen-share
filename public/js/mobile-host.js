@@ -301,6 +301,11 @@
       bridge.room(Boolean(on));
       if (!on) { phoneStarted = new Set(); }
     },
+    // Trocou de sala: o celular recebe o chat da sala nova.
+    chatReset() {
+      if (!host || !clients.size) return;
+      broadcast({ type: 'chat', history: host.chat() });
+    },
     changed() {
       if (!host || !clients.size || stateTimer) return;
       stateTimer = setTimeout(sendState, 150);

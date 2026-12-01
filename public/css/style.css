@@ -2255,3 +2255,208 @@ kbd {
 /* Mouse preso: o seu cursor espelhado (e a bolinha) não fica parado no meio da tela. */
 .tile.mouse-locked .my-badge,
 .tile.mouse-locked .edge-cursor { display: none !important; }
+
+/* ---------- salas ---------- */
+/* A lista das salas ocupa o lugar da lista de pessoas: a sala em que você está abre com
+   a lista completa; as outras, com quem está nelas (clicar entra). */
+.rooms {
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+}
+.rooms .user-list { flex: none; padding: 0 0 6px; overflow: visible; }
+.room + .room { margin-top: 2px; }
+.room-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: calc(8px * var(--radius-scale));
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  text-align: left;
+}
+button.room-head { cursor: pointer; transition: background 0.12s, color 0.12s; }
+button.room-head:hover { background: rgb(var(--ink-rgb) / 0.06); color: var(--text); }
+button.room-head:focus-visible { outline: 2px solid rgb(var(--accent-rgb) / 0.7); outline-offset: -2px; }
+.room-head.is-current { color: var(--text); }
+.room-icon { width: 16px; height: 16px; flex: none; opacity: 0.75; }
+.room-icon.is-temp { color: rgb(var(--accent-2-rgb)); opacity: 1; cursor: help; }
+.room-head.is-current .room-icon:not(.is-temp) { color: rgb(var(--accent-rgb)); opacity: 1; }
+.room-name-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-count { flex: none; color: var(--faint); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.room-count[hidden] { display: none; }
+.room-live {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px 1px 5px;
+  border-radius: 999px;
+  background: rgb(var(--live-rgb) / 0.14);
+  color: var(--live-text);
+  font-size: 10.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.room-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--live); }
+.room-members { margin: 0 0 4px; padding: 0 0 0 24px; list-style: none; }
+.room-member {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 3px 6px;
+  border-radius: calc(6px * var(--radius-scale));
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.room-member:hover { background: rgb(var(--ink-rgb) / 0.05); color: var(--text); }
+.room-member-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar.avatar-xs { width: 20px; height: 20px; font-size: 10px; }
+.avatar.avatar-xs.has-photo { background-size: cover; background-position: center; }
+.room-member-live { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 2px rgb(var(--live-rgb) / 0.2); }
+.room-member-voice { flex: none; width: 13px; height: 13px; margin-left: auto; opacity: 0.65; }
+.room-member .tag { flex: none; }
+.room-new { display: flex; gap: 6px; padding: 8px 4px 4px; }
+.room-new[hidden] { display: none; }
+.room-new input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid rgb(var(--ink-rgb) / 0.14);
+  border-radius: calc(8px * var(--radius-scale));
+  background: rgb(var(--ink-rgb) / 0.05);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.room-new input:focus { outline: none; border-color: rgb(var(--accent-rgb) / 0.8); }
+.sidebar-section .room-new-btn { width: 24px; height: 24px; margin: -4px 0 -4px auto; color: var(--muted); }
+.sidebar-section .room-new-btn .icon { width: 15px; height: 15px; }
+.sidebar-section .room-new-btn:hover { color: var(--text); }
+.room-title-wrap { display: flex; min-width: 0; margin: 0; font: inherit; }
+.room-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0 -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: calc(8px * var(--radius-scale));
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.room-title:hover:not(:disabled), .room-title[aria-expanded="true"] { background: rgb(var(--ink-rgb) / 0.07); }
+.room-title:disabled { cursor: default; }
+.room-title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-title .room-icon { width: 17px; height: 17px; }
+.room-title > .icon:last-child { width: 14px; height: 14px; opacity: 0.55; }
+.room-menu {
+  position: fixed;
+  z-index: 2500;
+  display: grid;
+  gap: 2px;
+  width: min(300px, calc(100vw - 16px));
+  max-height: min(420px, calc(100vh - 80px));
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid rgb(var(--ink-rgb) / 0.12);
+  border-radius: calc(12px * var(--radius-scale));
+  background: rgb(var(--surface-rgb) / 0.97);
+  backdrop-filter: var(--blur);
+  box-shadow: 0 16px 40px -14px rgb(var(--shade-rgb) / 0.9);
+  animation: pop-in 0.14s ease-out;
+}
+.room-menu[hidden] { display: none; }
+.room-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: calc(8px * var(--radius-scale));
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.room-menu-item:hover { background: rgb(var(--ink-rgb) / 0.07); color: var(--text); }
+.room-menu-item.is-current { background: rgb(var(--accent-rgb) / 0.14); color: var(--text); }
+.room-menu-temp { color: rgb(var(--accent-2-rgb)); font-size: 11px; font-weight: 600; }
+.room-menu-new { display: flex; gap: 6px; margin-top: 4px; padding: 6px 4px 2px; border-top: 1px solid rgb(var(--ink-rgb) / 0.08); }
+.room-menu-new input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid rgb(var(--ink-rgb) / 0.14);
+  border-radius: calc(8px * var(--radius-scale));
+  background: rgb(var(--ink-rgb) / 0.05);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.room-menu-new input:focus { outline: none; border-color: rgb(var(--accent-rgb) / 0.8); }
+.room-menu-new .btn { flex: none; padding: 6px 12px; font-size: 13px; }
+
+/* Celular: a lista vira a faixa de cima. Ali só a sala atual (um chip que abre o menu das
+   salas) e as pessoas dela. */
+@media (max-width: 760px) {
+  .rooms { display: flex; align-items: center; flex: 1; min-width: 0; padding: 0 0 0 8px; overflow: hidden; }
+  .rooms .room:not(.is-current), .rooms .room-new { display: none; }
+  .rooms .room.is-current { display: flex; align-items: center; min-width: 0; flex: 1; }
+  .rooms .room-head.is-current {
+    flex: none;
+    width: auto;
+    max-width: 40vw;
+    min-height: 30px;
+    padding: 4px 10px;
+    border: 1px solid rgb(var(--accent-rgb) / 0.4);
+    border-radius: 999px;
+    background: rgb(var(--accent-rgb) / 0.12);
+    cursor: pointer;
+  }
+  .rooms .room-head.is-current .room-count { display: none; }
+  .rooms .user-list { flex: 1; min-width: 0; }
+}
+.float-tip {
+  position: fixed;
+  z-index: 3000;
+  display: grid;
+  gap: 1px;
+  max-width: 240px;
+  padding: 6px 10px;
+  border: 1px solid rgb(var(--ink-rgb) / 0.12);
+  border-radius: calc(8px * var(--radius-scale));
+  background: rgb(var(--surface-rgb) / 0.97);
+  box-shadow: 0 10px 26px -10px rgb(var(--shade-rgb) / 0.9);
+  color: var(--text);
+  font-size: 12px;
+  pointer-events: none;
+  animation: pop-in 0.12s ease-out;
+}
+.float-tip[hidden] { display: none; }
+.float-tip span { color: var(--muted); font-size: 11px; }
+.room-new .btn { flex: none; padding: 6px 12px; font-size: 13px; }
+/* O nome do servidor em cima da lista: numa linha só. */
+.sidebar-head .room-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-menu { overflow-x: hidden; }
+.room-menu, .room-menu * { box-sizing: border-box; }

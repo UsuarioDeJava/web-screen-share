@@ -22,6 +22,10 @@ local ou via Tailscale, sem instalar nada além do Node.js (ou via Docker).
   WebRTC. Ele escuta em `0.0.0.0`, então fica acessível por qualquer IP da máquina
   (rede local, Tailscale, etc).
 - Todo mundo abre a mesma página (`/`), escolhe um nick e entra na sala.
+- O servidor pode ter várias **salas**, cada uma com as próprias transmissões, voz e chat.
+  As fixas são criadas na administração (`/admin`, aba **Salas**; a primeira da lista é
+  onde todo mundo entra). Qualquer pessoa também cria uma sala **temporária** pelo **+**
+  da lista: ela some quando a última pessoa sai (dá pra desligar em **Configurações**).
 - Quem clica em **Compartilhar tela** usa `getDisplayMedia` pra capturar a tela (e, se
   o navegador permitir, o áudio). O vídeo vai direto (peer-to-peer, via WebRTC) do
   navegador de quem transmite pro de cada pessoa que está assistindo; o servidor só

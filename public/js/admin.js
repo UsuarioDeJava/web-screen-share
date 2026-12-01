@@ -495,7 +495,7 @@
     const card = el('div', 'admin-card');
     card.append(el('h2', null, 'Criar sala'));
     card.append(el('p', 'admin-hint', 'Cada sala tem as próprias transmissões, voz e chat. Quem entra no servidor cai na primeira da lista.'));
-    const row = el('div', 'admin-create');
+    const row = el('div', 'admin-create admin-create-bot');
     const name = input({ placeholder: 'Nome da sala', maxLength: 32, autocomplete: 'off' });
     name.setAttribute('aria-label', 'Nome da sala nova');
     const create = button('Criar', 'btn btn-primary');
@@ -522,9 +522,15 @@
     listCard.append(list, listMsg);
     panel.append(card, listCard);
     let renaming = null; // id da sala com o nome sendo editado
+    let last = null;
 
+    // A lista atualiza a cada 5 s: com um nome sendo digitado, espera.
     return function render(state) {
-      if (renaming && list.contains(document.activeElement)) return; // não atropela quem está digitando
+      last = state;
+      if (renaming && list.querySelector('input') === document.activeElement) return;
+      paint(state);
+    };
+    function paint(state) {
       const all = state.rooms || [];
       const fixed = all.filter((r) => !r.temp);
       if (!all.length) { list.replaceChildren(el('li', 'admin-empty', 'Nenhuma sala.')); return; }
@@ -551,15 +557,16 @@
             const res = await ask('room-rename', { id: r.id, name: field.value });
             if (res.error) { message(listMsg, res.error); return; }
             renaming = null;
+            field.blur();
             message(listMsg, 'Nome salvo.', true);
             view.refresh();
           });
-          field.addEventListener('keydown', (e) => { if (e.key === 'Enter') save.click(); if (e.key === 'Escape') { renaming = null; view.refresh(); } });
+          field.addEventListener('keydown', (e) => { if (e.key === 'Enter') save.click(); if (e.key === 'Escape') { renaming = null; paint(last); } });
           info.replaceChildren(field);
-          tools.append(save, button('Cancelar', 'btn btn-small', () => { renaming = null; view.refresh(); }));
+          tools.append(save, button('Cancelar', 'btn btn-small', () => { renaming = null; paint(last); }));
           setTimeout(() => field.focus(), 0);
         } else {
-          tools.append(button('Renomear', 'btn btn-small', () => { renaming = r.id; render(state); }));
+          tools.append(button('Renomear', 'btn btn-small', () => { renaming = r.id; paint(last); }));
           if (!r.temp) {
             const i = fixed.indexOf(r);
             const up = button('↑', 'btn btn-small', async () => { const res = await ask('room-move', { id: r.id, dir: -1 }); if (res.error) message(listMsg, res.error); view.refresh(); });
@@ -594,7 +601,7 @@
 
   function buildRoom(panel, view, me) {
     const card = el('div', 'admin-card');
-    card.append(el('h2', null, 'Configurações da sala'));
+    card.append(el('h2', null, 'Configurações'));
     card.append(el('p', 'admin-hint', 'Valem na hora, pra todo mundo, e ficam salvas no servidor.'));
     const form = el('div', 'admin-form');
     const field = (label, control, hint) => {
@@ -632,7 +639,7 @@
     const chatHistory = field('Mensagens guardadas no chat', input({ type: 'number', min: 0, max: 1000, step: 1 }), 'Em cada sala: quem entra vê as últimas mensagens (0: o chat não guarda nada).');
     const actions = el('div', 'admin-actions');
     const save = button('Salvar', 'btn btn-primary');
-    const clear = button('Apagar o histórico do chat', 'btn btn-danger-soft');
+    const clear = button('Apagar o chat de todas as salas', 'btn btn-danger-soft');
     const msg = el('p', 'admin-msg');
     msg.setAttribute('role', 'status');
     actions.append(save, clear);
