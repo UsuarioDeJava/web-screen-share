@@ -53,11 +53,13 @@ internal static class GpuConversionProbe {
   private static IntPtr Query(IntPtr source, string iid) { Guid id = new Guid(iid); IntPtr result; Check(Marshal.QueryInterface(source, ref id, out result)); return result; }
   internal sealed class Reusable : IDisposable {
     private IntPtr context,videoDevice,videoContext,enumerator,processor,deviceIdentity;
+    private uint outWidth,outHeight,contentWidth,contentHeight;
     private readonly IntPtr[] outputs=new IntPtr[2],views=new IntPtr[2];
     internal int Conversions {get;private set;}
     internal bool RectanglesConfirmed {get;private set;}
     internal Reusable(IntPtr device,uint width=1280,uint height=720) {
       if(!MftTextureEncodeProbe.SizeAllowed(width,height))throw new ArgumentException("unsupported conversion size");
+      outWidth=width;outHeight=height;contentWidth=InputWidth;contentHeight=InputHeight;
       try {
         deviceIdentity=Query(device,"00000000-0000-0000-c000-000000000046");
         Slot<ContextFn>(device,40)(device,out context);
@@ -88,8 +90,24 @@ internal static class GpuConversionProbe {
         Slot<StreamRectReadFn>(videoContext,44)(videoContext,processor,0,out enabled,out actual);if(enabled!=1||actual.left!=destination.left||actual.top!=destination.top||actual.right!=destination.right||actual.bottom!=destination.bottom)throw new InvalidOperationException("destination rectangle differs");RectanglesConfirmed=true;
       }catch{Dispose();throw;}
     }
-    internal IntPtr ConvertTexture(IntPtr input,int slot) {
+    // A parte com imagem mudou (a captura "Ativa" foi pra uma tela de outro tamanho): a conversão
+    // passa a usar só ela, cabendo na saída sem esticar (o resto fica preto).
+    private void UseContent(uint width,uint height) {
+      Rect source=new Rect{right=(int)width,bottom=(int)height};
+      double scale=Math.Min(outWidth/(double)width,outHeight/(double)height);
+      int fittedWidth=Math.Max(2,Math.Min((int)outWidth,((int)Math.Round(width*scale))&~1)),fittedHeight=Math.Max(2,Math.Min((int)outHeight,((int)Math.Round(height*scale))&~1));
+      int left=(((int)outWidth-fittedWidth)/2)&~1,top=(((int)outHeight-fittedHeight)/2)&~1;
+      Rect destination=new Rect{left=left,top=top,right=left+fittedWidth,bottom=top+fittedHeight};
+      Slot<StreamRectFn>(videoContext,30)(videoContext,processor,0,1,ref source);Slot<StreamRectFn>(videoContext,31)(videoContext,processor,0,1,ref destination);
+      contentWidth=width;contentHeight=height;ContentChanges++;
+    }
+    internal int ContentChanges {get;private set;}
+    internal IntPtr ConvertTexture(IntPtr input,int slot) { return ConvertTexture(input,slot,0,0); }
+    internal IntPtr ConvertTexture(IntPtr input,int slot,uint width,uint height) {
       if(slot<0 || slot>=2)throw new ArgumentOutOfRangeException("slot");
+      uint wantWidth=width==0?InputWidth:Math.Min(width,InputWidth),wantHeight=height==0?InputHeight:Math.Min(height,InputHeight);
+      if(wantWidth<2 || wantHeight<2)throw new InvalidOperationException("captured content too small");
+      if(wantWidth!=contentWidth || wantHeight!=contentHeight)UseContent(wantWidth,wantHeight);
       TextureDesc desc;Slot<DescFn>(input,10)(input,out desc);
       if(desc.width<InputWidth || desc.height<InputHeight || desc.format!=InputFormat || desc.samples!=1 || desc.mips!=1 || desc.arrays!=1)throw new InvalidOperationException("captured texture layout changed");
       IntPtr owner=IntPtr.Zero,identity=IntPtr.Zero,view=IntPtr.Zero;

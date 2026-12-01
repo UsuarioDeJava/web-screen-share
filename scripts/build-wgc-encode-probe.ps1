@@ -16,7 +16,7 @@ if (-not $Application) {
 # Captura nativa (jogo pelo gancho do OBS, tela e janela pela WGC): o mesmo codificador.
 if ($Application -or $GameCapture) {
   $gameOutput=Join-Path (Resolve-Path -LiteralPath $OutputDirectory).Path 'game-capture-worker.exe'
-  $gameSources=@($sources)+(@('obs-game-hook.cs','game-compatibility.cs','game-detect.cs','game-capture-source.cs','wgc-capture-source.cs','game-capture-worker.cs') | ForEach-Object { Join-Path $PSScriptRoot ('..\desktop\native\'+$_) })
+  $gameSources=@($sources)+(@('obs-game-hook.cs','game-compatibility.cs','game-detect.cs','game-capture-source.cs','wgc-capture-source.cs','follow-capture-source.cs','virtual-display.cs','game-capture-worker.cs') | ForEach-Object { Join-Path $PSScriptRoot ('..\desktop\native\'+$_) })
   & (Join-Path $framework 'csc.exe') /nologo /target:exe /platform:x64 /optimize+ /main:GameCaptureWorker ('/out:'+$gameOutput) $references $gameSources
   if ($LASTEXITCODE -ne 0) { throw 'Compilação da captura de jogo falhou.' }
   Get-Item -LiteralPath $gameOutput | Select-Object FullName,Length

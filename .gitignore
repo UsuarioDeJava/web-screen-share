@@ -11,6 +11,7 @@ local-server/*.log
 data/
 desktop/native/bin/
 desktop/native/obs-capture/
+desktop/native/vdd/
 
 # Arquivos de investigação, testes e documentação histórica organizados fora do app
 /testes/

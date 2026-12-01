@@ -6,5 +6,7 @@ function build(context){
   // Captura de jogo: os arquivos do gancho do OBS (baixados e conferidos, sem alteração).
   // Sem o PSModulePath do PowerShell 7 (quando o build vem dele), o 5 acha os próprios módulos.
   execFileSync('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'../scripts/fetch-obs-capture.ps1'),'-OutputDirectory',path.join(__dirname,'native/obs-capture')],{windowsHide:true,stdio:'inherit',env:{...process.env,PSModulePath:undefined}});
+  // Monitor virtual: o Virtual Display Driver (baixado e conferido, sem alteração).
+  execFileSync('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'../scripts/fetch-virtual-display.ps1'),'-OutputDirectory',path.join(__dirname,'native/vdd')],{windowsHide:true,stdio:'inherit',env:{...process.env,PSModulePath:undefined}});
 }
 module.exports=build;if(require.main===module)build();

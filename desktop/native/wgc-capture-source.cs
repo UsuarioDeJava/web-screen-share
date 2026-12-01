@@ -65,6 +65,18 @@ internal sealed class WgcCaptureSource : ICaptureSource {
     try { return (GraphicsCaptureItem)Marshal.GetObjectForIUnknown(pointer); } finally { Marshal.Release(pointer); }
   }
 
+  // O item de um monitor já conhecido (a captura "Ativa" troca de monitor pelo identificador).
+  internal static GraphicsCaptureItem ForMonitor(IntPtr monitor) {
+    if (!GraphicsCaptureSession.IsSupported()) throw new HookException("wgc", "Este Windows não tem a captura de tela nova (Windows 10 1903 ou mais novo).");
+    if (monitor == IntPtr.Zero) throw new HookException("window", "A tela não foi encontrada.");
+    object factory = WindowsRuntimeMarshal.GetActivationFactory(typeof(GraphicsCaptureItem));
+    Guid iid = new Guid("79c3f95b-31f7-4ec2-a464-632ef5d30760");
+    IntPtr pointer;
+    int hr = ((WgcEncodeProbe.ItemInterop)factory).CreateForMonitor(monitor, ref iid, out pointer);
+    if (hr < 0) throw new HookException("wgc", "A captura não aceitou essa tela (" + hr.ToString("x8") + ").");
+    try { return (GraphicsCaptureItem)Marshal.GetObjectForIUnknown(pointer); } finally { Marshal.Release(pointer); }
+  }
+
   private readonly IntPtr device;
   private IntPtr context, current, currentView;
   private readonly IntPtr[] slots = new IntPtr[3];
@@ -92,7 +104,9 @@ internal sealed class WgcCaptureSource : ICaptureSource {
   internal uint Width { get { return width; } }
   internal uint Height { get { return height; } }
 
-  internal WgcCaptureSource(IntPtr device, GraphicsCaptureItem item, int fps) {
+  // ownClock falso: quem usa (a captura "Ativa") tem o próprio relógio e só pega as imagens.
+  internal WgcCaptureSource(IntPtr device, GraphicsCaptureItem item, int fps) : this(device, item, fps, true) { }
+  internal WgcCaptureSource(IntPtr device, GraphicsCaptureItem item, int fps, bool ownClock) {
     this.device = device;
     this.item = item;
     width = (uint)item.Size.Width; height = (uint)item.Size.Height;
@@ -140,6 +154,7 @@ internal sealed class WgcCaptureSource : ICaptureSource {
       pool.FrameArrived += onFrame;
       session.StartCapture();
     } catch { Dispose(); throw; }
+    if (!ownClock) return;
     // O relógio da transmissão: um tique por quadro (como na captura de jogo).
     timeBeginPeriod(1);
     double interval = 1000.0 / Math.Max(1, fps);
@@ -226,6 +241,8 @@ internal sealed class WgcCaptureSource : ICaptureSource {
     return false;
   }
   internal IntPtr CurrentTexture { get { return current; } }
+  // Já chegou imagem? (puxa o quadro novo, se tiver; não bloqueia).
+  internal bool Primed() { Absorb(); return hasContent; }
   internal int ReceivedFrames { get { lock (gate) return received; } }
 
   public void Stop() {

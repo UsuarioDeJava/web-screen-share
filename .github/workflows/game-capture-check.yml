@@ -17,6 +17,7 @@ on:
       - desktop/test/helpers/window-audio-electron.cjs
       - scripts/build-wgc-encode-probe.ps1
       - scripts/fetch-obs-capture.ps1
+      - scripts/fetch-virtual-display.ps1
       - .github/workflows/game-capture-check.yml
   workflow_dispatch: {}
 
@@ -212,6 +213,88 @@ jobs:
             if ($p.ExitCode -eq 3) { throw 'A captura da janela do jogo bloqueado não ligou.' }
           } finally { Stop-Process -Id $blocked.Id -Force -ErrorAction SilentlyContinue }
           Write-Host 'Captura de tela e janela: ok'
+          exit 0
+
+      # Monitor virtual (Virtual Display Driver) e a captura "Ativa": instala o driver, liga um
+      # monitor de 1920x1080 à direita, captura o meio dele, segue o mouse de uma tela pra outra
+      # (sem quadro preto na troca) e desliga o monitor.
+      - name: Virtual display and Ativa capture
+        shell: pwsh
+        run: |
+          $bin = (Resolve-Path desktop/native/bin).Path
+          $hook = (Resolve-Path desktop/native/obs-capture).Path
+          $vdd = (Resolve-Path desktop/native/vdd).Path
+          $worker = Join-Path $bin 'game-capture-worker.exe'
+          function Vd($arguments) {
+            $out = & $worker --vdisplay @arguments
+            Write-Host "--vdisplay $arguments -> $LASTEXITCODE"
+            $out | ForEach-Object { Write-Host $_ }
+            return (($out | Select-Object -Last 1) | ConvertFrom-Json)
+          }
+          function Check-Color($pixel, $r0, $g0, $b0, $what) {
+            $v = [Convert]::ToUInt32($pixel, 16)
+            $r = ($v -shr 16) -band 255; $g = ($v -shr 8) -band 255; $b = $v -band 255
+            if ([Math]::Abs($r - $r0) -gt 3 -or [Math]::Abs($g - $g0) -gt 3 -or [Math]::Abs($b - $b0) -gt 3) { throw "Cor errada ($what): $pixel" }
+          }
+          # No CI ninguém clica em "Instalar" no aviso do Windows: confia no editor do driver antes.
+          $sig = Get-AuthenticodeSignature -LiteralPath (Join-Path $vdd 'mttvdd.cat')
+          Write-Host "Assinatura do driver: $($sig.Status) · $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw 'Assinatura do driver inválida.' }
+          $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('TrustedPublisher', 'LocalMachine')
+          $store.Open('ReadWrite'); $store.Add($sig.SignerCertificate); $store.Close()
+          Vd @('status') | Out-Null
+          $result = Join-Path $env:RUNNER_TEMP 'vdd-install.json'
+          & $worker --vdisplay install $vdd $result | Out-Host
+          Write-Host "install -> $LASTEXITCODE"
+          $install = Get-Content $result -Raw | ConvertFrom-Json
+          Write-Host ($install | ConvertTo-Json -Compress)
+          if (-not $install.ok) { throw "O driver não instalou: $($install.error)" }
+          if ($install.attached) { throw 'Depois de instalar, o monitor virtual devia ficar desligado da área de trabalho.' }
+          $on = Vd @('on', '1920', '1080', '60')
+          if (-not $on.ok -or $on.width -ne 1920 -or $on.height -ne 1080) { throw 'O monitor virtual não ligou em 1920x1080.' }
+          $vx = [int]$on.left + 960; $vy = [int]$on.top + 540
+          Add-Type -Namespace Wss -Name Vd -MemberDefinition @'
+          [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int cx, int cy, uint flags);
+          [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+          [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+          '@
+          [Wss.Vd]::SetProcessDPIAware() | Out-Null
+          [Wss.Vd]::SetCursorPos(40, 40) | Out-Null
+          # O jogo de teste (azul 336699) no meio do monitor virtual; uma janela vermelha no meio da principal.
+          $game = Start-Process -FilePath (Join-Path $bin 'test-game.exe') -ArgumentList '300' -PassThru
+          for ($i = 0; $i -lt 40 -and -not $game.MainWindowHandle.ToInt64(); $i++) { Start-Sleep -Milliseconds 250; $game.Refresh() }
+          $red = Start-Process -FilePath powershell -ArgumentList '-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.BackColor = [Drawing.Color]::FromArgb(255,0,0); $f.FormBorderStyle = 0; $f.StartPosition = 0; $f.TopMost = $true; $f.Width = 600; $f.Height = 400; $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $f.Left = $s.X + [int]($s.Width / 2) - 300; $f.Top = $s.Y + [int]($s.Height / 2) - 200; [Windows.Forms.Application]::Run($f)' -PassThru
+          try {
+            [Wss.Vd]::SetWindowPos($game.MainWindowHandle, [IntPtr]::new(-1), $vx - 330, $vy - 200, 660, 400, 0x40) | Out-Null
+            Start-Sleep -Seconds 2
+            # A tela do monitor virtual pela captura de tela de sempre.
+            $screen = & $worker --probe "screen:$vx,$vy" $hook --grid
+            Write-Host "--probe screen:$vx,$vy -> $LASTEXITCODE"; $screen | ForEach-Object { Write-Host $_ }
+            $shot = ($screen | Select-Object -Last 1) | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or -not $shot.ok) { throw 'A captura do monitor virtual não ligou.' }
+            if ($shot.width -ne 1920 -or $shot.height -ne 1080) { throw "Tamanho do monitor virtual errado: $($shot.width)x$($shot.height)" }
+            foreach ($cell in 6, 7, 8, 11, 13, 16, 17, 18) { Check-Color ('ff' + $shot.grid[$cell]) 0x33 0x66 0x99 'monitor virtual' }
+            # Ativa: começa na principal (vermelho), o mouse vai pro monitor virtual (azul).
+            $follow = & $worker --probe 'follow:40,40' $hook --follow-test "$([int]$on.left + 40),$([int]$on.top + 40)"
+            Write-Host "--probe follow -> $LASTEXITCODE"; $follow | ForEach-Object { Write-Host $_ }
+            $f = ($follow | Select-Object -Last 1) | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or -not $f.ok) { throw 'A captura Ativa não trocou de tela.' }
+            Check-Color $f.first 255 0 0 'Ativa, antes de trocar'
+            Check-Color $f.second 0x33 0x66 0x99 'Ativa, depois de trocar'
+            if ($f.blackFrames -ne 0) { throw "Quadro preto na troca de tela: $($f.blackFrames)" }
+            Write-Host "Ativa: trocou em $($f.switchMs) ms, $($f.framesDuringSwitch) quadros na troca, nenhum preto."
+          } finally {
+            Stop-Process -Id $game.Id -Force -ErrorAction SilentlyContinue
+            Stop-Process -Id $red.Id -Force -ErrorAction SilentlyContinue
+          }
+          $off = Vd @('off')
+          if (-not $off.ok -or $off.attached) { throw 'O monitor virtual não desligou.' }
+          $again = Vd @('on', '2560', '1440', '144')
+          if (-not $again.ok -or $again.width -ne 2560 -or $again.height -ne 1440) { throw 'O monitor virtual não ligou em 2560x1440.' }
+          Write-Host "Ligou de novo em 2560x1440 a $($again.refresh) Hz."
+          $off = Vd @('off')
+          if (-not $off.ok -or $off.attached) { throw 'O monitor virtual não desligou (2).' }
+          Write-Host 'Monitor virtual e captura Ativa: ok'
           exit 0
 
       # Reconhecer jogos (seletor do app): biblioteca da Steam, tela cheia com Direct3D, janela

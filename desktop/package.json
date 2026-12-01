@@ -71,7 +71,8 @@
     "game-capture-host.cjs",
     "game-audio-preload.js",
     "native/bin/game-capture-worker.exe",
-    "native/obs-capture/**"
+    "native/obs-capture/**",
+    "native/vdd/**"
     ],
     "publish": [
       {
@@ -115,6 +116,7 @@
     "asarUnpack": [
       "native/bin/**",
       "native/obs-capture/**",
+      "native/vdd/**",
       "node_modules/node-datachannel/build/**",
       "node_modules/@node-datachannel/**/*.node"
     ]

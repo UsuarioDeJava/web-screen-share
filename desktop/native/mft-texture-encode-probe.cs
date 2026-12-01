@@ -101,8 +101,12 @@ internal static class MftTextureEncodeProbe {
   }
   internal sealed class CapturedInput : IDisposable {
     internal readonly IntPtr Texture;internal readonly long SourceTicks,ArrivalTimestamp;
+    // A parte da textura com imagem (0: a textura inteira). A captura "Ativa" põe telas menores
+    // no canto de cima de uma textura do tamanho da maior.
+    internal readonly uint ContentWidth,ContentHeight;
     private Action release;
-    internal CapturedInput(IntPtr texture,long sourceTicks,long arrivalTimestamp,Action releaseOwner){Texture=texture;SourceTicks=sourceTicks;ArrivalTimestamp=arrivalTimestamp;release=releaseOwner;}
+    internal CapturedInput(IntPtr texture,long sourceTicks,long arrivalTimestamp,Action releaseOwner):this(texture,sourceTicks,arrivalTimestamp,releaseOwner,0,0){}
+    internal CapturedInput(IntPtr texture,long sourceTicks,long arrivalTimestamp,Action releaseOwner,uint contentWidth,uint contentHeight){Texture=texture;SourceTicks=sourceTicks;ArrivalTimestamp=arrivalTimestamp;release=releaseOwner;ContentWidth=contentWidth;ContentHeight=contentHeight;}
     public void Dispose(){Action owner=Interlocked.Exchange(ref release,null);if(owner!=null)owner();}
   }
   private static double ProcessCpuMs(){using(Process process=Process.GetCurrentProcess())return process.TotalProcessorTime.TotalMilliseconds;}
@@ -161,7 +165,7 @@ internal static class MftTextureEncodeProbe {
               if(firstSource<0)firstSource=frame.SourceTicks;lastSource=frame.SourceTicks;
               long time=absoluteSourceClock?frame.SourceTicks:10000000+frame.SourceTicks-firstSource;
               long conversionAt=stageTiming?Stopwatch.GetTimestamp():0;
-              IntPtr nv12=converter.ConvertTexture(frame.Texture,i);
+              IntPtr nv12=converter.ConvertTexture(frame.Texture,i,frame.ContentWidth,frame.ContentHeight);
               Dictionary<string,object> input=new Dictionary<string,object>();inputs.Add(input);if(ApplicationMode&&inputs.Count>32)inputs.RemoveAt(0);
               input["timeTicks"]=time;input["sourceTicks"]=frame.SourceTicks;input["arrivalToSelectionMs"]=age;input["slot"]=i;
               if(stageTiming)input["gpuConversionSubmitMs"]=(Stopwatch.GetTimestamp()-conversionAt)*1000.0/Stopwatch.Frequency;

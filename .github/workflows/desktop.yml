@@ -8,6 +8,7 @@ on:
       - desktop/**
       - scripts/build-wgc-encode-probe.ps1
       - scripts/fetch-obs-capture.ps1
+      - scripts/fetch-virtual-display.ps1
       - .github/workflows/desktop.yml
   workflow_dispatch: {}
 

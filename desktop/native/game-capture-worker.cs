@@ -16,8 +16,10 @@ using Windows.Graphics.Capture;
 //       liga na fonte, lê um pixel do meio da imagem e responde em JSON (teste).
 //   --run <fonte> <pid do pai> <pasta do gancho> <fps 30|60> <largura máx> <altura máx> <bitrate inicial>
 //       transmite até o pai pedir pra parar (evento em WSS_NATIVE_STOP_EVENT).
-// Fonte: game:<hwnd> (só o número também é jogo), window:<hwnd> ou screen:<x>,<y> (o monitor
-// nesse ponto, em pixels de verdade). Jogo em que o gancho não pega vai pela captura da janela.
+// Fonte: game:<hwnd> (só o número também é jogo), window:<hwnd>, screen:<x>,<y> (o monitor
+// nesse ponto, em pixels de verdade) ou follow:<x>,<y> (a captura "Ativa": a tela onde está o
+// mouse, trocando sozinha; avisa cada troca numa linha {"event":"monitor",...} no stderr).
+// Jogo em que o gancho não pega vai pela captura da janela.
 // Saída: 0 parou normal (ou a janela fechou); 3 não deu pra capturar (o app usa a captura do
 // navegador); 4 mudou de tamanho (o app religa); 1 outro erro. A última linha do stderr é um
 // JSON com o motivo, as etapas e o log do gancho.
@@ -30,10 +32,10 @@ internal static class GameCaptureWorker {
     internal static Source Parse(string text) {
       Source s = new Source();
       long value;
-      if (text.StartsWith("screen:", StringComparison.Ordinal)) {
+      if (text.StartsWith("screen:", StringComparison.Ordinal) || text.StartsWith("follow:", StringComparison.Ordinal)) {
         string[] parts = text.Substring(7).Split(',');
         if (parts.Length != 2 || !Int32.TryParse(parts[0], out s.X) || !Int32.TryParse(parts[1], out s.Y)) throw new ArgumentException("invalid screen point");
-        s.Kind = "screen"; return s;
+        s.Kind = text.StartsWith("follow:", StringComparison.Ordinal) ? "follow" : "screen"; return s;
       }
       string number = text;
       s.Kind = "game";
@@ -51,6 +53,7 @@ internal static class GameCaptureWorker {
     ObsGameHook hook = null;
     try {
       if (args.Length >= 3 && args[0] == "--probe") return Probe(args, report, json);
+      if (args.Length >= 2 && args[0] == "--vdisplay") return VirtualDisplay.Run(args, json);
       if (args.Length == 3 && args[0] == "--classify") {
         List<IntPtr> windows = new List<IntPtr>();
         foreach (string part in args[2].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) {
@@ -77,6 +80,14 @@ internal static class GameCaptureWorker {
       // Não pegou: a captura da janela (mesmo jogo, pela WGC).
       bool memory = false;
       GraphicsCaptureItem item = null;
+      FollowCaptureSource.Layout layout = null;
+      if (source.Kind == "follow") {
+        FollowCaptureSource.UsePhysicalPixels();
+        try { layout = FollowCaptureSource.Measure(); }
+        catch (HookException error) { return CaptureFailure(report, json, null, error); }
+        FollowCaptureSource.Announce = delegate(string line) { try { Console.Error.WriteLine(line); Console.Error.Flush(); } catch { } };
+        report["monitors"] = layout.Monitors;
+      }
       if (source.Kind == "game") {
         hook = new ObsGameHook(source.Window, hookDir);
         report["hook"] = hook.Steps;
@@ -87,17 +98,20 @@ internal static class GameCaptureWorker {
           source.Kind = "window"; report["source"] = "window";
         }
       }
-      if (source.Kind != "game") {
+      if (source.Kind != "game" && source.Kind != "follow") {
         try { item = WgcCaptureSource.Item(source.Kind == "window" ? source.Window : IntPtr.Zero, source.X, source.Y); }
         catch (HookException error) { return CaptureFailure(report, json, null, error); }
         catch (Exception error) { return CaptureFailure(report, json, null, new HookException("wgc", error.Message)); }
       }
-      uint inputWidth = hook != null ? hook.Width : (uint)item.Size.Width, inputHeight = hook != null ? hook.Height : (uint)item.Size.Height;
+      uint inputWidth = layout != null ? layout.CanvasWidth : hook != null ? hook.Width : (uint)item.Size.Width;
+      uint inputHeight = layout != null ? layout.CanvasHeight : hook != null ? hook.Height : (uint)item.Size.Height;
       if (inputWidth < 64 || inputHeight < 64) return CaptureFailure(report, json, hook, new HookException("wgc", "Tamanho sem suporte (" + inputWidth + "x" + inputHeight + ")."));
 
-      // Saída: o tamanho da fonte, cabendo em máx (pares). O codificador vai na placa padrão.
-      double scale = Math.Min(1.0, Math.Min(maxWidth / (double)inputWidth, maxHeight / (double)inputHeight));
-      uint outWidth = (uint)Math.Max(320, ((int)Math.Round(inputWidth * scale)) & ~1), outHeight = (uint)Math.Max(180, ((int)Math.Round(inputHeight * scale)) & ~1);
+      // Saída: o tamanho da fonte, cabendo em máx (pares). O codificador vai na placa padrão. Na
+      // "Ativa", o tamanho é o da maior tela (as outras cabem nele sem esticar).
+      uint baseWidth = layout != null ? layout.ReferenceWidth : inputWidth, baseHeight = layout != null ? layout.ReferenceHeight : inputHeight;
+      double scale = Math.Min(1.0, Math.Min(maxWidth / (double)baseWidth, maxHeight / (double)baseHeight));
+      uint outWidth = (uint)Math.Max(320, ((int)Math.Round(baseWidth * scale)) & ~1), outHeight = (uint)Math.Max(180, ((int)Math.Round(baseHeight * scale)) & ~1);
       report["output"] = new Dictionary<string, object> { { "width", outWidth }, { "height", outHeight }, { "fps", fps }, { "initialBitRate", bitRate } };
       MftTextureEncodeProbe.ApplicationMode = true;
       MftTextureEncodeProbe.AnyOutputSize = true;
@@ -122,7 +136,11 @@ internal static class GameCaptureWorker {
           GpuConversionProbe.InputFormat = hook != null ? hook.Format : WgcCaptureSource.Format;
           Dictionary<string, object> encoderReport = MftEncoderProbe.Execute(luid, "external-sequence", delegate(D3D11ProbeDevice device, IntPtr transform, Dictionary<string, object> entry, List<Action> afterShutdown) {
             if (capture != null || sourceError != null) return; // um codificador só
-            try { capture = hook != null ? (ICaptureSource)new GameCaptureSource(device.Device, hook, fps) : new WgcCaptureSource(device.Device, item, fps); }
+            try {
+              capture = hook != null ? (ICaptureSource)new GameCaptureSource(device.Device, hook, fps)
+                : layout != null ? (ICaptureSource)new FollowCaptureSource(device.Device, source.X, source.Y, fps, inputWidth, inputHeight)
+                : new WgcCaptureSource(device.Device, item, fps);
+            }
             catch (HookException error) { sourceError = error; return; }
             pipe = new NativeFramePipe(true, delegate { return CodecProbeControls.RequestKeyFrame(transform); }, delegate(uint rate) { return CodecProbeControls.SetBitRate(transform, rate); }, delegate { drain = true; });
             pipe.Continuous = true;
@@ -235,6 +253,7 @@ internal static class GameCaptureWorker {
     string option = args.Length > 3 ? args[3] : "";
     report["source"] = source.Kind;
     if (source.Kind == "game") return ProbeGame(source.Window, hookDir, option == "--memory", report, json);
+    if (source.Kind == "follow") return ProbeFollow(source, args.Length > 4 ? args[4] : "", report, json);
     // Janela ou tela pela WGC.
     IntPtr device = IntPtr.Zero, context = IntPtr.Zero;
     WgcCaptureSource capture = null;
@@ -285,6 +304,93 @@ internal static class GameCaptureWorker {
       if (capture != null) capture.Dispose();
       foreach (IntPtr p in new IntPtr[] { context, device }) if (p != IntPtr.Zero) Marshal.Release(p);
     }
+  }
+
+  // Teste da "Ativa" (--probe follow:<x>,<y> <gancho> --follow-test <x2>,<y2>): começa na tela do
+  // ponto, lê o pixel do meio da imagem, leva o mouse pra outra tela (perto do canto, pra o
+  // cursor não ficar no meio) e espera a troca. Conta quadros pretos no meio da troca.
+  [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+  private static int ProbeFollow(Source source, string target, Dictionary<string, object> report, JavaScriptSerializer json) {
+    FollowCaptureSource.UsePhysicalPixels();
+    string[] parts = target.Split(',');
+    int x2, y2;
+    if (parts.Length != 2 || !Int32.TryParse(parts[0], out x2) || !Int32.TryParse(parts[1], out y2)) throw new ArgumentException("invalid follow target");
+    IntPtr device = IntPtr.Zero, context = IntPtr.Zero;
+    FollowCaptureSource capture = null;
+    try {
+      FollowCaptureSource.Layout layout = FollowCaptureSource.Measure();
+      report["monitors"] = layout.Monitors; report["canvas"] = layout.CanvasWidth + "x" + layout.CanvasHeight;
+      List<string> events = new List<string>();
+      FollowCaptureSource.Announce = delegate(string line) { lock (events) events.Add(line); };
+      SetCursorPos(source.X, source.Y);
+      CreateDevice(out device, out context);
+      capture = new FollowCaptureSource(device, source.X, source.Y, 60, layout.CanvasWidth, layout.CanvasHeight);
+      // Primeira tela: a imagem chega e o pixel do meio é o que está lá.
+      string first = ReadFollow(device, context, capture, 5000, null);
+      if (first == null) throw new HookException("wgc", "Nenhuma imagem em 5 s.");
+      Thread.Sleep(400);
+      report["first"] = ReadFollow(device, context, capture, 1000, null);
+      FollowCaptureSource.Rect a = capture.ActiveRect;
+      report["firstMonitor"] = a.left + "," + a.top + "," + a.right + "," + a.bottom;
+      // Outra tela: o mouse vai pra lá; a troca acontece sozinha.
+      SetCursorPos(x2, y2);
+      Stopwatch wait = Stopwatch.StartNew();
+      int black = 0, frames = 0;
+      while (capture.Switches == 0 && wait.ElapsedMilliseconds < 5000) {
+        string pixel = ReadFollow(device, context, capture, 100, null);
+        if (pixel != null) { frames++; if (pixel.Substring(2) == "000000") black++; }
+      }
+      report["switchMs"] = wait.ElapsedMilliseconds;
+      report["switches"] = capture.Switches;
+      Thread.Sleep(400);
+      for (int i = 0; i < 10; i++) { string pixel = ReadFollow(device, context, capture, 100, null); if (pixel != null) { frames++; if (pixel.Substring(2) == "000000") black++; } }
+      report["second"] = ReadFollow(device, context, capture, 1000, null);
+      FollowCaptureSource.Rect b = capture.ActiveRect;
+      report["secondMonitor"] = b.left + "," + b.top + "," + b.right + "," + b.bottom;
+      report["framesDuringSwitch"] = frames; report["blackFrames"] = black;
+      lock (events) report["events"] = new List<string>(events);
+      report["capture"] = capture.Snapshot();
+      report["ok"] = capture.Switches > 0;
+      Console.WriteLine(json.Serialize(report));
+      return 0;
+    } catch (HookException error) {
+      report["error"] = error.Message; report["stage"] = error.Stage;
+      Console.WriteLine(json.Serialize(report));
+      return ExitHookFailed;
+    } finally {
+      if (capture != null) capture.Dispose();
+      foreach (IntPtr p in new IntPtr[] { context, device }) if (p != IntPtr.Zero) Marshal.Release(p);
+    }
+  }
+  // Pega um quadro da "Ativa" e lê o pixel do meio da parte com imagem (null: nada em ms).
+  private static string ReadFollow(IntPtr device, IntPtr context, FollowCaptureSource capture, int milliseconds, string unused) {
+    Stopwatch wait = Stopwatch.StartNew();
+    while (wait.ElapsedMilliseconds < milliseconds) {
+      MftTextureEncodeProbe.CapturedInput frame = capture.TakeLatest();
+      if (frame != null) {
+        try {
+          uint[] p = PixelsAt(device, context, frame.Texture, capture.CanvasWidth, capture.CanvasHeight, WgcCaptureSource.Format, frame.ContentWidth / 2, frame.ContentHeight / 2);
+          return p[0].ToString("x8", CultureInfo.InvariantCulture);
+        } finally { frame.Dispose(); }
+      }
+      Thread.Sleep(16);
+    }
+    return null;
+  }
+  private static uint[] PixelsAt(IntPtr device, IntPtr context, IntPtr texture, uint width, uint height, uint format, uint x, uint y) {
+    IntPtr staging = IntPtr.Zero;
+    try {
+      TextureDesc desc = new TextureDesc { width = width, height = height, mips = 1, arrays = 1, format = format, samples = 1, usage = 3, cpu = 0x20000 };
+      int hr = Slot<TextureFn>(device, 5)(device, ref desc, IntPtr.Zero, out staging);
+      if (hr < 0) throw new InvalidOperationException("staging " + hr.ToString("x8"));
+      Slot<CopyFn>(context, 47)(context, staging, texture);
+      Mapped mapped;
+      hr = Slot<MapFn>(context, 14)(context, staging, 0, 1, 0, out mapped);
+      if (hr < 0) throw new InvalidOperationException("Map " + hr.ToString("x8"));
+      uint pixel = (uint)Marshal.ReadInt32(mapped.data, (int)(y * mapped.rowPitch + x * 4));
+      Slot<UnmapFn>(context, 15)(context, staging, 0);
+      return new uint[] { pixel };
+    } finally { if (staging != IntPtr.Zero) Marshal.Release(staging); }
   }
 
   private static int ProbeGame(IntPtr window, string hookDir, bool memory, Dictionary<string, object> report, JavaScriptSerializer json) {
