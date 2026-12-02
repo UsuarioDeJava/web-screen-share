@@ -99,6 +99,9 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
 - `preview-latency-test.js`: a prévia direta da captura nativa (tela) e quanto ela atrasa:
   quadrado trocando de cor lido quadro a quadro e fotos da tela inteira com um contador, na
   sala e dentro da prévia (sem a camada de marcações forçada: no Xvfb ela cobre a tela).
+- `cursor-frames-test.js`: o mouse de quem assiste, com a moldura do perfil, na sala de quem
+  transmite e na camada de marcações (captura nativa). Com `WSS_FRAME_PNG`, também a
+  moldura personalizada.
 - `virtual-follow-test.js`: os cartões Ativa e Monitor virtual, os avisos de troca de tela do
   worker (WSS_FAKE_FOLLOW_RECTS), a instalação e o ligar/desligar do monitor de mentira
   (WSS_FAKE_VDISPLAY=1) e a prévia sem "Parar de assistir".
