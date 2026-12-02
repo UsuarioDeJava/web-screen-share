@@ -5,6 +5,10 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.1.5 — 2026-12-02
+
+- **Controle remoto:** o mouse por movimento agora funciona controlando pelo app; antes, o mouse não ficava preso e continuava parando na borda da tela.
+
 ## 4.1.4 — 2026-12-02
 
 - **Controle remoto:** cada transmissão tem um botão para escolher o mouse por coordenada ou por movimento, e guarda a escolha.

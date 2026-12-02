@@ -218,6 +218,8 @@ if (receiverPage) {
     captureKeys: (on) => ipcRenderer.invoke('desktop:capture-keys', Boolean(on)),
     // O que o controle remoto deste app sabe fazer além do básico (mrel: mouse "Jogo").
     controlFeatures: ['mrel'],
+    // A sala dentro deste app pode prender o mouse na transmissão (mouse por movimento).
+    pointerLock: true,
     onCapturedKey: (callback) => { ipcRenderer.on('desktop:captured-key', (_event, data) => callback(data)); },
     // Versão nova do app: o estado agora e as mudanças; update() é o botão do aviso.
     onUpdate: (callback) => {

@@ -7364,10 +7364,31 @@
     const locked = () => document.pointerLockElement === media;
     s.controlPointerReset = () => { moves.clear(); rels.flush(); };
     let lockTip = stored('wss.mouseLockTip') === '1';
+    // Um pedido para prender: vale a promessa (Chromium) ou os eventos (Firefox).
+    const lockOnce = (options) => new Promise((resolve) => {
+      let timer = 0;
+      const finish = (ok) => {
+        clearTimeout(timer);
+        document.removeEventListener('pointerlockchange', change);
+        document.removeEventListener('pointerlockerror', fail);
+        resolve(ok);
+      };
+      const change = () => { if (locked()) finish(true); };
+      const fail = () => finish(false);
+      document.addEventListener('pointerlockchange', change);
+      document.addEventListener('pointerlockerror', fail);
+      timer = setTimeout(() => finish(locked()), 1500);
+      let request;
+      try { request = options ? media.requestPointerLock(options) : media.requestPointerLock(); } catch { finish(false); return; }
+      if (request && typeof request.then === 'function') request.then(() => finish(true), () => finish(false));
+    });
     async function lockMouse() {
-      try { await media.requestPointerLock({ unadjustedMovement: true }); }
-      catch { try { await media.requestPointerLock(); } catch {} }
-      if (!lockTip && locked()) { lockTip = true; store('wss.mouseLockTip', '1'); showToast('Mouse preso na transmissão. Pressione Esc para soltar.'); }
+      if (!(await lockOnce({ unadjustedMovement: true }) || await lockOnce())) {
+        // App de antes da 4.1.5: a janela não deixava prender o mouse.
+        showToast(desktop && !desktop.pointerLock ? 'Atualize o app para usar o mouse por movimento.' : 'Não foi possível prender o mouse; clique de novo na transmissão.');
+        return;
+      }
+      if (!lockTip) { lockTip = true; store('wss.mouseLockTip', '1'); showToast('Mouse preso na transmissão. Pressione Esc para soltar.'); }
     }
     document.addEventListener('pointerlockchange', () => {
       if (locked()) {

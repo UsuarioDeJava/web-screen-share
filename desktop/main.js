@@ -81,7 +81,8 @@ const OVERLAY_SUPPORTED = process.platform === 'win32' || process.platform === '
 const SYSTEM_AUDIO = process.platform === 'win32';
 const DRAW_SHORTCUT = 'CommandOrControl+Shift+D';
 const REVOKE_SHORTCUT = 'CommandOrControl+Shift+X';
-const PERMISSIONS = new Set(['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write', 'notifications']);
+// pointerLock: o mouse por movimento do controle remoto prende o mouse na transmissão.
+const PERMISSIONS = new Set(['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write', 'notifications', 'pointerLock']);
 
 let mainWindow = null;
 let borderlessFullscreen = null;
