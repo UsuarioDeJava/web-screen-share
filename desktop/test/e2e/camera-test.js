@@ -69,6 +69,8 @@ const waitTiles = async (bruno, fn, ms = 25000) => { const t = Date.now(); let l
   let tiles = await waitTiles(bruno, (t) => t.some((x) => x.name.includes('Ana') && /Câmera/.test(x.tags) && x.playing));
   check(tiles.some((x) => x.name.includes('Ana') && /Câmera/.test(x.tags) && x.playing), `o Bruno vê a câmera da Ana, com a etiqueta Câmera (${JSON.stringify(tiles)})`);
   const own = await win.waitForFunction(() => [...document.querySelectorAll('.tile')].some((t) => t.dataset.obsRoute === 'local' && t.querySelector('video')?.videoWidth > 0), null, { timeout: 10000 }).then(() => true, () => false);
+  const ownStats = await win.evaluate(() => [...document.querySelectorAll('.tile')].find((t) => t.dataset.obsRoute === 'local')?.querySelector('.stats-btn')?.hidden ?? null);
+  check(ownStats === true, 'a prévia da própria câmera não tem o botão de estatísticas');
   check(own, 'a prévia da própria câmera vem direto dela');
 
   // A tela junto (captura nativa, pelo outro repasse).
