@@ -101,6 +101,15 @@ async function stop(win) {
   await sleep(3500);
   const switches = logLines(userData).filter((m) => /Captura Ativa: foi pra tela/.test(m)).length;
   check(switches >= 2, `as trocas de tela seguem chegando (${switches})`);
+  const followPreview = await win.evaluate(async () => {
+    const tile = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay');
+    const v = tile && tile.querySelector('video');
+    if (!v) return null;
+    const t0 = v.currentTime;
+    await new Promise((r) => setTimeout(r, 800));
+    return { route: tile.dataset.obsRoute || null, moving: v.currentTime - t0 > 0.5, live: v.srcObject?.getVideoTracks()[0]?.readyState || null };
+  });
+  check(followPreview?.route === 'captura' && followPreview.moving && followPreview.live === 'live', `Ativa: depois das trocas de tela, a prévia segue direto da tela ${JSON.stringify(followPreview)}`);
   await stop(win);
   void args;
   await sleep(1500);
@@ -114,9 +123,9 @@ async function stop(win) {
   const preview = await win.waitForFunction(() => {
     const tile = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay');
     const v = tile && tile.querySelector('video');
-    return tile && !tile.hidden && v && v.readyState >= 2 && v.videoWidth > 0;
+    return tile && !tile.hidden && tile.dataset.obsRoute === 'captura' && v && v.readyState >= 2 && v.videoWidth > 0;
   }, null, { timeout: 15000 }).then(() => true, () => false);
-  check(preview, 'a prévia do monitor virtual aparece sozinha');
+  check(preview, 'a prévia do monitor virtual aparece sozinha, direto da tela');
   const closeBtn = await win.evaluate(() => {
     const tile = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay');
     const close = tile && [...tile.querySelectorAll('.tile-tools .icon-btn')].find((b) => /Parar de assistir/.test(b.title || b.getAttribute('aria-label') || ''));

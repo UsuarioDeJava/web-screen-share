@@ -112,8 +112,9 @@ async function stop(win) {
   check(labels.source === 'app' && labels.tile.length === 0 && labels.list.length === 0, `tela: aparece como a transmissão da Ana, sem a etiqueta OBS ${JSON.stringify(labels)}`);
   const t1 = await tone(bruno);
   check(t1 && Math.abs(t1.hz - 440) < 15 && t1.rms > 0.05, `tela: e ouve o som do PC (o tom de 440 Hz) ${JSON.stringify(t1)}`);
-  // A prévia da própria transmissão vem do próprio PC (uma saída a mais do repasse), começa
-  // sozinha e não lê do servidor: no MediaMTX, o único leitor é o Bruno.
+  // A prévia da própria transmissão vem direto da tela (o navegador captura a mesma fonte, sem
+  // codificar, como a prévia do OBS), começa sozinha e não lê do servidor: no MediaMTX, o único
+  // leitor é o Bruno.
   const own = () => win.evaluate(() => {
     const tile = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay');
     const v = tile && tile.querySelector('video');
@@ -132,10 +133,10 @@ async function stop(win) {
   const previewOk = await win.waitForFunction(() => {
     const tile = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay');
     const v = tile && tile.querySelector('video');
-    return tile && !tile.hidden && tile.dataset.obsRoute === 'local' && v && v.readyState >= 2 && v.currentTime > 0.5;
+    return tile && !tile.hidden && tile.dataset.obsRoute === 'captura' && v && v.readyState >= 2 && v.currentTime > 0.5;
   }, null, { timeout: 15000 }).then(() => true, () => false);
   let o = await own();
-  check(previewOk, `a prévia da sua transmissão toca sozinha, pelo caminho local ${JSON.stringify(o)}`);
+  check(previewOk, `a prévia da sua transmissão toca sozinha, direto da tela ${JSON.stringify(o)}`);
   const t0 = o.time; await win.waitForTimeout(1000); o = await own();
   check(o.time - t0 > 0.7, `e a imagem anda (${(o.time - t0).toFixed(2)} s)`);
   check(await readers() === 1, `no servidor, o único leitor é o Bruno (${await readers()})`);
@@ -143,14 +144,19 @@ async function stop(win) {
   await win.waitForTimeout(500);
   o = await own();
   check(o.hidden && o.watchBtn && o.emptyTitle === 'A sua transmissão está no ar', `o × esconde a prévia ${JSON.stringify(o)}`);
+  const released = await win.evaluate(() => {
+    const tile = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay');
+    return tile.querySelector('video').srcObject === null;
+  });
+  check(released, 'e para de capturar a tela');
   check(await readers() === 1, 'e o Bruno continua lendo do servidor');
   await win.evaluate(() => [...document.querySelectorAll('#user-list li')].find((li) => li.querySelector('.user-you')).querySelector('.watch-btn').click());
   const back = await win.waitForFunction(() => {
     const tile = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay');
     const v = tile && tile.querySelector('video');
-    return tile && !tile.hidden && tile.dataset.obsRoute === 'local' && v && v.readyState >= 2 && v.videoWidth > 0;
+    return tile && !tile.hidden && tile.dataset.obsRoute === 'captura' && v && v.readyState >= 2 && v.videoWidth > 0;
   }, null, { timeout: 15000 }).then(() => true, () => false);
-  check(back, '"Assistir" traz a prévia de volta, pelo caminho local');
+  check(back, '"Assistir" traz a prévia de volta, direto da tela');
   // Esconde de novo: vale pra próxima transmissão (a da janela, mais embaixo).
   await win.evaluate(() => [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay').querySelector('.tile-tools .icon-btn[aria-label="Parar de assistir"]').click());
   const overlayOpen = app.windows().some((w) => /overlay\.html/.test(w.url()));

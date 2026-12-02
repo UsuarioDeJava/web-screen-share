@@ -41,7 +41,7 @@ no celular (WSS Mobile), na câmera e no microfone ou nas novidades, também os 
 testes de unidade: `node --test desktop/test/*.test.js`, da raiz.
 
 - `native-capture-test.js`: tela e janela pela captura nativa, som do PC sem a sala, qualidade
-  chegando no worker, prévia local (do próprio PC, o servidor só com quem assiste), × e
+  chegando no worker, prévia direto da tela (o servidor só com quem assiste), × e
   Assistir, volta pra captura do navegador, sem codificador, captura antiga no Experimental.
 - `game-capture-test.js`: jogo pelo seletor, etiqueta Jogo, som do jogo, quem entra depois, o
   gancho que não pega, o jogo que muda de tamanho, "É jogo"/"Não é jogo".
@@ -96,6 +96,9 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   Bruno vendo na sala, teclado nas opções, o molde no app e no navegador. Com
   `WSS_FRAME_PNG` (uma imagem de 500 × 500 no formato do molde), também a moldura
   personalizada: enviar, chegar ao Bruno, 256 × 256 e remover.
+- `preview-latency-test.js`: a prévia direta da captura nativa (tela) e quanto ela atrasa:
+  quadrado trocando de cor lido quadro a quadro e fotos da tela inteira com um contador, na
+  sala e dentro da prévia (sem a camada de marcações forçada: no Xvfb ela cobre a tela).
 - `virtual-follow-test.js`: os cartões Ativa e Monitor virtual, os avisos de troca de tela do
   worker (WSS_FAKE_FOLLOW_RECTS), a instalação e o ligar/desligar do monitor de mentira
   (WSS_FAKE_VDISPLAY=1) e a prévia sem "Parar de assistir".

@@ -71,9 +71,9 @@ const roomTitle = (page) => page.evaluate(() => document.getElementById('room-ti
   const preview = await win.waitForFunction(() => {
     const tile = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay');
     const v = tile && tile.querySelector('video');
-    return tile && tile.dataset.obsRoute === 'local' && v && v.readyState >= 2 && v.videoWidth > 0;
+    return tile && tile.dataset.obsRoute === 'captura' && v && v.readyState >= 2 && v.videoWidth > 0;
   }, null, { timeout: 10000 }).then(() => true, () => false);
-  check(preview, 'a prévia da Ana (do próprio PC) continua depois de trocar de sala');
+  check(preview, 'a prévia da Ana (direto da tela) continua depois de trocar de sala');
   const t0 = await win.evaluate(() => [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay')?.querySelector('video')?.currentTime || 0);
   await sleep(1200);
   const t1 = await win.evaluate(() => [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay')?.querySelector('video')?.currentTime || 0);
