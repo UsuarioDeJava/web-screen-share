@@ -96,6 +96,92 @@ function keyframeStart(payload,codec){
   if(type===28)return (payload[1]&0x80)!==0 && [5,7].includes(payload[1]&0x1f);
   return false;
 }
+// ---- Entrada (OBS, câmera): o que dá para saber do codificador e do caminho até o app ----
+const {sliceType}=require('./shared/native-video/h264-slices');
+// As unidades H.264 de uma carga RTP: uma sozinha, as de um STAP-A ou o começo de um FU-A
+// (o cabeçalho refeito e o pedaço que veio).
+function h264Units(payload){
+  if(!payload || payload.length<2)return [];
+  const type=payload[0]&31;
+  if(type>=1 && type<=23)return [payload];
+  if(type===24){
+    const list=[];
+    for(let i=1;i+2<=payload.length;){
+      const size=payload.readUInt16BE(i);i+=2;
+      if(!size || i+size>payload.length)break;
+      list.push(payload.subarray(i,i+size));i+=size;
+    }
+    return list;
+  }
+  if(type===28 && payload.length>2 && payload[1]&0x80)return [Buffer.concat([Buffer.from([(payload[0]&0xe0)|(payload[1]&31)]),payload.subarray(2)])];
+  return [];
+}
+// As opções que o x264 grava no começo do vídeo (SEI): { options: { bframes: '3', ... } }.
+function x264Options(payload){
+  for(const nal of h264Units(payload)){
+    if((nal[0]&31)!==6)continue;
+    const text=nal.toString('latin1');
+    const at=text.indexOf('x264 - core');
+    const from=at<0?-1:text.indexOf('options:',at);
+    if(from<0)continue;
+    const options={};
+    for(const pair of text.slice(from+8).split('\0')[0].trim().split(/\s+/)){
+      const eq=pair.indexOf('=');
+      if(eq>0)options[pair.slice(0,eq)]=pair.slice(eq+1);
+    }
+    return {options};
+  }
+  return null;
+}
+// Quantos quadros o x264 segura antes de soltar o vídeo: B-frames, a análise adiantada
+// (rc_lookahead) e as threads de quadro (sem sliced_threads). O Tune zerolatency zera tudo.
+function x264Delay(options){
+  const n=(key)=>Math.max(0,Number(options[key])||0);
+  return n('bframes')+n('rc_lookahead')+(options.sliced_threads==='0'?Math.max(0,n('threads')-1):0);
+}
+// O tipo do primeiro slice na carga (I, P, B...), ou null.
+function sliceKind(payload){
+  for(const nal of h264Units(payload)){
+    const type=nal[0]&31;
+    if(type!==1 && type!==5)continue;
+    try{return sliceType(nal);}catch{return null;}
+  }
+  return null;
+}
+// Acompanha a entrada de uma publicação: pacotes perdidos e pausas entre a origem e o app, e,
+// no H.264, o x264 segurando quadros e B-frames. warn({type,...}) uma vez para cada problema
+// do codificador; a cada 10 s, um resumo se houve perda ou pausa longa. encoder: olhar o
+// codificador (só o do OBS; os outros são do app ou do navegador).
+function createIngressWatch({codec,warn,encoder=true,now=()=>Date.now(),every=10000,pause=500}){
+  let seq=null,lastAt=0,lost=0,gap=0,since=now(),x264=false,bframes=false;
+  return {
+    packet(bytes,payload){
+      const at=now();
+      const n=bytes.readUInt16BE(2);
+      if(seq!==null){
+        const diff=(n-seq)&0xffff;
+        if(diff>0 && diff<0x8000){if(diff>1)lost+=diff-1;seq=n;}
+      }else seq=n;
+      if(lastAt)gap=Math.max(gap,at-lastAt);
+      lastAt=at;
+      if(encoder && codec==='H264'){
+        if(!x264){
+          const found=x264Options(payload);
+          if(found){
+            x264=true;
+            const frames=x264Delay(found.options);
+            if(frames>0){bframes=true;warn({type:'x264',frames,options:found.options});}
+          }
+        }
+        if(!bframes && sliceKind(payload)==='B'){bframes=true;warn({type:'bframes'});}
+      }
+      if(at-since>=every){
+        if(lost>0 || gap>=pause)warn({type:'ingress',lost,gapMs:gap,seconds:Math.round((at-since)/1000)});
+        lost=0;gap=0;since=at;
+      }
+    },
+  };
+}
 // RTCP (talvez composto) com pedido de quadro-chave: PLI (206/1) ou FIR (206/4).
 function keyframeRequest(bytes){
   for(let i=0;i+4<=bytes.length;){
@@ -137,4 +223,4 @@ function nackedSequences(bytes,ssrc){
   }
   return list;
 }
-module.exports={formats,packet,media,release,negotiate,keyframeStart,keyframeRequest,receiverLoss,nackedSequences,withPlayoutDelay,PLAYOUT_DELAY_LINE};
+module.exports={formats,packet,media,release,h264Units,x264Options,x264Delay,sliceKind,createIngressWatch,negotiate,keyframeStart,keyframeRequest,receiverLoss,nackedSequences,withPlayoutDelay,PLAYOUT_DELAY_LINE};

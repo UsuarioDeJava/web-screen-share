@@ -77,5 +77,5 @@
     }
     return [...profiles].sort();
   }
-  return { analyze, spsProfiles, units };
+  return { analyze, spsProfiles, units, sliceType };
 });

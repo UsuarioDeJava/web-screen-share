@@ -7111,6 +7111,8 @@
     else if (value?.type === 'loss') showToast(value.source === 'camera' ? `${value.percent}% do vídeo da câmera está se perdendo. A conexão não suporta essa qualidade.`
       : value.source === 'app' || value.source === 'game' ? `${value.percent}% do vídeo está se perdendo. Reduza a qualidade em Configurações › Aplicativo.`
       : `${value.percent}% do vídeo do OBS está se perdendo. Reduza a taxa de bits no OBS.`, 20000);
+    else if (value?.type === 'x264') showToast('O x264 do OBS está atrasando a imagem; no OBS, em Configurações › Saída, use Tune zerolatency.', 20000);
+    else if (value?.type === 'bframes') showToast('O OBS está enviando B-frames, que atrasam a imagem; no OBS, deixe os B-frames em 0.', 20000);
     else if (value?.type === 'keyframe') showToast(`${value.seconds ? `O OBS envia quadro-chave a cada ${value.seconds} s` : 'O OBS está há mais de 10 s sem enviar quadro-chave'}. Quem entra demora para ver a imagem. Use intervalo de 1 s no OBS.`, 20000);
   });
   desktop?.onControlBlocked?.(value => {

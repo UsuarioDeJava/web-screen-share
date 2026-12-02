@@ -579,6 +579,7 @@ function obsPublication(value){
   if(!value || !/^pub_[a-f0-9]{32}$/.test(value.path) || !/^[a-f0-9]{64}$/.test(value.token))throw Error('Publicação OBS inválida.');
   return {path:value.path,token:value.token,url:config.server+'/obs-publish/'+value.path.slice(4),expiresAt:Number(value.expiresAt)||0};
 }
+const relaySourceLabel=(source)=>source==='camera'?'Câmera':source==='game'?'Captura de jogo':source==='app'?'Captura nativa':'OBS';
 const obsLocal=require('./obs-local').createObsLocal({
   fetch:(url,options)=>mainWindow.webContents.session.fetch(url,options),
   renew:async()=>{
@@ -588,7 +589,11 @@ const obsLocal=require('./obs-local').createObsLocal({
   },
   // O vídeo do OBS não vai aparecer pra ninguém (AV1 de 10 bits): a sala avisa quem transmite.
   onWarning:(value)=>{
-    if(value.type==='av1')log('stream',`OBS mandando AV1 perfil ${value.profile}, ${value.bitDepth} bits: o navegador não decodifica (só 8 bits).`,'warn');
+    // Entre a origem e o app: só no log (é o que explica uma travada que passa sozinha).
+    if(value.type==='ingress'){log('stream',`${relaySourceLabel(value.source)} até o app: ${value.lost} pacotes perdidos e ${value.gapMs} ms sem chegar nada nos últimos ${value.seconds} s.`,'warn');return;}
+    if(value.type==='x264'){const o=value.options||{};log('stream',`OBS: o x264 segura uns ${value.frames} quadros antes de soltar o vídeo: bframes=${o.bframes}, rc_lookahead=${o.rc_lookahead}, threads=${o.threads}, sliced_threads=${o.sliced_threads}. No OBS, use Tune zerolatency.`,'warn');}
+    else if(value.type==='bframes')log('stream',`${relaySourceLabel(value.source)}: o vídeo vem com B-frames, que atrasam a imagem.`,'warn');
+    else if(value.type==='av1')log('stream',`OBS mandando AV1 perfil ${value.profile}, ${value.bitDepth} bits: o navegador não decodifica (só 8 bits).`,'warn');
     else if(value.type==='av1-sequence'){log('stream','OBS mandando AV1 sem o cabeçalho de sequência nos quadros-chave: o app está colocando de volta (senão quem entra depois fica sem imagem).','info');return;}
     else if(value.type==='loss')log('stream',`${value.source==='camera'?'Câmera':value.source==='game'?'Captura de jogo':value.source==='app'?'Captura nativa':'OBS'}: ${value.percent}% do vídeo se perde até o servidor, mesmo com o app espalhando os pacotes. Falta banda nesse caminho.`,'warn');
     else log('stream',`OBS com quadro-chave a cada ${value.seconds?value.seconds+' s':'mais de 10 s'}: quem entra fica esse tempo sem imagem.`,'warn');
@@ -756,10 +761,22 @@ const cameraRelay=require('./obs-local').createObsLocal({
   fetch:(url,options)=>mainWindow.webContents.session.fetch(url,options),
   port:0,
   onWarning:(value)=>{
+    if(value.type==='ingress'){log('stream',`Câmera até o app: ${value.lost} pacotes perdidos e ${value.gapMs} ms sem chegar nada nos últimos ${value.seconds} s.`,'warn');return;}
     if(value.type==='loss')log('stream',`Câmera: ${value.percent}% do vídeo se perde até o servidor. Falta banda nesse caminho.`,'warn');
     toPage('desktop:obs-warning',{...value,source:'camera'});
   },
 });
+// Pausas curtas do processo principal com um repasse no ar (OBS, câmera, captura nativa): o vigia
+// de travamento só pega as longas, mas meio segundo aqui já segura todo o vídeo que passa.
+{
+  const lag=require('node:perf_hooks').monitorEventLoopDelay({resolution:20});
+  lag.enable();
+  setInterval(()=>{
+    const ms=Math.round(lag.max/1e6);
+    if(ms>=250 && (obsLocal.session() || cameraRelay.session()))log('system',`O processo principal do app ficou ${ms} ms ocupado durante a transmissão.`,'warn');
+    lag.reset();
+  },10000).unref();
+}
 ipcMain.handle('desktop:camera-publish',async(event,value)=>{
   if(!fromServer(event))throw Error('Origem não autorizada.');
   if(!value || typeof value.sdp!=='string' || value.sdp.length>65536)throw Error('Oferta inválida.');

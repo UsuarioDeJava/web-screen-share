@@ -1,6 +1,6 @@
 const http=require('node:http');
 const crypto=require('node:crypto');
-const {formats,packet,media,release,negotiate,keyframeStart,keyframeRequest,receiverLoss,nackedSequences,withPlayoutDelay,PLAYOUT_DELAY_LINE}=require('./obs-rtp');
+const {formats,packet,media,release,createIngressWatch,negotiate,keyframeStart,keyframeRequest,receiverLoss,nackedSequences,withPlayoutDelay,PLAYOUT_DELAY_LINE}=require('./obs-rtp');
 const KEY_GAP_WARN=4000; // quadro-chave mais espaçado que isso: quem entra fica esse tempo no preto
 const LOSS_WARN=0.03; // perda média até o servidor, já no ritmo mais suave: falta banda
 // Reenvio: o MediaMTX só espera uns 64 pacotes por um que faltou. Mais velho que isso não
@@ -148,11 +148,14 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
       for(const f of tracks){
         const {track}=media(rtc(),pc,f,false);
         row.inputs.push(track);if(f.kind==='video')row.video=track;
+        // Entre a origem e o app: perda, pausas e o codificador segurando quadros (vai pro log).
+        const watch=f.kind==='video'?createIngressWatch({codec:f.codec,encoder:source==='obs',warn:(w)=>{if(current===row)onWarning({...w,source:row.source});}}):null;
 
         track.onMessage(bytes=>{
           if(current!==row || !Buffer.isBuffer(bytes))return;
           let out=packet(bytes,f);
           if(!out)return;
+          if(watch)watch.packet(out,out.subarray(12));
           if(f.kind==='video')row.videoSeen=true;
           // AV1: o primeiro cabeçalho de sequência diz a profundidade de cor. O navegador só
           // decodifica 8 bits (perfil 0): 10 bits (NVENC com o OBS em P010/HDR) fica preto.

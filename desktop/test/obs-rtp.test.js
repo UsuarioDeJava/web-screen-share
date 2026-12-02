@@ -107,3 +107,61 @@ test('saída do app: cleanup() limpo depois de conexões fechadas e coletadas', 
   assert.equal(run.status, 0, run.stderr.slice(-300));
   assert.equal(run.stdout, 'ok');
 });
+
+// Entrada do OBS: o x264 segurando quadros, B-frames, perda e pausa entre o OBS e o app.
+const rtp = (seq, payload) => { const b = Buffer.alloc(12); b[0] = 0x80; b[1] = 102; b.writeUInt16BE(seq & 0xffff, 2); return Buffer.concat([b, payload]); };
+const sei = (opts) => Buffer.concat([Buffer.from([0x06, 0x05, 0xff]), Buffer.alloc(16, 0xdc), Buffer.from(`x264 - core 164 r3108 - H.264/MPEG-4 AVC codec - options: ${opts}`, 'latin1'), Buffer.from([0x00, 0x80])]);
+
+test('entrada: as opções do x264 e quantos quadros ele segura', () => {
+  const { x264Options, x264Delay } = require('../obs-rtp');
+  const normal = x264Options(sei('cabac=1 ref=3 threads=12 lookahead_threads=2 sliced_threads=0 bframes=3 rc_lookahead=10 keyint=250'));
+  assert.equal(normal.options.bframes, '3');
+  assert.equal(x264Delay(normal.options), 3 + 10 + 11, 'B-frames, lookahead e as threads de quadro');
+  const zero = x264Options(sei('threads=12 sliced_threads=1 bframes=0 rc_lookahead=0 keyint=60'));
+  assert.equal(x264Delay(zero.options), 0, 'zerolatency');
+  // Dentro de um STAP-A, junto com o SPS.
+  const sps = Buffer.from([0x67, 0x42, 0xe0, 0x2a]);
+  const s = sei('bframes=0 rc_lookahead=40 threads=6 sliced_threads=0');
+  const stap = Buffer.concat([Buffer.from([0x78, 0, sps.length]), sps, Buffer.from([s.length >> 8, s.length & 255]), s]);
+  assert.equal(x264Delay(x264Options(stap).options), 45);
+  assert.equal(x264Options(Buffer.from([0x65, 0x88, 0x84])), null, 'quadro comum: nada');
+});
+
+test('entrada: tipo do primeiro slice em NAL simples, STAP-A e começo de FU-A', () => {
+  const { sliceKind } = require('../obs-rtp');
+  assert.equal(sliceKind(Buffer.from([0x41, 0xa8, 0x00])), 'B');
+  assert.equal(sliceKind(Buffer.from([0x41, 0xe0, 0x00])), 'P');
+  assert.equal(sliceKind(Buffer.from([0x7c, 0x81, 0xa8, 0x00])), 'B', 'FU-A, primeiro pedaço');
+  assert.equal(sliceKind(Buffer.from([0x7c, 0x01, 0xa8, 0x00])), null, 'FU-A, pedaço do meio');
+  assert.equal(sliceKind(Buffer.from([0x78, 0, 3, 0x41, 0xa8, 0x00])), 'B', 'STAP-A');
+  assert.equal(sliceKind(Buffer.from([0x67, 0x42])), null, 'SPS');
+});
+
+test('entrada: avisa uma vez do x264 e dos B-frames, e resume perda e pausa a cada 10 s', () => {
+  const { createIngressWatch } = require('../obs-rtp');
+  let t = 0;
+  const seen = [];
+  const watch = createIngressWatch({ codec: 'H264', warn: (w) => seen.push(w), now: () => t });
+  const send = (seq, payload = Buffer.from([0x41, 0xe0, 0x00])) => watch.packet(rtp(seq, payload), payload);
+  send(1, sei('bframes=2 rc_lookahead=0 threads=1 sliced_threads=0'));
+  send(2); t = 20; send(3, Buffer.from([0x41, 0xa8, 0x00]));
+  assert.deepEqual(seen.map((w) => w.type), ['x264'], 'com o x264 avisando, os B-frames não repetem o aviso');
+  assert.equal(seen[0].frames, 2);
+  t = 900; send(9); // 5 perdidos e 880 ms sem nada
+  t = 10000; send(10);
+  const summary = seen.find((w) => w.type === 'ingress');
+  assert.equal(summary.lost, 5);
+  assert.equal(summary.gapMs, 9100);
+  // Fora de ordem não conta como perda; a volta do número de sequência também não.
+  t = 10010; send(65535); send(10); t = 10020; send(65535); send(0);
+  for (let i = 1; i <= 101; i += 1) { t = 10020 + i * 100; send(i); }
+  assert.equal(seen.filter((w) => w.type === 'ingress').length, 1, 'sem perda nem pausa: sem resumo');
+  const other = []; const nvenc = createIngressWatch({ codec: 'H264', warn: (w) => other.push(w), now: () => 0 });
+  nvenc.packet(rtp(1, Buffer.from([0x41, 0xa8, 0x00])), Buffer.from([0x41, 0xa8, 0x00]));
+  nvenc.packet(rtp(2, Buffer.from([0x41, 0xa8, 0x00])), Buffer.from([0x41, 0xa8, 0x00]));
+  assert.deepEqual(other.map((w) => w.type), ['bframes'], 'sem o x264: B-frames, uma vez');
+  const app = []; const native = createIngressWatch({ codec: 'H264', encoder: false, warn: (w) => app.push(w), now: () => 0 });
+  native.packet(rtp(1, sei('bframes=3 rc_lookahead=40')), sei('bframes=3 rc_lookahead=40'));
+  native.packet(rtp(2, Buffer.from([0x41, 0xa8, 0x00])), Buffer.from([0x41, 0xa8, 0x00]));
+  assert.deepEqual(app, [], 'captura nativa e câmera: sem olhar o codificador');
+});
