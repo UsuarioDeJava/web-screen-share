@@ -1841,7 +1841,7 @@ kbd {
    transmite manda; senão, a mira. */
 .tile.is-controlling .tile-media { cursor: var(--remote-cursor, crosshair); }
 .tile.is-controlling .tile-media::after {
-  content: "Controlando · com o mouse aqui em cima, todas as teclas vão pra lá (no app, até Win e Alt+Tab)";
+  content: "Controlando · com o mouse aqui em cima, todas as teclas vão para lá";
   position: absolute;
   left: 50%;
   bottom: 8px;
@@ -1860,7 +1860,7 @@ kbd {
   transform: translateX(-50%);
   pointer-events: none;
 }
-.tile.is-controlling.mouse-game .tile-media::after { content: "Modo Jogo · clique pra prender o mouse aqui (Esc solta)"; }
+.tile.is-controlling.mouse-game .tile-media::after { content: "Mouse por movimento · clique para prender o mouse"; }
 .tile.is-controlling.mouse-locked .tile-media::after { content: "Mouse preso · Esc solta"; }
 .tile-tools .control-btn.active { background: rgb(var(--warn-rgb) / 0.25); color: var(--warn-text); box-shadow: inset 0 0 0 1px rgb(var(--warn-rgb) / 0.5); }
 
@@ -2210,7 +2210,7 @@ kbd {
 .capture-dialog select, .capture-dialog input[type="number"], .media-dialog select { width: 100%; min-width: 0; padding: 9px; color: inherit; background: var(--panel, #182034); border: 1px solid var(--border, #34405a); border-radius: 8px; }
 .capture-dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; padding: 12px; border-radius: 8px; background: var(--main); line-height: 1.5; }
 
-/* Mouse do controle: Apontar ou Jogo. */
+/* Mouse do controle: por coordenada ou por movimento, e a sensibilidade. */
 .tile-tools .mouse-btn.active { color: rgb(var(--accent-2-rgb)); }
 .mouse-pop {
   position: absolute;
@@ -2219,7 +2219,7 @@ kbd {
   z-index: 5;
   display: grid;
   gap: 8px;
-  width: min(280px, calc(100% - 16px));
+  width: min(240px, calc(100% - 16px));
   box-sizing: border-box;
   padding: 8px;
   border: 1px solid rgb(var(--ink-rgb) / 0.1);
@@ -2231,26 +2231,9 @@ kbd {
   cursor: default;
 }
 .mouse-pop[hidden] { display: none; }
-.mouse-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-.mouse-modes button {
-  display: grid;
-  gap: 2px;
-  padding: 8px;
-  border: 1px solid transparent;
-  border-radius: calc(10px * var(--radius-scale));
-  background: rgb(var(--ink-rgb) / 0.06);
-  color: inherit;
-  text-align: left;
-  font: inherit;
-}
-.mouse-modes button span { font-size: 11px; opacity: 0.7; }
-.mouse-modes button:hover { background: rgb(var(--ink-rgb) / 0.1); }
-.mouse-modes button[aria-pressed="true"] { border-color: rgb(var(--accent-rgb)); background: rgb(var(--ink-rgb) / 0.12); }
 .mouse-sens { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; font-size: 12px; }
-.mouse-sens[hidden] { display: none; }
 .mouse-sens input { width: 100%; min-width: 0; margin: 0; }
 .mouse-sens output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
-.mouse-tip { margin: 0; font-size: 11px; opacity: 0.7; }
 .tile.hud-hidden .mouse-pop,
 .tile.mouse-locked .mouse-pop { display: none !important; }
 /* Mouse preso: o seu cursor espelhado (e a bolinha) não fica parado no meio da tela. */

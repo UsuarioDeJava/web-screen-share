@@ -42,7 +42,9 @@
     phoneOff: '<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91M22 2 2 22"/>',
     pointer: '<path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z"/>',
     pointerOff: '<path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z"/><path d="m2 2 20 20"/>',
-    mouse: '<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>',
+    crosshair: '<circle cx="12" cy="12" r="10"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/>',
+    move: '<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/>',
+    gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
     room: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
     hourglass: '<path d="M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
     gamepad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.59C2.6 9.42 2 14.46 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.41-1.41A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.54-.6-6.58-.68-7.26A4 4 0 0 0 17.32 5z"/>',
@@ -3110,11 +3112,14 @@
     // Controlando: esconde tudo que fica por cima da transmissão (pra clicar em qualquer
     // canto da tela de lá). Volta pelo botão na barra de baixo ou Ctrl+Shift+H.
     const btnHudHide = btnControl ? iconButton('eyeOff', 'Ocultar botões') : null;
-    const btnMouse = btnControl ? iconButton('mouse', 'Mouse: Apontar') : null;
+    // Mouse por coordenada ou por movimento, escolhido em cada transmissão.
+    const btnMouse = btnControl ? iconButton('crosshair', 'Mouse por coordenada') : null;
+    const btnSens = btnControl ? iconButton('gauge', 'Sensibilidade do mouse') : null;
     if (btnMouse) {
       btnMouse.classList.add('mouse-btn');
-      btnMouse.hidden = true;
-      tools.append(btnMouse);
+      btnSens.classList.add('sens-btn');
+      btnMouse.hidden = btnSens.hidden = true;
+      tools.append(btnMouse, btnSens);
     }
     if (btnHudHide) {
       btnHudHide.classList.add('hud-btn');
@@ -3166,26 +3171,20 @@
       reactPop.append(choice);
     });
     base.tile.append(reactPop);
-    // Mouse: Apontar ou Jogo, e a sensibilidade do Jogo.
+    // Sensibilidade do mouse por movimento.
     const mousePop = btnMouse ? el('div', 'mouse-pop') : null;
     if (mousePop) {
       mousePop.hidden = true;
-      mousePop.innerHTML = `<div class="mouse-modes" role="group" aria-label="Modo do mouse">
-          <button type="button" data-mode="point"><b>Apontar</b><span>Vai pro ponto clicado</span></button>
-          <button type="button" data-mode="game"><b>Jogo</b><span>Preso, só o movimento</span></button>
-        </div>
-        <label class="mouse-sens">Sensibilidade <input type="range" min="0.25" max="4" step="0.05" aria-label="Sensibilidade" /><output></output></label>
-        <p class="mouse-tip">No Jogo, clique na transmissão pra prender o mouse. Esc solta.</p>`;
+      mousePop.innerHTML = '<label class="mouse-sens">Sensibilidade <input type="range" min="0.25" max="4" step="0.05" aria-label="Sensibilidade" /><output></output></label>';
       const range = mousePop.querySelector('input'), out = mousePop.querySelector('output');
-      const showSens = () => { range.value = String(mouseSens); out.textContent = `${mouseSens.toFixed(2)}×`; };
-      showSens();
-      range.addEventListener('input', () => {
-        mouseSens = Math.min(4, Math.max(0.25, Number(range.value) || 1));
-        store('wss.mouseSens', String(mouseSens)); showSens();
-      });
-      for (const b of mousePop.querySelectorAll('[data-mode]')) b.addEventListener('click', () => setMouseMode(b.dataset.mode));
+      const showSens = () => { const sens = mouseFor(s).sens; range.value = String(sens); out.textContent = `${sens.toFixed(2)}×`; };
+      range.addEventListener('input', () => { saveMouse(s, { sens: Number(range.value) }); showSens(); });
       mousePop.addEventListener('pointerdown', (e) => e.stopPropagation());
       btnMouse.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setMouseMode(s, mouseFor(s).mode === 'game' ? 'point' : 'game');
+      });
+      btnSens.addEventListener('click', (e) => {
         e.stopPropagation();
         mousePop.hidden = !mousePop.hidden;
         if (mousePop.hidden) return;
@@ -3196,7 +3195,7 @@
       base.media.append(mousePop);
     }
     base.bar.append(actions, audio);
-    Object.assign(s, { qualitySelect, btnStats, btnPin, btnPip, btnControl, btnMouse, mousePop, btnHudHide, btnHudShow, stats, audio, btnMute, slider, btnReact, reactPop });
+    Object.assign(s, { qualitySelect, btnStats, btnPin, btnPip, btnControl, btnMouse, btnSens, mousePop, btnHudHide, btnHudShow, stats, audio, btnMute, slider, btnReact, reactPop });
 
     btnMute.addEventListener('click', () => {
       s.muted = !s.muted;
@@ -7156,21 +7155,38 @@
   let hudKeyDown = false; // o H do Ctrl+Shift+H ainda apertado (a repetição não conta)
   const controlKeys = new Set();
   const controlButtons = new Set();
-  // Mouse "Jogo": preso na transmissão, manda só o quanto andou (pra jogo em primeira
-  // pessoa, câmera...). "Apontar": o mouse vai pro ponto da tela de lá.
+  // Mouse por movimento ('game'): preso na transmissão, manda só o quanto andou (passa de
+  // um monitor para o outro, serve para jogo em primeira pessoa). Por coordenada ('point'):
+  // o mouse vai para o ponto da tela de lá. Cada transmissão guarda o seu modo e a sua
+  // sensibilidade; sem escolha, vale a última de antes de ser por transmissão.
   const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
   const store = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
-  let mouseMode = stored('wss.mouseMode') === 'game' ? 'game' : 'point';
-  let mouseSens = Math.min(4, Math.max(0.25, Number(stored('wss.mouseSens')) || 1));
+  const clampSens = (v) => Math.min(4, Math.max(0.25, Number(v) || 1));
+  const mouseDefault = { mode: stored('wss.mouseMode') === 'game' ? 'game' : 'point', sens: clampSens(stored('wss.mouseSens')) };
+  const mouseSaved = (() => {
+    try { const v = JSON.parse(stored('wss.mouseModes') || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
+  })();
+  function mouseFor(s) {
+    const v = s && Object.hasOwn(mouseSaved, s.key) ? mouseSaved[s.key] : null;
+    return { mode: v?.mode === 'game' || v?.mode === 'point' ? v.mode : mouseDefault.mode,
+      sens: v && Number.isFinite(v.sens) ? clampSens(v.sens) : mouseDefault.sens };
+  }
+  function saveMouse(s, change) {
+    const next = { ...mouseFor(s), ...change };
+    next.sens = clampSens(next.sens);
+    delete mouseSaved[s.key];
+    mouseSaved[s.key] = next;
+    const keys = Object.keys(mouseSaved);
+    for (const key of keys.slice(0, Math.max(0, keys.length - 100))) delete mouseSaved[key];
+    store('wss.mouseModes', JSON.stringify(mouseSaved));
+  }
   const gameAllowed = (id) => Boolean(controlAllowed.get(id)?.devices.mouse && controlAllowed.get(id)?.features?.includes('mrel'));
-  const gameMode = () => Boolean(controlling) && mouseMode === 'game' && gameAllowed(controlling);
+  const gameMode = () => Boolean(controlling) && gameAllowed(controlling) && mouseFor(streams.get(controlling)).mode === 'game';
   const unlockMouse = () => { if (document.pointerLockElement) document.exitPointerLock?.(); };
-  function setMouseMode(mode) {
-    mouseMode = mode === 'game' ? 'game' : 'point';
-    store('wss.mouseMode', mouseMode);
-    if (mouseMode === 'point') unlockMouse();
-    const s = controlling && streams.get(controlling);
-    if (s) renderControlButton(s);
+  function setMouseMode(s, mode) {
+    saveMouse(s, { mode: mode === 'game' ? 'game' : 'point' });
+    if (controlling === s.id && !gameMode()) unlockMouse();
+    renderControlButton(s);
   }
 
   // Caiu a conexão: o servidor cancela as permissões dos dois lados.
@@ -7195,14 +7211,14 @@
     s.tile.classList.toggle('hud-hidden', hud);
     s.btnHudHide.hidden = controlling !== s.id;
     s.btnHudShow.hidden = !hud;
-    const game = controlling === s.id && gameAllowed(s.id);
-    s.btnMouse.hidden = !game;
-    s.btnMouse.classList.toggle('active', game && mouseMode === 'game');
-    s.tile.classList.toggle('mouse-game', game && mouseMode === 'game');
-    setIcon(s.btnMouse, 'mouse', mouseMode === 'game' ? 'Mouse: Jogo' : 'Mouse: Apontar');
-    if (!game) s.mousePop.hidden = true;
-    for (const b of s.mousePop.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mouseMode));
-    s.mousePop.querySelector('.mouse-sens').hidden = mouseMode !== 'game';
+    const choose = Boolean(from) && gameAllowed(s.id);
+    const moving = choose && mouseFor(s).mode === 'game';
+    s.btnMouse.hidden = !choose;
+    s.btnMouse.classList.toggle('active', moving);
+    setIcon(s.btnMouse, moving ? 'move' : 'crosshair', moving ? 'Mouse por movimento' : 'Mouse por coordenada');
+    s.btnSens.hidden = !(moving && controlling === s.id);
+    s.tile.classList.toggle('mouse-game', moving && controlling === s.id);
+    if (s.btnSens.hidden) s.mousePop.hidden = true;
   }
 
   // Esconde (ou mostra) tudo que fica por cima da transmissão que você controla: os
@@ -7384,7 +7400,8 @@
       if (!active()) return;
       if (locked()) {
         if (!mouseActive()) return;
-        rel.x += (e.movementX || 0) * mouseSens; rel.y += (e.movementY || 0) * mouseSens;
+        const sens = mouseFor(s).sens;
+        rel.x += (e.movementX || 0) * sens; rel.y += (e.movementY || 0) * sens;
         rels.offer({ rx: Math.round(rel.x), ry: Math.round(rel.y) });
         return;
       }

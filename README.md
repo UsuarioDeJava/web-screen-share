@@ -886,6 +886,13 @@ que o navegador não faz:
   **Ctrl+Shift+H** (esse atalho fica com quem controla, não vai pra lá). Pra mostrar de
   novo: **Ctrl+Shift+H** ou o botão do olho na barra de baixo do quadro; parar de
   controlar também mostra.
+  **Mouse por coordenada ou por movimento:** o botão do mouse em cima de cada transmissão
+  troca o modo dela, e cada transmissão guarda a sua escolha. Por coordenada (a mira), o
+  mouse vai para o ponto em que você aponta no vídeo. Por movimento (as setas), clique no
+  vídeo para prender o mouse: só o deslocamento vai para lá, então o mouse passa de um
+  monitor para o outro na captura **Ativa** e funciona em jogos de primeira pessoa. Esc
+  solta. Nesse modo, o botão ao lado ajusta a sensibilidade. Precisa do app atualizado de
+  quem transmite; com app antigo, o botão não aparece e o mouse vai por coordenada.
   Com app e servidor atualizados, a recepção dos comandos roda em um processo
   separado da janela da sala, inclusive quando usa o servidor como fallback.
   Assim, travar a interface da sala não interrompe essa recepção. Se o receptor
