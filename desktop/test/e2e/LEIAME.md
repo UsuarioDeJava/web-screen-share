@@ -102,6 +102,9 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
 - `cursor-frames-test.js`: o mouse de quem assiste, com a moldura do perfil, na sala de quem
   transmite e na camada de marcações (captura nativa). Com `WSS_FRAME_PNG`, também a
   moldura personalizada.
+- `obs-whip-test.js`: um publicador WHIP que faz como o OBS (cada quadro de uma vez) no
+  repasse do app, com o vídeo de teste do x264: a prévia toca, a sala avisa do Tune
+  zerolatency, e perda e pausa entre o OBS e o app vão pro log.
 - `virtual-follow-test.js`: os cartões Ativa e Monitor virtual, os avisos de troca de tela do
   worker (WSS_FAKE_FOLLOW_RECTS), a instalação e o ligar/desligar do monitor de mentira
   (WSS_FAKE_VDISPLAY=1) e a prévia sem "Parar de assistir".
