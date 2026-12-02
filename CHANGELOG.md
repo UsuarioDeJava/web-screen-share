@@ -5,6 +5,13 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.1.6 — 2026-12-02
+
+- **Controle remoto:** o mouse por movimento agora mexe de verdade no PC de quem transmite pelo app, sem pausar sozinho.
+- Por movimento, o mouse de quem transmite aparece no vídeo; por coordenada, o seu mouse não some mais.
+- O controle não cai mais quando o PC de quem transmite fica ocupado por um instante.
+- No 🎮, teclado e mouse também podem ser liberados na captura nativa.
+
 ## 4.1.5 — 2026-12-02
 
 - **Controle remoto:** o mouse por movimento agora funciona controlando pelo app; antes, o mouse não ficava preso e continuava parando na borda da tela.

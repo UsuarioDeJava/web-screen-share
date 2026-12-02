@@ -1348,14 +1348,14 @@ const LOCAL_PRIORITY_MS = 1500;
 const CONTROL_TICK_MS = 50;
 const NEAR = 3; // DIP (arredondamento da escala de tela)
 let recentMoves = []; // onde o controle pôs o mouse nos últimos instantes: { x, y, at } (DIP)
-// Mouse "Jogo": o total que cada pessoa já mandou; aplica só a diferença.
+// Mouse por movimento: o total que cada pessoa já mandou; aplica só a diferença.
 const relativeBase = new Map();
 const RELATIVE_JUMP = 4000; // mais que isso de uma vez: recomeça a conta (não dá um tranco)
-function noteCursor() {
-  const p = screen.getCursorScreenPoint();
-  recentMoves.push({ x: p.x, y: p.y, at: Date.now() });
-  if (recentMoves.length > 64) recentMoves.shift();
-}
+// No movimento relativo não dá para saber onde o mouse vai parar (o Windows aplica a
+// aceleração, e o movimento chega depois do envio). Enquanto ele chega, e um pouco depois,
+// o mouse andando é de quem controla; parado esse tempo, volta a comparar com a posição.
+const RELATIVE_SETTLE_MS = 150;
+let relativeUntil = 0;
 let lastCursor = null; // onde o mouse estava na última olhada
 let localUntil = 0;
 let localPaused = false;
@@ -1367,7 +1367,7 @@ function localActive() {
   const p = screen.getCursorScreenPoint();
   recentMoves = recentMoves.filter((m) => now - m.at < 600);
   const near = (a) => Math.abs(p.x - a.x) <= NEAR && Math.abs(p.y - a.y) <= NEAR;
-  if (recentMoves.some(near)) {
+  if (now < relativeUntil || recentMoves.some(near)) {
     lastCursor = p; // onde o controle pôs
   } else if (lastCursor && near(lastCursor)) {
     // parado (ou tremidinha): continua comparando com o mesmo ponto
@@ -1445,6 +1445,7 @@ function setController(next) {
   if (wasOn && !controller && input) input.releaseAll(); // nada fica apertado
   if (controller && !wasOn) {
     recentMoves = [];
+    relativeUntil = 0;
     lastCursor = null;
     localUntil = 0;
     localPaused = false;
@@ -1688,11 +1689,9 @@ function receiveControl(msg) {
   }
   if (localActive() && !release) return;
   if (rel) {
-    // O jogo pode devolver o cursor pro meio: anota onde ele ficou (agora e logo depois),
-    // pra pausa automática não achar que foi você mexendo.
+    // O mouse ainda vai andar (e o jogo pode devolvê-lo para o meio): veja relativeUntil.
     device.moveRelative?.(rel.dx, rel.dy);
-    noteCursor();
-    for (const ms of [16, 50]) setTimeout(noteCursor, ms).unref?.();
+    relativeUntil = Date.now() + RELATIVE_SETTLE_MS;
     lastMouseFrom = msg.from;
     return;
   }
@@ -1727,13 +1726,27 @@ ipcMain.handle('desktop:receiver-ready',event=>{
 ipcMain.handle('desktop:receiver-snapshot',event=>fromServer(event)?commandReceiver.snapshot():[]);
 function inputSource(event){return fromServer(event)||commandReceiver.trusted(event);}
 const lastInputBatch=new WeakMap();
+// Comando atrasado: o app ficou ocupado (repassando o vídeo, por exemplo) e ele passou do
+// prazo. Não vale mais, mas também não é abuso: descarta, solta o que a pessoa tinha
+// apertado e a concessão continua. Excesso de comandos e lote inválido ainda bloqueiam.
+let lateInputLoggedAt=0;
+function dropLateInput(peer){
+  if(!validPeerSession(peer,true))return;
+  resetPeerInput(peer.from);
+  if(Date.now()-lateInputLoggedAt>=10000){
+    lateInputLoggedAt=Date.now();
+    log('control','Comandos do controle remoto chegaram atrasados e foram descartados: o app ficou ocupado.','warn');
+  }
+}
 ipcMain.on('desktop:input-stalled',(event,value)=>{
   if(!inputSource(event))return;
-  // ACK já produzido não é perda de entrada: a UI pode estar bloqueada enquanto
-  // seu preload aguarda a resposta. Não derrube o receptor independente nesse caso.
-  if(Array.isArray(value?.pending))for(const peer of value.pending.slice(0,16))if(validPeerSession(peer,true))nativeInputBudget.block(peer.from,peer.session);
+  // O receptor ficou sem resposta (descartou a fila dele) ou acumulou falhas demais (fault:
+  // aí bloqueia). ACK já produzido não é perda de entrada: a UI pode estar bloqueada
+  // enquanto seu preload aguarda a resposta.
+  const handle=value?.fault===true?peer=>{if(validPeerSession(peer,true))nativeInputBudget.block(peer.from,peer.session);}:dropLateInput;
+  if(Array.isArray(value?.pending))for(const peer of value.pending.slice(0,16))handle(peer);
   if(Number.isSafeInteger(value?.id)&&(lastInputBatch.get(event.sender)||0)>=value.id)return;
-  if(Array.isArray(value?.peers))for(const peer of value.peers.slice(0,16))if(validPeerSession(peer,true))nativeInputBudget.block(peer.from,peer.session);
+  if(Array.isArray(value?.peers))for(const peer of value.peers.slice(0,16))handle(peer);
 });
 ipcMain.on('desktop:input-batch',(event,batch)=>{
   if(!inputSource(event))return;
@@ -1743,7 +1756,11 @@ ipcMain.on('desktop:input-batch',(event,batch)=>{
     const value=item?.value;
     if(!validPeerSession(value,item.type==='input'||item.type==='fault'))continue;
     const at=item.at??batch.at;
-    if(!commandBatch.fresh(at,Date.now())){nativeInputBudget.block(value.from,value.session);continue;}
+    if(!commandBatch.fresh(at,Date.now())){
+      if(item.type==='fault')nativeInputBudget.block(value.from,value.session);
+      else if(item.type==='input'||item.type==='reset')dropLateInput(value);
+      continue;
+    }
     if(item.type==='fault')nativeInputBudget.block(value.from,value.session);
     else if(item.type==='input')receiveControl(value);
     else if(item.type==='pulse')receiveControlPulse(value);

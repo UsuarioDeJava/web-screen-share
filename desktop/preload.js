@@ -238,21 +238,23 @@ if (receiverPage) {
 }
 
 // Um lote em voo, até 64 pendentes, 16 faults e prazo de 100 ms. O ACK pertence
-// ao processo principal; nenhuma confirmação depende da janela da sala.
+// ao processo principal; nenhuma confirmação depende da janela da sala. Passar do prazo
+// (o app ocupado) descarta o atrasado e solta o que estava apertado, sem bloquear a
+// concessão; só excesso de falhas bloqueia.
 function createNativeCommandQueue(ipc) {
   const queue = [], faults = new Map(), blocked = new Set();
   let known=null;
   const encoder=new TextEncoder();
   let flight = null, flightItems = [], serial = 0, closed = false, disposed=false, timer = null;
   const key = value => value.from + ':' + (value.session || '');
-  function stop() {
+  function stop(fault = false) {
     if (closed) return;
     const identities=values=>[...new Map(values.filter(value=>!known||known.has(key(value))).map(value=>[key(value),{from:value.from,session:value.session}])).values()].slice(0,16);
     const peers=identities(flightItems.map(item=>item.value));
     const pending=identities([...queue.map(item=>item.value),...faults.values()]);
-    for(const value of pending)if(blocked.size<32)blocked.add(key(value));
+    if (fault) for(const value of pending)if(blocked.size<32)blocked.add(key(value));
     closed = true; clearTimeout(timer); queue.length = 0; faults.clear();
-    ipc.send('desktop:input-stalled',{id:flight,peers,pending});
+    ipc.send('desktop:input-stalled',{id:flight,peers,pending,...(fault?{fault:true}:{})});
   }
   function flush() {
     if (closed || flight || !queue.length && !faults.size) return;
@@ -267,13 +269,13 @@ function createNativeCommandQueue(ipc) {
     while(queue.length&&add(queue[0]))queue.shift();
     flight = ++serial;
     flightItems=items;
-    timer = setTimeout(stop, 250);
+    timer = setTimeout(() => stop(), 250);
     ipc.send('desktop:input-batch', { id: flight, at: Date.now(), items });
   }
   function fail(value, defer=false) {
     const id = key(value);
     if (closed || blocked.has(id)) return;
-    if (blocked.size >= 32 || faults.size >= 16) { stop(); return; }
+    if (blocked.size >= 32 || faults.size >= 16) { stop(true); return; }
     blocked.add(id); faults.set(id, {from:value.from,session:value.session});
     for (let i=queue.length-1;i>=0;i--) if (key(queue[i].value)===id) queue.splice(i,1);
     if(!defer)flush();
@@ -281,7 +283,15 @@ function createNativeCommandQueue(ipc) {
   ipc.on('desktop:input-ack', (_event, ack) => {
     if (disposed || ack?.id !== flight) return;
     clearTimeout(timer); timer = null; flight = null; flightItems=[];closed=false;
-    for (const item of queue.slice()) if (Date.now()-item.at > 100) fail(item.value,true);
+    // Atrasados ficam no começo da fila: saem, e no lugar vai o pedido para soltar tudo.
+    const now=Date.now(),late=new Map();
+    for (let i=queue.length-1;i>=0;i--) {
+      const item=queue[i];
+      if (now-item.at<=100) continue;
+      queue.splice(i,1);
+      if (item.type==='input'||item.type==='reset') late.set(key(item.value),{from:item.value.from,session:item.value.session});
+    }
+    for (const value of late.values()) queue.unshift({type:'reset',value,at:now});
     flush();
   });
   window.addEventListener('pagehide', () => { disposed=true;closed=true;clearTimeout(timer);queue.length=0;faults.clear();flightItems=[]; }, { once:true });
@@ -296,7 +306,7 @@ function createNativeCommandQueue(ipc) {
     if (type==='reset') for(let i=queue.length-1;i>=0;i--)if(key(queue[i].value)===key(value))queue.splice(i,1);
     const last=queue.at(-1);
     const replace = last && key(last.value)===key(value) && last.type===type && (type==='pulse'||type==='report'
-      || type==='input' && last.value.kind===value.kind && (value.kind==='move' || value.kind==='gamepad'
+      || type==='input' && last.value.kind===value.kind && (value.kind==='move' || value.kind==='mrel' || value.kind==='gamepad'
         && value.buttons.every((v,i)=>i===6||i===7||v===last.value.buttons[i])));
     const entry={type,value,at:Date.now()};
     if(encoder.encode(JSON.stringify(entry)).byteLength>4096){fail(value);return false;}
@@ -321,6 +331,7 @@ function projectPeerIdentity(value, requireSession = false) {
   return out;
 }
 function nativePoint(v) { return Number.isFinite(v) && v >= 0 && v <= 1; }
+function nativeTotal(v) { return Number.isSafeInteger(v) && Math.abs(v) <= 1e12; }
 function projectNativeCommand(value) {
   const out = projectPeerIdentity(value);
   if (!out) return null;
@@ -337,6 +348,11 @@ function projectNativeCommand(value) {
     const code = value.code, down = value.down;
     if (typeof code !== 'string' || !/^[A-Za-z0-9]{1,24}$/.test(code) || typeof down !== 'boolean') return null;
     out.code = code; out.down = down;
+  } else if (kind === 'mrel') {
+    // Mouse por movimento: o total andado (inteiro), como no control-wire.
+    const rx = value.rx, ry = value.ry;
+    if (!nativeTotal(rx) || !nativeTotal(ry)) return null;
+    out.rx = rx; out.ry = ry;
   } else if (kind === 'move' || kind === 'button' || kind === 'wheel') {
     const x = value.x, y = value.y;
     if (nativePoint(x) && nativePoint(y)) { out.x = x; out.y = y; }

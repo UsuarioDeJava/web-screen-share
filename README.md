@@ -890,12 +890,15 @@ que o navegador não faz:
   troca o modo dela, e cada transmissão guarda a sua escolha. Por coordenada (a mira), o
   mouse vai para o ponto em que você aponta no vídeo. Por movimento (as setas), clique no
   vídeo para prender o mouse: só o deslocamento vai para lá, então o mouse passa de um
-  monitor para o outro na captura **Ativa** e funciona em jogos de primeira pessoa. Esc
-  solta. Nesse modo, o botão ao lado ajusta a sensibilidade. Precisa do app atualizado de
-  quem transmite; com app antigo, o botão não aparece e o mouse vai por coordenada.
+  monitor para o outro na captura **Ativa** e funciona em jogos de primeira pessoa. O seu
+  mouse fica preso e escondido, e o de quem transmite aparece no vídeo. Esc solta. Nesse
+  modo, o botão ao lado ajusta a sensibilidade. Precisa do app atualizado de quem
+  transmite; com app antigo, o botão não aparece e o mouse vai por coordenada.
   Com app e servidor atualizados, a recepção dos comandos roda em um processo
   separado da janela da sala, inclusive quando usa o servidor como fallback.
-  Assim, travar a interface da sala não interrompe essa recepção. Se o receptor
+  Assim, travar a interface da sala não interrompe essa recepção. Se o app de quem
+  transmite ficar ocupado por um instante, os comandos que passaram do prazo são
+  descartados e o que estava apertado é solto, mas a concessão continua. Se o receptor
   falhar ou exceder sua fila, o app neutraliza e revoga a concessão afetada;
   para retomar, conceda o controle novamente. Servidores antigos continuam
   usando o caminho anterior, ligado à interface.

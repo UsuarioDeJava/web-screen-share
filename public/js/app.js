@@ -6600,6 +6600,8 @@
   }
   function hideEdgeCursor(s) {
     if (s.edgeCursor) s.edgeCursor.hidden = true;
+    // Perto da borda, o cursor de verdade fica escondido: volta junto com o desenho.
+    if (s.edgeOn) s.media.style.cursor = s.mirrorCss || '';
     s.edgeOn = false;
   }
 
@@ -6682,15 +6684,14 @@
   }
 
   function mirrorCursor(s, e) {
-    if (e && document.pointerLockElement === s.media) e = null; // mouse preso (modo Jogo)
+    if (e && document.pointerLockElement === s.media) e = null; // mouse preso (por movimento)
     const on = Boolean(e && me);
     if (on) buildMyCursor();
-    // Controlando: o programa de lá escondeu o mouse (jogo em primeira pessoa): aqui também.
-    const hidden = on && controlling === s.id && remoteCursors.get(s.id) === 'none';
-    const css = on ? (hidden ? 'none' : myCursor.css) : null;
+    // O seu mouse aparece mesmo que o programa de lá esconda o dele (veja applyRemoteCursor).
+    const css = on ? myCursor.css : null;
     if (css !== (s.mirrorCss || null)) {
       s.mirrorCss = css;
-      s.mirrorOn = Boolean(css) && !hidden;
+      s.mirrorOn = Boolean(css);
       s.media.classList.toggle('mirror-cursor', Boolean(css));
       hideEdgeCursor(s);
       s.media.style.cursor = css || '';
@@ -7002,7 +7003,7 @@
       const fields = {};
       for (const [key, label] of [['keyboard', 'Teclado'], ['mouse', 'Mouse'], ['gamepad', 'Gamepad']]) {
         const wrap = el('label'); const input = el('input'); input.type = 'checkbox'; input.checked = selected[key];
-        input.disabled = Boolean(problem) || (stream===myObsStreamId() && !obsOverlay && key!=='gamepad') || (key === 'gamepad' && !desktopCaps?.gamepad?.available);
+        input.disabled = Boolean(problem) || (stream===myObsStreamId() && !obsOverlay && !(desktopOverlay && localGame?.live) && key!=='gamepad') || (key === 'gamepad' && !desktopCaps?.gamepad?.available);
         fields[key] = input; wrap.append(input, document.createTextNode(label)); choices.append(wrap);
       }
       li.append(choices);
@@ -7185,7 +7186,12 @@
   const unlockMouse = () => { if (document.pointerLockElement) document.exitPointerLock?.(); };
   function setMouseMode(s, mode) {
     saveMouse(s, { mode: mode === 'game' ? 'game' : 'point' });
-    if (controlling === s.id && !gameMode()) unlockMouse();
+    if (controlling === s.id) {
+      if (!gameMode()) unlockMouse();
+      // Por coordenada, o app de lá esconde o mouse dele e manda o formato de novo.
+      remoteCursors.delete(s.id); applyRemoteCursor(s);
+      sendControlMode(s.id, oneMouse(s));
+    }
     renderControlButton(s);
   }
 
@@ -7251,16 +7257,20 @@
     if (controlling) controlTransport.stop(controlling);
   }
 
-  // Um mouse só: avisa quem transmite (o app dela esconde o mouse de lá da captura) e o
-  // seu mouse em cima da transmissão fica com o formato do de lá.
+  // Um mouse só, por coordenada: avisa quem transmite (o app dela esconde o mouse de lá da
+  // captura) e o seu mouse em cima da transmissão fica com o formato do de lá. Por
+  // movimento, o seu mouse fica preso e escondido: o de lá continua aparecendo no vídeo.
   function sendControlMode(stream, on) {
     if (controlAllowed.get(stream)?.devices.mouse) socket.emit('control:mode', { stream, on });
   }
+  const oneMouse = (s) => !(gameAllowed(s.id) && mouseFor(s).mode === 'game');
   const remoteCursors = new Map(); // transmissão -> formato do mouse de lá (cursor do CSS)
   const CSS_CURSORS = new Set(['default', 'text', 'wait', 'crosshair', 'nwse-resize', 'nesw-resize', 'ew-resize', 'ns-resize', 'move', 'not-allowed', 'pointer', 'progress', 'help', 'none']);
+  // O programa de lá esconder o mouse dele não esconde o seu: por coordenada, você precisa
+  // ver onde aponta.
   function applyRemoteCursor(s) {
     const shape = remoteCursors.get(s.id);
-    if (shape) s.media.style.setProperty('--remote-cursor', shape);
+    if (shape && shape !== 'none') s.media.style.setProperty('--remote-cursor', shape);
     else s.media.style.removeProperty('--remote-cursor');
   }
   socket.on('control:cursor', (msg) => {
@@ -7292,7 +7302,7 @@
     if (!controlAllowed.has(s.id)) return;
     controlling = s.id;
     hudHidden = false;
-    sendControlMode(s.id, true);
+    sendControlMode(s.id, oneMouse(s));
     applyRemoteCursor(s);
     renderControlButton(s);
   }
@@ -7430,7 +7440,8 @@
         controlHover = true;
         syncKeyCapture();
       }
-      if (!mouseActive()) return;
+      // Por movimento, o mouse solto não leva o de lá para o ponto: só o clique que prende.
+      if (!mouseActive() || gameMode()) return;
       // Só calcula geometria quando vai enviar; eventos de alta frequência
       // substituem a posição pendente sem forçar layout a cada callback.
       moves.offer({ clientX: e.clientX, clientY: e.clientY });
@@ -7474,7 +7485,7 @@
       // dx: rolagem pros lados (Shift + rodinha vira deltaX no navegador; touchpad).
       const notches = (d) => Math.round((e.deltaMode === 1 ? d / 3 : e.deltaMode === 2 ? d * 3 : d / 100) * 100) / 100;
       const dx = notches(e.deltaX || 0);
-      sendControl({ kind: 'wheel', dy: notches(e.deltaY || 0), ...(dx ? { dx } : {}), ...(locked() ? {} : point(e)) });
+      sendControl({ kind: 'wheel', dy: notches(e.deltaY || 0), ...(dx ? { dx } : {}), ...(locked() || gameMode() ? {} : point(e)) });
     }, { passive: false });
     media.addEventListener('contextmenu', (e) => {
       if (mouseActive()) e.preventDefault();
