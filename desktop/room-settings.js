@@ -282,6 +282,14 @@ function validateRoomAction(value) {
     return { type: value.type, data: value.data, name: String(value.name || 'foto').slice(0, 120), mime: value.mime };
   }
   if (value.type === 'photo') throw new Error('Fotos devem ser PNG, JPG, WebP ou GIF com até 5 MB.');
+  // Moldura personalizada: a sala prepara a imagem (quadrada, 256 px); aqui só o pedido.
+  if (value.type === 'frame-image-remove') return { type: value.type };
+  if (value.type === 'frame-image' && ['image/png', 'image/webp', 'image/gif'].includes(value.mime)
+    && typeof value.data === 'string' && value.data.length <= 13981016 && /^[A-Za-z0-9+/]*={0,2}$/.test(value.data)
+    && Buffer.from(value.data, 'base64').length > 0) {
+    return { type: value.type, data: value.data, name: String(value.name || 'moldura').slice(0, 120), mime: value.mime };
+  }
+  if (value.type === 'frame-image') throw new Error('Use PNG, WebP ou GIF com até 10 MB.');
   throw new Error('Configuração inválida.');
 }
 
@@ -331,7 +339,7 @@ function createRoomSettings({ getContents, isServer }) {
       const command = validateRoomAction(value);
       // Uma leitura iniciada antes da alteração não atende consultas posteriores.
       reads.clear();
-      const lane = command.type.startsWith('photo') ? 'photo' : command.type.startsWith('fx-image') ? 'fx-image' : command.type === 'color' ? 'color' : command.type === 'control' ? undefined : command.type;
+      const lane = command.type.startsWith('photo') ? 'photo' : command.type.startsWith('fx-image') || command.type.startsWith('frame-image') ? 'fx-image' : command.type === 'color' ? 'color' : command.type === 'control' ? undefined : command.type;
       return run(applyRoomAction, command, lane).finally(() => reads.clear());
     },
     cancel() { generation++; for (const cancel of waiting) cancel(); lanes.clear(); reads.clear(); },

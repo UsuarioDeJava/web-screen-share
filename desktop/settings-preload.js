@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('desktopSettings', {
   clearLog: () => ipcRenderer.invoke('settings:clear-log'),
   subscribeLog: (value) => ipcRenderer.invoke('settings:log-subscribe', value),
   exportLog: () => ipcRenderer.invoke('settings:export-log'),
+  saveFrameTemplate: () => ipcRenderer.invoke('settings:frame-template'),
   checkUpdate: () => ipcRenderer.invoke('settings:check-update'),
   openChangelog: () => ipcRenderer.invoke('settings:changelog'),
   setAutoUpdate: (value) => ipcRenderer.invoke('settings:auto-update', value === true),

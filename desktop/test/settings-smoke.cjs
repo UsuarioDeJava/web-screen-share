@@ -36,7 +36,9 @@ async function until(check, label) {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     process.env.WSS_SERVER = `http://127.0.0.1:${server.address().port}`;
     process.env.WSS_USER_DATA = path.join(os.tmpdir(), `wss-settings-smoke-${process.pid}`);
-    process.env.WSS_BORDERLESS_FULLSCREEN = '1';
+    // Sem bordas só existe no Windows: em outro sistema o app recusa salvar esse modo.
+    if (process.platform === 'win32') process.env.WSS_BORDERLESS_FULLSCREEN = '1';
+    else delete process.env.WSS_BORDERLESS_FULLSCREEN;
     delete process.env.WSS_DISABLE_HARDWARE_ACCELERATION;
     delete process.env.WSS_WINDOWED_FULLSCREEN;
     require('../main');

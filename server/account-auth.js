@@ -86,7 +86,7 @@ function createAccountAuth({ io, accounts, users, removeUser, logEvent = () => {
       const done = reply(ack);
       const account = accountOf(socket);
       if (!account) return done({ error: 'Entre com a sua conta.' });
-      if (!allow(socket, 'nick', 10, 60000)) return done({ error: 'Calma aí: muitas trocas seguidas.' });
+      if (!allow(socket, 'nick', 10, 60000)) return done({ error: 'Aguarde um instante para trocar de novo.' });
       const before = account.nick;
       const res = accounts.rename(account.id, msg && msg.nick);
       if (!res.ok) return done({ error: res.error });

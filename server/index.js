@@ -134,6 +134,8 @@ function storeAvatar(buf, type) {
 // Largura e altura (sem abrir a imagem): pras imagens do estilo, que têm limite de tamanho.
 const FX_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 const FX_IMAGE_MAX_SIDE = 256;
+// Imagens próprias: o campo do usuário e o maior lado. A moldura segue o molde (500 x 500).
+const OWN_IMAGES = { cursor: { field: 'cursorImg', side: FX_IMAGE_MAX_SIDE }, ping: { field: 'pingImg', side: FX_IMAGE_MAX_SIDE }, frame: { field: 'frameImg', side: 512 } };
 function imageSize(buf, type) {
   try {
     if (type === 'image/png') return buf.length >= 24 ? [buf.readUInt32BE(16), buf.readUInt32BE(20)] : null;
@@ -417,9 +419,10 @@ function uniqueName(name) {
 // color/hue/avatar/style: a cor, a foto e o estilo do mouse e das marcações que a pessoa
 // escolheu. color é a cor exata (#rrggbb); hue, o tom dela (o app de antes da cor livre
 // só entende o tom).
-// cursorImg/pingImg: as imagens próprias da setinha e do ping (no mesmo lugar das fotos).
+// cursorImg/pingImg/frameImg: as imagens próprias da setinha, do ping e da moldura (no mesmo
+// lugar das fotos).
 const profileLook = require('../desktop/shared/profile-look');
-const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, since, startedAt, voice, hue, color, avatar, style, look, cursorImg, pingImg, bot, nowPlaying }) => {
+const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, since, startedAt, voice, hue, color, avatar, style, look, cursorImg, pingImg, frameImg, bot, nowPlaying }) => {
   const user = kind ? { id, name, sharing, kind, stream } : { id, name, sharing };
   if (kind === 'obs') user.ownerId = ownerId || null;
   // Publicação pelo repasse do app: captura nativa (app), jogo ou câmera, no lugar de "OBS".
@@ -435,6 +438,7 @@ const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, since, s
   if (look) user.look = look;
   if (cursorImg) user.cursorImg = `/avatar/${cursorImg}`;
   if (pingImg) user.pingImg = `/avatar/${pingImg}`;
+  if (frameImg) user.frameImg = `/avatar/${frameImg}`;
   return user;
 };
 
@@ -858,7 +862,7 @@ function sendChat(socket, raw, ack) {
   if (!user) return reply({ error: 'Você não está na sala.' });
   const text = cleanChatText(raw);
   if (!text) return reply({ error: 'Mensagem vazia.' });
-  if (!allow(socket, 'chat', 5, 5000)) return reply({ error: 'Calma aí: muitas mensagens seguidas.' });
+  if (!allow(socket, 'chat', 5, 5000)) return reply({ error: 'Aguarde um instante para mandar mais mensagens.' });
   lastChatId = Math.max(lastChatId + 1, Date.now());
   const message = { id: lastChatId, name: user.name, text, at: Date.now() };
   if (Number.isInteger(user.hue)) message.hue = user.hue; // a cor fica no histórico
@@ -1012,6 +1016,7 @@ function removeUser(socket, revokePublication = true) {
     releaseAvatar(user.avatar);
     releaseAvatar(user.cursorImg);
     releaseAvatar(user.pingImg);
+    releaseAvatar(user.frameImg);
   }
   if (!users.delete(socket.id)) return;
   socket.leave(roomKey(user.room));
@@ -1113,7 +1118,7 @@ io.on('connection', (socket) => {
     const user = users.get(socket.id);
     if (!user) return reply({ error: 'Você não está na sala.' });
     if (!msg || typeof msg.room !== 'string' || !rooms.has(msg.room)) return reply({ error: 'Essa sala não existe mais.' });
-    if (!allow(socket, 'room-switch', 12, 10000)) return reply({ error: 'Calma aí: muitas trocas de sala seguidas.' });
+    if (!allow(socket, 'room-switch', 12, 10000)) return reply({ error: 'Aguarde um instante para trocar de sala de novo.' });
     moveUser(socket, msg.room);
     reply({ ok: true, room: rooms.get(msg.room) });
   });
@@ -1122,7 +1127,7 @@ io.on('connection', (socket) => {
     const user = users.get(socket.id);
     if (!user) return reply({ error: 'Você não está na sala.' });
     if (!roomConfig.get().tempRooms) return reply({ error: 'Criar salas está desligado neste servidor.' });
-    if (!allow(socket, 'room-create', 4, 60000)) return reply({ error: 'Calma aí: muitas salas criadas seguidas.' });
+    if (!allow(socket, 'room-create', 4, 60000)) return reply({ error: 'Aguarde um instante para criar outra sala.' });
     const made = rooms.createTemp(msg && msg.name, user.id);
     if (made.error) return reply(made);
     logEvent(`${user.name} criou a sala temporária ${made.room.name}`);
@@ -1195,7 +1200,7 @@ io.on('connection', (socket) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     const user = users.get(socket.id);
     if (!user) return reply({ error: 'Você não está na sala.' });
-    if (charge && !allow(socket, 'avatar', 6, 60000)) return reply({ error: 'Calma aí: muitas trocas de foto seguidas.' });
+    if (charge && !allow(socket, 'avatar', 6, 60000)) return reply({ error: 'Aguarde um instante para trocar a foto de novo.' });
     let hash = null;
     if (data != null) {
       const buf = Buffer.isBuffer(data) ? data : data instanceof ArrayBuffer ? Buffer.from(data) : null;
@@ -1215,15 +1220,16 @@ io.on('connection', (socket) => {
   };
   socket.on('avatar', (data, ack) => updateAvatar(data, ack));
 
-  // Imagens próprias do estilo (a setinha e o ping): PNG, GIF, WebP ou JPG pequenos (o
-  // navegador já reduz e converte .cur/.ani). Ficam junto das fotos de perfil.
+  // Imagens próprias (a setinha, o ping e a moldura da foto): PNG, GIF, WebP ou JPG pequenos
+  // (o navegador já reduz e converte .cur/.ani). Ficam junto das fotos de perfil.
   const updateFxImage = (msg, ack, charge = true) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     const user = users.get(socket.id);
     if (!user) return reply({ error: 'Você não está na sala.' });
     const kind = msg && msg.kind;
-    if (kind !== 'cursor' && kind !== 'ping') return reply({ error: 'Imagem de quê?' });
-    if (charge && !allow(socket, 'fx-image', 12, 60000)) return reply({ error: 'Calma aí: muitas trocas de imagem seguidas.' });
+    const own = typeof kind === 'string' && Object.hasOwn(OWN_IMAGES, kind) ? OWN_IMAGES[kind] : null;
+    if (!own) return reply({ error: 'Tipo de imagem inválido.' });
+    if (charge && !allow(socket, 'fx-image', 12, 60000)) return reply({ error: 'Aguarde um instante para trocar a imagem de novo.' });
     let hash = null;
     if (msg.data != null) {
       const buf = Buffer.isBuffer(msg.data) ? msg.data : msg.data instanceof ArrayBuffer ? Buffer.from(msg.data) : null;
@@ -1232,10 +1238,10 @@ io.on('connection', (socket) => {
       const type = avatarType(buf);
       if (!type) return reply({ error: 'Use PNG, GIF, WebP ou JPG.' });
       const size = imageSize(buf, type);
-      if (!size || size[0] > FX_IMAGE_MAX_SIDE || size[1] > FX_IMAGE_MAX_SIDE) return reply({ error: `A imagem pode ter até ${FX_IMAGE_MAX_SIDE} px de lado.` });
+      if (!size || size[0] > own.side || size[1] > own.side) return reply({ error: `A imagem pode ter até ${own.side} px de lado.` });
       hash = storeAvatar(buf, type);
     }
-    const field = kind === 'cursor' ? 'cursorImg' : 'pingImg';
+    const field = own.field;
     if (charge) assetUploads.cancel(socket, kind);
     releaseAvatar(user[field]);
     if (hash) user[field] = hash;
@@ -1246,8 +1252,8 @@ io.on('connection', (socket) => {
   socket.on('fx:image', (msg, ack) => updateFxImage(msg, ack));
   socket.on('asset:permit', (kind, ack) => {
     if (typeof ack !== 'function') return;
-    if (!users.has(socket.id) || !['avatar', 'cursor', 'ping'].includes(kind)) return ack({ error: 'Upload inválido.' });
-    if (!allow(socket, kind === 'avatar' ? 'avatar' : 'fx-image', kind === 'avatar' ? 6 : 12, 60000)) return ack({ error: 'Calma aí: muitas trocas de imagem seguidas.' });
+    if (!users.has(socket.id) || !['avatar', 'cursor', 'ping', 'frame'].includes(kind)) return ack({ error: 'Upload inválido.' });
+    if (!allow(socket, kind === 'avatar' ? 'avatar' : 'fx-image', kind === 'avatar' ? 6 : 12, 60000)) return ack({ error: 'Aguarde um instante para trocar a imagem de novo.' });
     ack(assetUploads.issue(socket, kind, data => {
       let result;
       const reply = value => { result = value; };

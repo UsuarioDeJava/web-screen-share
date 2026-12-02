@@ -106,6 +106,17 @@ function createSettingsPanel({ getParent, getInset = () => 0, getState, readGame
       await fs.writeFile(result.filePath, JSON.stringify({ exportedAt: new Date().toISOString(), ...activity.exported() }, null, 2), 'utf8');
       return { saved: true };
     },
+    // Molde da moldura personalizada (desktop/shared/frames/molde.png).
+    'settings:frame-template': async () => {
+      const result = await dialog.showSaveDialog(parentAlive() ? parent : undefined, {
+        title: 'Salvar molde da moldura',
+        defaultPath: 'molde-moldura.png',
+        filters: [{ name: 'PNG', extensions: ['png'] }],
+      });
+      if (result.canceled || !result.filePath) return { saved: false };
+      await fs.writeFile(result.filePath, await fs.readFile(path.join(__dirname, 'shared', 'frames', 'molde.png')));
+      return { saved: true };
+    },
     'settings:close': () => { setImmediate(close); return { ok: true }; },
     // Copiar (endereço e token do OBS, resultado do teste...): a página é um arquivo
     // local, sem permissão pra área de transferência do navegador; o app copia.

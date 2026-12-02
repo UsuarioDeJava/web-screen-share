@@ -8,7 +8,7 @@ function createAssetUploads({ getOwner, now = () => performance.now(), ttlMs = 6
   const valid = item => !item.cancelled && item.socket.connected && getOwner(item.socket) === item.owner;
   function issue(socket, kind, apply) {
     const owner = getOwner(socket), at = now();
-    if (!owner || !socket.connected || !['avatar', 'cursor', 'ping'].includes(kind) || !Number.isFinite(at)) return { error: 'Entre na sala primeiro.' };
+    if (!owner || !socket.connected || !['avatar', 'cursor', 'ping', 'frame'].includes(kind) || !Number.isFinite(at)) return { error: 'Entre na sala primeiro.' };
     for (const [key, item] of permits) if (!valid(item) || at < item.at || at >= item.until || item.socket === socket && item.kind === kind) permits.delete(key);
     if (permits.size >= maxPending) return { error: 'Muitos uploads pendentes. Tente novamente.' };
     cancel(socket, kind);

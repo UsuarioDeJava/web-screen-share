@@ -171,3 +171,12 @@ test('uso do app no log: o relógio do app atrasado vira uma linha (o PC travou)
   assert.match(lines[0], /^Placa de vídeo: não informada · decodificação de vídeo enabled/);
   assert.ok(lines.some((line) => /^O app ficou 0,\d s sem conseguir rodar \(o PC travou\?\)\. Uso do app: ; total 0 MB/.test(line)), lines.join('\n'));
 });
+
+test('moldura personalizada: o filtro do app aceita PNG, WebP e GIF até 10 MB', () => {
+  const data = Buffer.from('imagem').toString('base64');
+  assert.deepEqual(validateRoomAction({ type: 'frame-image', data, mime: 'image/png', name: 'moldura.png' }), { type: 'frame-image', data, mime: 'image/png', name: 'moldura.png' });
+  assert.deepEqual(validateRoomAction({ type: 'frame-image-remove', extra: 1 }), { type: 'frame-image-remove' });
+  assert.throws(() => validateRoomAction({ type: 'frame-image', data, mime: 'image/jpeg' }), /PNG, WebP ou GIF/);
+  assert.throws(() => validateRoomAction({ type: 'frame-image', data: 'não é base64!', mime: 'image/png' }), /PNG, WebP ou GIF/);
+  assert.throws(() => validateRoomAction({ type: 'frame-image', data: 'A'.repeat(13981020), mime: 'image/gif' }), /até 10 MB/);
+});

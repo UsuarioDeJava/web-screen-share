@@ -5,6 +5,16 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.1.0 — 2026-12-02
+
+- **Estilo do nick:** nove estilos novos, entre eles Manuscrita, Caligrafia, Neon, Degradê e
+  Arco-íris. Em **Configurações > Perfil**, cada opção já aparece no próprio estilo.
+- **Moldura da foto:** doze molduras novas, de anéis em degradê a orelhas de gato, chifres,
+  auréola e coroa, cada uma mostrada na sua foto.
+- **Moldura personalizada:** use uma imagem sua como moldura. **Baixar molde** traz a base de
+  500 × 500 px com a área da foto marcada.
+- Corrigidos detalhes de interface.
+
 ## 4.0.3 — 2026-12-02
 
 - Menos atraso na prévia da sua transmissão e na captura nativa.

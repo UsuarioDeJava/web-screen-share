@@ -426,14 +426,6 @@ async function refreshRoom() {
     if (document.activeElement !== $('account-nick')) $('account-nick').value = roomState.account.nick;
     $('account-admin').hidden = !roomState.account.admin;
   }
-  const look = window.WssProfileLook.normalize(roomState.look);
-  $('nick-style').value = $('profile-name').dataset.nickStyle = look.nick;
-  $('photo-frame').value = look.frame;
-  $('nick-style').disabled = $('photo-frame').disabled = !roomState.look;
-  for (const node of [$('profile-initial'), $('profile-photo')]) {
-    node.dataset.photoFrame = look.frame;
-    node.style.setProperty('--frame-color', roomState.markColor || '#5363ae');
-  }
   pickerFrom(roomState.markColor || '#4d8dff');
   $('profile-initial').textContent = [...roomState.name][0] || '?';
   const fill = roomState.color || (roomState.legacyHue !== null && roomState.legacyHue !== undefined ? `hsl(${roomState.legacyHue} 45% 42%)` : roomState.autoFill) || '#5363ae';
@@ -444,6 +436,7 @@ async function refreshRoom() {
   if (roomState.photo) $('profile-photo').src = roomState.photo;
   else $('profile-photo').removeAttribute('src');
   $('remove-photo').disabled = !roomState.photo;
+  renderLook(fill);
   $('show-cursors').checked = roomState.showCursors;
   $('room-sounds').checked = roomState.sounds;
   $('now-playing-place').value = roomState.nowPlayingPlace || 'top';
@@ -548,14 +541,148 @@ $('profile-file').addEventListener('change', async (event) => {
   finally { $('choose-photo').disabled = !roomState.available; }
 });
 
-for (const id of ['nick-style','photo-frame']) {
-  $(id).addEventListener('change', async()=>{
-    const look={nick:$('nick-style').value,frame:$('photo-frame').value};
-    $('profile-name').dataset.nickStyle=look.nick;
-    for(const node of [$('profile-initial'),$('profile-photo')]) node.dataset.photoFrame=look.frame;
-    await roomAction({type:'profile-look',look});
+// Estilo do nick e moldura da foto: cada opção mostra como fica (o nome no estilo, a sua
+// foto com a moldura). A personalizada usa uma imagem no formato do molde.
+const Look = window.WssProfileLook;
+let customFrameOpen = false;
+function lookOption(group, item) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = `look-option ${group}-option room-control`;
+  button.setAttribute('role', 'radio');
+  button.dataset.value = item.id;
+  const sample = document.createElement('span');
+  if (group === 'nick') {
+    sample.dataset.nickStyle = item.id;
+    sample.textContent = item.label;
+  } else {
+    sample.className = 'frame-sample';
+    button.setAttribute('aria-label', item.label);
+    button.dataset.tip = item.label;
+    button.setAttribute('data-tip-always', '');
+  }
+  button.append(sample);
+  return button;
+}
+// Grupo de opções: setas, Home e End andam e escolhem, como num grupo de rádio.
+function lookGroup(container, pick) {
+  container.addEventListener('click', (event) => {
+    const option = event.target.closest('[role="radio"]');
+    if (option && !option.disabled) pick(option.dataset.value);
+  });
+  container.addEventListener('keydown', (event) => {
+    const moves = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: 'first', End: 'last' };
+    if (!(event.key in moves)) return;
+    const options = [...container.querySelectorAll('[role="radio"]')].filter((node) => !node.hidden && !node.disabled);
+    const at = options.indexOf(document.activeElement);
+    if (at < 0) return;
+    event.preventDefault();
+    const move = moves[event.key];
+    const next = options[move === 'first' ? 0 : move === 'last' ? options.length - 1 : (at + move + options.length) % options.length];
+    next.focus();
+    pick(next.dataset.value);
   });
 }
+function checkOption(container, value) {
+  for (const option of container.querySelectorAll('[role="radio"]')) {
+    const on = option.dataset.value === value;
+    option.setAttribute('aria-checked', String(on));
+    option.tabIndex = on ? 0 : -1;
+  }
+}
+// A moldura num elemento: a cor do perfil e, na personalizada, a imagem.
+function paintFrame(node, frame, color, image) {
+  const custom = frame === 'custom' && image;
+  node.dataset.photoFrame = frame === 'custom' && !image ? 'none' : frame;
+  node.style.setProperty('--frame-color', color);
+  if (custom) node.style.setProperty('--frame-img', `url("${image}")`);
+  else node.style.removeProperty('--frame-img');
+}
+function renderLook(fill) {
+  const look = Look.normalize(roomState.look);
+  const supported = Boolean(roomState.look);
+  const frameColor = roomState.markColor || '#5363ae';
+  const nickColor = roomState.nickColor || frameColor;
+  const image = roomState.frameImages ? roomState.frameImage || null : null;
+  const name = $('profile-name');
+  name.dataset.nickStyle = look.nick;
+  name.style.setProperty('--nick-color', nickColor);
+  paintFrame($('profile-avatar'), look.frame, frameColor, image);
+  for (const option of $('nick-styles').children) {
+    option.disabled = !supported;
+    option.firstChild.style.setProperty('--nick-color', nickColor);
+  }
+  checkOption($('nick-styles'), look.nick);
+  const initial = [...(roomState.name || '?')][0] || '?';
+  for (const option of $('photo-frames').children) {
+    const id = option.dataset.value;
+    option.hidden = id === 'custom' && !roomState.frameImages;
+    option.disabled = !supported;
+    const sample = option.firstChild;
+    paintFrame(sample, id, frameColor, image);
+    sample.classList.toggle('is-add', id === 'custom' && !image);
+    sample.style.backgroundColor = fill;
+    sample.style.color = roomState.color ? inkFor(roomState.color) : '#fff';
+    sample.style.backgroundImage = roomState.photo ? `url("${roomState.photo}")` : '';
+    sample.textContent = roomState.photo || (id === 'custom' && !image) ? '' : initial;
+  }
+  checkOption($('photo-frames'), look.frame);
+  $('frame-custom').hidden = !roomState.frameImages || (look.frame !== 'custom' && !customFrameOpen);
+  $('remove-frame').disabled = !image;
+}
+async function saveLook(change) {
+  const look = { ...Look.normalize(roomState.look), ...change };
+  roomState = { ...roomState, look };
+  renderLook($('profile-initial').style.backgroundColor);
+  await roomAction({ type: 'profile-look', look });
+}
+for (const item of Look.NICK_STYLES) $('nick-styles').append(lookOption('nick', item));
+for (const item of Look.FRAMES) $('photo-frames').append(lookOption('frame', item));
+checkOption($('nick-styles'), 'normal');
+checkOption($('photo-frames'), 'none');
+lookGroup($('nick-styles'), (nick) => saveLook({ nick }));
+lookGroup($('photo-frames'), (frame) => {
+  customFrameOpen = frame === 'custom';
+  // Sem imagem ainda: abre a escolha; a moldura muda quando a imagem chegar.
+  if (frame === 'custom' && !roomState.frameImage) {
+    renderLook($('profile-initial').style.backgroundColor);
+    return;
+  }
+  saveLook({ frame });
+});
+$('choose-frame').addEventListener('click', () => $('frame-file').click());
+$('frame-file').addEventListener('change', async (event) => {
+  const file = event.target.files[0]; event.target.value = '';
+  if (!file) return;
+  if (file.size > 10 * 1024 * 1024) return status('A imagem deve ter até 10 MB.', true);
+  $('choose-frame').disabled = true; status('Enviando moldura…');
+  try {
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(new Error('Não foi possível ler a imagem.')); reader.readAsDataURL(file);
+    });
+    const mime = file.type || { png: 'image/png', webp: 'image/webp', gif: 'image/gif' }[file.name.split('.').pop().toLowerCase()] || '';
+    await api.roomAction({ type: 'frame-image', data, mime, name: file.name });
+    await api.roomAction({ type: 'profile-look', look: { ...Look.normalize(roomState.look), frame: 'custom' } });
+    await refreshRoom();
+    status('Moldura aplicada.');
+  } catch (error) { status(error.message, true); }
+  finally { $('choose-frame').disabled = !roomState.available; }
+});
+$('remove-frame').addEventListener('click', async () => {
+  $('remove-frame').disabled = true;
+  try {
+    await api.roomAction({ type: 'frame-image-remove' });
+    const look = Look.normalize(roomState.look);
+    if (look.frame === 'custom') await api.roomAction({ type: 'profile-look', look: { ...look, frame: 'none' } });
+    customFrameOpen = false;
+    await refreshRoom();
+    status('Moldura removida.');
+  } catch (error) { await refreshRoom(); status(error.message, true); }
+});
+$('frame-template').addEventListener('click', async () => {
+  try { const result = await api.saveFrameTemplate(); if (result?.saved) status('Molde salvo.'); }
+  catch (error) { status(error.message, true); }
+});
 let reportDraft = null;
 let reportBusy = false;
 function showReportDraft(result) {

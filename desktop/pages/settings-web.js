@@ -51,6 +51,16 @@
     restart: onlyInApp,
     clearLog: onlyInApp,
     exportLog: onlyInApp,
+    // O molde baixa direto, pelo navegador.
+    saveFrameTemplate: async () => {
+      const link = document.createElement('a');
+      link.href = '../shared/frames/molde.png';
+      link.download = 'molde-moldura.png';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      return { saved: false };
+    },
     checkUpdate: onlyInApp,
     drivers: onlyInApp,
     driverAction: onlyInApp,

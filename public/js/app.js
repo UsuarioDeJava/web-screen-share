@@ -214,6 +214,7 @@
   const profileColors = new Map(); // nick -> cor escolhida (#rrggbb)
   const profileHues = new Map(); // nick -> tom escolhido (de antes da cor livre)
   const profileAvatars = new Map(); // nick -> endereço da foto no servidor
+  const profileFrames = new Map(); // nick -> endereço da moldura personalizada no servidor
   // Estilo do mouse e das marcações (setinha, efeito, rastro, clique, ping, pincel): o
   // catálogo e os desenhos ficam em js/fx.js. nick -> estilo.
   const Fx = window.WssFx;
@@ -222,7 +223,9 @@
   // a imagem chegar no servidor). myImages: as suas imagens já mandadas. myFull: o estilo
   // de verdade, com as imagens (é o que aparece, aqui e pros outros).
   let myStyle = Fx.normalize(null);
-  const myImages = { cursor: null, ping: null };
+  const myImages = { cursor: null, ping: null, frame: null };
+  // Campo de cada imagem própria no usuário (o servidor usa os mesmos nomes).
+  const IMAGE_FIELDS = { cursor: 'cursorImg', ping: 'pingImg', frame: 'frameImg' };
   const plainStyle = (style) => {
     const out = Fx.normalize({ ...style, keepCustom: true });
     delete out.img;
@@ -298,8 +301,12 @@
   function paintAvatar(node, name) {
     const photo = profileAvatars.get(name);
     const tone = toneOf(name);
-    node.dataset.photoFrame = profileLooks.get(name)?.frame || 'none';
+    const frame = profileLooks.get(name)?.frame || 'none';
+    const frameImg = frame === 'custom' ? profileFrames.get(name) : null;
+    node.dataset.photoFrame = frame === 'custom' && !frameImg ? 'none' : frame;
     node.style.setProperty('--frame-color',markFill(tone));
+    if (frameImg) node.style.setProperty('--frame-img', `url("${frameImg}")`);
+    else node.style.removeProperty('--frame-img');
     node.dataset.name = name;
     node.textContent = photo ? '' : [...name][0] || '?';
     node.style.setProperty('--avatar', avatarFill(tone));
@@ -314,6 +321,11 @@
   }
 
   // Nome colorido (chat): guarda de quem é, pra mudar de cor junto com o perfil.
+  function paintNick(node, name) {
+    node.dataset.nickStyle = profileLooks.get(name)?.nick || 'normal';
+    node.style.setProperty('--nick-color', nameFill(toneOf(name), '75% 72%'));
+  }
+
   function paintName(node, msg, lightness) {
     node.dataset.nickStyle = profileLooks.get(msg.name)?.nick || 'normal';
     node.dataset.hueName = msg.name;
@@ -333,6 +345,7 @@
     const photos = new Map();
     const styles = new Map();
     const looks = new Map();
+    const frames = new Map();
     for (const u of users.values()) {
       if (u.kind === 'obs') continue; // o OBS usa o perfil de quem tem o mesmo nick
       looks.set(u.name, window.WssProfileLook.normalize(u.id === me?.id ? myLookSettings : u.look));
@@ -343,21 +356,23 @@
       if (typeof u.color === 'string' && HEX_COLOR.test(u.color)) colors.set(u.name, u.color);
       if (Number.isInteger(u.hue)) hues.set(u.name, u.hue);
       if (typeof u.avatar === 'string' && AVATAR_PATH.test(u.avatar)) photos.set(u.name, u.avatar);
+      if (typeof u.frameImg === 'string' && AVATAR_PATH.test(u.frameImg)) frames.set(u.name, u.frameImg);
     }
     const same = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v);
     const knownStyles = new Map([...profileStyles].map(([k, v]) => [k, JSON.stringify(v)]));
     const sameLooks = looks.size === profileLooks.size && [...looks].every(([name,look]) =>
       profileLooks.get(name)?.nick === look.nick && profileLooks.get(name)?.frame === look.frame);
-    if (sameLooks && same(colors, profileColors) && same(hues, profileHues) && same(photos, profileAvatars) && same(styles, knownStyles)) return;
+    if (sameLooks && same(colors, profileColors) && same(hues, profileHues) && same(photos, profileAvatars) && same(frames, profileFrames) && same(styles, knownStyles)) return;
     profileLooks.clear();
     for (const [name,look] of looks) profileLooks.set(name,look);
-    meNameEl.dataset.nickStyle = myLookSettings.nick;
-    for (const [target, source] of [[profileColors, colors], [profileHues, hues], [profileAvatars, photos]]) {
+    for (const [target, source] of [[profileColors, colors], [profileHues, hues], [profileAvatars, photos], [profileFrames, frames]]) {
       target.clear();
       for (const [k, v] of source) target.set(k, v);
     }
     profileStyles.clear();
     for (const [k, v] of styles) profileStyles.set(k, JSON.parse(v));
+    meNameEl.dataset.nickStyle = myLookSettings.nick;
+    if (me) meNameEl.style.setProperty('--nick-color', nameFill(toneOf(me.name), '75% 72%'));
     for (const node of document.querySelectorAll('.avatar[data-name]')) paintAvatar(node, node.dataset.name);
     for (const node of document.querySelectorAll('[data-hue-name]')) {
       node.dataset.nickStyle = looks.get(node.dataset.hueName)?.nick || 'normal';
@@ -1231,7 +1246,7 @@
       face.append(photo);
       if (entry.live) face.append(el('span', 'live-mark', 'AO VIVO'));
       const nick = el('span', 'user-name', u.name);
-      nick.dataset.nickStyle = profileLooks.get(u.name)?.nick || 'normal';
+      paintNick(nick, u.name);
       const label = el('span', 'user-text');
       label.append(nick);
       const tags = [];
@@ -5647,11 +5662,12 @@
   // Entrou na sala: a foto salva vai junto, sem precisar escolher de novo (e as imagens
   // próprias da setinha e do ping também).
   async function restoreProfilePhoto() {
-    for (const kind of ['cursor', 'ping']) {
+    const labels = { cursor: 'Imagem do ponteiro', ping: 'Imagem do ping', frame: 'Moldura da foto' };
+    for (const kind of ['cursor', 'ping', 'frame']) {
       photoStore.get(`fx-${kind}`).then(async (saved) => {
         if (!saved || !me) return;
         const res = await sendFxImage(kind, saved);
-        if (res.error) showToast(`Imagem do ${kind === 'cursor' ? 'ponteiro' : 'ping'}: ${res.error}`);
+        if (res.error) showToast(`${labels[kind]}: ${res.error}`);
       });
     }
     const blob = await photoStore.get();
@@ -5668,11 +5684,12 @@
     if (res.ok) {
       myImages[kind] = AVATAR_PATH.test(res.url || '') ? res.url : null;
       if (me && users.has(me.id)) {
-        const field = kind === 'cursor' ? 'cursorImg' : 'pingImg';
+        const field = IMAGE_FIELDS[kind];
         if (myImages[kind]) users.get(me.id)[field] = myImages[kind];
         else delete users.get(me.id)[field];
       }
-      refreshMyFull();
+      if (kind === 'frame') renderUsers();
+      else refreshMyFull();
       onMyProfileChanged();
     }
     return res;
@@ -5696,6 +5713,43 @@
   async function removeFxImage(kind) {
     await photoStore.set(null, `fx-${kind}`);
     return sendFxImage(kind, null);
+  }
+
+  // Moldura personalizada: GIF vai como veio (animado); as outras viram um quadrado de 256 px
+  // com fundo transparente, a imagem inteira centralizada.
+  const FRAME_MAX_BYTES = 2 * 1024 * 1024;
+  async function prepareFrame(file) {
+    const gif = file.type === 'image/gif' || (!file.type && /\.gif$/i.test(file.name));
+    if (!gif && !/^image\/(png|webp)$/.test(file.type) && !/\.(png|webp)$/i.test(file.name)) {
+      throw new Error('Use PNG, WebP ou GIF com fundo transparente.');
+    }
+    let bitmap;
+    try { bitmap = await createImageBitmap(file); } catch { throw new Error('Não foi possível abrir esta imagem.'); }
+    try {
+      if (gif) {
+        if (file.size > FRAME_MAX_BYTES) throw new Error('O GIF passa de 2 MB.');
+        if (bitmap.width > 512 || bitmap.height > 512) throw new Error('O GIF pode ter até 512 × 512 px.');
+        return file;
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const scale = 256 / Math.max(bitmap.width, bitmap.height);
+      const w = bitmap.width * scale, h = bitmap.height * scale;
+      canvas.getContext('2d').drawImage(bitmap, (256 - w) / 2, (256 - h) / 2, w, h);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.92));
+      if (!blob) throw new Error('Não foi possível preparar a imagem.');
+      return blob;
+    } finally { if (bitmap.close) bitmap.close(); }
+  }
+
+  async function uploadFrameImage(file) {
+    let blob;
+    try { blob = await prepareFrame(file); } catch (err) { return { error: err.message || 'Não foi possível usar esta imagem.' }; }
+    const res = await sendFxImage('frame', blob);
+    if (res.error) return res;
+    if (!(await photoStore.set(blob, 'fx-frame'))) showToast('Moldura aplicada, mas não foi possível salvá-la neste dispositivo.');
+    return { ok: true, url: myImages.frame };
   }
 
   // color: '#rrggbb' ou null (automática). send 'now': manda já (soltou o mouse, clicou numa
@@ -7400,7 +7454,7 @@
       const problem = !desktopCaps?.control ? 'O controle remoto está indisponível ou as marcações estão desligadas.'
         : !myControlStream() ? 'Transmita a tela inteira para permitir controle remoto.' : '';
       return { available: true, name: me.name, photo: photo ? new URL(photo, location.href).href : null, photoColors, color: myColor, legacyHue: myHue, style: absoluteStyle(myFull), styleImages: true,
-        look: myLookSettings, autoFill: `hsl(${autoHue(me.name)} 45% 42%)`, markColor: markFill(toneOf(me.name)), recent: recentColors(),
+        look: myLookSettings, nickColor: nameFill(toneOf(me.name), '75% 72%'), frameImages: true, frameImage: myImages.frame ? new URL(myImages.frame, location.href).href : null, autoFill: `hsl(${autoHue(me.name)} 45% 42%)`, markColor: markFill(toneOf(me.name)), recent: recentColors(),
         // shareCursor: o padrão das transmissões (o seu mouse agora liga em cada uma).
         shareCursor: cursorDefault, cursorPerStream: true, showCursors, sounds: sounds.enabled, nowPlayingPlace, presets: [...COLOR_PRESETS], controlsAvailable: true,
         experiments: transportExperiments.snapshot(),
@@ -7446,6 +7500,14 @@
         return { ok: true, url: new URL(res.url, location.href).href, hx: res.hx, hy: res.hy };
       } else if (command.type === 'fx-image-remove') {
         const res = await removeFxImage(command.kind);
+        if (res.error) throw new Error(res.error);
+      } else if (command.type === 'frame-image') {
+        const bytes = Uint8Array.from(atob(command.data), (c) => c.charCodeAt(0));
+        const res = await uploadFrameImage(new File([bytes], command.name, { type: command.mime }));
+        if (res.error) throw new Error(res.error);
+        return { ok: true, url: new URL(res.url, location.href).href };
+      } else if (command.type === 'frame-image-remove') {
+        const res = await removeFxImage('frame');
         if (res.error) throw new Error(res.error);
       }
       else if (command.type === 'photo' || command.type === 'photo-remove') {
