@@ -2525,6 +2525,7 @@
       if (current()) startRelayPreview(s);
     });
     s.tile.dataset.obsRoute = 'captura';
+    noStats(s);
     s.video.srcObject = stream;
     playVideo(s);
     setStatus(s, '');
@@ -2532,11 +2533,18 @@
     return true;
   }
 
+  // Prévia sem conexão (direto da tela ou da câmera): sem o botão de estatísticas.
+  function noStats(s) {
+    stopStats(s);
+    s.btnStats.hidden = true;
+  }
+
   function stopDirectPreview(s) {
     const direct = s.directPreview;
     s.directPreview = null;
     s.directRequest = (s.directRequest || 0) + 1;
     direct?.stream.getTracks().forEach((t) => t.stop());
+    s.btnStats.hidden = false;
   }
 
   // A "Ativa" foi para outra tela: a prévia direta troca junto, sem apagar a anterior antes.
@@ -3698,11 +3706,6 @@
     s.statsDescription = pending; return pending;
   }
   async function collectStatsDescription(s) {
-    if (s.directPreview) {
-      const settings = s.directPreview.stream.getVideoTracks()[0]?.getSettings?.() || {};
-      return ['Prévia: direto da tela, sem codificação', settings.width ? `Vídeo: ${settings.width}×${settings.height} · ${Math.round(settings.frameRate || 0)} FPS` : '']
-        .filter(Boolean).join('\n');
-    }
     const pc = s.pc;
     if (!pc) return 'Sem conexão.';
     const report = await peerStats.read(pc);
@@ -7782,6 +7785,7 @@
 
   function showOwnCamera(s) {
     s.tile.dataset.obsRoute = 'local';
+    noStats(s);
     s.video.srcObject = localCamera.stream;
     playVideo(s);
     setStatus(s, '');
