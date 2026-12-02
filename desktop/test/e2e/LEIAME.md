@@ -92,6 +92,10 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   chat só na sala, voz indo junto, a temporária sumindo, menu das salas e o celular.
 - `app-rooms-test.js`: a captura nativa (pelo servidor de mídia) muda de sala com a pessoa, a
   prévia local continua.
+- `look-frames-test.js`: estilo do nick e moldura nas Configurações do app (a Ana) e o
+  Bruno vendo na sala, teclado nas opções, o molde no app e no navegador. Com
+  `WSS_FRAME_PNG` (uma imagem de 500 × 500 no formato do molde), também a moldura
+  personalizada: enviar, chegar ao Bruno, 256 × 256 e remover.
 - `virtual-follow-test.js`: os cartões Ativa e Monitor virtual, os avisos de troca de tela do
   worker (WSS_FAKE_FOLLOW_RECTS), a instalação e o ligar/desligar do monitor de mentira
   (WSS_FAKE_VDISPLAY=1) e a prévia sem "Parar de assistir".
