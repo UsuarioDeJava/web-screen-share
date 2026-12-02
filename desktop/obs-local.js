@@ -36,7 +36,8 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
     pc.onStateChange(state=>{
       if(row.outputs.get(key)!==dest)return;
       if(state==='connected' && row.videoSeen && row.video?.isOpen()) row.video.requestKeyframe();
-      if(state==='failed' || state==='closed'){if(key==='server') end(row);else drop(row,key);}
+      // Fecha fora do callback do WebRTC nativo (fechar a conexão de dentro dele é frágil).
+      if(state==='failed' || state==='closed')setImmediate(()=>{if(row.outputs.get(key)!==dest)return;if(key==='server') end(row);else drop(row,key);});
     });
     for(const f of row.formats){
       const out=media(rtc(),pc,f,true);dest.tracks.set(f.mid,out);
@@ -140,7 +141,7 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
     const pc=new (rtc().PeerConnection)(source+'-input',{iceServers:[],disableAutoNegotiation:true,forceMediaTransport:true,...input});
     const row=current={pc,info,id:crypto.randomUUID(),source,formats:tracks,inputs:[],outputs:new Map()};
     try {
-      pc.onStateChange(state=>{if(state==='failed' || state==='closed')end(row);});
+      pc.onStateChange(state=>{if(state==='failed' || state==='closed')setImmediate(()=>end(row));});
       for(const f of tracks){
         const {track}=media(rtc(),pc,f,false);
         row.inputs.push(track);if(f.kind==='video')row.video=track;

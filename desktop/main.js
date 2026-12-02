@@ -54,8 +54,14 @@ if (!activePreferences.hardwareAcceleration) app.disableHardwareAcceleration();
 const activity = createActivityLog({ enabled: activePreferences.logging, limit: activePreferences.logLimit,
   file: path.join(app.getPath('userData'), 'activity-log.json'), version: app.getVersion() });
 const log = (category, message, level = 'info', direction = 'local') => activity.add({ category, message, level, direction });
+// Vai pro disco na hora: antes de algo que já travou o app (celular, câmera), pra ficar o rastro.
+const logNow = (...args) => { log(...args); activity.flush(); };
 const healthLog = createHealthLog({ app, log });
 for (const warning of startupWarnings) log('error', warning, 'warn');
+// Vigia do processo principal (hang-watch.js): travado, o log normal não chega a ser salvo.
+require('./hang-watch').watchMainThread({ file: path.join(app.getPath('userData'), 'main-hang.json'),
+  previous: (since) => log('error', `Da última vez o processo principal do app parou de responder às ${new Date(since).toLocaleTimeString('pt-BR')}.`, 'warn'),
+  recovered: (seconds) => logNow('error', `O processo principal ficou ${seconds} s sem responder.`, 'warn') });
 if (activity.previousEndedAbruptly()) {
   const last = activity.previousSummary();
   log('error', `Da última vez o app não foi fechado normalmente (travou ou foi encerrado à força; último registro em ${last.savedAt || 'horário desconhecido'}). O log dessa sessão vai junto ao exportar.`, 'warn');
@@ -526,7 +532,9 @@ ipcMain.on('desktop:settings-open', (event, section) => {
   if (fromServer(event) || fromSetup(event)) openSettings(section);
 });
 ipcMain.on('desktop:activity', (event, entry) => {
-  if (fromServer(event)) activity.add(entry);
+  if (!fromServer(event)) return;
+  activity.add(entry);
+  if (entry && entry.flush === true) activity.flush();
 });
 
 function settingsState() {
@@ -608,7 +616,8 @@ const mobileLocal=require('./mobile-local').createMobileLocal({
   },
   toRoom:(value)=>{
     toPage('desktop:mobile',value);
-    if(value.type==='open')log('system',`Celular conectado: ${value.device}.`,'info');
+    if(value.type==='open')logNow('system',`Celular conectado: ${value.device}.`,'info');
+    else if(value.type==='close')logNow('system','Celular desconectado.','info');
     // Com o celular assistindo, a sala continua recebendo mesmo com o app na bandeja.
     if(value.type==='open'||value.type==='close')toPage('desktop:background',Boolean(mainWindow&&!mainWindow.isDestroyed()&&!mainWindow.isVisible())&&mobileLocal.clients()===0);
   },
@@ -755,15 +764,17 @@ ipcMain.handle('desktop:camera-publish',async(event,value)=>{
   if(!fromServer(event))throw Error('Origem não autorizada.');
   if(!value || typeof value.sdp!=='string' || value.sdp.length>65536)throw Error('Oferta inválida.');
   const publication=obsPublication(value);
+  logNow('stream','Câmera: publicando no servidor.','info');
   cameraRelay.stop();
   await cameraRelay.configure({...publication,localToken:require('node:crypto').randomBytes(32).toString('hex')});
   const started=await cameraRelay.start(value.sdp,{});
   if(!started)throw Error('A câmera já está no ar.');
-  log('stream','Câmera no ar.','info');
+  logNow('stream','Câmera no ar.','info');
   return started.answer;
 });
 ipcMain.handle('desktop:camera-stop',(event)=>{
   if(!fromServer(event))throw Error('Origem não autorizada.');
+  logNow('stream','Câmera: desligando.','info');
   cameraRelay.stop();
   return true;
 });

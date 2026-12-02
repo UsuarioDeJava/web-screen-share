@@ -7664,8 +7664,11 @@
     localCamera = state;
     cameraStatus.textContent = '';
     renderCamera();
+    const trail = (message) => desktop?.activity?.({ category: 'stream', direction: 'local', message, flush: true });
+    trail(`Câmera: ligando a ${choice.startsWith('phone:') ? 'do celular' : 'do PC'}.`);
     const fail = (text) => {
       if (localCamera !== state) return;
+      trail(`Câmera: ${text}`);
       stopCamera();
       cameraStatus.textContent = text;
       showToast(text);
@@ -7682,6 +7685,7 @@
         stream = await window.WssMobileHost.camera(client, { facing, onEnd: (error) => fail(error ? `Câmera do celular: ${error}` : 'A câmera do celular desligou.') });
       }
       if (localCamera !== state) { stream.getTracks().forEach((t) => t.stop()); return; }
+      trail('Câmera: imagem recebida, conectando ao repasse.');
       state.stream = stream;
       stream.getVideoTracks()[0]?.addEventListener('ended', () => fail('A câmera desligou.'));
       await publishCamera(state);

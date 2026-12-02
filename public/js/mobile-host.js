@@ -16,6 +16,8 @@
   let phoneStarted = new Set(); // transmissões que o PC abriu só porque o celular pediu
 
   const send = (client, msg) => bridge.send(client, msg);
+  // Uma linha no log do app, gravada na hora (rastro se algo travar).
+  const trail = (message) => { try { desktop?.activity?.({ category: 'system', direction: 'local', message, flush: true }); } catch {} };
   const broadcast = (msg) => { for (const id of clients.keys()) send(id, msg); };
 
   // O Chromium esconde o IP da rede atrás de um nome .local que o celular não resolve: no
@@ -99,6 +101,7 @@
       return;
     }
     c.watching.add(stream);
+    trail(`Celular ${c.device}: assistindo uma transmissão.`);
     if (host.watch(stream, true) === 'started') phoneStarted.add(stream);
     const peer = newPeer(client, key);
     peer.stream = stream;
@@ -150,6 +153,7 @@
   async function phoneVoice(client, on) {
     const c = clients.get(client);
     if (!c) return;
+    trail(`Celular ${c.device}: voz ${on ? 'ligada' : 'desligada'} no celular.`);
     if (!on) { closePeer(client, 'voice'); return; }
     const peer = newPeer(client, 'voice');
     const mix = createMix();
@@ -180,6 +184,7 @@
     const cam = c && c.cameraSession;
     if (!cam) return;
     c.cameraSession = null;
+    trail(`Celular ${c.device}: câmera encerrada${error ? `: ${error}` : ''}.`);
     closePeer(client, 'camera');
     clearTimeout(cam.timer);
     if (!cam.done) { cam.done = true; cam.reject(new Error(error || 'O celular não abriu a câmera.')); }
@@ -190,6 +195,7 @@
     const c = clients.get(client);
     if (!c || !c.camera) return Promise.reject(new Error('Esse celular não abre a câmera (atualize o WSS Mobile).'));
     cameraEnded(client);
+    trail(`Celular ${c.device}: abrindo a câmera.`);
     return new Promise((resolve, reject) => {
       const cam = { resolve, reject, onEnd, done: false, timer: null };
       c.cameraSession = cam;
@@ -200,7 +206,7 @@
       peer.pc.ontrack = (e) => {
         if (c.cameraSession !== cam || e.track.kind !== 'video') return;
         media.addTrack(e.track);
-        if (!cam.done) { cam.done = true; clearTimeout(cam.timer); resolve(media); }
+        if (!cam.done) { cam.done = true; clearTimeout(cam.timer); trail(`Celular ${c.device}: imagem da câmera chegou.`); resolve(media); }
       };
       cam.timer = setTimeout(() => { if (c.cameraSession === cam) { send(client, { type: 'camera', on: false }); cameraEnded(client, 'O celular não respondeu.'); } }, 15000);
       send(client, { type: 'camera', on: true, facing: facing === 'environment' ? 'environment' : 'user' });
@@ -225,6 +231,7 @@
     if (msg.type === 'hello') {
       // features: o que essa versão do celular sabe fazer (camera: abre a câmera pro PC).
       c.camera = Array.isArray(msg.features) && msg.features.includes('camera');
+      trail(`Celular ${c.device}: pronto${c.camera ? ', com câmera' : ''}.`);
       send(client, snapshot()); send(client, { type: 'chat', history: host.chat() });
       host.camerasChanged?.();
       return;

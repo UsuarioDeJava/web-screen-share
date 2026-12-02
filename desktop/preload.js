@@ -139,7 +139,7 @@ if (receiverPage) {
     gameCaptureStop: (token) => ipcRenderer.send('desktop:game-capture-stop', String(token || '')),
     // Uma linha no log do app (Configurações > Log), pra achar a causa de travamentos.
     activity: (entry) => ipcRenderer.send('desktop:activity', { category: String(entry?.category || 'stream'), level: String(entry?.level || 'info'),
-      direction: String(entry?.direction || 'in'), message: String(entry?.message || '').slice(0, 1600) }),
+      direction: String(entry?.direction || 'in'), message: String(entry?.message || '').slice(0, 1600), flush: entry?.flush === true }),
     // Começou/parou de transmitir: abre/fecha a camada de marcações na tela escolhida.
     sharing: (on) => ipcRenderer.invoke('desktop:sharing', Boolean(on)),
     onOverlayState: (callback) => {

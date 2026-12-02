@@ -96,6 +96,8 @@ function createActivityLog({ enabled = true, limit = 2000, file = null, version 
     previousSummary() { return previous ? { startedAt: previous.startedAt, savedAt: previous.savedAt, version: previous.version, closed: previous.closed, rows: previous.rows.length } : null; },
     // O app está fechando normalmente.
     close() { save(true); },
+    // Grava agora (antes de algo que pode travar o processo: o log normal espera uns segundos).
+    flush() { save(); },
     changes(cursor) {
       const first = size ? rows[start].id : sequence + 1;
       const reset = !cursor || cursor.epoch !== epoch || !Number.isSafeInteger(cursor.lastId)
