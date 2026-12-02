@@ -1466,7 +1466,7 @@ function cleanLook(look) {
   let style = null;
   try { const raw = JSON.stringify(look.style); if (raw && raw.length <= 20000) style = JSON.parse(raw); } catch {}
   return { name: str(look.name, 40), letter: str(look.letter, 2), hue: Number.isFinite(look.hue) ? look.hue : 0,
-    color: str(look.color, 9), style, avatar: str(look.avatar, 2048) };
+    color: str(look.color, 9), style, avatar: str(look.avatar, 2048), frame: str(look.frame, 16), frameImg: str(look.frameImg, 2048) };
 }
 // O clique/rolagem de quem controla, no mouse dela na sua tela (o mesmo efeito da sala).
 let lastWheelFx = 0;

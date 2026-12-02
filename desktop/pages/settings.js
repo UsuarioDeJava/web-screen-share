@@ -1086,7 +1086,8 @@ let fxEditor = null;
 function fxLook() {
   const name = roomState.name || '';
   const color = roomState.markColor || '#4d8dff';
-  return { color, ink: inkFor(color), letter: [...name][0] || '?', photo: roomState.photo || null, name };
+  return { color, ink: inkFor(color), letter: [...name][0] || '?', photo: roomState.photo || null, name,
+    frame: Look.normalize(roomState.look).frame, frameImg: roomState.frameImages ? roomState.frameImage || null : null };
 }
 function renderFx() {
   const supported = roomState.available && roomState.style !== undefined;

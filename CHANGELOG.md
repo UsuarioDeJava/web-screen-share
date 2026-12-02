@@ -5,6 +5,11 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.1.2 — 2026-12-02
+
+- A moldura da foto aparece também no ponteiro.
+- Na captura nativa, o mouse, os pings e os desenhos de quem assiste aparecem na sua tela.
+
 ## 4.1.1 — 2026-12-02
 
 - **Prévia instantânea:** na captura de tela e de janela, a prévia da sua transmissão mostra a

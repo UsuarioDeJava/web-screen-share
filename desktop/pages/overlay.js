@@ -363,13 +363,23 @@ function paintBadge(c, letter, avatar) {
   img.src = photo;
 }
 
+// A moldura do perfil na bolinha (a personalizada só com a imagem, do mesmo servidor das fotos).
+function paintFrame(c, frame, frameImg, hex) {
+  const value = window.WssProfileLook ? window.WssProfileLook.normalize({ frame }).frame : 'none';
+  const image = value === 'custom' ? safePhoto(frameImg) : null;
+  c.badge.dataset.photoFrame = value === 'custom' && !image ? 'none' : value;
+  c.badge.style.setProperty('--frame-color', hex);
+  if (image) c.badge.style.setProperty('--frame-img', `url("${image}")`);
+  else c.badge.style.removeProperty('--frame-img');
+}
+
 // Clique e rolagem de quem assiste: a animação fica parada onde a pessoa clicou (não vai
 // junto do mouse, e um clique novo não apaga o anterior). O desenho é o do ../shared/fx.js.
 function showClick(left, top, kind, style, hex) {
   if (Fx) Fx.click(cursorsEl, left, top, kind, style, hex, { scale: OVERLAY_SCALE });
 }
 
-function cursor({ id, x, y, gone, letter, hue, avatar, click, color: exact, style, name }) {
+function cursor({ id, x, y, gone, letter, hue, avatar, click, color: exact, style, name, frame, frameImg }) {
   // A cor que a pessoa escolheu vai exata; a automática gira se ficar parecida com outra.
   const custom = HEX_COLOR.test(exact || '') ? exact.toLowerCase() : null;
   if (typeof id !== 'string') return;
@@ -396,6 +406,7 @@ function cursor({ id, x, y, gone, letter, hue, avatar, click, color: exact, styl
   }
   paintBadge(c, letter, avatar);
   const hex = c.custom || color(c.hue);
+  paintFrame(c, frame, frameImg, hex);
   if (Fx) Fx.applyCursor(c.node, style, { scale: OVERLAY_SCALE });
   c.node.style.left = `${unit(x) * 100}%`;
   c.node.style.top = `${unit(y) * 100}%`;
@@ -448,7 +459,7 @@ function localCursor({ x, y, shape, gone, id, look }) {
     if (localCursorEl) localCursorEl.hidden = true;
     localKey = key;
     localLook = look;
-    cursor({ id: key, x, y, letter: look.letter, hue: look.hue, avatar: look.avatar, color: look.color, style: look.style, name: look.name });
+    cursor({ id: key, x, y, letter: look.letter, hue: look.hue, avatar: look.avatar, color: look.color, style: look.style, name: look.name, frame: look.frame, frameImg: look.frameImg });
     const c = cursors.get(key);
     if (c) { clearTimeout(c.timer); c.timer = null; c.node.classList.add('local'); }
     return;

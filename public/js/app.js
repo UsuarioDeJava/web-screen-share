@@ -298,15 +298,27 @@
   // Mouse, marcação, rabisco e reação: a cor exata (ou a viva do tom), sempre em #rrggbb.
   const markFill = (tone) => tone.color || hslToHex(tone.hue, 95, 64);
 
-  function paintAvatar(node, name) {
-    const photo = profileAvatars.get(name);
-    const tone = toneOf(name);
+  // A moldura do perfil numa foto (lista, chat, ponteiro): a personalizada só com a imagem no
+  // servidor.
+  function paintFrame(node, name) {
     const frame = profileLooks.get(name)?.frame || 'none';
     const frameImg = frame === 'custom' ? profileFrames.get(name) : null;
     node.dataset.photoFrame = frame === 'custom' && !frameImg ? 'none' : frame;
-    node.style.setProperty('--frame-color',markFill(tone));
+    node.style.setProperty('--frame-color', markFill(toneOf(name)));
     if (frameImg) node.style.setProperty('--frame-img', `url("${frameImg}")`);
     else node.style.removeProperty('--frame-img');
+  }
+  // A moldura para a camada de marcações do app (o endereço da imagem completo).
+  function frameFor(name) {
+    const frame = profileLooks.get(name)?.frame || 'none';
+    const img = frame === 'custom' ? profileFrames.get(name) : null;
+    return { frame, frameImg: img ? new URL(img, location.href).href : null };
+  }
+
+  function paintAvatar(node, name) {
+    const photo = profileAvatars.get(name);
+    const tone = toneOf(name);
+    paintFrame(node, name);
     node.dataset.name = name;
     node.textContent = photo ? '' : [...name][0] || '?';
     node.style.setProperty('--avatar', avatarFill(tone));
@@ -5329,7 +5341,10 @@
 
   function toDesktopOverlay(stream, event) {
     if (!desktop || !me) return;
-    const mine = (desktopOverlay && stream === me.id) || (obsOverlay && stream === myObsStreamId());
+    // A sua tela: a captura do navegador (o id é o seu) ou a nativa (o id é o da publicação pelo
+    // repasse); pelo OBS, quando a camada está no monitor do OBS.
+    const mine = (desktopOverlay && (stream === me.id || (Boolean(localGame?.live) && stream === myObsStreamId())))
+      || (obsOverlay && stream === myObsStreamId());
     if (mine) desktop.overlay(event);
   }
 
@@ -5607,6 +5622,7 @@
     badge.textContent = photo ? '' : [...name][0] || '?';
     badge.style.backgroundImage = photo ? `url("${photo}")` : '';
     badge.classList.toggle('has-photo', Boolean(photo));
+    paintFrame(badge, name);
     // Modelo da setinha, tamanho e efeito. No seu próprio mouse a setinha é o cursor do
     // sistema: aqui vai só o efeito (a sua foto você não vê; os outros veem).
     Fx.applyCursor(node, styleOf(name), { arrow: !node.classList.contains('my-badge') });
@@ -5911,7 +5927,8 @@
   function myLook() {
     if (!me) return { color: '#4d8dff', ink: '#ffffff', letter: '?', photo: null, name: '' };
     const tone = toneOf(me.name);
-    return { color: markFill(tone), ink: inkFor(tone), letter: [...me.name][0] || '?', photo: profileAvatars.get(me.name) || null, name: me.name };
+    return { color: markFill(tone), ink: inkFor(tone), letter: [...me.name][0] || '?', photo: profileAvatars.get(me.name) || null, name: me.name,
+      frame: myLookSettings.frame, frameImg: myImages.frame };
   }
   // Abas do perfil: 'look' (foto e cor), 'fx' (mouse e efeitos) e 'account' (nick e
   // senha, com contas). Aceita true/false do jeito antigo (fx ou não).
@@ -6777,7 +6794,7 @@
     toDesktopOverlay(stream, {
       // color só de quem escolheu: a automática o app ainda separa das parecidas.
       type: 'cursor', id, x, y, gone: Boolean(gone), letter: [...name][0] || '?', hue: nameHue(name), color: toneOf(name).color,
-      style: overlayStyle(name), name,
+      style: overlayStyle(name), name, ...frameFor(name),
       avatar: photo ? new URL(photo, window.location.href).href : null, click: msg.click,
     });
     showPeerCursor(msg);
@@ -7121,7 +7138,7 @@
     const name = users.get(id)?.name;
     if (!name) return null;
     const photo = profileAvatars.get(name);
-    return { name, letter: [...name][0] || '?', hue: nameHue(name), color: toneOf(name).color || null, style: overlayStyle(name),
+    return { name, letter: [...name][0] || '?', hue: nameHue(name), color: toneOf(name).color || null, style: overlayStyle(name), ...frameFor(name),
       avatar: photo ? new URL(photo, window.location.href).href : null };
   }
   if (desktop && typeof desktop.onCursorShape === 'function') {

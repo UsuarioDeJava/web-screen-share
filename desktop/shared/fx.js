@@ -1240,6 +1240,12 @@
       fakeBadge.textContent = photo ? '' : letter;
       fakeBadge.style.backgroundImage = photo ? `url("${photo}")` : '';
       fakeBadge.classList.toggle('has-photo', Boolean(photo));
+      // A moldura da foto, como os outros veem (a personalizada só com a imagem).
+      const { frame = 'none', frameImg = null } = look();
+      fakeBadge.dataset.photoFrame = frame === 'custom' && !frameImg ? 'none' : frame;
+      fakeBadge.style.setProperty('--frame-color', color);
+      if (frame === 'custom' && frameImg) fakeBadge.style.setProperty('--frame-img', `url("${frameImg}")`);
+      else fakeBadge.style.removeProperty('--frame-img');
       applyCursor(fake, style);
     }
 
