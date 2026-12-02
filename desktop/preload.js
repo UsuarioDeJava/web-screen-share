@@ -133,6 +133,8 @@ if (receiverPage) {
     },
     obsLocal: value=>ipcRenderer.invoke('desktop:obs-local',value),
     obsDirect: value=>ipcRenderer.invoke('desktop:obs-direct',value),
+    // Prévia direta da captura nativa (tela ou janela): o id da fonte para a sala capturar.
+    previewSource: () => ipcRenderer.invoke('desktop:preview-source'),
     onObsWarning: (callback) => ipcRenderer.on('desktop:obs-warning', (_event, value) => callback(value)),
     // Captura de jogo: { type: started|live|restarting|fallback|ended|error|stopped, token, ... }.
     onGameCapture: (callback) => { ipcRenderer.on('desktop:game-capture', (_event, value) => callback(value)); ipcRenderer.send('desktop:game-capture-ready'); },

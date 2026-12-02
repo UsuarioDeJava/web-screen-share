@@ -782,6 +782,20 @@ ipcMain.handle('desktop:obs-direct',(event,value)=>{
   if(!fromServer(event))throw Error('Origem não autorizada.');
   return obsLocal.direct(value);
 });
+// Prévia direta: a fonte da captura nativa em andamento, para a sala mostrar a imagem da tela
+// sem passar pelo codificador, como a prévia do OBS. Jogo fica de fora: o navegador não captura
+// o gancho do jogo. Ativa e monitor virtual: a tela em que a captura está agora.
+ipcMain.handle('desktop:preview-source',async(event)=>{
+  if(!fromServer(event))throw Error('Origem não autorizada.');
+  const active=gameCapture.active();
+  if(!active || active.kind==='game')return null;
+  let id=/^(screen|window):/.test(active.sourceId||'')?active.sourceId:null;
+  if(!id && picked?.displayId)id=(await virtualScreenSource(picked.displayId).catch(()=>null))?.id||null;
+  if(!id || gameCapture.active()?.token!==active.token)return null;
+  const display=active.kind==='window'?null:screen.getAllDisplays().find((d)=>String(d.id)===String(picked?.displayId));
+  const frameRate=Math.min(60,Math.max(30,Math.round(display?.displayFrequency||60)));
+  return {id,token:active.token,frameRate};
+});
 
 function pickSource(options = {}) {
   if (picker) {

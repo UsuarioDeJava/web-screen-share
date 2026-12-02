@@ -1861,7 +1861,8 @@
       if (typeof value.text === 'string' && value.text) showToast(value.text.slice(0, 300), Math.min(15000, Number(value.ms) || 7000));
       return;
     }
-    if (value.type === 'display') return; // a "Ativa" foi pra outra tela (as marcações vão junto, no app)
+    // A "Ativa" foi para outra tela: as marcações vão junto (no app) e a prévia direta também.
+    if (value.type === 'display') { followDirectPreview(); return; }
     if (value.type === 'started') {
       localGame = { token: value.token, name: value.name || '', kind: value.kind || 'game', live: false,
         virtual: value.virtual === true, follow: value.follow === true };
@@ -2490,10 +2491,66 @@
     if (target) (s.receiverTargets ||= {})[target.kind] = target;
   }
 
-  // A prévia da sua transmissão pelo repasse do app: uma saída a mais do repasse, aqui no PC,
-  // com os mesmos pacotes que vão pro servidor (é exatamente o que está sendo enviado). Sem o
-  // app no meio (OBS publicando direto no servidor), só pelo servidor, e só se você pediu.
+  // A prévia da sua transmissão no app. Captura nativa de tela ou janela: a imagem da própria
+  // tela, sem passar pelo codificador, como a prévia do OBS. Jogo, OBS e o resto: pelo repasse.
   async function startLocalPreview(s) {
+    if (await startDirectPreview(s)) return;
+    startRelayPreview(s);
+  }
+
+  // Prévia direta: o navegador captura a mesma tela ou janela da captura nativa e mostra na hora.
+  // Devolve falso quando não dá (jogo, fonte não encontrada); aí a prévia vem pelo repasse.
+  async function startDirectPreview(s) {
+    if (!s.mine || s.tile.dataset.source !== 'app' || typeof desktop?.previewSource !== 'function') return false;
+    const attempt = s.attempt;
+    const current = () => s.attempt === attempt && s.watching && streams.get(s.id) === s;
+    const request = (s.directRequest = (s.directRequest || 0) + 1);
+    const fresh = () => current() && s.directRequest === request;
+    let source = null;
+    try { source = await desktop.previewSource(); } catch {}
+    if (!fresh()) return true;
+    if (!source?.id) return false;
+    let stream = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false,
+        video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: source.id, maxFrameRate: source.frameRate || 60 } } });
+    } catch { return fresh() ? false : true; }
+    if (!fresh()) { stream.getTracks().forEach((t) => t.stop()); return true; }
+    const previous = s.directPreview;
+    s.directPreview = { stream, sourceId: source.id };
+    stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+      if (s.directPreview?.stream !== stream) return;
+      // A fonte sumiu (janela fechada, tela desconectada): segue pelo repasse.
+      stopDirectPreview(s);
+      if (current()) startRelayPreview(s);
+    });
+    s.tile.dataset.obsRoute = 'captura';
+    s.video.srcObject = stream;
+    playVideo(s);
+    setStatus(s, '');
+    previous?.stream.getTracks().forEach((t) => t.stop());
+    return true;
+  }
+
+  function stopDirectPreview(s) {
+    const direct = s.directPreview;
+    s.directPreview = null;
+    s.directRequest = (s.directRequest || 0) + 1;
+    direct?.stream.getTracks().forEach((t) => t.stop());
+  }
+
+  // A "Ativa" foi para outra tela: a prévia direta troca junto, sem apagar a anterior antes.
+  async function followDirectPreview() {
+    for (const s of streams.values()) {
+      if (!s.directPreview || !s.watching) continue;
+      if (!(await startDirectPreview(s)) && s.directPreview) { stopDirectPreview(s); startRelayPreview(s); }
+    }
+  }
+
+  // A prévia pelo repasse do app: uma saída a mais do repasse, aqui no PC, com os mesmos
+  // pacotes que vão pro servidor (é exatamente o que está sendo enviado). Sem o app no meio
+  // (OBS publicando direto no servidor), só pelo servidor, e só se você pediu.
+  async function startRelayPreview(s) {
     const attempt = s.attempt;
     const current = () => s.attempt === attempt && s.watching && streams.get(s.id) === s;
     const session = crypto.randomUUID();
@@ -3212,6 +3269,9 @@
   function setBackgrounded(on) {
     backgrounded = on;
     for (const s of streams.values()) {
+      // A prévia direta não captura com a janela na bandeja; volta junto com ela.
+      if (s.mine && on && s.directPreview) { closeIncoming(s); s.directPaused = true; continue; }
+      if (s.mine && !on && s.directPaused) { s.directPaused = false; if (s.watching) requestWatch(s); continue; }
       if (s.mine || !s.watching) continue;
       if (on && window.WssMobileHost?.watching(s.id)) continue; // o celular assiste: continua recebendo
       if (on) {
@@ -3274,6 +3334,7 @@
 
   function closeIncoming(s) {
     obsRoutes.stop(s);
+    stopDirectPreview(s);
     if (s.localPreview) { desktop?.obsDirect?.({ type: 'close', session: s.localPreview }).catch(() => {}); s.localPreview = null; }
     delete s.tile.dataset.obsRoute;
     clearInterval(s.healthTimer);
@@ -3637,6 +3698,11 @@
     s.statsDescription = pending; return pending;
   }
   async function collectStatsDescription(s) {
+    if (s.directPreview) {
+      const settings = s.directPreview.stream.getVideoTracks()[0]?.getSettings?.() || {};
+      return ['Prévia: direto da tela, sem codificação', settings.width ? `Vídeo: ${settings.width}×${settings.height} · ${Math.round(settings.frameRate || 0)} FPS` : '']
+        .filter(Boolean).join('\n');
+    }
     const pc = s.pc;
     if (!pc) return 'Sem conexão.';
     const report = await peerStats.read(pc);

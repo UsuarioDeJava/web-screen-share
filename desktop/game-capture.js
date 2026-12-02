@@ -184,7 +184,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
     });
   }
 
-  return { available, start, stop, classify, active: () => (active ? { token: active.token, name: active.name, kind: active.kind } : null) };
+  return { available, start, stop, classify, active: () => (active ? { token: active.token, name: active.name, kind: active.kind, sourceId: active.sourceId } : null) };
 }
 
 module.exports = { createGameCapture, QUALITIES, DEFAULT_QUALITY };
