@@ -31,26 +31,40 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     DISPLAY=:99 sh with-wm.sh node watch-log-test.js
     DISPLAY=:99 sh with-wm.sh node window-audio-test.js
     node self-preview-test.js                       # só navegador
-    DISPLAY=:99 sh with-wm.sh node host-mouse-move-test.js   # precisa do xdotool e do :98
+    DISPLAY=:99 sh with-wm.sh node picker-settings-test.js
+    DISPLAY=:99 sh with-wm.sh node mobile-test.js
+    DISPLAY=:99 sh with-wm.sh node camera-test.js
+    DISPLAY=:99 sh with-wm.sh node changelog-test.js
 
 Cada um termina com `TUDO OK` (o `window-audio-test.js` termina com `Tudo certo`) ou com o
 número de falhas. Antes de publicar uma mudança na captura, na sala ou na prévia: rode
-`native-capture-test.js`, `game-capture-test.js` e `self-preview-test.js`. Rode também os
+`native-capture-test.js`, `game-capture-test.js` e `self-preview-test.js`; mexendo no seletor,
+no celular (WSS Mobile), na câmera e no microfone ou nas novidades, também os quatro de baixo. Rode também os
 testes de unidade: `node --test desktop/test/*.test.js`, da raiz.
 
 - `native-capture-test.js`: tela e janela pela captura nativa, som do PC sem a sala, qualidade
-  chegando no worker, prévia local (do próprio PC, o servidor só com quem assiste), × e
+  chegando no worker, prévia direto da tela (o servidor só com quem assiste), × e
   Assistir, volta pra captura do navegador, sem codificador, captura antiga no Experimental.
 - `game-capture-test.js`: jogo pelo seletor, etiqueta Jogo, som do jogo, quem entra depois, o
   gancho que não pega, o jogo que muda de tamanho, "É jogo"/"Não é jogo".
 - `watch-log-test.js`: log salvo no disco, decodificador no log, sessão derrubada à força.
 - `window-audio-test.js`: "Só o som deste programa".
 - `self-preview-test.js`: × e Assistir na prévia da captura do navegador.
-- `host-mouse-move-test.js`: o app transmitindo e recebendo o controle; mouse por movimento
-  mexendo de verdade, sem pausa por engano, sem cair com o app ocupado, a prioridade de quem
-  transmite e o mouse de quem controla visível por coordenada.
-- `mouse-game-test.js` e `app-mouse-move-test.js`: o botão do mouse por transmissão e o mouse
-  preso, com quem controla no navegador e no app.
+- `picker-settings-test.js`: o seletor de telas em popup, a engrenagem do perfil (o seletor
+  some e volta), o perfil liberado com o seletor aberto, clique fora fecha.
+- `mobile-test.js`: WSS Mobile com um celular de mentira (o lado nativo é o Node, o WebView é
+  uma página): pareia pelo QR, estado e chat, mensagem saindo como a pessoa do PC, transmissão
+  por WebRTC com som, voz nos dois sentidos com o PC calado, Remover derruba.
+- `changelog-test.js`: a tela de novidades depois de atualizar (WSS_CHANGELOG_FROM), as
+  versões puladas, "Ver todas", a ideia abrindo o GitHub preenchido, não abre de novo, "Ver
+  novidades" nas Configurações e instalação nova sem tela.
+- `camera-test.js`: câmera do PC (vista por outra pessoa com a etiqueta Câmera), câmera e tela
+  juntas, troca do microfone com a voz ligada, câmera do celular de mentira (de trás, sem
+  confirmar) e desligada por ele.
+
+O app abre com `--use-fake-device-for-media-stream` (câmera e microfone de mentira). Sem
+microfone liberado, o Chromium esconde o IP atrás de um nome `.local`, que no contêiner nem
+sempre resolve, e a voz entre o app e o navegador falha às vezes.
 
 ## Apagar depois
 
@@ -68,3 +82,43 @@ Se algum dia essa pasta tiver ido pro `main` por engano:
     git push --force --tags origin
 
 Use `pip install git-filter-repo` se precisar, e faça isso num clone novo.
+
+Testes da 4.0 (salas, Ativa e monitor virtual):
+
+    DISPLAY=:99 sh with-wm.sh node rooms-test.js            # salas no navegador (3 pessoas, voz, chat, celular)
+    DISPLAY=:99 sh with-wm.sh node app-rooms-test.js        # captura nativa trocando de sala junto
+    DISPLAY=:99 sh with-wm.sh node virtual-follow-test.js   # seletor: Ativa e Monitor virtual (de mentira)
+    DISPLAY=:99 sh with-wm.sh node mouse-game-test.js       # botão do mouse por transmissão
+    DISPLAY=:99 sh with-wm.sh node app-mouse-move-test.js   # mouse preso com quem controla no app
+    DISPLAY=:99 sh with-wm.sh node host-mouse-move-test.js  # o app recebendo o controle (xdotool e :98)
+
+- `rooms-test.js`: criar sala temporária pelo +, o ícone e o balão "Temporária", transmissão e
+  chat só na sala, voz indo junto, a temporária sumindo, menu das salas e o celular.
+- `app-rooms-test.js`: a captura nativa (pelo servidor de mídia) muda de sala com a pessoa, a
+  prévia local continua.
+- `look-frames-test.js`: estilo do nick e moldura nas Configurações do app (a Ana) e o
+  Bruno vendo na sala, teclado nas opções, o molde no app e no navegador. Com
+  `WSS_FRAME_PNG` (uma imagem de 500 × 500 no formato do molde), também a moldura
+  personalizada: enviar, chegar ao Bruno, 256 × 256 e remover.
+- `preview-latency-test.js`: a prévia direta da captura nativa (tela) e quanto ela atrasa:
+  quadrado trocando de cor lido quadro a quadro e fotos da tela inteira com um contador, na
+  sala e dentro da prévia (sem a camada de marcações forçada: no Xvfb ela cobre a tela).
+- `cursor-frames-test.js`: o mouse de quem assiste, com a moldura do perfil, na sala de quem
+  transmite e na camada de marcações (captura nativa). Com `WSS_FRAME_PNG`, também a
+  moldura personalizada.
+- `obs-whip-test.js`: um publicador WHIP que faz como o OBS (cada quadro de uma vez) no
+  repasse do app, com o vídeo de teste do x264: a prévia toca, a sala avisa do Tune
+  zerolatency, e perda e pausa entre o OBS e o app vão pro log.
+- `virtual-follow-test.js`: os cartões Ativa e Monitor virtual, os avisos de troca de tela do
+  worker (WSS_FAKE_FOLLOW_RECTS), a instalação e o ligar/desligar do monitor de mentira
+  (WSS_FAKE_VDISPLAY=1) e a prévia sem "Parar de assistir".
+- `mouse-game-test.js` e `app-mouse-move-test.js`: o botão do mouse em cada transmissão
+  (coordenada ou movimento, guardado por transmissão) e o mouse preso, com quem controla no
+  navegador e no app.
+- `host-mouse-move-test.js`: o app transmitindo e recebendo o controle; o mouse por movimento
+  mexendo de verdade, sem pausa por engano e sem cair com o app ocupado, a prioridade de quem
+  transmite, o mouse dela aparecendo no vídeo por movimento e o de quem controla visível por
+  coordenada.
+- No Windows de verdade, a Ativa e o monitor virtual são testados no CI (game-capture-check.yml,
+  passo "Virtual display and Ativa capture"): instala o driver, liga o monitor, captura, troca
+  de tela sem quadro preto e desliga.
