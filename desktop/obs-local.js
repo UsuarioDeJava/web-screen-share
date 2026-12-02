@@ -1,6 +1,6 @@
 const http=require('node:http');
 const crypto=require('node:crypto');
-const {formats,packet,media,negotiate,keyframeStart,keyframeRequest,receiverLoss,nackedSequences}=require('./obs-rtp');
+const {formats,packet,media,release,negotiate,keyframeStart,keyframeRequest,receiverLoss,nackedSequences,withPlayoutDelay,PLAYOUT_DELAY_LINE}=require('./obs-rtp');
 const KEY_GAP_WARN=4000; // quadro-chave mais espaçado que isso: quem entra fica esse tempo no preto
 const LOSS_WARN=0.03; // perda média até o servidor, já no ritmo mais suave: falta banda
 // Reenvio: o MediaMTX só espera uns 64 pacotes por um que faltou. Mais velho que isso não
@@ -16,23 +16,26 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
   const rtc=()=>injected || require('node-datachannel');
   function drop(row,key) {
     const dest=row.outputs.get(key);
-    if(dest){row.outputs.delete(key);dest.pacer.close();dest.pc.close();}
+    if(dest){row.outputs.delete(key);dest.pacer?.close();dest.pc.close();for(const t of dest.tracks.values())release(t.track);}
   }
   function end(row) {
     if(!row || current!==row)return;
     current=null;
     for(const key of row.outputs.keys())drop(row,key);
     row.pc.close();
+    for(const track of row.inputs)release(track);
     if(row.location) removeRemote(row);
   }
   function removeRemote(row) {
     Promise.resolve().then(()=>fetch(row.location,{method:'DELETE',headers:{Authorization:'Bearer '+row.info.token},redirect:'error',signal:AbortSignal.timeout(5000)})).catch(()=>{});
   }
-  function destination(row,key,ice) {
+  // local: a prévia neste PC. Sai sem espaçar (não tem rede no meio) e com playout-delay 0/0.
+  function destination(row,key,ice,{local=false}={}) {
     drop(row,key);
     const pc=new (rtc().PeerConnection)('obs-output',{iceServers:ice,disableAutoNegotiation:true,forceMediaTransport:true});
     // O vídeo sai no ritmo (pacer.js): o quadro-chave inteiro de uma vez se perde no caminho.
-    const dest={pc,tracks:new Map(),pacer:createPacer()};row.outputs.set(key,dest);
+    const dest={pc,tracks:new Map(),pacer:local?null:createPacer(),local};row.outputs.set(key,dest);
+    dest.send=(size,deliver,options)=>{if(dest.pacer)dest.pacer.push(size,deliver,options);else deliver();};
     pc.onStateChange(state=>{
       if(row.outputs.get(key)!==dest)return;
       if(state==='connected' && row.videoSeen && row.video?.isOpen()) row.video.requestKeyframe();
@@ -40,7 +43,7 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
       if(state==='failed' || state==='closed')setImmediate(()=>{if(row.outputs.get(key)!==dest)return;if(key==='server') end(row);else drop(row,key);});
     });
     for(const f of row.formats){
-      const out=media(rtc(),pc,f,true);dest.tracks.set(f.mid,out);
+      const out=media(rtc(),pc,f,true,local && f.kind==='video'?{lines:[PLAYOUT_DELAY_LINE]}:undefined);dest.tracks.set(f.mid,out);
       if(f.kind==='video')out.sent=new Array(RESEND_KEEP);
       // Quem assiste pede quadro-chave (o MediaMTX repassa): leva até a origem. A câmera do
       // celular (WebRTC) só manda quadro-chave quando pedem; o OBS manda no intervalo dele.
@@ -48,7 +51,7 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
         if(current!==row || row.outputs.get(key)!==dest || !Buffer.isBuffer(bytes))return;
         // Relatório de quem recebe: com perda, o ritmo fica mais suave. Até o servidor,
         // perda que continua no mais suave é banda curta: avisa pra baixar o bitrate.
-        const lost=receiverLoss(bytes,f.ssrc);
+        const lost=dest.pacer?receiverLoss(bytes,f.ssrc):null;
         if(lost!==null){
           const gentlest=dest.pacer.gentlest();
           dest.pacer.report(lost);
@@ -59,13 +62,13 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
           }
         }
         const nacked=nackedSequences(bytes,f.ssrc);
-        if(nacked.length && !dest.pacer.gentlest()){
+        if(nacked.length && !dest.pacer?.gentlest()){
           const now=Date.now();
           for(const seq of nacked.slice(0,128)){
             const sent=out.sent[seq%RESEND_KEEP];
             if(!sent || sent.resent || now-sent.at>RESEND_AGE || sent.bytes.readUInt16BE(2)!==seq)continue;
             sent.resent=true;
-            dest.pacer.push(sent.bytes.length,()=>{if(out.track.isOpen()){try{out.track.sendMessageBinary(sent.bytes);}catch{/* fechou */}}},{resend:true});
+            dest.send(sent.bytes.length,()=>{if(out.track.isOpen()){try{out.track.sendMessageBinary(sent.bytes);}catch{/* fechou */}}},{resend:true});
           }
         }
         if(!keyframeRequest(bytes))return;
@@ -179,13 +182,14 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
           for(const dest of row.outputs.values()){
             const t=dest.tracks.get(f.mid);
             if(!t)continue;
+            const bytes=dest.local && f.kind==='video'?withPlayoutDelay(out):out;
             const deliver=()=>{
               if(!t.track.isOpen())return;
-              t.config.timestamp=out.readUInt32BE(4);
-              if(t.sent)t.sent[out.readUInt16BE(2)%RESEND_KEEP]={bytes:out,at:Date.now(),resent:false};
-              try{t.track.sendMessageBinary(out);}catch{/* A conexão pode fechar com um pacote em trânsito. */}
+              t.config.timestamp=bytes.readUInt32BE(4);
+              if(t.sent)t.sent[bytes.readUInt16BE(2)%RESEND_KEEP]={bytes,at:Date.now(),resent:false};
+              try{t.track.sendMessageBinary(bytes);}catch{/* A conexão pode fechar com um pacote em trânsito. */}
             };
-            if(f.kind==='video')dest.pacer.push(out.length,deliver);else deliver();
+            if(f.kind==='video')dest.send(bytes.length,deliver);else deliver();
           }
         });
       }
@@ -219,7 +223,8 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
     }
     if(msg.type!=='offer' || row.outputs.size>=6)return;
     const ice=cleanIce(msg.iceServers).filter(s=>typeof s==='string' && s.startsWith('stun:'));
-    const dest=destination(row,key,ice);
+    // A prévia neste PC (a sala marca local); a rota direta até um jogador passa pela rede.
+    const dest=destination(row,key,ice,{local:msg.local===true});
     try{
       const offer=await negotiate(dest.pc,'offer');
       if(current===row && row.outputs.get(key)===dest)return offer;

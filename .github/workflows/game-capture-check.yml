@@ -36,6 +36,15 @@ jobs:
         shell: pwsh
         run: node desktop/build-native.cjs
 
+      # Ritmo da captura (frame-cadence.cs): limite perto de 60 fps, sem segurar quadro que chega
+      # no ritmo da tela.
+      - name: Frame cadence
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'cadence'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          & ./scripts/build-wgc-encode-probe.ps1 -OutputDirectory $out -TestCadence
+
       - name: Test game
         shell: pwsh
         run: |

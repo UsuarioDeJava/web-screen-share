@@ -7,7 +7,8 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 
 ## 4.0.3 — 2026-12-02
 
-- Melhorias de estabilidade com a câmera e o WSS Mobile.
+- Menos atraso na prévia da sua transmissão e na captura nativa.
+- Melhorias de estabilidade com a câmera, o WSS Mobile e ao fechar o app.
 
 ## 4.0.2 — 2026-12-01
 

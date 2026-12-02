@@ -62,3 +62,48 @@ test('NACK: o pacote pedido e os da máscara (com volta do número de sequência
   assert.deepEqual(nackedSequences(nack, 99), [], 'de outro SSRC');
   assert.deepEqual(nackedSequences(rtcp(1, 206, u32(1, mine)), mine), [], 'PLI não é NACK');
 });
+
+test('prévia local: pacote com a extensão playout-delay 0/0, o resto igual', () => {
+  const { withPlayoutDelay, PLAYOUT_DELAY_LINE } = require('../obs-rtp');
+  const out = Buffer.from([0x80, 0xe0, 0x12, 0x34, 0, 0, 0x10, 0, 0xaa, 0xbb, 0xcc, 0xdd, 1, 2, 3, 4, 5]);
+  const next = withPlayoutDelay(out);
+  assert.equal(next.length, out.length + 8);
+  assert.equal(next[0], 0x90, 'versão 2 com o bit de extensão');
+  assert.deepEqual([...next.subarray(1, 12)], [...out.subarray(1, 12)], 'marcador, tipo, sequência, tempo e SSRC iguais');
+  assert.deepEqual([...next.subarray(12, 20)], [0xbe, 0xde, 0, 1, 0x52, 0, 0, 0], 'extensão de um byte, id 5, mínimo e máximo 0');
+  assert.deepEqual([...next.subarray(20)], [1, 2, 3, 4, 5], 'carga intacta');
+  assert.equal(out[0], 0x80, 'o pacote original não muda');
+  assert.match(PLAYOUT_DELAY_LINE, /^a=extmap:5 http:\/\/www\.webrtc\.org\/experiments\/rtp-hdrext\/playout-delay$/);
+});
+
+// node-datachannel 0.33.6: trilha coletada pelo GC continua na lista interna e o cleanup() da
+// saída do app usava a memória liberada (o app travava ou caía ao fechar).
+test('saída do app: cleanup() limpo depois de conexões fechadas e coletadas', (t) => {
+  const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  try { require.resolve('node-datachannel'); } catch { t.skip('node-datachannel não instalado'); return; }
+  const script = `
+    const rtc = require('node-datachannel');
+    const { media, release } = require(${JSON.stringify(path.join(__dirname, '..', 'obs-rtp'))});
+    (async () => {
+      for (let i = 0; i < 4; i++) {
+        const pc = new rtc.PeerConnection('t', { iceServers: [], disableAutoNegotiation: true, forceMediaTransport: true });
+        const f = { kind: 'video', mid: '0', codec: 'H264', pt: 102, profile: 'packetization-mode=1;profile-level-id=42e02a', ssrc: 1 + i };
+        const out = media(rtc, pc, f, i % 2 === 0);
+        out.track.onMessage(() => {});
+        await new Promise((resolve) => { pc.onLocalDescription(() => resolve()); pc.setLocalDescription('offer'); });
+        pc.close();
+        release(out.track);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      global.gc(); global.gc();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      rtc.cleanup();
+      process.stdout.write('ok');
+    })();
+  `;
+  const run = spawnSync(process.execPath, ['--expose-gc', '-e', script], { cwd: path.join(__dirname, '..'), encoding: 'utf8', timeout: 20000 });
+  assert.equal(run.signal, null, `sem travar nem cair (${run.signal} ${run.stderr.slice(-300)})`);
+  assert.equal(run.status, 0, run.stderr.slice(-300));
+  assert.equal(run.stdout, 'ok');
+});

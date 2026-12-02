@@ -111,7 +111,7 @@ internal static class MftTextureEncodeProbe {
   }
   private static double ProcessCpuMs(){using(Process process=Process.GetCurrentProcess())return process.TotalProcessorTime.TotalMilliseconds;}
   internal static void RunLive(IntPtr transform,IntPtr device,Func<CapturedInput> takeLatest,Action checkSource,Action stopSource,int seconds,bool pressure,Dictionary<string,object> result,List<Action> afterShutdown,Action<byte[],Dictionary<string,object>> emit=null,Func<int> captureFps=null,uint outputWidth=1280,uint outputHeight=720,Func<bool> shouldDrain=null,bool absoluteSourceClock=false,WaitHandle captureReady=null,WaitHandle stopRequested=null) {
-    if(seconds<1||seconds>(ApplicationMode?28800:90))throw new ArgumentException("invalid live duration");int frameBudget=Math.Max(600,seconds*60),eventBudget=Math.Max(2000,frameBudget*3+32);
+    if(seconds<1||seconds>(ApplicationMode?28800:90))throw new ArgumentException("invalid live duration");int frameBudget=Math.Max(600,seconds*62),eventBudget=Math.Max(2000,frameBudget*3+32);
     TrackedInput[] leases=new TrackedInput[2];CapturedInput[] heldFrames=new CapturedInput[2];int[] uses=new int[2];
     List<object> inputs=new List<object>(),packets=new List<object>();List<int> buckets=new List<int>();
     result["complete"]=false;result["outputFrames"]=0;result["inputs"]=inputs;result["packets"]=packets;result["absoluteSourceClock"]=absoluteSourceClock;result["parentRequestedDrain"]=false;

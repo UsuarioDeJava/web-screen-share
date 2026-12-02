@@ -2483,7 +2483,7 @@
     const current = () => s.attempt === attempt && s.watching && streams.get(s.id) === s;
     const session = crypto.randomUUID();
     let offer = null;
-    try { offer = await desktop.obsDirect({ type: 'offer', session, iceServers: [] }); } catch {}
+    try { offer = await desktop.obsDirect({ type: 'offer', session, iceServers: [], local: true }); } catch {}
     if (!current()) { if (offer) desktop.obsDirect({ type: 'close', session }).catch(() => {}); return; }
     if (typeof offer !== 'string' || !offer) {
       if (s.previewAsked) { startWhep(s); return; }
@@ -2497,6 +2497,8 @@
     const media = new MediaStream();
     pc.ontrack = (e) => {
       if (s.pc !== pc) return;
+      // Prévia no próprio PC: sem folga contra variação de rede.
+      try { if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = 0; } catch {}
       media.addTrack(e.track);
       if (s.video.srcObject !== media) { s.video.srcObject = media; playVideo(s); }
     };

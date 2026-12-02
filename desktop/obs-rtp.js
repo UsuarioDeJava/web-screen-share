@@ -32,13 +32,32 @@ function packet(bytes,f) {
   bytes.copy(out,0,0,12);out[0]=128;out.writeUInt32BE(f.ssrc,8);bytes.copy(out,12,start,end);
   return out;
 }
-function media(rtc,pc,f,outgoing){
+// Prévia na mesma máquina: a extensão RTP playout-delay em 0/0 faz o Chromium mostrar o quadro
+// assim que decodifica, sem a folga contra variação de rede (que no próprio PC não existe).
+const PLAYOUT_DELAY_ID=5;
+const PLAYOUT_DELAY_LINE='a=extmap:'+PLAYOUT_DELAY_ID+' http://www.webrtc.org/experiments/rtp-hdrext/playout-delay';
+// out: cabeçalho de 12 bytes, sem CSRC nem extensão (ver packet), e a carga.
+function withPlayoutDelay(out){
+  const next=Buffer.allocUnsafe(out.length+8);
+  out.copy(next,0,0,12);next[0]|=0x10;
+  next[12]=0xbe;next[13]=0xde;next[14]=0;next[15]=1;next[16]=(PLAYOUT_DELAY_ID<<4)|2;next[17]=0;next[18]=0;next[19]=0;
+  out.copy(next,20,12);
+  return next;
+}
+// node-datachannel 0.33.6: a trilha que o coletor de lixo descarta continua na lista interna da
+// biblioteca, e o cleanup() da saída do app usa essa memória já liberada: o app trava ou cai ao
+// fechar. Toda trilha fica guardada até a saída. release() fecha a trilha e solta os callbacks
+// dela (que seguram os pacotes do reenvio), então o que fica guardado é pequeno.
+const kept=new Set();
+function release(track){try{track?.close();}catch{/* já fechada */}}
+function media(rtc,pc,f,outgoing,{lines=[]}={}){
   const desc=new rtc[f.kind==='audio'?'Audio':'Video'](f.mid,outgoing?'SendOnly':'RecvOnly');
   if(f.kind==='audio') desc.addOpusCodec(f.pt,f.profile);
   else if(f.codec==='AV1') desc.addVideoCodec(f.pt,'AV1',f.profile);
   else desc.addH264Codec(f.pt,f.profile);
+  for(const line of lines)desc.parseSdpLine(line);
   if(outgoing) desc.addSSRC(f.ssrc,'obs','obs',f.kind);
-  const track=pc.addTrack(desc);
+  const track=pc.addTrack(desc);kept.add(track);
   if(!outgoing) track.setMediaHandler(new rtc.RtcpReceivingSession());
   else {
     const clock=f.kind==='audio'?48000:90000;
@@ -118,4 +137,4 @@ function nackedSequences(bytes,ssrc){
   }
   return list;
 }
-module.exports={formats,packet,media,negotiate,keyframeStart,keyframeRequest,receiverLoss,nackedSequences};
+module.exports={formats,packet,media,release,negotiate,keyframeStart,keyframeRequest,receiverLoss,nackedSequences,withPlayoutDelay,PLAYOUT_DELAY_LINE};
