@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -128,6 +129,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        watchMode(false)
         link.close()
         io.shutdownNow()
         web.destroy()
@@ -171,16 +173,56 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var fullscreen = false
+    private var cameraOn = false
+
+    // Tela cheia: deitado. Câmera ligada: segue o sensor mesmo com a rotação travada, pra a
+    // imagem "tombar" junto com o celular. Fora disso, como o sistema mandar.
+    private fun applyOrientation() {
+        requestedOrientation = when {
+            fullscreen -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            cameraOn -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            else -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        }
+    }
+
+    // ---- som: a voz sai como mídia (fone bluetooth, sem "modo de chamada") ----
+    private val audio by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
+    @Volatile private var mediaWanted = false
+    private val modeListener by lazy {
+        AudioManager.OnModeChangedListener { mode -> if (mediaWanted && mode != AudioManager.MODE_NORMAL) runOnUiThread { forceMedia() } }
+    }
+
+    private var modeWatched = false
+    private fun watchMode(on: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || on == modeWatched) return
+        runCatching { if (on) audio.addOnModeChangedListener(mainExecutor, modeListener) else audio.removeOnModeChangedListener(modeListener) }
+        modeWatched = on
+    }
+
+    private fun forceMedia() {
+        if (audio.mode != AudioManager.MODE_NORMAL) audio.mode = AudioManager.MODE_NORMAL
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audio.clearCommunicationDevice()
+        @Suppress("DEPRECATION")
+        if (audio.isSpeakerphoneOn) audio.isSpeakerphoneOn = false
+    }
+
+    private fun hasHeadphones(): Boolean {
+        val types = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET, 26 /* TYPE_BLE_HEADSET */, 27 /* TYPE_BLE_SPEAKER */)
+        return audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in types }
+    }
+
     private fun setFullscreen(on: Boolean) {
         val controller = WindowCompat.getInsetsController(window, web)
         if (on) {
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.systemBars())
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         }
+        fullscreen = on
+        applyOrientation()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
                 layoutInDisplayCutoutMode = if (on) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -263,13 +305,25 @@ class MainActivity : AppCompatActivity() {
             else micPermission.launch(Manifest.permission.RECORD_AUDIO)
         }
 
+        /** Fone (bluetooth, com fio, USB) ligado: aí o microfone dispensa o cancelamento de eco. */
         @JavascriptInterface
-        fun speaker(on: Boolean) = runOnUiThread {
-            // Voz: modo de chamada (cancela eco) e alto-falante; fora dela, mídia normal.
-            val audio = getSystemService(AUDIO_SERVICE) as AudioManager
-            audio.mode = if (on) AudioManager.MODE_IN_COMMUNICATION else AudioManager.MODE_NORMAL
-            @Suppress("DEPRECATION")
-            audio.isSpeakerphoneOn = on
+        fun headphones(): Boolean = hasHeadphones()
+
+        /**
+         * Voz no celular: o som fica como mídia, sem o "modo de chamada" que o microfone do
+         * WebView liga (ele estraga o som de música e troca o bluetooth pro modo de ligação).
+         */
+        @JavascriptInterface
+        fun mediaAudio(on: Boolean) = runOnUiThread {
+            mediaWanted = on
+            watchMode(on)
+            forceMedia()
+        }
+
+        @JavascriptInterface
+        fun cameraRotate(on: Boolean) = runOnUiThread {
+            cameraOn = on
+            applyOrientation()
         }
     }
 }

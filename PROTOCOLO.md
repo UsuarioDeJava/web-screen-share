@@ -72,4 +72,16 @@ base64url, uso único, 10 min).
   ("Pra o PC poder ligar a câmera do celular"). Depois o WebView concede o vídeo sozinho;
   sem a permissão, nega na hora e o celular responde com o erro de permissão.
 - Com a câmera ligada: aviso fixo **Câmera ligada pelo PC** com **Desligar**, e a tela
-  fica acesa. Câmera e voz pelo celular podem ficar ligadas juntas (`camera` e `voice`).
+  fica acesa. A tela gira com o celular (mesmo com a rotação travada) e a
+  imagem tomba junto: deitado, sai deitada. Se o Android não girar a imagem sozinho, o
+  celular reabre a câmera e troca a faixa na mesma conexão (`replaceTrack`); a resolução
+  muda no meio, e o PC precisa aceitar. Câmera e voz pelo celular podem ficar ligadas juntas (`camera` e `voice`).
+
+## Voz no celular
+
+- **Entrar na voz** pelo celular já passa a voz toda pra ele (som e microfone). O botão do
+  celular devolve pro PC.
+- O som sai como **mídia** (fone bluetooth em A2DP, sem "modo de chamada"): o app volta o
+  áudio do Android pro modo normal quando o microfone do WebView tenta trocar. Com fone
+  (bluetooth, com fio, USB), o microfone vai sem cancelamento de eco; no alto-falante, com.
+- Com fone bluetooth, o microfone é o do celular (o do fone só funciona no modo de ligação).

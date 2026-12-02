@@ -384,6 +384,7 @@
   // o microfone dele entra no lugar do microfone do PC.
   let voicePeer = null; // { pc, audio, mic }
   let wantPhoneVoice = false;
+  let joinToPhone = false; // entrou na voz pelo celular: a voz vem toda pra cá
 
   function renderVoice() {
     const bar = $('voice-bar');
@@ -395,7 +396,7 @@
       const join = el('button', 'btn primary', v.joining ? 'Entrando…' : 'Entrar na voz');
       join.type = 'button';
       join.disabled = Boolean(v.joining);
-      join.addEventListener('click', () => sendRoom({ type: 'voice', action: 'join' }));
+      join.addEventListener('click', () => { joinToPhone = true; sendRoom({ type: 'voice', action: 'join' }); });
       const info = el('span', 'grow');
       const count = app.room.users.filter((u) => u.voice && u.kind !== 'obs').length;
       info.textContent = count ? `${count} na voz` : 'Voz vazia';
@@ -403,7 +404,9 @@
       return;
     }
     const info = el('span', 'grow');
-    info.innerHTML = `<b>Na voz</b> · ${v.phone ? 'pelo celular' : 'pelo PC'}`;
+    // Onde está a voz: no celular (com o mic dele, ou só ouvindo) ou no PC.
+    const where = !v.phone ? 'pelo PC' : !voicePeer ? 'passando pro celular…' : voicePeer.mic ? 'no celular' : 'no celular · só ouvindo';
+    info.innerHTML = `<b>Na voz</b> · ${where}`;
     const btn = (icon, label, cls, fn) => {
       const b = el('button', `icon-btn ${cls}`);
       b.type = 'button';
@@ -413,7 +416,7 @@
     };
     const micOn = !v.muted && !v.deafened && !v.noMic;
     bar.append(info,
-      btn(v.phone ? 'phone' : 'phone', v.phone ? 'Voltar a voz pro PC' : 'Voz no celular', v.phone ? 'on' : '', togglePhoneVoice),
+      btn('phone', v.phone ? 'Voltar a voz pro PC' : 'Passar a voz pro celular', v.phone ? 'on' : '', togglePhoneVoice),
       btn(micOn ? 'mic' : 'micOff', micOn ? 'Silenciar' : 'Ligar o microfone', micOn ? '' : 'off', () => sendRoom({ type: 'voice', action: 'mic' })),
       btn(v.deafened ? 'headphonesOff' : 'headphones', v.deafened ? 'Voltar a ouvir' : 'Não ouvir', v.deafened ? 'off' : '', () => sendRoom({ type: 'voice', action: 'deafen' })),
       btn('phoneOff', 'Sair da voz', 'leave', () => { wantPhoneVoice = false; sendRoom({ type: 'voice', action: 'leave' }); }));
@@ -440,6 +443,11 @@
     const v = app.room && app.room.voice;
     if (voicePeer && (!v || !v.joined || !v.phone)) closeVoicePeer();
     if (!v || !v.joined) wantPhoneVoice = false;
+    // Entrou pelo celular: assim que o PC entrar na voz, ela passa toda pra cá (som e mic).
+    if (v && v.joined && joinToPhone) {
+      joinToPhone = false;
+      if (!v.phone && !voicePeer) { wantPhoneVoice = true; if (N) N.mic(); else startPhoneVoice(); }
+    }
   }
 
   function closeVoicePeer() {
@@ -450,13 +458,18 @@
     if (p.mic) p.mic.getTracks().forEach((t) => t.stop());
     if (p.audio) { p.audio.srcObject = null; p.audio.remove(); }
     peers.delete('voice');
-    N && N.speaker(false);
+    N && N.mediaAudio(false);
     updateAwake();
+    renderVoice();
   }
 
+  // Com fone (bluetooth, com fio), sem cancelamento de eco: o som continua como mídia, no
+  // fone, e não cai no "modo de chamada". No alto-falante, o eco precisa ser cancelado.
   async function getMic() {
+    let headphones = false;
+    try { headphones = Boolean(N && N.headphones()); } catch {}
     try {
-      return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: !headphones, noiseSuppression: true, autoGainControl: true } });
     } catch {
       toast('Sem microfone: só ouvindo.');
       return null;
@@ -521,8 +534,11 @@
         await pc.setRemoteDescription(m.sdp);
         const t = pc.getTransceivers().find((x) => x.receiver.track && x.receiver.track.kind === 'audio');
         if (t && mic) { await t.sender.replaceTrack(mic.getAudioTracks()[0]); t.direction = 'sendrecv'; }
-        N && N.speaker(true);
+        // O microfone do WebView liga o "modo de chamada": volta pra mídia (de novo logo
+        // depois, pros Androids que não avisam a troca).
+        if (N) { N.mediaAudio(true); setTimeout(() => voicePeer && N.mediaAudio(true), 600); setTimeout(() => voicePeer && N.mediaAudio(true), 2500); }
         updateAwake();
+        renderVoice();
       } else {
         const stream = new MediaStream();
         pc.ontrack = (e) => {
@@ -859,28 +875,67 @@
   const CAMERA_FAILED = 'A câmera do celular não abriu.';
   const CAMERA_HIDDEN = 'O WSS Mobile saiu da tela.';
 
+  const openCamera = (facing) => navigator.mediaDevices.getUserMedia({ audio: false, video: {
+    facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } });
+
+  function useCameraStream(cam, stream) {
+    cam.stream = stream;
+    // Outro app pegou a câmera ou ela caiu.
+    stream.getVideoTracks()[0].addEventListener('ended', () => { if (camera === cam && cam.stream === stream) stopCamera(true, CAMERA_FAILED); });
+    // Uma cópia escondida, só pra saber se a imagem está deitada ou em pé.
+    if (!cam.probe) { cam.probe = el('video'); cam.probe.muted = true; cam.probe.playsInline = true; }
+    cam.probe.srcObject = stream;
+    cam.probe.play().catch(() => {});
+  }
+
   async function startCamera(facing) {
     stopCamera(false);
-    const cam = { facing, stream: null, offer: pendingCameraOffer, pc: null, pending: [] };
+    const cam = { facing, stream: null, offer: pendingCameraOffer, pc: null, pending: [], sender: null, probe: null };
     pendingCameraOffer = null;
     camera = cam;
+    // A tela passa a girar com o celular (mesmo com a rotação travada): a câmera tomba junto.
+    N && N.cameraRotate(true);
     updateAwake();
     renderCamera();
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
-        facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } });
+      stream = await openCamera(facing);
     } catch (err) {
       if (camera === cam) stopCamera(true, err && (err.name === 'NotAllowedError' || err.name === 'SecurityError') ? CAMERA_DENIED : CAMERA_FAILED);
       return;
     }
     if (camera !== cam) { stream.getTracks().forEach((t) => t.stop()); return; }
-    cam.stream = stream;
-    const track = stream.getVideoTracks()[0];
-    // Outro app pegou a câmera ou ela caiu.
-    track.addEventListener('ended', () => { if (camera === cam) stopCamera(true, CAMERA_FAILED); });
+    useCameraStream(cam, stream);
     if (cam.offer) answerCamera(cam).catch(() => { if (camera === cam) stopCamera(true, CAMERA_FAILED); });
   }
+
+  // Girou o celular: a imagem tem que deitar ou levantar junto. Se depois de girar ela
+  // continuar do jeito antigo (alguns Androids só acertam ao abrir), reabre a câmera e troca
+  // a faixa na mesma conexão, sem o PC perceber.
+  let rotateTimer = null;
+  function checkCameraRotation() {
+    clearTimeout(rotateTimer);
+    rotateTimer = setTimeout(async () => {
+      const cam = camera;
+      if (!cam || !cam.stream || !cam.probe || cam.reopening) return;
+      const w = cam.probe.videoWidth, h = cam.probe.videoHeight;
+      if (!w || !h || (w > h) === (innerWidth > innerHeight)) return;
+      cam.reopening = true;
+      try {
+        const old = cam.stream;
+        old.getTracks().forEach((t) => t.stop());
+        const stream = await openCamera(cam.facing);
+        if (camera !== cam) { stream.getTracks().forEach((t) => t.stop()); return; }
+        useCameraStream(cam, stream);
+        if (cam.sender) await cam.sender.replaceTrack(stream.getVideoTracks()[0]);
+      } catch {
+        if (camera === cam) stopCamera(true, CAMERA_FAILED);
+      } finally {
+        cam.reopening = false;
+      }
+    }, 1200);
+  }
+  window.addEventListener('resize', () => { if (camera) checkCameraRotation(); });
 
   async function answerCamera(cam) {
     const offerMsg = cam.offer;
@@ -896,6 +951,7 @@
     if (!t) throw new Error('sem vídeo na oferta');
     await t.sender.replaceTrack(cam.stream.getVideoTracks()[0]);
     t.direction = 'sendonly';
+    cam.sender = t.sender;
     for (const c of cam.pending.splice(0)) await pc.addIceCandidate(c).catch(() => {});
     const answer = await pc.createAnswer();
     if (!current()) return;
@@ -931,6 +987,8 @@
       return;
     }
     camera = null;
+    N && N.cameraRotate(false);
+    if (cam.probe) cam.probe.srcObject = null;
     if (cam.pc) { try { cam.pc.close(); } catch {} }
     if (cam.stream) cam.stream.getTracks().forEach((t) => t.stop());
     if (notify) sendRoom(error ? { type: 'camera', on: false, error } : { type: 'camera', on: false });
