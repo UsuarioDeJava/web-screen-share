@@ -13,12 +13,9 @@ nova do app. As notas de cada release no GitHub vêm daqui.
   auréola e coroa, cada uma mostrada na sua foto.
 - **Moldura personalizada:** use uma imagem sua como moldura. **Baixar molde** traz a base de
   500 × 500 px com a área da foto marcada.
-- Corrigidos detalhes de interface.
-
-## 4.0.3 — 2026-12-02
-
 - Menos atraso na prévia da sua transmissão e na captura nativa.
 - Melhorias de estabilidade com a câmera, o WSS Mobile e ao fechar o app.
+- Corrigidos detalhes de interface.
 
 ## 4.0.2 — 2026-12-01
 
