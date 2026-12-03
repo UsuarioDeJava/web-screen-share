@@ -243,9 +243,9 @@ function createVelopackUpdater({ app, feed = FEED, layout = velopackLayout(), lo
 
 // --- Passagem do instalador antigo para o Velopack -------------------------------------
 // O script roda depois que o app fecha (PowerShell, escondido): instala pelo Setup do
-// Velopack sem perguntar nada; só se deu certo, tira a instalação antiga (sem apagar os
-// dados nem os atalhos, que agora abrem a nova) e passa para a nova os atalhos que ainda
-// apontam para a antiga (o app fixado na barra de tarefas, por exemplo).
+// Velopack sem perguntar nada; só se deu certo, passa para a nova os atalhos que ainda
+// apontam para a antiga (o app fixado na barra de tarefas, numa pasta oculta, por exemplo)
+// e tira a instalação antiga (sem apagar os dados nem os atalhos).
 const MIGRATE_SCRIPT = String.raw`param([int]$AppPid, [string]$Setup, [string]$OldDir, [string]$NewExe, [int]$Restart, [string]$Log)
 $ErrorActionPreference = 'Stop'
 function Note($m) { try { [System.IO.File]::AppendAllText($Log, [DateTime]::Now.ToString('s') + ' ' + $m + [Environment]::NewLine) } catch {} }
@@ -256,19 +256,11 @@ try {
   $p = Start-Process -FilePath $Setup -ArgumentList '--silent' -PassThru -Wait
   Note ('setup ' + $p.ExitCode)
   if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $NewExe)) { throw ('setup ' + $p.ExitCode) }
-  $un = Join-Path $OldDir 'Uninstall Web Screen Share.exe'
-  if (Test-Path -LiteralPath $un) {
-    $tmp = Join-Path $env:TEMP 'wss-old-uninstall.exe'
-    Copy-Item -LiteralPath $un -Destination $tmp -Force
-    $u = Start-Process -FilePath $tmp -ArgumentList ('/S --updated --keep-shortcuts _?=' + $OldDir) -PassThru -Wait
-    Note ('uninstall ' + $u.ExitCode)
-    Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
-  }
   $shell = New-Object -ComObject WScript.Shell
   $places = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('StartMenu'), (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch'))
   foreach ($place in $places) {
     if (-not $place -or -not (Test-Path -LiteralPath $place)) { continue }
-    Get-ChildItem -LiteralPath $place -Filter '*.lnk' -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+    Get-ChildItem -LiteralPath $place -Filter '*.lnk' -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {
       try {
         $lnk = $shell.CreateShortcut($_.FullName)
         if ($lnk.TargetPath -and ($lnk.TargetPath -ieq $old)) {
@@ -280,6 +272,14 @@ try {
         }
       } catch {}
     }
+  }
+  $un = Join-Path $OldDir 'Uninstall Web Screen Share.exe'
+  if (Test-Path -LiteralPath $un) {
+    $tmp = Join-Path $env:TEMP 'wss-old-uninstall.exe'
+    Copy-Item -LiteralPath $un -Destination $tmp -Force
+    $u = Start-Process -FilePath $tmp -ArgumentList ('/S --updated --keep-shortcuts _?=' + $OldDir) -PassThru -Wait
+    Note ('uninstall ' + $u.ExitCode)
+    Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
   }
   Note 'ok'
   if ($Restart -eq 1) { Start-Process -FilePath $NewExe }
