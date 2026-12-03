@@ -129,6 +129,13 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   mexendo de verdade, sem pausa por engano e sem cair com o app ocupado, a prioridade de quem
   transmite, o mouse dela aparecendo no vídeo por movimento e o de quem controla visível por
   coordenada.
+- `festive-test.js`: datas festivas na sala, com a hora do servidor de mentira (/api/time): no
+  Natal, a primeira entrada põe o gorro e a neve cai, trocar depois não volta e só o gorro das
+  festivas aparece nas Configurações; passada a data, volta a moldura de antes; no dia 31, a
+  contagem e, à meia-noite de Brasília, "Feliz 2027!" com fogos.
+- No Windows de verdade, a atualização pelo Velopack é testada no CI (velopack-check.yml):
+  instalar pelo Setup, atualizar pela janela de início e ao fechar, e a passagem do
+  instalador antigo para o Velopack.
 - No Windows de verdade, a Ativa e o monitor virtual são testados no CI (game-capture-check.yml,
   passo "Virtual display and Ativa capture"): instala o driver, liga o monitor, captura, troca
   de tela sem quadro preto e desliga.
