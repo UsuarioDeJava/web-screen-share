@@ -63,17 +63,20 @@ async function join(ctx, nick) {
   await tile.locator('.tile-media').hover();
   await tile.locator('.control-btn:not([hidden])').waitFor({ timeout: 5000 });
   let info = await mouseInfo(tile);
-  check(info.shown && !info.moving && info.label === 'Mouse por coordenada' && info.tip === info.label && !info.title && !info.sens,
-    `liberado: o botão do mouse aparece junto do controle, por coordenada (${JSON.stringify(info)})`);
+  check(info.shown && !info.moving && info.label === 'Mouse automático' && info.tip === info.label && !info.title && !info.sens,
+    `liberado: o botão do mouse aparece junto do controle, no automático (${JSON.stringify(info)})`);
   await tile.locator('.control-btn').click();
   await tile.locator('.tile-media').hover();
-  // Um clique troca para movimento.
+  // O botão percorre automático, coordenada e movimento.
   await tile.locator('.mouse-btn').click();
   info = await mouseInfo(tile);
-  check(info.moving && info.label === 'Mouse por movimento' && info.sens, `um clique: por movimento, com a sensibilidade (${JSON.stringify(info)})`);
+  check(!info.moving && info.label === 'Mouse por coordenada' && !info.sens, `um clique: por coordenada (${JSON.stringify(info)})`);
+  await tile.locator('.mouse-btn').click();
+  info = await mouseInfo(tile);
+  check(info.moving && info.label === 'Mouse por movimento' && info.sens, `outro: por movimento, com a sensibilidade (${JSON.stringify(info)})`);
   check(await tile.evaluate((n) => n.classList.contains('mouse-game') && getComputedStyle(n.querySelector('.tile-media'), '::after').content.includes('clique para prender')), 'o aviso em cima do vídeo diz para clicar');
   const caioInfo = await mouseInfo(caioTile);
-  check(caioInfo.shown && !caioInfo.moving && !caioInfo.sens, `a transmissão do Caio continua por coordenada (${JSON.stringify(caioInfo)})`);
+  check(caioInfo.shown && !caioInfo.moving && !caioInfo.sens && caioInfo.label === 'Mouse automático', `a transmissão do Caio continua no automático (${JSON.stringify(caioInfo)})`);
   await tile.locator('.sens-btn').click();
   check(await tile.locator('.mouse-pop').isVisible(), 'o botão da sensibilidade abre o controle deslizante');
   await bruno.screenshot({ path: `${SHOTS}/mouse-buttons.png` });
@@ -111,7 +114,7 @@ async function join(ctx, nick) {
   await tile.locator('.tile-media').hover();
   await tile.locator('.mouse-btn').click();
   info = await mouseInfo(tile);
-  check(!info.moving && !info.sens && info.label === 'Mouse por coordenada', 'outro clique: por coordenada');
+  check(!info.moving && !info.sens && info.label === 'Mouse automático', 'outro clique: automático, por coordenada');
   const n2 = await ana.evaluate(() => window.__inputs.length);
   await bruno.mouse.move(box.x + 200, box.y + 200); await bruno.mouse.move(box.x + 260, box.y + 230); await sleep(400);
   const after = await ana.evaluate((n) => window.__inputs.slice(n), n2);
@@ -119,7 +122,7 @@ async function join(ctx, nick) {
   // Lembrado por transmissão.
   await tile.locator('.mouse-btn').click();
   const saved = await bruno.evaluate(() => JSON.parse(localStorage.getItem('wss.mouseModes') || '{}'));
-  check(saved['web:Ana']?.mode === 'game' && saved['web:Ana']?.sens === 2 && !saved['web:Caio'], `fica guardado só para a transmissão da Ana (${JSON.stringify(saved)})`);
+  check(saved['web:Ana']?.mode === 'point' && saved['web:Ana']?.sens === 2 && !saved['web:Caio'], `fica guardado só para a transmissão da Ana (${JSON.stringify(saved)})`);
   // App antigo (sem features): nada de botão do mouse.
   await ana.evaluate((to) => window.__sockets[0].emit('control:revoke', { to }), brunoId);
   await sleep(300);

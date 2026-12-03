@@ -21,7 +21,9 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
 
 - Tela virtual: `Xvfb :99 -screen 0 1920x1080x24 &` (e o `openbox` instalado).
 - Controle remoto com o app recebendo: `xdotool` (é ele que mexe no mouse no Linux) e uma
-  segunda tela virtual para o navegador de quem controla: `Xvfb :98 -screen 0 1600x900x24 &`.
+  segunda tela virtual para quem controla: `Xvfb :98 -screen 0 1600x900x24 &`. O teste do
+  automático e da passagem de monitor usa ainda uma tela larga para quem transmite (os dois
+  monitores de mentira cabem nela): `Xvfb :97 -screen 0 3520x1080x24 &`.
 
 ## Rodar (desta pasta)
 
@@ -91,6 +93,7 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
     DISPLAY=:99 sh with-wm.sh node mouse-game-test.js       # botão do mouse por transmissão
     DISPLAY=:99 sh with-wm.sh node app-mouse-move-test.js   # mouse preso com quem controla no app
     DISPLAY=:99 sh with-wm.sh node host-mouse-move-test.js  # o app recebendo o controle (xdotool e :98)
+    DISPLAY=:97 sh with-wm.sh node host-auto-cross-test.js  # automático e passagem de monitor (:97 e :98)
 
 - `rooms-test.js`: criar sala temporária pelo +, o ícone e o balão "Temporária", transmissão e
   chat só na sala, voz indo junto, a temporária sumindo, menu das salas e o celular.
@@ -115,6 +118,11 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
 - `mouse-game-test.js` e `app-mouse-move-test.js`: o botão do mouse em cada transmissão
   (coordenada ou movimento, guardado por transmissão) e o mouse preso, com quem controla no
   navegador e no app.
+- `host-auto-cross-test.js`: o app dos dois lados; o botão começa no automático, encostar e
+  segurar na borda passa o mouse para o monitor vizinho (WSS_FAKE_DISPLAYS) com a camada junto
+  e o mouse de quem controla no mesmo lugar da imagem, um jogo prendendo o mouse
+  (WSS_FAKE_CURSOR_CAPTURED) prende o de quem controla sozinho e soltar volta para coordenada,
+  e a coordenada escolhida à mão não passa de monitor.
 - `host-mouse-move-test.js`: o app transmitindo e recebendo o controle; o mouse por movimento
   mexendo de verdade, sem pausa por engano e sem cair com o app ocupado, a prioridade de quem
   transmite, o mouse dela aparecendo no vídeo por movimento e o de quem controla visível por

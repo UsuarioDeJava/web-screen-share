@@ -81,7 +81,8 @@ const pointer = () => {
   await tile.locator('.mouse-btn:not([hidden])').waitFor({ timeout: 5000 });
   await sleep(400);
   check(await oneMouse(), 'por coordenada, o mouse da Ana sai da captura e fica só o do Bruno');
-  await tile.locator('.mouse-btn').click();
+  await tile.locator('.mouse-btn').click(); // automático → coordenada
+  await tile.locator('.mouse-btn').click(); // → movimento
   check(await tile.evaluate((n) => n.querySelector('.mouse-btn').getAttribute('aria-label')) === 'Mouse por movimento', 'o Bruno escolhe mouse por movimento');
   await sleep(400);
   check(await oneMouse(), 'por movimento, o mouse da Ana continua fora da captura');
@@ -175,7 +176,7 @@ const pointer = () => {
   check(!(await drawnAt()), 'solto, o desenho some');
   await tile.locator('.tile-media').hover();
   await tile.locator('.mouse-btn').click();
-  check(await tile.evaluate((n) => n.querySelector('.mouse-btn').getAttribute('aria-label')) === 'Mouse por coordenada', 'de volta para coordenada');
+  check(await tile.evaluate((n) => n.querySelector('.mouse-btn').getAttribute('aria-label')) === 'Mouse automático', 'de volta para o automático, por coordenada');
   await bruno.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2); await sleep(500);
   check(await oneMouse(), 'e o mouse da Ana sai da captura de novo');
   await bruno.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.25); await sleep(100);

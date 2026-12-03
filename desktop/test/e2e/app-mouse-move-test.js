@@ -59,7 +59,8 @@ const grabSockets = () => {
   await tile.locator('.control-btn:not([hidden])').waitFor({ timeout: 5000 });
   await tile.locator('.control-btn').click();
   await tile.locator('.tile-media').hover();
-  await tile.locator('.mouse-btn').click();
+  await tile.locator('.mouse-btn').click(); // automático → coordenada
+  await tile.locator('.mouse-btn').click(); // → movimento
   check(await tile.evaluate((n) => n.querySelector('.mouse-btn').getAttribute('aria-label')) === 'Mouse por movimento', 'por movimento');
   const box = await tile.locator('.tile-media').boundingBox();
   await win.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
