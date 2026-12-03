@@ -1,7 +1,7 @@
 {
   "name": "web-screen-share-desktop",
   "productName": "Web Screen Share",
-  "version": "4.1.7",
+  "version": "4.2.0",
   "description": "App de desktop do Web Screen Share: a sala do seu servidor, com as marcações na tela de verdade e o som do PC.",
   "author": {
     "name": "Web Screen Share"
@@ -50,6 +50,7 @@
       "xdotool-input.js",
       "keyhook.js",
       "updates.js",
+      "velopack.js",
       "splash.js",
       "splash-preload.js",
       "tray.js",
@@ -68,13 +69,15 @@
       "av1-info.js",
       "pacer.js",
       "ice-servers.js",
-    "game-capture.js",
-    "virtual-display.js",
-    "game-capture-host.cjs",
-    "game-audio-preload.js",
-    "native/bin/game-capture-worker.exe",
-    "native/obs-capture/**",
-    "native/vdd/**"
+      "game-capture.js",
+      "virtual-display.js",
+      "game-capture-host.cjs",
+      "game-audio-preload.js",
+      "native/bin/game-capture-worker.exe",
+      "native/bin/install-splash.exe",
+      "native/obs-capture/**",
+      "native/vdd/**",
+      "!node_modules/velopack/lib/native/velopack_nodeffi_{linux_x64_gnu,linux_arm64_gnu,osx,win_x86_msvc,win_arm64_msvc}.node"
     ],
     "publish": [
       {
@@ -95,7 +98,7 @@
       "oneClick": true,
       "perMachine": false,
       "shortcutName": "Web Screen Share",
-      "artifactName": "Web-Screen-Share-Setup-${version}.${ext}"
+      "artifactName": "Web-Screen-Share-NSIS-${version}.${ext}"
     },
     "portable": {
       "artifactName": "Web-Screen-Share-Portable-${version}.${ext}"
@@ -120,13 +123,15 @@
       "native/obs-capture/**",
       "native/vdd/**",
       "node_modules/node-datachannel/build/**",
-      "node_modules/@node-datachannel/**/*.node"
+      "node_modules/@node-datachannel/**/*.node",
+      "node_modules/velopack/lib/native/*.node"
     ]
   },
   "dependencies": {
     "electron-updater": "6.8.12",
     "koffi": "3.3.6",
     "node-datachannel": "0.33.6",
-    "qrcode-generator": "1.4.4"
+    "qrcode-generator": "1.4.4",
+    "velopack": "1.2.161"
   }
 }

@@ -13,6 +13,10 @@
 const { app, BrowserWindow, Menu, Notification, desktopCapturer, dialog, globalShortcut, ipcMain, screen, session, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
+// Primeiro de tudo: os ganchos do Velopack (instalar, atualizar, desinstalar) rodam o app só
+// para isso e saem.
+const velopack = require('./velopack');
+if (velopack.runVelopackHooks()) process.exit(0);
 const { createInput } = require('./input');
 const { createSystemCursor } = require('./system-cursor');
 const { createWindowAudio } = require('./window-audio');
@@ -408,6 +412,13 @@ function createMainWindow() {
     log('connection', isServerUrl(webContents.getURL()) ? 'Página da sala carregada.' : 'Tela de configuração carregada.');
     watchRoomForChangelog(webContents);
     if (SELF_TEST) {
+      // Instalado pelo Velopack: o módulo dele tem que carregar (senão o app não se atualiza).
+      const updater = process.platform === 'win32' ? velopack.selfTest({ version: app.getVersion() }) : 'skip';
+      if (updater !== 'ok' && updater !== 'skip') {
+        console.log(`SELF-TEST FAIL: Velopack: ${updater}`);
+        app.exit(5);
+        return;
+      }
       const keys = await selfTestKeys();
       console.log(`SELF-TEST ${keys === 'ok' ? 'OK' : `TECLADO: ${keys}`}: ${webContents.getURL().split('?')[0]}`);
       // 3: o gancho de teclado nem instala (erro de verdade); 4: instalou, mas a tecla de
@@ -2109,8 +2120,14 @@ app.on('certificate-error', (event, webContents, url, error, certificate, callba
   }
 });
 
-if (!app.requestSingleInstanceLock()) {
+const gotLock = app.requestSingleInstanceLock();
+// Versão nova já baixada e não aplicada (ou o Velopack ainda trocando a versão): fecha e
+// abre de novo com ela, antes de qualquer janela.
+const updateFirst = gotLock && process.platform === 'win32' && app.isPackaged && !SELF_TEST && velopack.applyAtStartup({ version: app.getVersion() });
+if (!gotLock) {
   app.quit();
+} else if (updateFirst) {
+  app.exit(0);
 } else {
   app.on('second-instance', () => showMainWindow());
 
@@ -2118,6 +2135,7 @@ if (!app.requestSingleInstanceLock()) {
     // Fechou (ou caiu) da última vez com o mouse escondido por um controle: devolve já.
     if (fs.existsSync(path.join(app.getPath('userData'), 'cursor-hidden'))) getSystemCursor();
     if (process.platform === 'win32') app.setAppUserModelId('com.webscreenshare.desktop');
+    if (process.platform === 'win32' && velopack.velopackLayout()) velopack.cleanMigration(app.getPath('userData'));
     Menu.setApplicationMenu(null);
     roomSettings = createRoomSettings({ getContents: () => mainWindow?.webContents, isServer: isServerUrl });
     prepareChangelog();
@@ -2329,6 +2347,10 @@ if (!app.requestSingleInstanceLock()) {
       setTimeout(done, 20000); // nunca fica presa
     }
     if (!SELF_TEST) updates.start();
+    // Verificação da atualização no Windows (CI): fecha sozinho depois de um tempo, como
+    // quem fecha o app pela bandeja.
+    const quitAfter = Number(process.env.WSS_UPDATE_QUIT_AFTER);
+    if (quitAfter > 0) setTimeout(() => { quitting = true; app.quit(); }, quitAfter);
   }
 
   let inputQuitReady = false;

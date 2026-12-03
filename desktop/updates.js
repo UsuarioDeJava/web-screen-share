@@ -1,10 +1,10 @@
 // Aviso de atualização do app, pelas releases do GitHub.
-// - Instalado (Setup no Windows, AppImage no Linux): "Atualizar" baixa a versão nova,
-//   instala e reabre o app (electron-updater; confere o arquivo pelo sha512 da release).
-//   Com as atualizações automáticas ligadas, baixa sozinho em segundo plano e avisa que
-//   está pronta: aplica ao reiniciar (botão do aviso) ou ao fechar o app.
-// - Portátil: só avisa, com o link pra baixar a versão nova.
-// Procura ao abrir, a cada 15 minutos e ao voltar pro app; se falhar (sem internet),
+// - Instalado: "Atualizar" baixa a versão nova, aplica e reabre o app. Com as atualizações
+//   automáticas ligadas, baixa sozinho em segundo plano e avisa que está pronta: aplica ao
+//   reiniciar (botão do aviso) ou ao fechar o app. No Windows é o Velopack (velopack.js;
+//   nas instalações antigas, a passagem para ele); no Linux, o electron-updater (AppImage).
+// - Portátil: só avisa, com o link para baixar a versão nova.
+// Procura ao abrir, a cada 15 minutos e ao voltar para o app; se falhar (sem internet),
 // tenta de novo em 1 minuto. Rodando do código-fonte (sem empacotar), não procura nada.
 const { app, net, shell, Notification } = require('electron');
 
@@ -33,8 +33,22 @@ function isNewer(candidate, current) {
   return false;
 }
 
+// Quem baixa e aplica: Velopack (instalado por ele), a passagem para o Velopack (ainda no
+// instalador antigo; depois de falhar algumas vezes, fica no caminho antigo) ou o
+// electron-updater (Linux).
+function defaultUpdater({ getAuto, feed }) {
+  if (process.platform === 'win32' && !process.env.WSS_UPDATE_MODE) {
+    const velopack = require('./velopack');
+    if (velopack.velopackLayout()) return velopack.createVelopackUpdater({ app, ...(feed ? { feed } : {}) });
+    if (velopack.nsisLayout() && !velopack.migrationState(app.getPath('userData')).gaveUp) {
+      return velopack.createBridgeUpdater({ app, net, getAuto, ...(feed ? { feed } : {}) });
+    }
+  }
+  return require('electron-updater').autoUpdater;
+}
+
 // getAuto: as atualizações automáticas estão ligadas (Configurações > Aplicativo).
-function createUpdates({ getWindow, send, icon, getAuto = () => false, loadUpdater = () => require('electron-updater').autoUpdater }) {
+function createUpdates({ getWindow, send, icon, getAuto = () => false, loadUpdater = defaultUpdater }) {
   const mode = detectMode();
   // Testes: um servidor local no lugar das releases do GitHub.
   const feed = process.env.WSS_UPDATE_FEED ? process.env.WSS_UPDATE_FEED.replace(/\/+$/, '') : null;
@@ -73,7 +87,7 @@ function createUpdates({ getWindow, send, icon, getAuto = () => false, loadUpdat
     const ready = state.state === 'ready';
     const note = new Notification({
       title: ready ? `Versão ${state.version} do app pronta` : `Versão nova do app: ${state.version}`,
-      body: ready ? 'Clique aqui pra reiniciar e aplicar.' : mode === 'install' ? 'Clique aqui pra atualizar. O app baixa a versão nova e abre de novo sozinho.' : 'Clique aqui pra baixar.',
+      body: ready ? 'Clique aqui para reiniciar e aplicar.' : mode === 'install' ? 'Clique aqui para atualizar. O app baixa a versão nova e abre de novo sozinho.' : 'Clique aqui para baixar.',
       icon,
     });
     note.on('click', () => act());
@@ -88,7 +102,7 @@ function createUpdates({ getWindow, send, icon, getAuto = () => false, loadUpdat
 
   function getUpdater() {
     if (updater) return updater;
-    const autoUpdater = loadUpdater();
+    const autoUpdater = loadUpdater({ getAuto: () => auto(), feed });
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = true; // baixada e não aplicada: instala ao fechar o app
     autoUpdater.logger = null;
@@ -171,8 +185,8 @@ function createUpdates({ getWindow, send, icon, getAuto = () => false, loadUpdat
     }
   }
 
-  // Fecha, instala e abre de novo. O instalador aparece com o progresso (antes rodava
-  // escondido e o app sumia sem dizer nada); ao abrir, a janela de início confirma.
+  // Fecha, aplica e abre de novo, com a janela da instalação enquanto troca; ao abrir, a
+  // janela de início confirma.
   function installNow(version, delay = 800) {
     set({ state: 'installing', version });
     setTimeout(() => getUpdater().quitAndInstall(false, true), delay);
@@ -216,7 +230,7 @@ function createUpdates({ getWindow, send, icon, getAuto = () => false, loadUpdat
   }
 
   // O botão do aviso: reinicia com a versão já baixada, instala (versão instalada) ou abre
-  // a página pra baixar.
+  // a página para baixar.
   function act() {
     if (state.state === 'ready') {
       installNow(state.version);

@@ -5,6 +5,15 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.2.0 — 2026-12-03
+
+### The update update
+
+- **Atualizações no Windows:** a versão nova é baixada em segundo plano e o **Reiniciar** só fecha e abre o app já atualizado, em segundos.
+- Fechou o app com a versão nova baixada: na próxima vez ele já abre atualizado.
+- Ao abrir com versão nova, a janela de início continua esperando ela, como antes; as próximas versões baixam só o que mudou.
+- A instalação de agora passa sozinha para o novo jeito de atualizar, sem perder configurações, atalhos nem o app fixado na barra de tarefas.
+
 ## 4.1.7 — 2026-12-03
 
 - **Controle remoto:** mouse automático, o novo padrão: por coordenada, e por movimento sozinho enquanto um jogo de quem transmite prende o mouse.

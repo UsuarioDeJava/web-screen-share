@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - desktop/**
+      - scripts/velopack-pack.ps1
       - scripts/build-wgc-encode-probe.ps1
       - scripts/fetch-obs-capture.ps1
       - scripts/fetch-virtual-display.ps1
@@ -21,7 +22,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # latest*.yml e .blockmap: o que o app lê pra saber da versão nova e se atualizar.
+          # O que o app lê para saber da versão nova e se atualizar: no Windows, o
+          # releases.win.json e os .nupkg do Velopack; o latest.yml e o .blockmap são do
+          # instalador antigo (as instalações até a 4.1 chegam por eles e passam para o Velopack).
           - os: windows-latest
             target: --win
             update-info: latest.yml
@@ -29,6 +32,8 @@ jobs:
               desktop/dist/*.exe
               desktop/dist/*.blockmap
               desktop/dist/latest.yml
+              desktop/dist/*.nupkg
+              desktop/dist/releases.win.json
           - os: ubuntu-latest
             target: --linux
             update-info: latest-linux.yml
@@ -56,6 +61,47 @@ jobs:
 
       - name: Build
         run: npx electron-builder ${{ matrix.target }} --publish never
+
+      # Windows: o pacote do Velopack (Setup, .nupkg completo e só com a diferença para a
+      # versão anterior, e o releases.win.json). A janela da instalação é a janela de início
+      # do app em GIF.
+      - name: Velopack
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dotnet tool install -g vpk --version 1.2.161
+          $env:PATH = (Join-Path $env:USERPROFILE '.dotnet\tools') + ';' + $env:PATH
+          $v = node -p "require('./package.json').version"
+          $pack = Join-Path $env:RUNNER_TEMP 'velopack'
+          New-Item -ItemType Directory -Force $pack | Out-Null
+          vpk download github --repoUrl "https://github.com/${{ github.repository }}" --token $env:GH_TOKEN --channel win -o $pack
+          if ($LASTEXITCODE -ne 0) { Write-Host 'Sem versão anterior no Velopack: só o pacote completo.' }
+          $gif = Join-Path $env:RUNNER_TEMP 'splash.gif'
+          npx electron build/splash-gif.cjs $v $gif
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $gif)) { throw 'o GIF da instalação não saiu' }
+          $icon = if (Test-Path 'dist\.icon-ico\icon.ico') { (Resolve-Path 'dist\.icon-ico\icon.ico').Path } else { '' }
+          ..\scripts\velopack-pack.ps1 -Version $v -PackDir dist\win-unpacked -OutDir $pack -Splash $gif -Icon $icon
+          Copy-Item "$pack\WebScreenShare-win-Setup.exe" "dist\Web-Screen-Share-Setup-$v.exe"
+          Copy-Item "$pack\releases.win.json" dist
+          Get-ChildItem $pack -Filter "WebScreenShare-$v-*.nupkg" | Copy-Item -Destination dist
+          Get-ChildItem dist -File | Format-Table Name, Length -AutoSize
+
+      # O Setup do Velopack instala calado e o app instalado passa no self-test (com o
+      # módulo do Velopack carregando).
+      - name: Smoke test (Velopack)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $v = node -p "require('./package.json').version"
+          $p = Start-Process -FilePath "dist\Web-Screen-Share-Setup-$v.exe" -ArgumentList '--silent' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "o Setup do Velopack falhou ($($p.ExitCode))" }
+          $env:WSS_USER_DATA = Join-Path $env:RUNNER_TEMP 'wss-smoke-velopack'
+          $exe = Join-Path $env:LOCALAPPDATA 'WebScreenShare\current\Web Screen Share.exe'
+          $s = Start-Process -FilePath $exe -ArgumentList '--self-test' -Wait -PassThru
+          Write-Host "self-test (Velopack): $($s.ExitCode)"
+          if ($s.ExitCode -ne 0 -and $s.ExitCode -ne 4) { throw "self-test do app instalado falhou ($($s.ExitCode))" }
 
       - name: Update info
         shell: bash
@@ -141,7 +187,7 @@ jobs:
           body: |
             App de desktop do Web Screen Share: abre a sala do seu servidor e acrescenta o seletor de tela com o som do PC e as marcações (apontar, desenhar, reagir) aparecendo na sua tela de verdade enquanto você transmite.
 
-            **Windows**: baixe `Web-Screen-Share-Setup-${{ steps.version.outputs.value }}.exe` (instala e cria o atalho) ou `Web-Screen-Share-Portable-${{ steps.version.outputs.value }}.exe` (roda sem instalar). O app não é assinado: se aparecer "O Windows protegeu o computador", clique em **Mais informações** e depois em **Executar assim mesmo**.
+            **Windows**: baixe `Web-Screen-Share-Setup-${{ steps.version.outputs.value }}.exe` (instala e cria o atalho) ou `Web-Screen-Share-Portable-${{ steps.version.outputs.value }}.exe` (roda sem instalar). O app não é assinado: se aparecer "O Windows protegeu o computador", clique em **Mais informações** e depois em **Executar assim mesmo**. O `Web-Screen-Share-NSIS-${{ steps.version.outputs.value }}.exe` é o instalador antigo, só para as versões até a 4.1 chegarem nesta.
 
             **Linux**: `Web-Screen-Share-${{ steps.version.outputs.value }}.AppImage` (dê permissão de execução). No Linux não tem o som do PC nem as marcações na tela.
 
@@ -149,4 +195,4 @@ jobs:
 
             Na primeira vez, o app pede o endereço do servidor (o mesmo que vocês abrem no navegador).
 
-            Quando sair versão nova, o app avisa: a versão instalada (Setup ou AppImage) se atualiza pelo botão **Atualizar**; a portátil mostra o link pra baixar.
+            Quando sair versão nova, o app avisa: a versão instalada (Setup ou AppImage) se atualiza pelo botão **Atualizar** e, com as atualizações automáticas, baixa sozinha e aplica ao reiniciar ou ao fechar o app; a portátil mostra o link para baixar.

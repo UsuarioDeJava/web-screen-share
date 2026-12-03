@@ -53,7 +53,7 @@ jobs:
             $bmp.Save((Join-Path $shots "$name.png"))
             $g.Dispose(); $bmp.Dispose()
           }
-          $setup = (Get-ChildItem dist -Filter 'Web-Screen-Share-Setup-*.exe' | Select-Object -First 1).FullName
+          $setup = (Get-ChildItem dist -Filter 'Web-Screen-Share-NSIS-*.exe' | Select-Object -First 1).FullName
           $app = Join-Path $env:LOCALAPPDATA 'Programs\web-screen-share-desktop\Web Screen Share.exe'
           function Run-Setup($label, $arguments) {
             $p = if ($arguments) { Start-Process -FilePath $setup -ArgumentList $arguments -PassThru } else { Start-Process -FilePath $setup -PassThru }

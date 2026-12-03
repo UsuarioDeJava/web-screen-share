@@ -1,0 +1,330 @@
+name: Velopack check
+
+# Atualização pelo Velopack no Windows do GitHub. Monta duas versões do app (A e a seguinte,
+# B, com um arquivo a mais para conferir) e:
+# - instala a A pelo Setup (com a janela da instalação) e a janela de início acha a B, baixa
+#   só a diferença e reabre atualizada;
+# - com o app aberto, baixa a B em segundo plano e aplica ao fechar, sem reabrir; ao abrir
+#   de novo, já é a B;
+# - a passagem do instalador antigo (NSIS) para o Velopack: na mesma versão (baixa quieto e
+#   passa ao fechar) e com versão nova (Reiniciar pela janela de início).
+# Guarda os prints e os logs.
+on:
+  push:
+    branches:
+      - 'claude/**'
+    paths:
+      - desktop/velopack.js
+      - desktop/updates.js
+      - desktop/native/install-splash.cs
+      - desktop/build/gif.cjs
+      - desktop/build/splash-gif.cjs
+      - desktop/package.json
+      - scripts/velopack-pack.ps1
+      - .github/workflows/velopack-check.yml
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: vpk
+        shell: pwsh
+        run: |
+          dotnet tool install -g vpk --version 1.2.161
+          Join-Path $env:USERPROFILE '.dotnet\tools' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Build
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Pack A and B
+        shell: pwsh
+        run: |
+          $v = node -p "require('./package.json').version"
+          $p = $v.Split('.')
+          $vb = "$($p[0]).$($p[1]).$([int]$p[2] + 1)"
+          $out = Join-Path $env:RUNNER_TEMP 'out'
+          $feed = Join-Path $env:RUNNER_TEMP 'feed'
+          New-Item -ItemType Directory -Force $out, $feed, "$out\feed-a", "$out\feed-b" | Out-Null
+          $gif = Join-Path $out 'splash.gif'
+          npx electron build/splash-gif.cjs $v $gif
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $gif)) { throw 'o GIF da instalação não saiu' }
+          $icon = if (Test-Path 'dist\.icon-ico\icon.ico') { (Resolve-Path 'dist\.icon-ico\icon.ico').Path } else { '' }
+          "icone: $icon"
+          ..\scripts\velopack-pack.ps1 -Version $v -PackDir dist\win-unpacked -OutDir $feed -Splash $gif -Icon $icon
+          Copy-Item "$feed\WebScreenShare-win-Setup.exe" "$out\Web-Screen-Share-Setup-$v.exe"
+          Copy-Item "$feed\releases.win.json", "$feed\WebScreenShare-$v-full.nupkg", "$out\Web-Screen-Share-Setup-$v.exe" "$out\feed-a"
+          $packB = Join-Path $env:RUNNER_TEMP 'pack-b'
+          Copy-Item dist\win-unpacked $packB -Recurse
+          Set-Content (Join-Path $packB 'wss-ci-b.txt') $vb
+          ..\scripts\velopack-pack.ps1 -Version $vb -PackDir $packB -OutDir $feed -Splash $gif -Icon $icon
+          Copy-Item "$feed\*" "$out\feed-b"
+          Move-Item "$out\feed-b\WebScreenShare-win-Setup.exe" "$out\feed-b\Web-Screen-Share-Setup-$vb.exe"
+          if (-not (Get-ChildItem "$out\feed-b" -Filter "*-$vb-delta.nupkg")) { throw 'a B saiu sem o pacote da diferença' }
+          Copy-Item "dist\Web-Screen-Share-NSIS-$v.exe" $out
+          Set-Content "$out\version-a.txt" $v
+          Set-Content "$out\version-b.txt" $vb
+          Get-ChildItem -Recurse $out | Format-Table FullName, Length -AutoSize | Out-String -Width 300
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: velopack-feed
+          path: ${{ runner.temp }}/out
+          retention-days: 3
+
+  velopack:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Download
+        uses: actions/download-artifact@v4
+        with:
+          name: velopack-feed
+          path: ${{ runner.temp }}/out
+
+      - name: Install, update at start, update on close
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $shots = Join-Path $env:RUNNER_TEMP 'shots'
+          New-Item -ItemType Directory -Path $shots -Force | Out-Null
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save((Join-Path $shots "$name.png"))
+            $g.Dispose(); $bmp.Dispose()
+          }
+          $out = Join-Path $env:RUNNER_TEMP 'out'
+          $v = (Get-Content "$out\version-a.txt").Trim()
+          $vb = (Get-Content "$out\version-b.txt").Trim()
+          $root = Join-Path $env:LOCALAPPDATA 'WebScreenShare'
+          $app = Join-Path $root 'current\Web Screen Share.exe'
+          $marker = Join-Path $root 'current\wss-ci-b.txt'
+          function Running { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $app }) }
+          function Version { $m = Select-String -Path (Join-Path $root 'current\sq.version') -Pattern '<version>([^<]+)</version>'; if ($m) { $m.Matches[0].Groups[1].Value } }
+
+          # 1. Instala a A pelo Setup; a janela de início acha a B, baixa e reabre atualizada.
+          $env:WSS_UPDATE_FEED = Join-Path $out 'feed-b'
+          $env:WSS_USER_DATA = Join-Path $env:RUNNER_TEMP 'ud'
+          $p = Start-Process -FilePath "$out\Web-Screen-Share-Setup-$v.exe" -PassThru
+          $splashSeen = $false
+          for ($i = 0; $i -lt 120 -and -not $p.HasExited; $i++) {
+            if ($i % 2 -eq 0 -and $i -lt 30) { Shot ("1-setup-{0:d2}" -f $i) }
+            Start-Sleep -Milliseconds 250
+          }
+          $p.WaitForExit()
+          "Setup: saída $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw 'o Setup falhou' }
+          if (-not (Test-Path $app)) { throw 'o app não foi instalado' }
+          $updated = $false
+          for ($i = 0; $i -lt 180 -and -not $updated; $i++) {
+            if (Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue) { if (-not $splashSeen) { Shot '1-aplicando' }; $splashSeen = $true }
+            if ($i % 4 -eq 0) { Shot ("1-app-{0:d3}" -f $i) }
+            $updated = (Test-Path $marker) -and (Running).Count -gt 0
+            Start-Sleep -Milliseconds 500
+          }
+          Start-Sleep -Seconds 3
+          Shot '1-final'
+          "versão instalada: $(Version); janela da instalação ao aplicar: $splashSeen"
+          if (-not $updated) { throw 'a janela de início não atualizou para a B' }
+          if ((Version) -ne $vb) { throw "versão errada: $(Version)" }
+          if (-not $splashSeen) { throw 'a janela da instalação não apareceu ao aplicar' }
+          Running | Stop-Process -Force
+          Start-Sleep -Seconds 2
+
+          # 2. Volta para a A (o Setup de novo, calado) e, com o app aberto, a B aparece no
+          # feed: baixa em segundo plano e aplica ao fechar, sem reabrir.
+          $p = Start-Process -FilePath "$out\Web-Screen-Share-Setup-$v.exe" -ArgumentList '--silent' -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or (Version) -ne $v) { throw "não voltou para a A ($($p.ExitCode), $(Version))" }
+          if (Running) { throw 'o Setup calado abriu o app' }
+          $live = Join-Path $env:RUNNER_TEMP 'feed-live'
+          New-Item -ItemType Directory -Force $live | Out-Null
+          Copy-Item "$out\feed-a\*" $live
+          $env:WSS_UPDATE_FEED = $live
+          $env:WSS_UPDATE_QUIT_AFTER = '60000'
+          Start-Process -FilePath $app
+          Start-Sleep -Seconds 6
+          Shot '2-aberto'
+          if ((Version) -ne $v) { throw 'atualizou antes da hora' }
+          Copy-Item "$out\feed-b\*" $live -Force
+          for ($i = 0; $i -lt 90 -and (Running).Count -gt 0; $i++) { Start-Sleep -Seconds 1 }
+          if (Running) { throw 'o app não fechou' }
+          "fechou; esperando o Velopack aplicar"
+          for ($i = 0; $i -lt 60 -and -not (Test-Path $marker); $i++) { Start-Sleep -Seconds 1 }
+          Start-Sleep -Seconds 5
+          Shot '2-depois'
+          "versão depois de fechar: $(Version)"
+          if ((Version) -ne $vb) { throw 'não aplicou ao fechar' }
+          if (Running) { throw 'reabriu sozinho depois de fechar' }
+          Remove-Item Env:WSS_UPDATE_QUIT_AFTER
+          Start-Process -FilePath $app
+          Start-Sleep -Seconds 8
+          Shot '2-reaberto'
+          if ((Running).Count -eq 0) { throw 'não abriu de novo' }
+          if (Test-Path (Join-Path $root 'wss-apply.json')) { throw 'a marca de aplicando ficou' }
+          Running | Stop-Process -Force
+          "tudo certo"
+
+      - name: Logs
+        if: always()
+        shell: pwsh
+        run: |
+          $shots = Join-Path $env:RUNNER_TEMP 'shots'
+          New-Item -ItemType Directory -Force $shots | Out-Null
+          Get-ChildItem (Join-Path $env:LOCALAPPDATA 'WebScreenShare') -Filter *.log -Recurse -ErrorAction SilentlyContinue | Copy-Item -Destination $shots
+          Get-ChildItem $shots | Format-Table Name, Length -AutoSize
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: velopack-shots
+          path: ${{ runner.temp }}/shots
+
+  bridge:
+    needs: build
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [mesma, nova]
+    steps:
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download
+        uses: actions/download-artifact@v4
+        with:
+          name: velopack-feed
+          path: ${{ runner.temp }}/out
+
+      - name: Old installer to Velopack
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $shots = Join-Path $env:RUNNER_TEMP 'shots'
+          New-Item -ItemType Directory -Path $shots -Force | Out-Null
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save((Join-Path $shots "$name.png"))
+            $g.Dispose(); $bmp.Dispose()
+          }
+          $case = '${{ matrix.case }}'
+          $out = Join-Path $env:RUNNER_TEMP 'out'
+          $v = (Get-Content "$out\version-a.txt").Trim()
+          $vb = (Get-Content "$out\version-b.txt").Trim()
+          $oldDir = Join-Path $env:LOCALAPPDATA 'Programs\web-screen-share-desktop'
+          $old = Join-Path $oldDir 'Web Screen Share.exe'
+          $new = Join-Path $env:LOCALAPPDATA 'WebScreenShare\current\Web Screen Share.exe'
+          $userData = Join-Path $env:APPDATA 'Web Screen Share'
+          function Running($path) { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $path }) }
+          $shell = New-Object -ComObject WScript.Shell
+          function Target($lnk) { if (Test-Path -LiteralPath $lnk) { $shell.CreateShortcut($lnk).TargetPath } }
+
+          # A instalação antiga, com o app fixado na barra de tarefas e dados do usuário.
+          $p = Start-Process -FilePath "$out\Web-Screen-Share-NSIS-$v.exe" -ArgumentList '/S' -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or -not (Test-Path $old)) { throw 'o instalador antigo falhou' }
+          $desktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Web Screen Share.lnk'
+          $menuLnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Web Screen Share.lnk'
+          $pinDir = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'
+          New-Item -ItemType Directory -Force $pinDir | Out-Null
+          $pin = $shell.CreateShortcut((Join-Path $pinDir 'Web Screen Share.lnk')); $pin.TargetPath = $old; $pin.Save()
+          "antes: área de trabalho -> $(Target $desktopLnk); menu -> $(Target $menuLnk)"
+          New-Item -ItemType Directory -Force $userData | Out-Null
+          Set-Content (Join-Path $userData 'wss-ci-dados.txt') 'meus dados'
+
+          # O feed por HTTP, como as releases do GitHub.
+          $feed = if ($case -eq 'mesma') { "$out\feed-a" } else { "$out\feed-b" }
+          $server = Join-Path $env:RUNNER_TEMP 'serve.js'
+          Set-Content $server @'
+          const http = require('http'), fs = require('fs'), path = require('path');
+          const root = process.argv[2];
+          http.createServer((q, s) => {
+            const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/^\/+/, ''));
+            fs.stat(f, (e, st) => {
+              if (e || !st.isFile()) { s.writeHead(404); s.end(); return; }
+              s.writeHead(200, { 'content-length': st.size });
+              fs.createReadStream(f).pipe(s);
+            });
+          }).listen(8765, '127.0.0.1');
+          '@
+          Start-Process -FilePath node -ArgumentList $server, $feed -WindowStyle Hidden
+          Start-Sleep -Seconds 2
+          $env:WSS_UPDATE_FEED = 'http://127.0.0.1:8765'
+
+          if ($case -eq 'mesma') {
+            # Mesma versão: baixa o Setup quieto e passa ao fechar, sem abrir.
+            $env:WSS_UPDATE_QUIT_AFTER = '45000'
+            Start-Process -FilePath $old
+            Start-Sleep -Seconds 8
+            Shot 'mesma-aberto'
+            for ($i = 0; $i -lt 90 -and (Running $old).Count -gt 0; $i++) { Start-Sleep -Seconds 1 }
+            if (Running $old) { throw 'o app não fechou' }
+            for ($i = 0; $i -lt 120 -and (Test-Path $oldDir); $i++) { Start-Sleep -Seconds 1 }
+            Start-Sleep -Seconds 3
+            Shot 'mesma-depois'
+            if (Running $new) { throw 'abriu sozinho depois de fechar' }
+          } else {
+            # Versão nova: a janela de início baixa e passa para o Velopack, que abre.
+            Start-Process -FilePath $old
+            $splashSeen = $false
+            for ($i = 0; $i -lt 240 -and (Running $new).Count -eq 0; $i++) {
+              if (Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue) { if (-not $splashSeen) { Shot 'nova-instalando' }; $splashSeen = $true }
+              if ($i % 4 -eq 0) { Shot ("nova-{0:d3}" -f $i) }
+              Start-Sleep -Milliseconds 500
+            }
+            Start-Sleep -Seconds 4
+            Shot 'nova-final'
+            if ((Running $new).Count -eq 0) { throw 'o app novo não abriu' }
+            if (-not $splashSeen) { throw 'a janela da instalação não apareceu' }
+            if (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'WebScreenShare\current\wss-ci-b.txt'))) { throw 'não é a versão nova' }
+          }
+
+          $log = Join-Path $userData 'velopack\migrate.log'
+          if (Test-Path $log) { Get-Content $log; Copy-Item $log $shots }
+          "depois: área de trabalho -> $(Target $desktopLnk); menu -> $(Target $menuLnk); barra -> $(Target (Join-Path $pinDir 'Web Screen Share.lnk'))"
+          if (-not (Test-Path $new)) { throw 'o Velopack não instalou' }
+          if (Test-Path $old) { throw 'a instalação antiga ficou' }
+          if ((Target $desktopLnk) -ne $new) { throw 'o atalho da área de trabalho não abre o app novo' }
+          if ((Target $menuLnk) -ne $new) { throw 'o atalho do menu Iniciar não abre o app novo' }
+          if ((Target (Join-Path $pinDir 'Web Screen Share.lnk')) -ne $new) { throw 'o app fixado na barra não abre o app novo' }
+          if (-not (Test-Path (Join-Path $userData 'wss-ci-dados.txt'))) { throw 'os dados do usuário sumiram' }
+          $entries = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like 'Web Screen Share*' }
+          $entries | Format-Table PSChildName, DisplayName, DisplayVersion, InstallLocation -AutoSize | Out-String -Width 300
+          if (@($entries).Count -ne 1) { throw 'Aplicativos instalados do Windows não ficou com uma entrada só' }
+          Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $new } | Stop-Process -Force
+          "tudo certo"
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bridge-shots-${{ matrix.case }}
+          path: ${{ runner.temp }}/shots

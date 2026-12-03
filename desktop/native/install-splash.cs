@@ -1,8 +1,12 @@
 // Janela da instalação: a mesma cara da janela de início do app (pages/splash.html) no lugar
-// da janela padrão do instalador. O instalador (build/installer.nsh) abre ela e passa a
-// versão, o próprio PID, a pasta onde ele extrai o app e o tamanho do app (KB); ela fica até
-// o instalador terminar e mostra o progresso pelo tanto que já foi extraído. Deu certo: some devagar (o
-// app abre em seguida, com a janela de início dele). Deu errado: avisa e fecha no clique.
+// da janela padrão do instalador. Quem instala abre ela e passa a versão, o PID de quem ela
+// acompanha, a pasta onde o app é extraído e o tamanho do app (KB); ela fica até o processo
+// acompanhado terminar e mostra o progresso pelo tanto que já foi extraído. Deu certo: some
+// devagar (o app abre em seguida, com a janela de início dele). Deu errado: avisa e fecha no
+// clique. Quem abre: o instalador antigo (build/installer.nsh) e o app (velopack.js), na
+// passagem para o Velopack e ao aplicar uma atualização: com --update <versão> <raiz> <KB>
+// [<exe>], ela acompanha o Update.exe do Velopack daquela raiz e, se receber o exe, abre ele
+// quando o Update.exe terminar bem.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -21,13 +25,23 @@ static class InstallSplashProgram
     static int Main(string[] args)
     {
         try { SetProcessDPIAware(); } catch { }
+        Application.EnableVisualStyles();
+        if (args.Length > 0 && args[0] == "--update")
+        {
+            string root = args.Length > 2 ? args[2] : "";
+            long kb = 0;
+            if (args.Length > 3) long.TryParse(args[3], out kb);
+            var form = new InstallSplash(args.Length > 1 ? args[1] : "", 0, Path.Combine(root, "packages", "VelopackTemp"), kb * 1024);
+            form.Follow(Path.Combine(root, "Update.exe"), args.Length > 4 ? args[4] : "");
+            Application.Run(form);
+            return 0;
+        }
         string version = args.Length > 0 ? args[0] : "";
         int parent = 0;
         if (args.Length > 1) int.TryParse(args[1], out parent);
         string extractDir = args.Length > 2 ? args[2] : "";
         long totalKb = 0;
         if (args.Length > 3) long.TryParse(args[3], out totalKb);
-        Application.EnableVisualStyles();
         Application.Run(new InstallSplash(version, parent, extractDir, totalKb * 1024));
         return 0;
     }
@@ -47,15 +61,17 @@ sealed class InstallSplash : Form
     readonly float s;
     readonly Bitmap logo;
     readonly string version;
-    readonly Process parent;
+    Process parent;
+    string updater = ""; // --update: o Update.exe que ela procura e acompanha
+    string openAfter = "";
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
     readonly Bitmap face; // o ícone já arredondado, no tamanho certo (desenhado sem escala)
     double closeAt = -1;
     bool failed;
     // Progresso: a preparação anda até 10%, a extração (a maior parte do tempo) de 10% a 90%;
-    // depois a cópia pra pasta do app e os atalhos vão andando até 99%; 100% quando o
-    // instalador termina bem.
+    // depois a cópia para a pasta do app e os atalhos vão andando até 99%; 100% quando o
+    // processo acompanhado termina bem.
     readonly string extractDir;
     readonly long totalBytes;
     volatile float target = -1; // -1: sem como medir (a barra só corre)
@@ -91,6 +107,38 @@ sealed class InstallSplash : Form
         timer.Interval = 16;
         timer.Tick += (sender, e) => Tick();
         timer.Start();
+    }
+
+    public void Follow(string updaterPath, string exe)
+    {
+        updater = updaterPath;
+        openAfter = exe;
+        closeAt = -1;
+    }
+
+    // O Update.exe daquela raiz (o handle já aberto, para ler o código de saída depois).
+    Process FindUpdater()
+    {
+        foreach (var p in Process.GetProcessesByName("Update"))
+        {
+            try
+            {
+                if (string.Equals(p.MainModule.FileName, updater, StringComparison.OrdinalIgnoreCase))
+                {
+                    var handle = p.Handle;
+                    return p;
+                }
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    void OpenAfter()
+    {
+        if (openAfter.Length == 0) return;
+        try { Process.Start(new ProcessStartInfo(openAfter) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(openAfter) }); } catch { }
+        openAfter = "";
     }
 
     int Px(float v) { return (int)Math.Round(v * s); }
@@ -158,6 +206,13 @@ sealed class InstallSplash : Form
     void Tick()
     {
         double t = clock.Elapsed.TotalSeconds;
+        if (parent == null && updater.Length > 0 && closeAt < 0 && !failed)
+        {
+            // O Update.exe aparece logo depois dela (o app fecha e ele começa); sem ele em
+            // 10 s, já terminou: abre o app, se for o caso, e some.
+            if (Math.Floor(t * 4) != Math.Floor((t - 0.016) * 4)) parent = FindUpdater();
+            if (parent == null && t > 10) { OpenAfter(); closeAt = t; }
+        }
         if (closeAt < 0 && !failed && parent != null)
         {
             bool exited;
@@ -166,7 +221,7 @@ sealed class InstallSplash : Form
             {
                 int code = 0;
                 try { code = parent.ExitCode; } catch { }
-                if (code == 0) { closeAt = t + 1.2; if (target >= 0) target = 1; } // o app abre nesse meio-tempo
+                if (code == 0) { closeAt = t + 1.2; if (target >= 0) target = 1; OpenAfter(); } // o app abre nesse meio-tempo
                 else { failed = true; Activate(); }
             }
         }
@@ -262,7 +317,7 @@ sealed class InstallSplash : Form
         y += Px(28);
         using (var body = new Font("Segoe UI", Px(13), FontStyle.Regular, GraphicsUnit.Pixel))
         {
-            if (failed) Centered(g, "Não deu pra instalar.", body, Bad, y);
+            if (failed) Centered(g, "Não foi possível instalar.", body, Bad, y);
             else
             {
                 string what = version.Length > 0 ? "Instalando a versão " + version : "Instalando";
@@ -274,7 +329,7 @@ sealed class InstallSplash : Form
         if (failed)
         {
             using (var small = new Font("Segoe UI", Px(12), FontStyle.Regular, GraphicsUnit.Pixel))
-                Centered(g, "Clique pra fechar", small, Faint, y - Px(4));
+                Centered(g, "Clique para fechar", small, Faint, y - Px(4));
         }
         else
         {
