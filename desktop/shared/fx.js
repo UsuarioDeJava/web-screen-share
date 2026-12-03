@@ -118,7 +118,10 @@
 
   // Na chamada de voz, o mouse de quem está falando reage ao volume (pros outros: o seu
   // próprio mouse é o do sistema e não anima).
-  const VOICES = { grow: 'Crescer', bounce: 'Pular', glow: 'Brilhar', shake: 'Tremer', none: 'Nenhuma' };
+  const VOICES = {
+    grow: 'Crescer', pulse: 'Pulsar', jelly: 'Gelatina', stretch: 'Esticar', bounce: 'Pular', tilt: 'Inclinar',
+    spin: 'Girar', shake: 'Tremer', glow: 'Brilhar', light: 'Clarear', waves: 'Ondas', none: 'Nenhuma',
+  };
   const AURAS = { none: 'Nenhum', glow: 'Brilho', rainbow: 'Arco-íris', pulse: 'Pulsando', bounce: 'Pulinho', wiggle: 'Balançando', twinkle: 'Estrelinhas' };
   const TRAILS = { none: 'Nenhum', sparkles: 'Brilhinhos', rainbow: 'Arco-íris', hearts: 'Corações', bubbles: 'Bolhas', fire: 'Fogo', snow: 'Neve', notes: 'Notas musicais', smoke: 'Fumaça', pixels: 'Pixels' };
   const CLICKS = { mouse: 'Mini mouse', ripple: 'Ondinha', stars: 'Estrelinhas', hearts: 'Corações', confetti: 'Confete', rays: 'Raios', boom: 'Explosão', pop: 'Quadrinhos', none: 'Nenhuma' };
@@ -1262,10 +1265,13 @@
       return [e.clientX - r.left, e.clientY - r.top, r];
     };
     let fakeAt = [0, 0]; // onde a setinha de mentira está (o clique de teste sai ali)
+    // Por left/top, como na sala e na camada: a reação à voz (escala, giro) fica em volta da
+    // ponta. Com transform, ela escalava e girava a posição junto e o mouse saía do lugar.
     const place = (x, y) => {
       fakeAt = [x, y];
       fake.hidden = false;
-      fake.style.transform = `translate(${x}px, ${y}px)`;
+      fake.style.left = `${x}px`;
+      fake.style.top = `${y}px`;
       trail(preview, state, x, y, current(), look().color || '#4d8dff', 'px');
     };
     const pathFor = (pts) => {

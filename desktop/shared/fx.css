@@ -14,6 +14,42 @@
 .wfx-cursor.wfx-voice-bounce { translate: 0 calc(var(--wfx-voice, 0) * -18px); }
 .wfx-cursor.wfx-voice-glow { filter: drop-shadow(0 0 calc(var(--wfx-voice, 0) * 6px) var(--c)) drop-shadow(0 0 calc(var(--wfx-voice, 0) * 16px) var(--c)); }
 .wfx-cursor.wfx-voice-shake { animation: wfx-voice-shake 0.16s linear infinite; }
+.wfx-cursor.wfx-voice-pulse { animation: wfx-voice-pulse 0.42s ease-in-out infinite; }
+.wfx-cursor.wfx-voice-jelly { animation: wfx-voice-jelly 0.5s ease-in-out infinite; }
+.wfx-cursor.wfx-voice-stretch { scale: calc(1 - var(--wfx-voice, 0) * 0.2) calc(1 + var(--wfx-voice, 0) * 0.55); }
+.wfx-cursor.wfx-voice-tilt { rotate: calc(var(--wfx-voice, 0) * -28deg); }
+.wfx-cursor.wfx-voice-spin { rotate: calc(var(--wfx-voice, 0) * 360deg); }
+.wfx-cursor.wfx-voice-light > .wfx-arrow { color: color-mix(in srgb, var(--c), #fff calc(var(--wfx-voice, 0) * 75%)); }
+/* Ondas: dois anéis saindo da ponta, mais fortes e maiores com a voz mais alta. */
+.wfx-cursor.wfx-voice-waves::before,
+.wfx-cursor.wfx-voice-waves::after {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: -16px;
+  width: 32px;
+  height: 32px;
+  box-sizing: border-box;
+  border: 2px solid var(--c);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: wfx-voice-waves 0.9s ease-out infinite;
+}
+.wfx-cursor.wfx-voice-waves::after { animation-delay: 0.45s; }
+@keyframes wfx-voice-pulse {
+  0%, 100% { scale: 1; }
+  50% { scale: calc(1 + var(--wfx-voice, 0) * 0.45); }
+}
+@keyframes wfx-voice-jelly {
+  0%, 100% { scale: 1 1; }
+  25% { scale: calc(1 + var(--wfx-voice, 0) * 0.3) calc(1 - var(--wfx-voice, 0) * 0.22); }
+  75% { scale: calc(1 - var(--wfx-voice, 0) * 0.15) calc(1 + var(--wfx-voice, 0) * 0.32); }
+}
+@keyframes wfx-voice-waves {
+  from { scale: 0.4; opacity: calc(var(--wfx-voice, 0) * 0.9); }
+  to { scale: calc(1 + var(--wfx-voice, 0) * 1.6); opacity: 0; }
+}
 @keyframes wfx-voice-shake {
   0%, 100% { rotate: 0deg; }
   25% { rotate: calc(var(--wfx-voice, 0) * -16deg); }
@@ -408,6 +444,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .wfx-cursor.wfx-voice-shake { animation: none; }
+  /* Sem movimento repetido: Pulsar e Gelatina crescem com a voz; Ondas fica um anel parado. */
+  .wfx-cursor.wfx-voice-pulse, .wfx-cursor.wfx-voice-jelly { animation: none; scale: calc(1 + var(--wfx-voice, 0) * 0.3); }
+  .wfx-cursor.wfx-voice-waves::before { animation: none; opacity: calc(var(--wfx-voice, 0) * 0.8); scale: calc(0.6 + var(--wfx-voice, 0)); }
+  .wfx-cursor.wfx-voice-waves::after { display: none; }
   .wfx-p { display: none; }
   .wfx-aura-rainbow > .wfx-arrow, .wfx-aura-pulse > .wfx-arrow, .wfx-aura-bounce > .wfx-arrow, .wfx-aura-wiggle > .wfx-arrow, .wfx-tw, .wfx-flag-cloth { animation: none !important; }
   .wfx-ping { animation: wfx-life-long 3s linear forwards !important; }
