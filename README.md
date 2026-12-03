@@ -810,7 +810,9 @@ que o navegador não faz:
   bordas"; em tela cheia exclusiva o Windows não deixa nada por cima). Essa camada não
   pega cliques e fica de fora da captura, então quem assiste não vê nada duplicado. O
   seu quadro na sala ganha a etiqueta **na sua tela** enquanto isso está ligado.
-  Compartilhando só uma janela, as marcações aparecem só pra quem assiste.
+  Compartilhando só uma janela (ou um jogo), a camada fica só em cima dela, como o
+  overlay do Discord: vai junto quando ela muda de lugar ou de tamanho, some com ela
+  minimizada e fica atrás do que estiver na frente dela.
 - **Também transmitindo pelo OBS**: com o app aberto na sala e usando o endereço/token individuais gerados nela,
   quando a sua transmissão do OBS entra no ar o app abre essa camada sozinho, no
   monitor principal. (A sua própria transmissão do OBS não abre sozinha na sala, pra
@@ -822,7 +824,7 @@ que o navegador não faz:
   As marcações caem no lugar certo quando a cena do OBS é a captura do monitor ocupando
   a tela toda (o normal); com a cena recortada ou montada, elas ficam na proporção da
   cena.
-- **Modo desenho (Ctrl+Shift+D)**: transmitindo pelo app (tela inteira) ou pelo OBS,
+- **Modo desenho (Ctrl+Shift+D)**: transmitindo pelo app (tela ou janela) ou pelo OBS,
   o atalho funciona com qualquer programa ou jogo na frente e liga o modo desenho na
   sua tela: a camada passa a pegar o mouse e você rabisca direto no seu monitor, e quem
   assiste vê o traço chegando ao vivo na sua transmissão (e você no seu quadro da

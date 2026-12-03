@@ -35,3 +35,20 @@ test('janela da captura nativa: o hwnd do seletor; fora do Windows, sem retângu
   assert.equal(hwndOf('screen:1:0'), null);
   assert.equal(windowRect('132456', 'linux'), null);
 });
+
+test('janela de mentira (testes): o lugar, minimizada, na frente e fechada', (t) => {
+  const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
+  const file = path.join(os.tmpdir(), `wss-rect-${process.pid}.json`);
+  const before = process.env.WSS_FAKE_WINDOW_RECT_FILE;
+  process.env.WSS_FAKE_WINDOW_RECT_FILE = file;
+  t.after(() => { if (before === undefined) delete process.env.WSS_FAKE_WINDOW_RECT_FILE; else process.env.WSS_FAKE_WINDOW_RECT_FILE = before; fs.rmSync(file, { force: true }); });
+  const { windowState: state } = require('../window-rect');
+  fs.writeFileSync(file, JSON.stringify({ x: 10, y: 20, width: 300, height: 200 }));
+  assert.deepEqual(windowRect('1', 'frame'), { x: 10, y: 20, width: 300, height: 200 });
+  assert.deepEqual(state('1'), { exists: true, minimized: false, foreground: true });
+  fs.writeFileSync(file, JSON.stringify({ x: 10, y: 20, width: 300, height: 200, minimized: true, foreground: false }));
+  assert.equal(windowRect('1'), null);
+  assert.deepEqual(state('1'), { exists: true, minimized: true, foreground: false });
+  fs.writeFileSync(file, JSON.stringify({ closed: true }));
+  assert.equal(state('1').exists, false);
+});

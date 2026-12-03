@@ -8,7 +8,8 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 ## 4.2.1 — 2026-12-03
 
 - **Marcações:** o monitor das marcações do OBS continua o escolhido depois de atualizar ou reabrir o app.
-- Na captura nativa de jogo e de janela, as marcações aparecem em cima do jogo mesmo com o monitor do OBS desligado.
+- Transmitindo só uma janela ou um jogo, as marcações aparecem em cima dela na sua tela e vão junto quando ela muda de lugar ou de tamanho.
+- Na captura nativa de jogo, as marcações aparecem mesmo com o monitor do OBS desligado.
 
 ## 4.2.0 — 2026-12-03
 
