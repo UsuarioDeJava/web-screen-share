@@ -76,7 +76,9 @@ function showInstallWindow(args, { source = path.join(process.resourcesPath || '
   const copy = path.join(temp, 'wss-install-splash.exe');
   try { fs.copyFileSync(source, copy); } catch { if (!fs.existsSync(copy)) return false; } // aberta: usa a que está lá
   try {
-    run(copy, args.map(String), { detached: true, stdio: 'ignore' }).unref();
+    // cwd fora da pasta do app: uma pasta que é o diretório de trabalho de um processo não
+    // pode ser renomeada nem apagada (e o Velopack troca a current inteira).
+    run(copy, args.map(String), { detached: true, stdio: 'ignore', cwd: temp }).unref();
     return true;
   } catch { return false; }
 }
@@ -240,6 +242,7 @@ const MIGRATE_SCRIPT = String.raw`param([int]$AppPid, [string]$Setup, [string]$O
 $ErrorActionPreference = 'Stop'
 function Note($m) { try { Add-Content -LiteralPath $Log -Value ((Get-Date).ToString('s') + ' ' + $m) } catch {} }
 $old = Join-Path $OldDir 'Web Screen Share.exe'
+Note ('inicio, app ' + $AppPid + ', reabrir ' + $Restart)
 try {
   if ($AppPid -gt 0) { try { Wait-Process -Id $AppPid -Timeout 60 -ErrorAction SilentlyContinue } catch {} }
   $p = Start-Process -FilePath $Setup -ArgumentList '--silent' -PassThru -Wait
@@ -282,6 +285,15 @@ try {
 }
 `;
 
+// O rastro da passagem (userData\velopack\migrate.log), junto com o do script.
+function note(userData, message) {
+  try {
+    const dir = path.join(userData, 'velopack');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, 'migrate.log'), `${new Date().toISOString()} app: ${message}\n`);
+  } catch {}
+}
+
 function migrationState(userData) {
   const dir = path.join(userData, 'velopack');
   const file = path.join(dir, 'migrate.json');
@@ -305,9 +317,10 @@ function startMigration({ setup, layout, userData, restart, pid = process.pid, s
   const script = path.join(temp, 'wss-migrate.ps1');
   fs.writeFileSync(script, MIGRATE_SCRIPT);
   const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  note(userData, `passagem para o Velopack (${version}), reabrir: ${restart ? 'sim' : 'não'}`);
   const child = run(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script,
     '-AppPid', String(pid), '-Setup', setup, '-OldDir', layout.dir, '-NewExe', target.exe, '-Restart', restart ? '1' : '0',
-    '-Log', path.join(state.dir, 'migrate.log')], { detached: true, stdio: 'ignore', windowsHide: true });
+    '-Log', path.join(state.dir, 'migrate.log')], { detached: true, stdio: 'ignore', windowsHide: true, cwd: temp });
   child.unref();
   if (restart && child.pid) show([version, child.pid, target.current, dirSizeKb(layout.dir)]);
   return child;
@@ -376,7 +389,10 @@ function createBridgeUpdater({ app, net, feed = FEED, layout = nsisLayout(), get
     }
     // Mesma versão: prepara a passagem em segundo plano.
     if (getAuto() && !setup && !downloading && !migrationState(userData).gaveUp) {
-      downloading = download(latest).catch((err) => console.error('Passagem para o Velopack:', err && err.message)).finally(() => { downloading = null; });
+      note(userData, `baixando o Setup ${latest}`);
+      downloading = download(latest)
+        .then(() => note(userData, `Setup ${latest} baixado`), (err) => note(userData, `não baixou o Setup: ${err && err.message}`))
+        .finally(() => { downloading = null; });
     }
     return { updateInfo: { version: latest } };
   };
@@ -398,6 +414,7 @@ function createBridgeUpdater({ app, net, feed = FEED, layout = nsisLayout(), get
       start({ setup: setup.file, layout, userData, restart: true, version: setup.version });
       started = true;
     } catch (err) {
+      note(userData, `não começou a passagem: ${err && err.message}`);
       u.emit('error', err);
       return;
     }
@@ -410,7 +427,7 @@ function createBridgeUpdater({ app, net, feed = FEED, layout = nsisLayout(), get
       start({ setup: setup.file, layout, userData, restart: false, version: setup.version });
       started = true;
     } catch (err) {
-      console.error('Passagem ao fechar:', err && err.message);
+      note(userData, `não começou a passagem ao fechar: ${err && err.message}`);
     }
   });
   return u;

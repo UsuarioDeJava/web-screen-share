@@ -164,7 +164,7 @@ jobs:
           Copy-Item "$out\feed-a\*" $live
           $env:WSS_UPDATE_FEED = $live
           $env:WSS_UPDATE_QUIT_AFTER = '60000'
-          Start-Process -FilePath $app
+          Start-Process -FilePath $app -RedirectStandardOutput "$shots\app2-out.txt" -RedirectStandardError "$shots\app2-err.txt"
           Start-Sleep -Seconds 6
           Shot '2-aberto'
           if ((Version) -ne $v) { throw 'atualizou antes da hora' }
@@ -193,8 +193,10 @@ jobs:
         run: |
           $shots = Join-Path $env:RUNNER_TEMP 'shots'
           New-Item -ItemType Directory -Force $shots | Out-Null
-          Get-ChildItem (Join-Path $env:LOCALAPPDATA 'WebScreenShare') -Filter *.log -Recurse -ErrorAction SilentlyContinue | Copy-Item -Destination $shots
-          Get-ChildItem $shots | Format-Table Name, Length -AutoSize
+          Get-ChildItem (Join-Path $env:LOCALAPPDATA 'velopack') -Filter *.log -ErrorAction SilentlyContinue | Copy-Item -Destination $shots
+          Get-ChildItem $shots -Filter *.log | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 80 }
+          Get-ChildItem $shots -Filter *.txt | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
+          Get-ChildItem (Join-Path $env:LOCALAPPDATA 'WebScreenShare') -ErrorAction SilentlyContinue | Format-Table Name, Length -AutoSize
 
       - name: Upload screenshots
         if: always()
@@ -282,7 +284,7 @@ jobs:
           if ($case -eq 'mesma') {
             # Mesma versão: baixa o Setup quieto e passa ao fechar, sem abrir.
             $env:WSS_UPDATE_QUIT_AFTER = '45000'
-            Start-Process -FilePath $old
+            Start-Process -FilePath $old -RedirectStandardOutput "$shots\app-out.txt" -RedirectStandardError "$shots\app-err.txt"
             Start-Sleep -Seconds 8
             Shot 'mesma-aberto'
             for ($i = 0; $i -lt 90 -and (Running $old).Count -gt 0; $i++) { Start-Sleep -Seconds 1 }
@@ -293,7 +295,7 @@ jobs:
             if (Running $new) { throw 'abriu sozinho depois de fechar' }
           } else {
             # Versão nova: a janela de início baixa e passa para o Velopack, que abre.
-            Start-Process -FilePath $old
+            Start-Process -FilePath $old -RedirectStandardOutput "$shots\app-out.txt" -RedirectStandardError "$shots\app-err.txt"
             $splashSeen = $false
             for ($i = 0; $i -lt 240 -and (Running $new).Count -eq 0; $i++) {
               if (Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue) { if (-not $splashSeen) { Shot 'nova-instalando' }; $splashSeen = $true }
@@ -308,7 +310,7 @@ jobs:
           }
 
           $log = Join-Path $userData 'velopack\migrate.log'
-          if (Test-Path $log) { Get-Content $log; Copy-Item $log $shots }
+          if (Test-Path $log) { Get-Content $log }
           "depois: área de trabalho -> $(Target $desktopLnk); menu -> $(Target $menuLnk); barra -> $(Target (Join-Path $pinDir 'Web Screen Share.lnk'))"
           if (-not (Test-Path $new)) { throw 'o Velopack não instalou' }
           if (Test-Path $old) { throw 'a instalação antiga ficou' }
@@ -321,6 +323,20 @@ jobs:
           if (@($entries).Count -ne 1) { throw 'Aplicativos instalados do Windows não ficou com uma entrada só' }
           Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $new } | Stop-Process -Force
           "tudo certo"
+
+      - name: Logs
+        if: always()
+        shell: pwsh
+        run: |
+          $shots = Join-Path $env:RUNNER_TEMP 'shots'
+          New-Item -ItemType Directory -Force $shots | Out-Null
+          Get-ChildItem (Join-Path $env:LOCALAPPDATA 'velopack') -Filter *.log -ErrorAction SilentlyContinue | Copy-Item -Destination $shots
+          $mig = Join-Path $env:APPDATA 'Web Screen Share\velopack'
+          Get-ChildItem $mig -ErrorAction SilentlyContinue | Format-Table Name, Length -AutoSize
+          Get-ChildItem $mig -Filter 'migrate.*' -ErrorAction SilentlyContinue | Copy-Item -Destination $shots
+          Get-ChildItem $shots -Include *.log, *.txt, *.json -Recurse | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 80 }
+          Get-ChildItem (Join-Path $env:LOCALAPPDATA 'WebScreenShare') -ErrorAction SilentlyContinue | Format-Table Name, Length -AutoSize
+          Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -ErrorAction SilentlyContinue | Format-Table Name -AutoSize
 
       - name: Upload screenshots
         if: always()
