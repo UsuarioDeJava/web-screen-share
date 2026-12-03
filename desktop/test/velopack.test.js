@@ -270,10 +270,10 @@ test('passagem: o script conta as tentativas e desiste depois de algumas (fica n
   const layout = nsisInstall(t);
   const runs = [];
   const shown = [];
-  const run = (cmd, args, options) => { runs.push({ cmd, args, options }); return { pid: 4321, unref() {} }; };
+  const launch = (options) => { runs.push(options); return 4321; };
   for (let i = 0; i < vp.MIGRATE_TRIES; i++) {
     assert.equal(vp.migrationState(userData).gaveUp, false);
-    vp.startMigration({ setup: 'C:\\s.exe', layout, userData, restart: i === 0, version: '4.2.1', run, show: (a) => shown.push(a), temp: tempRoot(t), target: vp.velopackRoot('C:\\L') });
+    vp.startMigration({ setup: 'C:\\s.exe', layout, userData, restart: i === 0, version: '4.2.1', launch, show: (a) => shown.push(a), temp: tempRoot(t), target: vp.velopackRoot('C:\\L') });
   }
   assert.equal(vp.migrationState(userData).gaveUp, true);
   const args = runs[0].args;
@@ -282,9 +282,22 @@ test('passagem: o script conta as tentativas e desiste depois de algumas (fica n
   assert.equal(args[args.indexOf('-OldDir') + 1], layout.dir);
   assert.equal(args[args.indexOf('-NewExe') + 1], path.join('C:\\L', 'WebScreenShare', 'current', 'Web Screen Share.exe'));
   assert.equal(runs[1].args[runs[1].args.indexOf('-Restart') + 1], '0');
-  assert.equal(runs[0].options.windowsHide, true);
+  assert.ok(!Object.keys(runs[0].env).some((k) => k.toLowerCase() === 'psmodulepath'), 'sem o PSModulePath do PowerShell 7');
   assert.equal(shown.length, 1, 'a janela da instalação só quando alguém espera (Reiniciar)');
   assert.deepEqual(shown[0].slice(0, 3), ['4.2.1', 4321, path.join('C:\\L', 'WebScreenShare', 'current')]);
+});
+
+test('passagem: o PowerShell escondido é aberto por outro, curto, que devolve o PID', () => {
+  const calls = [];
+  const run = (cmd, args, options) => { calls.push({ cmd, args, options }); return { status: 0, stdout: 'aviso qualquer\r\n5150\r\n', stderr: '' }; };
+  const pid = vp.launchPowerShell({ ps: 'C:\\ps.exe', args: ['-File', "C:\\Users\\O'Neil\\a b.ps1", '-Restart', '1'], env: {}, cwd: 'C:\\T', run });
+  assert.equal(pid, 5150);
+  const encoded = calls[0].args[calls[0].args.indexOf('-EncodedCommand') + 1];
+  const command = Buffer.from(encoded, 'base64').toString('utf16le');
+  assert.match(command, /Start-Process -FilePath 'C:\\ps\.exe' -WindowStyle Hidden -PassThru/);
+  assert.ok(command.includes(`-ArgumentList '"-File" "C:\\Users\\O''Neil\\a b.ps1" "-Restart" "1"'`), command);
+  assert.equal(calls[0].options.windowsHide, true);
+  assert.throws(() => vp.launchPowerShell({ ps: 'p', args: [], env: {}, cwd: 'c', run: () => ({ status: 1, stdout: '', stderr: 'bloqueado' }) }), /bloqueado/);
 });
 
 test('passagem: o script do PowerShell é só ASCII (o Windows PowerShell 5 lê sem BOM como ANSI)', () => {

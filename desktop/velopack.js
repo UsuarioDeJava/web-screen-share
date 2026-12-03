@@ -9,7 +9,7 @@
 // Setup do Velopack, instala calado, tira a instalação antiga e acerta os atalhos.
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const { EventEmitter } = require('events');
 
 const RELEASES = 'https://github.com/UsuarioDeJava/web-screen-share/releases';
@@ -318,8 +318,22 @@ function migrationState(userData) {
   };
 }
 
+// Um PowerShell escondido, com console próprio, fora do app: aberto por outro PowerShell,
+// curto e esperado aqui. Destacado direto pelo Node (sem console) o PowerShell morre sem
+// rodar nada; preso ao app, morre junto quando o app fecha. Devolve o PID dele.
+function launchPowerShell({ ps, args, env, cwd, run = spawnSync }) {
+  const q = (v) => `'${String(v).replace(/'/g, "''")}'`;
+  const line = args.map((a) => `"${String(a)}"`).join(' ');
+  const command = `$p = Start-Process -FilePath ${q(ps)} -WindowStyle Hidden -PassThru -WorkingDirectory ${q(cwd)} -ArgumentList ${q(line)}; $p.Id`;
+  const r = run(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(command, 'utf16le').toString('base64')],
+    { windowsHide: true, timeout: 20000, env, cwd, encoding: 'utf8' });
+  const pid = parseInt(String((r && r.stdout) || '').trim().split(/\s+/).pop(), 10);
+  if (!r || r.status !== 0 || !pid) throw new Error(`PowerShell não começou (${r && r.status}): ${String((r && (r.stderr || r.error)) || '').trim().slice(0, 300)}`);
+  return pid;
+}
+
 // Roda a passagem: o script espera o app fechar. restart: abre o app novo no fim.
-function startMigration({ setup, layout, userData, restart, pid = process.pid, show = showInstallWindow, run = spawn, temp = require('os').tmpdir(), target = velopackRoot(), version }) {
+function startMigration({ setup, layout, userData, restart, pid = process.pid, show = showInstallWindow, launch = launchPowerShell, temp = require('os').tmpdir(), target = velopackRoot(), version }) {
   const state = migrationState(userData);
   state.count();
   const script = path.join(temp, 'wss-migrate.ps1');
@@ -327,17 +341,14 @@ function startMigration({ setup, layout, userData, restart, pid = process.pid, s
   const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   note(userData, `passagem para o Velopack (${version}), reabrir: ${restart ? 'sim' : 'não'}`);
   // Sem o PSModulePath do PowerShell 7 (se o app foi aberto por ele): o 5 acha os próprios
-  // comandos. O que o PowerShell escrever vai para migrate-ps.log.
+  // comandos.
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
-  let output = 'ignore';
-  try { output = fs.openSync(path.join(state.dir, 'migrate-ps.log'), 'a'); } catch {}
-  const child = run(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script,
+  const child = launch({ ps, env, cwd: temp, args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script,
     '-AppPid', String(pid), '-Setup', setup, '-OldDir', layout.dir, '-NewExe', target.exe, '-Restart', restart ? '1' : '0',
-    '-Log', path.join(state.dir, 'migrate.log')], { detached: true, stdio: ['ignore', output, output], windowsHide: true, cwd: temp, env });
-  if (typeof output === 'number') { try { fs.closeSync(output); } catch {} }
-  child.unref();
-  if (restart && child.pid) show([version, child.pid, target.current, dirSizeKb(layout.dir)]);
+    '-Log', path.join(state.dir, 'migrate.log')] });
+  note(userData, `script da passagem rodando (PowerShell ${child})`);
+  if (restart) show([version, child, target.current, dirSizeKb(layout.dir)]);
   return child;
 }
 
@@ -451,6 +462,6 @@ function createBridgeUpdater({ app, net, feed = FEED, layout = nsisLayout(), get
 module.exports = {
   FEED, PACK_ID, EXE, MARKER, MIGRATE_TRIES, MIGRATE_SCRIPT, setupName, isNewer,
   velopackLayout, nsisLayout, velopackRoot, migrationState, cleanMigration, selfTest, dirSizeKb,
-  showInstallWindow, runVelopackHooks, applyAtStartup, startMigration,
+  showInstallWindow, runVelopackHooks, applyAtStartup, startMigration, launchPowerShell,
   createVelopackUpdater, createBridgeUpdater,
 };
