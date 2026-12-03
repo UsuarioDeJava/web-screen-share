@@ -1,0 +1,54 @@
+name: PS probe
+
+# Temporário: como disparar o script da passagem para o Velopack (desktop/velopack.js).
+on:
+  push:
+    branches:
+      - 'claude/**'
+    paths:
+      - desktop/velopack.js
+      - .github/workflows/ps-probe.yml
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: desktop/velopack.js
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Probe
+        shell: pwsh
+        run: |
+          $ud = Join-Path $env:RUNNER_TEMP 'ud'
+          New-Item -ItemType Directory -Force (Join-Path $ud 'velopack') | Out-Null
+          # 1. O script, escrito pelo módulo, rodado direto (os erros aparecem aqui).
+          node -e "const vp=require('./desktop/velopack.js'); require('fs').writeFileSync(process.argv[1], vp.MIGRATE_SCRIPT)" "$env:RUNNER_TEMP\direct.ps1"
+          Get-Content "$env:RUNNER_TEMP\direct.ps1" -TotalCount 3
+          & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\direct.ps1" -AppPid 0 -Setup 'C:\nao-existe.exe' -OldDir 'C:\nao existe' -NewExe 'C:\nao existe\x.exe' -Restart 0 -Log "$ud\direct.log"
+          "1 direto: saída $LASTEXITCODE"
+          Get-Content "$ud\direct.log" -ErrorAction SilentlyContinue
+          # 2. Pelo startMigration (Node, destacado), como o app.
+          node -e "const vp=require('./desktop/velopack.js'); const c=vp.startMigration({ setup: 'C:\\nao-existe.exe', layout: { dir: 'C:\\nao existe' }, userData: process.argv[1], restart: false, version: '0', pid: 0, show: () => {} }); console.log('pid', c.pid);" $ud
+          Start-Sleep -Seconds 12
+          "2 startMigration:"
+          Get-Content "$ud\velopack\migrate.log" -ErrorAction SilentlyContinue
+          "ps:"; Get-Content "$ud\velopack\migrate-ps.log" -ErrorAction SilentlyContinue
+          # 3. Node destacado, sem mexer na saída nem no ambiente.
+          node -e "const cp=require('child_process'); const c=cp.spawn(process.env.SystemRoot+'\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', ['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',process.argv[1],'-AppPid','0','-Setup','C:\\nao-existe.exe','-OldDir','C:\\x','-NewExe','C:\\x\\y.exe','-Restart','0','-Log',process.argv[2]], { detached: true, stdio: 'ignore', windowsHide: true }); c.unref(); console.log('pid', c.pid);" "$env:RUNNER_TEMP\direct.ps1" "$ud\v3.log"
+          Start-Sleep -Seconds 12
+          "3 destacado simples:"; Get-Content "$ud\v3.log" -ErrorAction SilentlyContinue
+          # 4. Node destacado com a janela (sem windowsHide).
+          node -e "const cp=require('child_process'); const c=cp.spawn(process.env.SystemRoot+'\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', ['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',process.argv[1],'-AppPid','0','-Setup','C:\\nao-existe.exe','-OldDir','C:\\x','-NewExe','C:\\x\\y.exe','-Restart','0','-Log',process.argv[2]], { detached: true, stdio: 'ignore' }); c.unref(); console.log('pid', c.pid);" "$env:RUNNER_TEMP\direct.ps1" "$ud\v4.log"
+          Start-Sleep -Seconds 12
+          "4 destacado com janela:"; Get-Content "$ud\v4.log" -ErrorAction SilentlyContinue
+          # 5. Node sem destacar, esperando.
+          node -e "const cp=require('child_process'); const r=cp.spawnSync(process.env.SystemRoot+'\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', ['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',process.argv[1],'-AppPid','0','-Setup','C:\\nao-existe.exe','-OldDir','C:\\x','-NewExe','C:\\x\\y.exe','-Restart','0','-Log',process.argv[2]], { windowsHide: true, encoding: 'utf8' }); console.log('status', r.status, r.stdout, r.stderr);" "$env:RUNNER_TEMP\direct.ps1" "$ud\v5.log"
+          "5 sem destacar:"; Get-Content "$ud\v5.log" -ErrorAction SilentlyContinue
