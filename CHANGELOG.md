@@ -5,6 +5,11 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.2.1 — 2026-12-03
+
+- **Marcações:** o monitor das marcações do OBS continua o escolhido depois de atualizar ou reabrir o app.
+- Na captura nativa de jogo e de janela, as marcações aparecem em cima do jogo mesmo com o monitor do OBS desligado.
+
 ## 4.2.0 — 2026-12-03
 
 ### The update update

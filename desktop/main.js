@@ -36,8 +36,9 @@ const { createSplash } = require('./splash');
 const { createTrayIcon } = require('./tray');
 const { createKeyHook } = require('./keyhook');
 const { createBorderlessFullscreen } = require('./borderless-fullscreen');
-const { resolveCaptureDisplay, findSelectedDisplay, snapshotInputDisplay } = require('./capture-display');
+const { resolveCaptureDisplay, findSelectedDisplay, snapshotInputDisplay, displayMemory, findSavedDisplay } = require('./capture-display');
 const { crossTarget } = require('./shared/display-cross');
+const { hwndOf, windowRect } = require('./window-rect');
 const { createVirtualDisplay, RESOLUTIONS: VD_RESOLUTIONS, RATES: VD_RATES, DEFAULT_MODE: VD_DEFAULT, cleanMode: cleanVirtualMode } = require('./virtual-display');
 const { normalizePreferences, startupPreferences } = require('./preferences');
 const { createActivityLog } = require('./activity-log');
@@ -1043,18 +1044,32 @@ ipcMain.on('picker:cancel', (event) => {
 
 // ---------- camada por cima da tela transmitida ----------
 
-// Tela escolhida no seletor do app (só tela inteira: numa janela não dá pra saber onde
-// cada ponto cai).
+// Tela escolhida no seletor do app. Janela pela captura do navegador: nenhuma (não dá para
+// saber onde cada ponto cai). Janela ou jogo pela captura nativa: o monitor onde a janela
+// está (sem saber, o principal), como era pela camada do OBS, mas sem depender do monitor
+// das marcações do OBS.
 function shareDisplay() {
-  if (!picked || picked.kind !== 'screen') return null;
-  return findSelectedDisplay(picked.displayId, allDisplays());
+  if (!picked) return null;
+  if (picked.kind === 'screen') return findSelectedDisplay(picked.displayId, allDisplays());
+  if (picked.kind !== 'window' || !picked.hwnd || !gameCapture.active()) return null;
+  const rect = windowRect(picked.hwnd);
+  if (!rect) return screen.getPrimaryDisplay();
+  const dip = process.platform === 'win32' && screen.screenToDipRect ? screen.screenToDipRect(null, rect) : rect;
+  return displayMatching(dip) || screen.getPrimaryDisplay();
 }
 
 // Monitor que o OBS está capturando: o escolhido na janela do OBS da sala, ou o principal.
+// O id do monitor muda entre aberturas no Windows: achado pelo nome e pelo lugar, o id
+// guardado é atualizado.
 function obsDisplay() {
   if (config.obsDisplay === 'off') return null;
   if (config.obsDisplay == null || config.obsDisplay === '') return screen.getPrimaryDisplay();
-  return screen.getAllDisplays().find((d) => String(d.id) === String(config.obsDisplay)) || null;
+  const display = findSavedDisplay(config.obsDisplay, screen.getAllDisplays());
+  if (display && (typeof config.obsDisplay !== 'object' || config.obsDisplay.id !== String(display.id))) {
+    config.obsDisplay = displayMemory(display);
+    saveConfig();
+  }
+  return display;
 }
 
 function openObsOverlay() {
@@ -2021,7 +2036,8 @@ ipcMain.handle('desktop:obs', (event, on) => {
 ipcMain.handle('desktop:obs-display', (event, value) => {
   if (!fromServer(event)) return { overlay: false };
   const previous = config.obsDisplay;
-  config.obsDisplay = value === 'off' ? 'off' : String(value);
+  const chosen = value === 'off' ? null : screen.getAllDisplays().find((d) => String(d.id) === String(value));
+  config.obsDisplay = value === 'off' ? 'off' : chosen ? displayMemory(chosen) : String(value);
   if (!saveConfig()) { config.obsDisplay = previous; return { overlay: overlayState().obs, error: 'Não foi possível salvar o monitor das marcações.' }; }
   if (!obsWanted) return { overlay: false };
   closeOverlay('obs');
@@ -2211,7 +2227,8 @@ if (!gotLock) {
         return;
       }
       const display = resolveCaptureDisplay(choice, screen.getAllDisplays());
-      picked = { kind: choice.kind, displayId: display ? String(display.id) : choice.displayId || null, virtual: choice.virtualScreen === true };
+      picked = { kind: choice.kind, displayId: display ? String(display.id) : choice.displayId || null, virtual: choice.virtualScreen === true,
+        hwnd: choice.kind === 'window' && choice.native ? hwndOf(choice.source?.id) : null };
       // Captura nativa (tela, janela, jogo): o app publica sozinho (a sala recebe "started");
       // aqui não sai vídeo. Som: o do programa, ou o do PC menos o app (sem a voz da sala).
       if (choice.virtual && !choice.native) {
