@@ -354,6 +354,20 @@
   const profileLooks = new Map();
   let myLookSettings = window.WssProfileLook.normalize();
   try { myLookSettings = window.WssProfileLook.normalize(JSON.parse(localStorage.getItem('wss-profile-look'))); } catch {}
+  // Troca o seu estilo do nick e a moldura: guarda e, na sala, avisa os outros.
+  function setMyLook(look) {
+    myLookSettings = window.WssProfileLook.normalize(look);
+    try { localStorage.setItem('wss-profile-look', JSON.stringify(myLookSettings)); } catch {}
+    if (!me) return;
+    socket.emit('profile', { look: myLookSettings });
+    renderUsers();
+  }
+  // Datas festivas (js/festive.js): a moldura da data na primeira abertura e, depois dela,
+  // a de antes.
+  function festiveFrame() {
+    const frame = window.WssFestiveRoom?.frameFor(myLookSettings.frame);
+    if (frame) setMyLook({ ...myLookSettings, frame });
+  }
   function indexProfiles() {
     const colors = new Map();
     const hues = new Map();
@@ -734,6 +748,7 @@
   });
 
   function join() {
+    festiveFrame();
     socket.emit('join', { name: wantedName, clientId, look:myLookSettings, hue: myColor ? hexHue(myColor) : myHue, color: myColor, style: Fx.isDefault(myStyle) ? null : myStyle,
       room: currentRoom?.id || savedRoom() }, (res) => {
       if (!res || res.error) {
@@ -783,6 +798,7 @@
         socket.emit('voice:join', voiceState());
       }
       showApp();
+      window.WssFestiveRoom?.start({ check: festiveFrame });
       reporting.joined();
       maybeAskConsent();
       if(obsIdentitySupported && desktop?.obsLocal) configureLocalObs().catch(e=>showToast('Entrada OBS local indisponível: '+e.message));
@@ -7769,7 +7785,7 @@
       const problem = !desktopCaps?.control ? 'O controle remoto está indisponível ou as marcações estão desligadas.'
         : !myControlStream() ? 'Transmita a tela inteira para permitir controle remoto.' : '';
       return { available: true, name: me.name, photo: photo ? new URL(photo, location.href).href : null, photoColors, color: myColor, legacyHue: myHue, style: absoluteStyle(myFull), styleImages: true,
-        look: myLookSettings, nickColor: nameFill(toneOf(me.name), '75% 72%'), frameImages: true, frameImage: myImages.frame ? new URL(myImages.frame, location.href).href : null, autoFill: `hsl(${autoHue(me.name)} 45% 42%)`, markColor: markFill(toneOf(me.name)), recent: recentColors(),
+        look: myLookSettings, festiveFrame: window.WssFestiveRoom?.activeFrame() || null, nickColor: nameFill(toneOf(me.name), '75% 72%'), frameImages: true, frameImage: myImages.frame ? new URL(myImages.frame, location.href).href : null, autoFill: `hsl(${autoHue(me.name)} 45% 42%)`, markColor: markFill(toneOf(me.name)), recent: recentColors(),
         // shareCursor: o padrão das transmissões (o seu mouse agora liga em cada uma).
         shareCursor: cursorDefault, cursorPerStream: true, showCursors, sounds: sounds.enabled, nowPlayingPlace, presets: [...COLOR_PRESETS], controlsAvailable: true,
         experiments: transportExperiments.snapshot(),
@@ -7785,10 +7801,7 @@
       if (!me) throw new Error('Entre na sala para usar esta configuração.');
       if (command.type === 'report-preview') return reporting.preview();
       if (command.type === 'profile-look') {
-        myLookSettings = window.WssProfileLook.normalize(command.look);
-        try { localStorage.setItem('wss-profile-look', JSON.stringify(myLookSettings)); } catch {}
-        socket.emit('profile', {look:myLookSettings});
-        renderUsers();
+        setMyLook(command.look);
         return {ok:true};
       }
       if (command.type === 'report-consent') return reporting.setConsent(command.enabled);

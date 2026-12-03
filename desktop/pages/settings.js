@@ -544,6 +544,7 @@ $('profile-file').addEventListener('change', async (event) => {
 // Estilo do nick e moldura da foto: cada opção mostra como fica (o nome no estilo, a sua
 // foto com a moldura). A personalizada usa uma imagem no formato do molde.
 const Look = window.WssProfileLook;
+const festiveFrames = new Set(Look.FRAMES.filter((item) => item.festive).map((item) => item.id));
 let customFrameOpen = false;
 function lookOption(group, item) {
   const button = document.createElement('button');
@@ -616,7 +617,8 @@ function renderLook(fill) {
   const initial = [...(roomState.name || '?')][0] || '?';
   for (const option of $('photo-frames').children) {
     const id = option.dataset.value;
-    option.hidden = id === 'custom' && !roomState.frameImages;
+    // As das datas festivas só na data (ou a que está em uso).
+    option.hidden = (id === 'custom' && !roomState.frameImages) || (festiveFrames.has(id) && id !== look.frame && id !== roomState.festiveFrame);
     option.disabled = !supported;
     const sample = option.firstChild;
     paintFrame(sample, id, frameColor, image);

@@ -104,6 +104,12 @@ app.get('/settings/:file', (req, res, next) => {
   if (!SETTINGS_FILES.has(req.params.file)) return next();
   res.sendFile(path.join(__dirname, '..', 'desktop', 'pages', req.params.file));
 });
+// A hora certa (acertada pela hora pública) para a sala: datas festivas e contagens.
+const publicTime = require('./public-time').createPublicTime();
+app.get('/api/time', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ now: publicTime.now() });
+});
 app.use('/shared', express.static(path.join(__dirname, '..', 'desktop', 'shared')));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
@@ -1419,6 +1425,7 @@ if (accounts && process.env.ADMIN_PASSWORD) logEvent('AVISO: com ACCOUNTS=on, o 
 if (accounts) accounts.ensureRoot({ reset: process.env.ADMIN_RESET_PASSWORD === '1' }).catch((err) => logEvent(`ERRO criando a conta Admin: ${err.message}`));
 
 server.listen(PORT, HOST, () => {
+  if (process.env.WSS_PUBLIC_TIME !== '0') publicTime.start();
   const scheme = useHttps ? 'https' : 'http';
   console.log(`Web Screen Share, versão ${VERSION}`);
   console.log(`Servidor rodando em ${scheme}://${HOST}:${PORT}`);

@@ -33,6 +33,14 @@
     { id: 'laurel', label: 'Louros' },
     { id: 'stars', label: 'Estrelas' },
     { id: 'hearts', label: 'Corações' },
+    // Datas festivas (festive.js): só aparecem na lista na data.
+    { id: 'santa', label: 'Gorro de Natal', festive: true },
+    { id: 'party', label: 'Ano Novo', festive: true },
+    { id: 'carnival', label: 'Carnaval', festive: true },
+    { id: 'bunny', label: 'Orelhas de coelho', festive: true },
+    { id: 'cupid', label: 'Cupido', festive: true },
+    { id: 'straw', label: 'Chapéu de palha', festive: true },
+    { id: 'witch', label: 'Chapéu de bruxa', festive: true },
     { id: 'custom', label: 'Personalizada' },
   ];
   const nickIds = new Set(NICK_STYLES.map((item) => item.id));
