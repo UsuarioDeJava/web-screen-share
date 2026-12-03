@@ -2,7 +2,7 @@
  * Socket.IO negocia ICE/SDP e mantém compatibilidade; não participa do caminho P2P.
  */
 (function (root) {
-  function create({ socket, iceServers, onInput, onReset, onActivity = () => {}, onChange = () => {}, onFeedback = null, onFeedbackStop = () => {},
+  function create({ socket, iceServers, onInput, onReset, onActivity = () => {}, onChange = () => {}, onFeedback = null, onFeedbackStop = () => {}, onCursor = null,
     PeerConnection = root.RTCPeerConnection, now = () => performance.now(), binaryFast = true, maxFastBufferedBytes = 16384,
     fastPacketLifeTimeMs = null }) {
     const wire = root.WssControlWire, model = root.WssGamepad;
@@ -126,6 +126,7 @@
           || data?.byteLength > wire.FAST_MAX_BYTES) return;
         let p; try { p = text ? JSON.parse(data) : wire.decodeFast(data, s.devices, s.id); } catch { return; }
         if (!p) return;
+        if (p?.meta === 'cursor') { if (s.role === 'guest') acceptCursor(s, p.packet); return; }
         if (key === 'events' && p?.meta === 'capabilities' && s.role === 'guest') {
           s.analogSupported = p.analog === true;
           s.binaryFast = Boolean(binaryEnabled && p.fastBinary === 1);
@@ -186,7 +187,7 @@
       const s = { id: session, peer, stream, devices: model.permissions(devices), role, epoch: 1, seq: 0,
         keys: new Set(), buttons: new Set(), pad: null, active: false, direct: false, closed: false,
         stats: { reason: 'Negociando WebRTC; fallback pelo servidor disponível.', droppedIncomingPackets: 0 }, feedbackSeq: 0, lastFeedbackSeq: 0, feedbackAt: -Infinity, receivedFeedbackAt: -Infinity,
-        rtt: [], pressureRttMs: Infinity, lastAnalogAt: null,
+        rtt: [], pressureRttMs: Infinity, lastAnalogAt: null, cursorSeq: 0, lastCursorSeq: 0,
         pending: [], ingress: wire.createReceiveBudget({ now, totalRate: 450, fastRate: 300 }) };
       if (role === 'host') s.receiver = wire.createReceiver({ session, devices: s.devices, now,
         deliver: input => onInput({ ...input, from: peer, stream, session }), reset: () => reset(s) });
@@ -275,6 +276,19 @@
       const s = msg && sessions.get(msg.packet?.session);
       if (s && msg.from === s.peer && msg.stream === s.stream && !s.direct) acceptFeedback(s, msg.packet);
     };
+    // Posição do mouse de lá (quem controla por movimento): pelo canal direto ou pelo
+    // servidor; a sequência descarta a que chegou atrasada pelo outro caminho.
+    function acceptCursor(s, value) {
+      if (s.closed || s.role !== 'guest' || !s.devices.mouse || typeof onCursor !== 'function') return;
+      const packet = wire.cleanCursor(value, s.id);
+      if (!packet || packet.seq <= s.lastCursorSeq) return;
+      s.lastCursorSeq = packet.seq;
+      onCursor({ ...packet, from: s.peer, stream: s.stream });
+    }
+    const cursorHandler = msg => {
+      const s = msg && sessions.get(msg.packet?.session);
+      if (s && msg.from === s.peer && msg.stream === s.stream) acceptCursor(s, msg.packet);
+    };
     const feedbackCapabilityHandler = msg => {
       const s = msg && sessions.get(msg.session);
       if (s?.role === 'host' && msg.from === s.peer && msg.stream === s.stream) s.feedbackSupported = msg.supported === true;
@@ -286,6 +300,7 @@
     socket.on('control:signal', signalHandler); socket.on('control:packet', packetHandler);
     socket.on('control:feedback', feedbackHandler);
     socket.on('control:feedback-capabilities', feedbackCapabilityHandler);
+    socket.on('control:pointer', cursorHandler);
     socket.on('control:revoked', revokedHandler); socket.on('disconnect', disconnectHandler);
     function tick() {
       for (const s of sessions.values()) {
@@ -339,6 +354,26 @@
         }
         s.feedbackAt = now(); s.feedbackSeq++; return true;
       },
+      // Posição do mouse de lá para quem controla por movimento. Vale só a mais nova: vai
+      // pelo canal rápido (sem ordem nem reenvio) ou, sem canal direto, pelo servidor quando
+      // ele está livre; nunca acumula fila.
+      cursor(peer, value) {
+        const s = [...sessions.values()].find(s => s.role === 'host' && s.peer === peer && s.devices.mouse);
+        if (!s || s.closed || !socket.connected) return false;
+        const packet = wire.cleanCursor({ ...value, v: 1, session: s.id, seq: s.cursorSeq + 1 }, s.id);
+        if (!packet) return false;
+        if (s.direct) {
+          const channel = s.moves?.readyState === 'open' ? s.moves : s.events;
+          if (channel?.readyState !== 'open' || channel.bufferedAmount > fastBufferLimit) return false;
+          try { channel.send(JSON.stringify({ meta: 'cursor', packet })); } catch { return false; }
+        } else {
+          const engine = socket.io?.engine;
+          if (engine && (engine.transport?.writable === false || engine.writeBuffer?.length
+            || (engine.transport?.ws?.bufferedAmount || 0) > MAX_BUFFER)) return false;
+          (socket.volatile || socket).emit('control:pointer', { to: s.peer, stream: s.stream, packet });
+        }
+        s.cursorSeq++; return true;
+      },
       send(stream, value) {
         const s = sessions.get(guests.get(stream)); if (!s) return false;
         const input = wire.cleanInput(value, s.devices); if (!input) return true;
@@ -384,6 +419,7 @@
         socket.off('control:signal', signalHandler); socket.off('control:packet', packetHandler);
         socket.off('control:feedback', feedbackHandler);
         socket.off('control:feedback-capabilities', feedbackCapabilityHandler);
+        socket.off('control:pointer', cursorHandler);
         socket.off('control:revoked', revokedHandler); socket.off('disconnect', disconnectHandler);
       },
     };

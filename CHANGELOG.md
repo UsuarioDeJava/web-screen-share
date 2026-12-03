@@ -5,6 +5,11 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.1.7 — 2026-12-03
+
+- **Controle remoto:** por movimento, o seu mouse aparece em cima da transmissão sem o atraso do vídeo e acompanha o seu movimento na hora.
+- O mouse preso deixou de dar aviso de falha mesmo prendendo.
+
 ## 4.1.6 — 2026-12-02
 
 - **Controle remoto:** o mouse por movimento agora mexe de verdade no PC de quem transmite pelo app, sem pausar sozinho.

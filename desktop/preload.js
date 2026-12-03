@@ -206,6 +206,7 @@ if (receiverPage) {
     },
     // Um mouse só: quem controla entrou/saiu do modo controle; o formato do seu mouse.
     controlMode: (data) => ipcRenderer.send('desktop:control-mode', { from: String((data && data.from) || ''), on: Boolean(data && data.on === true),
+      relative: Boolean(data && data.on === true && data.relative === true),
       look: data && data.look && typeof data.look === 'object' ? data.look : null }),
     onCursorShape: (callback) => { ipcRenderer.on('desktop:cursor-shape', (_event, shape) => callback(String(shape))); },
     // O app (qualquer janela dele) ganhou/perdeu o foco do Windows.
@@ -216,8 +217,9 @@ if (receiverPage) {
     onControlBlocked: (callback) => { ipcRenderer.on('desktop:control-blocked', (_event, value) => callback(value)); },
     // Controlando alguém: o app pega todas as teclas (Win, Alt+Tab...) e manda pra cá.
     captureKeys: (on) => ipcRenderer.invoke('desktop:capture-keys', Boolean(on)),
-    // O que o controle remoto deste app sabe fazer além do básico (mrel: mouse "Jogo").
-    controlFeatures: ['mrel'],
+    // O que o controle remoto deste app sabe fazer além do básico: mrel (mouse por
+    // movimento) e cursor (manda a posição do mouse para quem controla por movimento).
+    controlFeatures: ['mrel', 'cursor'],
     // A sala dentro deste app pode prender o mouse na transmissão (mouse por movimento).
     pointerLock: true,
     onCapturedKey: (callback) => { ipcRenderer.on('desktop:captured-key', (_event, data) => callback(data)); },

@@ -891,9 +891,13 @@ que o navegador não faz:
   mouse vai para o ponto em que você aponta no vídeo. Por movimento (as setas), clique no
   vídeo para prender o mouse: só o deslocamento vai para lá, então o mouse passa de um
   monitor para o outro na captura **Ativa** e funciona em jogos de primeira pessoa. O seu
-  mouse fica preso e escondido, e o de quem transmite aparece no vídeo. Esc solta. Nesse
-  modo, o botão ao lado ajusta a sensibilidade. Precisa do app atualizado de quem
-  transmite; com app antigo, o botão não aparece e o mouse vai por coordenada.
+  mouse fica preso, e a sala desenha ele onde o de quem transmite está, sem esperar o
+  vídeo: o app de lá manda a posição pelo canal de comandos, e a sala já soma o que você
+  mexeu antes de ela voltar (o mouse de lá sai da captura, como por coordenada). Quando o
+  programa de lá esconde o mouse, como num jogo de primeira pessoa, o desenho some junto.
+  Esc solta. Nesse modo, o botão ao lado ajusta a sensibilidade. Precisa do app atualizado
+  de quem transmite; com app antigo, o botão não aparece e o mouse vai por coordenada, ou,
+  na 4.1.5 e na 4.1.6, o mouse de lá aparece no vídeo.
   Com app e servidor atualizados, a recepção dos comandos roda em um processo
   separado da janela da sala, inclusive quando usa o servidor como fallback.
   Assim, travar a interface da sala não interrompe essa recepção. Se o app de quem

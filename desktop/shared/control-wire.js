@@ -19,6 +19,23 @@
     return { v: 1, session, epoch: p.epoch, seq: p.seq, strong: p.strong, weak: p.weak,
       duration: p.strong || p.weak ? p.duration : 0 };
   }
+  // Posição do mouse de quem transmite, para quem controla por movimento desenhar o mouse
+  // sem o atraso do vídeo: o ponto na área do vídeo (0 a 1) ou fora dela, o tamanho da área
+  // (DIP) e o total rx/ry que já tinha sido aplicado quando o mouse estava ali.
+  function cleanCursor(p, session) {
+    const size = v => Number.isFinite(v) && v >= 1 && v <= 100000;
+    if (!p || p.v !== 1 || p.session !== session || !Number.isSafeInteger(p.seq) || p.seq < 1
+      || !size(p.w) || !size(p.h)) return null;
+    const out = { v: 1, session, seq: p.seq, w: p.w, h: p.h };
+    if (p.out === true) out.out = true;
+    else if (point(p.x) && point(p.y)) { out.x = p.x; out.y = p.y; }
+    else return null;
+    if (p.rx !== undefined || p.ry !== undefined) {
+      if (!total(p.rx) || !total(p.ry)) return null;
+      out.rx = p.rx; out.ry = p.ry;
+    }
+    return out;
+  }
   function cleanInput(value, devices) {
     if (!value || !devices?.[model.kindDevice(value.kind)]) return null;
     const out = { kind: value.kind };
@@ -189,5 +206,5 @@
     return { accept, neutralize, get modern() { return modern; },
       expire() { if (lastAt != null && now() - lastAt > timeout) { neutralize(); return true; } return false; } };
   }
-  return { MAX_BYTES, FAST_MAX_BYTES, encodeFast, decodeFast, cleanInput, cleanNativeInput, cleanPacket, cleanFeedback, createReceiveBudget, createReceiver };
+  return { MAX_BYTES, FAST_MAX_BYTES, encodeFast, decodeFast, cleanInput, cleanNativeInput, cleanPacket, cleanFeedback, cleanCursor, createReceiveBudget, createReceiver };
 });

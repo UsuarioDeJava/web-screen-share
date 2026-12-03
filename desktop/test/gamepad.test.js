@@ -57,7 +57,7 @@ test('um mouse só: modo controle e formato do mouse só entre quem tem o mouse 
   b.emit('control:mode', { stream: 'host', on: true }); // sem o mouse: não conta
   a.emit('control:mode', { stream: 'outra', on: true });
   const modes = r.sent.slice(before).filter((m) => m.event === 'control:mode');
-  assert.deepEqual(modes, [{ id: 'host', event: 'control:mode', value: { from: 'a', stream: 'host', on: true } }]);
+  assert.deepEqual(modes, [{ id: 'host', event: 'control:mode', value: { from: 'a', stream: 'host', on: true, relative: false } }]);
   const mark = r.sent.length;
   host.emit('control:cursor', { shape: 'text' });
   host.emit('control:cursor', { shape: 'url(javascript:alert(1))' });

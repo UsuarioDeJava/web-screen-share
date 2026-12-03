@@ -1460,7 +1460,7 @@ function setController(next) {
     localPaused = false;
     shortcuts.setActive(['revoke'], false);
   }
-  for (const id of [...controlModes]) if (!controller || !controlPeople.get(id)?.mouse) { controlModes.delete(id); controlLooks.delete(id); }
+  for (const id of [...controlModes]) if (!controller || !controlPeople.get(id)?.mouse) { controlModes.delete(id); controlLooks.delete(id); controlRelative.delete(id); forgetRelative(id); }
   updateRemoteCursorTimer();
   renderControlBanner();
   publishShortcutState();
@@ -1524,6 +1524,7 @@ function syncRemoteCursor() {
       toPage('desktop:cursor-shape', shape);
     }
   }
+  sendControlPositions(p);
   // Na camada (fora da captura): o mouse, pra você ver onde ele está. Com o perfil de quem
   // controla, o mouse dela (setinha, foto, rastro); sem (sala de antes), a seta do Windows.
   const who = hide ? activeMouseController() : null;
@@ -1547,7 +1548,58 @@ function updateRemoteCursorTimer() {
 function restoreSystemCursor() {
   try { if (systemCursor) systemCursor.restore(); } catch {}
 }
+
 process.on('exit', restoreSystemCursor); // nunca fica escondido depois que o app fecha
+
+// ---- por movimento: a posição do mouse vai para quem controla
+// Quem controla por movimento desenha o mouse na sala, sem o atraso do vídeo: vai a posição
+// do mouse na área do vídeo junto com o total de movimento que ela já inclui (a sala soma o
+// que mandou depois). Os dois só combinam em dois momentos: logo antes de aplicar um
+// movimento novo (o anterior já andou) e com o mouse parado há POSITION_SETTLE_MS.
+const controlRelative = new Set(); // quem controla por movimento (ids da sala)
+// quem controla -> { rx, ry, at, sample }: o total mais novo entregue ao Windows (at: quando;
+// 0 = não mexeu no mouse) e a última posição conhecida com o total que ela inclui
+const relativeState = new Map();
+const positionSent = new Map(); // quem controla -> { key, at }
+const POSITION_BEFORE_MS = 2;
+const POSITION_SETTLE_MS = 8;
+const POSITION_KEEPALIVE_MS = 500;
+function sampleBeforeRelative(id) {
+  const state = relativeState.get(id);
+  if (!controlRelative.has(id) || state?.rx === undefined || (state.at && Date.now() - state.at < POSITION_BEFORE_MS)) return;
+  const p = screen.getCursorScreenPoint();
+  state.sample = { x: p.x, y: p.y, rx: state.rx, ry: state.ry };
+}
+function noteRelative(id, msg, moved) {
+  const state = relativeState.get(id) || {};
+  state.rx = msg.rx; state.ry = msg.ry; state.at = moved ? Date.now() : 0;
+  relativeState.set(id, state);
+}
+function forgetRelative(id) {
+  relativeState.delete(id);
+  positionSent.delete(id);
+}
+function sendControlPositions(p) {
+  if (!controlRelative.size || !overlay || overlay.isDestroyed() || !overlay.inputDisplay) return;
+  const b = overlay.inputDisplay.bounds, now = Date.now();
+  for (const id of controlRelative) {
+    const session = controlSessions.get(id);
+    if (!session || !controlPeople.get(id)?.mouse || nativeInputBudget.blocked(id)) continue;
+    const state = relativeState.get(id);
+    let sample = state?.sample || null;
+    if (state?.rx === undefined) sample = { x: p.x, y: p.y }; // nada de movimento ainda
+    else if (!state.at || now - state.at >= POSITION_SETTLE_MS) sample = { x: p.x, y: p.y, rx: state.rx, ry: state.ry };
+    if (!sample) continue;
+    const x = (sample.x - b.x) / Math.max(1, b.width - 1), y = (sample.y - b.y) / Math.max(1, b.height - 1);
+    const out = !(x >= 0 && x <= 1 && y >= 0 && y <= 1);
+    const key = [sample.x, sample.y, sample.rx, sample.ry, b.x, b.y, b.width, b.height].join('|');
+    const last = positionSent.get(id);
+    if (last?.key === key && now - last.at < POSITION_KEEPALIVE_MS) continue;
+    positionSent.set(id, { key, at: now });
+    commandReceiver.event('cursor', { from: id, session, w: b.width, h: b.height,
+      ...(out ? { out: true } : { x, y }), ...(sample.rx === undefined ? {} : { rx: sample.rx, ry: sample.ry }) });
+  }
+}
 
 function toPage(channel, data) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, data);
@@ -1621,11 +1673,13 @@ ipcMain.on('desktop:control-mode', (event, data) => {
   if (!fromServer(event) || !data || typeof data.from !== 'string') return;
   if (data.on === true && controller && controlPeople.get(data.from)?.mouse) {
     controlModes.add(data.from);
+    if (data.relative === true) controlRelative.add(data.from); else controlRelative.delete(data.from);
+    positionSent.delete(data.from); // a posição vai na hora
     const look = cleanLook(data.look);
     if (look) controlLooks.set(data.from, look); else controlLooks.delete(data.from);
     lastCursorShape = null; // manda o formato de novo pra quem entrou
     localCursorDrawn = ''; // e redesenha com o mouse dela
-  } else { controlModes.delete(data.from); controlLooks.delete(data.from); }
+  } else { controlModes.delete(data.from); controlLooks.delete(data.from); controlRelative.delete(data.from); forgetRelative(data.from); }
   updateRemoteCursorTimer();
 });
 
@@ -1633,6 +1687,7 @@ ipcMain.on('desktop:control-mode', (event, data) => {
 // pela validação do servidor e a página não pode fornecer coordenadas arbitrárias.
 function resetPeerInput(id) {
   relativeBase.delete(id);
+  forgetRelative(id);
   const devices = controlPeople.get(id);
   if (!devices) return;
   input?.releaseDevices?.(devices);
@@ -1683,15 +1738,17 @@ function receiveControl(msg) {
   if (msg.kind === 'mrel') {
     const base = relativeBase.get(msg.from);
     relativeBase.set(msg.from, { rx: msg.rx, ry: msg.ry });
-    if (!base) return;
+    if (!base) { noteRelative(msg.from, msg, false); return; }
     rel = { dx: msg.rx - base.rx, dy: msg.ry - base.ry };
-    if (Math.abs(rel.dx) > RELATIVE_JUMP || Math.abs(rel.dy) > RELATIVE_JUMP || (!rel.dx && !rel.dy)) return;
+    if (Math.abs(rel.dx) > RELATIVE_JUMP || Math.abs(rel.dy) > RELATIVE_JUMP || (!rel.dx && !rel.dy)) { noteRelative(msg.from, msg, false); return; }
   }
-  if (localActive() && !release) return;
+  if (localActive() && !release) { if (rel) noteRelative(msg.from, msg, false); return; }
   if (rel) {
     // O mouse ainda vai andar (e o jogo pode devolvê-lo para o meio): veja relativeUntil.
+    sampleBeforeRelative(msg.from);
     device.moveRelative?.(rel.dx, rel.dy);
     relativeUntil = Date.now() + RELATIVE_SETTLE_MS;
+    noteRelative(msg.from, msg, true);
     lastMouseFrom = msg.from;
     return;
   }

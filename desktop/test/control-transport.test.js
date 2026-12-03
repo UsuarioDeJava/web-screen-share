@@ -8,7 +8,7 @@ const wire = require('../shared/control-wire');
 const source = fs.readFileSync(path.join(__dirname, '../../public/js/control-transport.js'), 'utf8');
 
 function fixture(feedbackEnabled = false, binaryFast = true, protocolWire = wire, maxFastBufferedBytes = 16384, fastPacketLifeTimeMs = null, iceServers = Promise.resolve([])) {
-  const sent = [], handlers = new Map(), pcs = [], timers = new Set(), delivered = [], resets = [];
+  const sent = [], handlers = new Map(), pcs = [], timers = new Set(), delivered = [], resets = [], cursors = [];
   let time = 0;
   const feedback = [], feedbackStops = [];
   const socket = { connected: true, on(e, f) { if (!handlers.has(e)) handlers.set(e, new Set()); handlers.get(e).add(f); },
@@ -37,10 +37,11 @@ function fixture(feedbackEnabled = false, binaryFast = true, protocolWire = wire
   vm.runInContext(source, context);
   const transport = context.WssControlTransport.create({ socket, iceServers, PeerConnection: PC,
     now: () => time, binaryFast, maxFastBufferedBytes, fastPacketLifeTimeMs, onInput: p => delivered.push(p), onReset: p => resets.push(p),
-    onFeedback: feedbackEnabled ? value=>feedback.push(value) : null, onFeedbackStop: value=>feedbackStops.push(value) });
+    onFeedback: feedbackEnabled ? value=>feedback.push(value) : null, onFeedbackStop: value=>feedbackStops.push(value),
+    onCursor: value => cursors.push(value) });
   const grant = { session: 'grant', peer: 'host', stream: 'screen', devices: { keyboard: true, mouse: true, gamepad: true } };
   const fire = (e, p) => { for (const f of handlers.get(e) || []) f(p); };
-  return { transport, socket, sent, pcs, PC, Channel, grant, fire, timers, delivered, resets, feedback, feedbackStops, context,
+  return { transport, socket, sent, pcs, PC, Channel, grant, fire, timers, delivered, resets, feedback, feedbackStops, cursors, context,
     tick(at) { time = at; for (const f of timers) f(); } };
 }
 
@@ -427,4 +428,47 @@ test('receptor binário conserva sessão, sequência, botões e watchdog e recus
   f.fire('control:revoked', { mine: true, stream: 'screen' });
   fast.onmessage({ data: wire.encodeFast({ ...packet, seq: 5 }) }); assert.equal(f.delivered.length, expired);
   assert.equal(s.stats.binaryFastPacketsReceived, 1); f.transport.destroy();
+});
+
+test('posição do mouse de lá: o host manda pelo canal rápido ou pelo servidor, o convidado aceita só a mais nova', async () => {
+  // Host: com o canal direto, vai pelo canal rápido; sem ele, pelo servidor (com fila livre).
+  const h = fixture(), host = h.transport.host(h.grant); await host.ready;
+  const value = { x: 0.25, y: 0.5, w: 1920, h: 1080, rx: 30, ry: -4 };
+  assert.equal(h.transport.cursor('outra-pessoa', value), false);
+  assert.equal(h.transport.cursor('host', { ...value, x: 4 }), false);
+  assert.equal(h.transport.cursor('host', value), true);
+  const plain = (v) => JSON.parse(JSON.stringify(v)); // objetos do contexto do vm
+  assert.deepEqual(plain(h.sent.at(-1)), { event: 'control:pointer', payload: { to: 'host', stream: 'screen',
+    packet: { v: 1, session: 'grant', seq: 1, w: 1920, h: 1080, x: 0.25, y: 0.5, rx: 30, ry: -4 } } });
+  host.events.open(); host.moves.open();
+  host.events.onmessage({ data: JSON.stringify({ v: 1, session: 'grant', epoch: 2, seq: 1, lane: 'event', input: null, held: { keys: [], buttons: [], pad: null } }) });
+  assert.equal(h.transport.cursor('host', { ...value, rx: 31 }), true);
+  assert.equal(host.moves.sent.at(-1).meta, 'cursor');
+  assert.equal(host.moves.sent.at(-1).packet.seq, 2);
+  host.moves.bufferedAmount = 20000;
+  assert.equal(h.transport.cursor('host', value), false); // canal cheio: não acumula
+  h.transport.destroy();
+
+  // Convidado: sessão certa, sequência crescente, vindo de quem liberou; pelos dois caminhos.
+  const g = fixture(), s = g.transport.guest(g.grant); await s.ready;
+  const events = new g.Channel('wss-control-events-v1'); g.pcs[0].ondatachannel({ channel: events }); events.open();
+  const moves = new g.Channel('wss-control-moves-v1'); g.pcs[0].ondatachannel({ channel: moves }); moves.open();
+  const packet = { v: 1, session: 'grant', seq: 5, w: 1920, h: 1080, x: 0.5, y: 0.5, rx: 10, ry: 0 };
+  const receive = (p) => moves.onmessage({ data: JSON.stringify({ meta: 'cursor', packet: p }) });
+  receive(packet);
+  assert.equal(g.cursors.length, 1);
+  assert.deepEqual(plain(g.cursors[0]), { ...packet, from: 'host', stream: 'screen' });
+  receive({ ...packet, seq: 4 }); receive({ ...packet, seq: 5 }); receive({ ...packet, seq: 6, session: 'outra' }); receive({ ...packet, seq: 7, y: -1 });
+  assert.equal(g.cursors.length, 1);
+  g.fire('control:pointer', { from: 'estranho', stream: 'screen', packet: { ...packet, seq: 8 } });
+  g.fire('control:pointer', { from: 'host', stream: 'outra', packet: { ...packet, seq: 8 } });
+  assert.equal(g.cursors.length, 1);
+  g.fire('control:pointer', { from: 'host', stream: 'screen', packet: { ...packet, seq: 8, x: 0.6 } });
+  assert.equal(g.cursors.length, 2);
+  assert.equal(g.cursors[1].x, 0.6);
+  receive({ ...packet, seq: 7 }); // a do outro caminho, atrasada
+  assert.equal(g.cursors.length, 2);
+  g.transport.destroy();
+  g.fire('control:pointer', { from: 'host', stream: 'screen', packet: { ...packet, seq: 9 } });
+  assert.equal(g.cursors.length, 2);
 });

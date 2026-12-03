@@ -6816,6 +6816,7 @@
     ...transportExperiments.options,
     onFeedback: value => { if (controlling === value.stream) gamepadClient?.feedback(value); },
     onFeedbackStop: value => { if (controlling === value.stream) gamepadClient?.stopFeedback(); },
+    onCursor: value => streams.get(value.stream)?.remotePointer?.(value),
     onInput: acceptHostInput,
     onReset: (msg) => desktop?.controlReset?.(msg),
     onActivity: (msg) => {
@@ -7131,7 +7132,8 @@
   // seu mouse vai pra quem pode mexer nele.
   socket.on('control:mode', (msg) => {
     if (desktop && msg && controlGrants.has(msg.from) && typeof desktop.controlMode === 'function') {
-      desktop.controlMode({ from: msg.from, on: msg.on === true, look: msg.on === true ? controlLook(msg.from) : null });
+      desktop.controlMode({ from: msg.from, on: msg.on === true, relative: msg.on === true && msg.relative === true,
+        look: msg.on === true ? controlLook(msg.from) : null });
     }
   });
   // O mouse do perfil de quem controla: vira o seu mouse na sua tela enquanto ela controla
@@ -7167,14 +7169,19 @@
   const mouseSaved = (() => {
     try { const v = JSON.parse(stored('wss.mouseModes') || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
   })();
+  // gain: quantos pontos da tela de lá o mouse anda por unidade de movimento mandada (a
+  // velocidade do mouse do Windows de lá); aprendido com a posição que volta de lá.
+  const clampGain = (v) => Math.min(20, Math.max(0.05, Number(v) || 1));
   function mouseFor(s) {
     const v = s && Object.hasOwn(mouseSaved, s.key) ? mouseSaved[s.key] : null;
     return { mode: v?.mode === 'game' || v?.mode === 'point' ? v.mode : mouseDefault.mode,
-      sens: v && Number.isFinite(v.sens) ? clampSens(v.sens) : mouseDefault.sens };
+      sens: v && Number.isFinite(v.sens) ? clampSens(v.sens) : mouseDefault.sens,
+      gain: v && Number.isFinite(v.gain) ? clampGain(v.gain) : 1 };
   }
   function saveMouse(s, change) {
     const next = { ...mouseFor(s), ...change };
     next.sens = clampSens(next.sens);
+    next.gain = Math.round(clampGain(next.gain) * 1000) / 1000;
     delete mouseSaved[s.key];
     mouseSaved[s.key] = next;
     const keys = Object.keys(mouseSaved);
@@ -7183,14 +7190,18 @@
   }
   const gameAllowed = (id) => Boolean(controlAllowed.get(id)?.devices.mouse && controlAllowed.get(id)?.features?.includes('mrel'));
   const gameMode = () => Boolean(controlling) && gameAllowed(controlling) && mouseFor(streams.get(controlling)).mode === 'game';
+  // O app de lá manda a posição do mouse dele: por movimento, o mouse é desenhado aqui.
+  const pointerAllowed = (id) => gameAllowed(id) && Boolean(controlAllowed.get(id)?.features?.includes('cursor'));
+  const relativeMouse = (s) => pointerAllowed(s.id) && mouseFor(s).mode === 'game';
   const unlockMouse = () => { if (document.pointerLockElement) document.exitPointerLock?.(); };
   function setMouseMode(s, mode) {
     saveMouse(s, { mode: mode === 'game' ? 'game' : 'point' });
     if (controlling === s.id) {
       if (!gameMode()) unlockMouse();
-      // Por coordenada, o app de lá esconde o mouse dele e manda o formato de novo.
+      // O app de lá manda o formato do mouse de novo (e a posição, por movimento).
       remoteCursors.delete(s.id); applyRemoteCursor(s);
-      sendControlMode(s.id, oneMouse(s));
+      s.resetPointer?.();
+      sendControlMode(s.id, oneMouse(s), relativeMouse(s));
     }
     renderControlButton(s);
   }
@@ -7257,13 +7268,15 @@
     if (controlling) controlTransport.stop(controlling);
   }
 
-  // Um mouse só, por coordenada: avisa quem transmite (o app dela esconde o mouse de lá da
-  // captura) e o seu mouse em cima da transmissão fica com o formato do de lá. Por
-  // movimento, o seu mouse fica preso e escondido: o de lá continua aparecendo no vídeo.
-  function sendControlMode(stream, on) {
-    if (controlAllowed.get(stream)?.devices.mouse) socket.emit('control:mode', { stream, on });
+  // Um mouse só: avisa quem transmite (o app dela esconde o mouse de lá da captura). Por
+  // coordenada, o seu mouse em cima da transmissão fica com o formato do de lá. Por
+  // movimento (relative), o seu fica preso e o app de lá manda a posição do dele, que é
+  // desenhado aqui sem o atraso do vídeo; com app de lá sem isso, o mouse de lá continua
+  // aparecendo no vídeo.
+  function sendControlMode(stream, on, relative = false) {
+    if (controlAllowed.get(stream)?.devices.mouse) socket.emit('control:mode', { stream, on, relative: Boolean(on && relative) });
   }
-  const oneMouse = (s) => !(gameAllowed(s.id) && mouseFor(s).mode === 'game');
+  const oneMouse = (s) => !(gameAllowed(s.id) && mouseFor(s).mode === 'game') || pointerAllowed(s.id);
   const remoteCursors = new Map(); // transmissão -> formato do mouse de lá (cursor do CSS)
   const CSS_CURSORS = new Set(['default', 'text', 'wait', 'crosshair', 'nwse-resize', 'nesw-resize', 'ew-resize', 'ns-resize', 'move', 'not-allowed', 'pointer', 'progress', 'help', 'none']);
   // O programa de lá esconder o mouse dele não esconde o seu: por coordenada, você precisa
@@ -7277,7 +7290,7 @@
     if (!msg || !controlAllowed.has(msg.stream) || !CSS_CURSORS.has(msg.shape)) return;
     remoteCursors.set(msg.stream, msg.shape);
     const s = streams.get(msg.stream);
-    if (s) applyRemoteCursor(s);
+    if (s) { applyRemoteCursor(s); s.redrawPointer?.(); }
   });
 
   function stopControlling() {
@@ -7302,7 +7315,8 @@
     if (!controlAllowed.has(s.id)) return;
     controlling = s.id;
     hudHidden = false;
-    sendControlMode(s.id, oneMouse(s));
+    s.resetPointer?.();
+    sendControlMode(s.id, oneMouse(s), relativeMouse(s));
     applyRemoteCursor(s);
     renderControlButton(s);
   }
@@ -7374,8 +7388,76 @@
     const locked = () => document.pointerLockElement === media;
     s.controlPointerReset = () => { moves.clear(); rels.flush(); };
     let lockTip = stored('wss.mouseLockTip') === '1';
-    // Um pedido para prender: vale a promessa (Chromium) ou os eventos (Firefox).
+    // Por movimento, com o app de lá mandando a posição: o seu mouse desenhado aqui, onde o
+    // de lá está mais o que você mexeu e ainda não voltou confirmado (vezes o ganho, a
+    // velocidade do mouse de lá). Cada posição que chega corrige o desenho e o ganho.
+    const pointer = { report: null, gain: null, node: null, set: '', x: null, y: null };
+    function drawPointer() {
+      const r = pointer.report;
+      if (!myCursor.image && me) buildMyCursor();
+      const img = myCursor.image;
+      const show = Boolean(me && r && !r.out && img && locked() && active() && relativeMouse(s) && remoteCursors.get(s.id) !== 'none');
+      if (!show) {
+        if (pointer.node) pointer.node.hidden = true;
+        pointer.x = pointer.y = null;
+        return;
+      }
+      const w = Math.max(1, r.w - 1), h = Math.max(1, r.h - 1);
+      let px = r.x * w, py = r.y * h;
+      if (r.rx !== undefined) {
+        const gain = pointer.gain ?? mouseFor(s).gain;
+        px += (Math.round(rel.x) - r.rx) * gain;
+        py += (Math.round(rel.y) - r.ry) * gain;
+      }
+      px = Math.min(w, Math.max(0, px)); py = Math.min(h, Math.max(0, py));
+      const vr = video.getBoundingClientRect(), mr = media.getBoundingClientRect();
+      const box = contentBox(video, vr.width, vr.height);
+      const x = vr.left - mr.left + box.left + (px / w) * box.width;
+      const y = vr.top - mr.top + box.top + (py / h) * box.height;
+      if (!pointer.node) {
+        pointer.node = el('div', 'lock-pointer');
+        media.append(pointer.node);
+      }
+      const node = pointer.node;
+      if (pointer.set !== img.set) {
+        pointer.set = img.set;
+        node.style.backgroundImage = img.set;
+        node.style.width = `${img.w}px`;
+        node.style.height = `${img.h}px`;
+      }
+      node.style.transform = `translate(${x - img.hotX}px, ${y - img.hotY}px)`;
+      node.hidden = false;
+      if (pointer.x !== x || pointer.y !== y) Fx.trail(media, s, x, y, myFull, markFill(toneOf(me.name)), 'px');
+      pointer.x = x; pointer.y = y;
+    }
+    s.redrawPointer = drawPointer;
+    // Começou a controlar ou trocou o modo: a posição de antes não vale mais.
+    s.resetPointer = () => { pointer.report = null; pointer.gain = null; drawPointer(); };
+    s.remotePointer = (p) => {
+      if (!active()) return;
+      const prev = pointer.report;
+      pointer.report = p;
+      // Ganho: quanto o mouse de lá andou entre duas posições, pelo movimento mandado. Na
+      // borda (o mouse parou nela) ou com o mouse de lá escondido, a conta não vale.
+      const edge = (v) => v <= 0.001 || v >= 0.999;
+      if (prev && !prev.out && !p.out && prev.rx !== undefined && p.rx !== undefined && prev.w === p.w && prev.h === p.h
+        && remoteCursors.get(s.id) !== 'none' && !edge(p.x) && !edge(p.y) && !edge(prev.x) && !edge(prev.y)) {
+        const sent = Math.hypot(p.rx - prev.rx, p.ry - prev.ry);
+        if (sent >= 6) {
+          const g = Math.hypot((p.x - prev.x) * (p.w - 1), (p.y - prev.y) * (p.h - 1)) / sent;
+          const gain = pointer.gain ?? mouseFor(s).gain;
+          if (g >= 0.05 && g <= 20) pointer.gain = clampGain(gain + (g - gain) * 0.3);
+        }
+      }
+      drawPointer();
+    };
+    // Um pedido para prender: vale a promessa (Chromium) ou, sem ela, os eventos (Firefox).
+    // Com promessa, os eventos ficam de fora: o erro de um pedido anterior chega depois e
+    // seria contado no próximo.
     const lockOnce = (options) => new Promise((resolve) => {
+      let request;
+      try { request = options ? media.requestPointerLock(options) : media.requestPointerLock(); } catch { resolve(false); return; }
+      if (request && typeof request.then === 'function') { request.then(() => resolve(true), () => resolve(false)); return; }
       let timer = 0;
       const finish = (ok) => {
         clearTimeout(timer);
@@ -7388,9 +7470,6 @@
       document.addEventListener('pointerlockchange', change);
       document.addEventListener('pointerlockerror', fail);
       timer = setTimeout(() => finish(locked()), 1500);
-      let request;
-      try { request = options ? media.requestPointerLock(options) : media.requestPointerLock(); } catch { finish(false); return; }
-      if (request && typeof request.then === 'function') request.then(() => finish(true), () => finish(false));
     });
     async function lockMouse() {
       if (!(await lockOnce({ unadjustedMovement: true }) || await lockOnce())) {
@@ -7405,10 +7484,14 @@
         if (!active() || !gameMode()) { unlockMouse(); return; }
         s.tile.classList.add('mouse-locked');
         controlHover = true; syncKeyCapture();
+        drawPointer();
         return;
       }
       if (!s.tile.classList.contains('mouse-locked')) return;
       s.tile.classList.remove('mouse-locked');
+      drawPointer();
+      // O ganho aprendido fica para a próxima vez (cada PC de lá tem a sua velocidade).
+      if (pointer.gain != null && Math.abs(pointer.gain - mouseFor(s).gain) > 0.01) saveMouse(s, { gain: pointer.gain });
       rels.flush();
       // Soltou o mouse: nada fica apertado lá.
       for (const button of controlButtons) sendControl({ kind: 'button', button, down: false });
@@ -7434,6 +7517,7 @@
         const sens = mouseFor(s).sens;
         rel.x += (e.movementX || 0) * sens; rel.y += (e.movementY || 0) * sens;
         rels.offer({ rx: Math.round(rel.x), ry: Math.round(rel.y) });
+        drawPointer(); // na hora, sem esperar a posição voltar de lá
         return;
       }
       if (!controlHover) {
@@ -7457,6 +7541,8 @@
         const button = e.button === 1 ? 1 : e.button === 2 ? 2 : 0;
         controlButtons.add(button);
         sendControl({ kind: 'button', button, down: true });
+        // O efeito do clique no mouse desenhado (o mesmo de quando ele vai pelo ponto).
+        if (pointer.x != null && me) showClick(media, `${pointer.x}px`, `${pointer.y}px`, ['left', 'middle', 'right'][button], me.name);
         return;
       }
       try { media.setPointerCapture(e.pointerId); } catch {}

@@ -1,10 +1,12 @@
 const { permissions, kindDevice, validState } = require('../desktop/shared/gamepad');
 const { randomUUID, randomBytes } = require('node:crypto');
 const { cleanControl } = require('../public/js/signaling');
-const { cleanPacket, cleanFeedback, MAX_BYTES } = require('../desktop/shared/control-wire');
+const { cleanPacket, cleanFeedback, cleanCursor, MAX_BYTES } = require('../desktop/shared/control-wire');
 
+// O que o app de quem transmite sabe fazer além do básico: mrel (mouse por movimento) e
+// cursor (manda a posição do mouse dele para quem controla por movimento).
+const FEATURES = ['mrel', 'cursor'];
 // Formatos do mouse de quem transmite (nomes de cursor do CSS) que quem controla pode usar.
-const FEATURES = ['mrel'];
 const CURSOR_SHAPES = new Set(['default', 'text', 'wait', 'crosshair', 'nwse-resize', 'nesw-resize', 'ew-resize', 'ns-resize', 'move', 'not-allowed', 'pointer', 'progress', 'help', 'none']);
 
 // enabled(): o dono deixou o controle remoto ligado na sala (painel de administração).
@@ -114,7 +116,7 @@ function createControl({ io, users, ownsStream, allow, logEvent, now = Date.now,
       // Teclado e mouse são dispositivos únicos do PC; evitam teclas de pessoas diferentes se misturarem.
       if (others.some((g) => (devices.keyboard && g.devices.keyboard) || (devices.mouse && g.devices.mouse))) return reply({ error: 'Teclado ou mouse já está liberado para outra pessoa. Revogue antes de transferir.' });
       revoke(owner, target.id);
-      // features: o que o app de quem transmite sabe fazer (mrel: o mouse "Jogo", relativo).
+      // features: o que o app de quem transmite sabe fazer (veja FEATURES).
       const features = Array.isArray(msg.features) ? msg.features.filter((f) => FEATURES.includes(f)) : [];
       const grant = { to: target.id, stream: msg.stream, devices, session: randomUUID(), protocol: msg.protocol === 1 ? 1 : 0,
         receiverToken: randomBytes(32).toString('hex'), features };
@@ -214,6 +216,15 @@ function createControl({ io, users, ownsStream, allow, logEvent, now = Date.now,
       const packet = cleanFeedback(msg.packet, g.session);
       if (packet) io.to(msg.to).emit('control:feedback', { from: owner.id, stream: g.stream, packet });
     });
+    // Posição do mouse de quem transmite para quem controla por movimento, quando não há
+    // canal direto entre os dois. Vem do receptor do app (ou da sala de quem transmite).
+    socket.on('control:pointer', (msg) => {
+      const owner = authorizedOwner(socket, msg?.to, msg?.packet?.session), g = msg && owner?.controls?.get(msg.to);
+      if (!g || g.protocol !== 1 || !g.devices.mouse || !g.features?.includes('cursor') || g.stream !== msg.stream
+        || !allow(socket, 'control-pointer', 120, 1000)) return;
+      const packet = cleanCursor(msg.packet, g.session);
+      if (packet) io.to(msg.to).emit('control:pointer', { from: owner.id, stream: g.stream, packet });
+    });
     socket.on('control:activity', (msg) => {
       const owner = authorizedOwner(socket, msg?.from, msg?.session), g = msg && owner?.controls?.get(msg.from);
       if (!g || g.protocol !== 1 || g.session !== msg.session || g.stream !== msg.stream || !g.devices.gamepad
@@ -229,7 +240,7 @@ function createControl({ io, users, ownsStream, allow, logEvent, now = Date.now,
       for (const owner of users.values()) {
         const grant = grants(owner).get(socket.id);
         if (!grant || grant.stream !== msg.stream || !grant.devices.mouse) continue;
-        io.to(owner.id).emit('control:mode', { from: socket.id, stream: msg.stream, on: msg.on === true });
+        io.to(owner.id).emit('control:mode', { from: socket.id, stream: msg.stream, on: msg.on === true, relative: msg.on === true && msg.relative === true });
       }
     });
     // O formato do mouse de quem transmite (seta, texto, mãozinha...): vai pra quem pode

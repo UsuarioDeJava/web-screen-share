@@ -38,6 +38,7 @@
   bridge.onEvent(({type,value})=>{
     const grant=active.get(value?.from||value?.id);if(!grant)return;
     if(type==='feedback')transport?.feedback(grant.peer,value);
+    if(type==='cursor')transport?.cursor(grant.peer,value);
     if(type==='gamepad-state')socket.emit('control:receiver',{...value,from:grant.peer,stream:grant.stream,session:grant.session});
     if(type==='blocked'){transport?.revoke(grant.peer);socket.emit('control:receiver-release',{session:grant.session});active.delete(grant.peer);}
   });

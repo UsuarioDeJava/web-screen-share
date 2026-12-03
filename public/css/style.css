@@ -589,6 +589,9 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .edge-cursor { position: absolute; left: 0; top: 0; z-index: 21; pointer-events: none; background: no-repeat 0 0 / 100% 100%; will-change: transform; }
 .edge-cursor[hidden] { display: none; }
 .tile:fullscreen.is-idle .edge-cursor { visibility: hidden; }
+/* Por movimento: o seu mouse desenhado onde o de lá está, sem o atraso do vídeo. */
+.lock-pointer { position: absolute; left: 0; top: 0; z-index: 21; pointer-events: none; background: no-repeat 0 0 / 100% 100%; will-change: transform; }
+.lock-pointer[hidden] { display: none; }
 .mouse-cursor { position: absolute; z-index: 20; width: 0; height: 0; pointer-events: none; }
 .mouse-cursor.peer-cursor { z-index: 4; transition: left 70ms linear, top 70ms linear; }
 /* A setinha (o modelo, o tamanho e o lugar vêm do js/fx.js); só a filha direta, pra não
