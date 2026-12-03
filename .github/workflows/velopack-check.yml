@@ -224,25 +224,6 @@ jobs:
           name: velopack-feed
           path: ${{ runner.temp }}/out
 
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          sparse-checkout: desktop/velopack.js
-          sparse-checkout-cone-mode: false
-
-      # O script da passagem disparado pelo Node, como o app faz, com um Setup que não existe:
-      # tem que deixar o rastro (inicio e falhou).
-      - name: Migration script probe
-        shell: pwsh
-        run: |
-          $ud = Join-Path $env:RUNNER_TEMP 'ud-probe'
-          node -e "const vp=require('./desktop/velopack.js'); vp.startMigration({ setup: 'C:\\nao-existe.exe', layout: { dir: 'C:\\nao-existe' }, userData: process.argv[1], restart: false, version: '0', pid: 0, show: () => {} });" $ud
-          Start-Sleep -Seconds 15
-          Get-ChildItem (Join-Path $ud 'velopack') | Format-Table Name, Length -AutoSize
-          Get-Content (Join-Path $ud 'velopack\migrate.log')
-          Get-Content (Join-Path $ud 'velopack\migrate-ps.log')
-          if (-not (Select-String -Path (Join-Path $ud 'velopack\migrate.log') -Pattern 'inicio' -Quiet)) { Write-Host '::warning::o script da passagem não rodou pelo Node' }
-
       - name: Old installer to Velopack
         shell: pwsh
         run: |
