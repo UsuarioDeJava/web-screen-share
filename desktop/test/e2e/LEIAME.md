@@ -118,6 +118,8 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
 - `mouse-game-test.js` e `app-mouse-move-test.js`: o botão do mouse em cada transmissão
   (coordenada ou movimento, guardado por transmissão) e o mouse preso, com quem controla no
   navegador e no app.
+- `fx-voice-preview-test.js`: cada reação à voz na prévia das Configurações (navegador): a
+  fala de mentira roda e a ponta do mouse fica no lugar (só Pular sobe); fotos de cada uma.
 - `host-auto-cross-test.js`: o app dos dois lados; o botão começa no automático, encostar e
   segurar na borda passa o mouse para o monitor vizinho (WSS_FAKE_DISPLAYS) com a camada junto
   e o mouse de quem controla no mesmo lugar da imagem, um jogo prendendo o mouse

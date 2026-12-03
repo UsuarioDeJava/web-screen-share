@@ -88,8 +88,9 @@ async function until(fn, ms = 8000) {
   const saveTo = path.join(userData, 'molde-salvo.png');
   await app.evaluate(({ dialog }, file) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: file }); }, saveTo);
   await panel.click('#frame-template');
-  check(await until(() => fs.existsSync(saveTo)), 'Baixar molde: o app salva o arquivo');
   const molde = fs.readFileSync(path.join(ROOT, 'shared', 'frames', 'molde.png'));
+  // Espera o arquivo inteiro (aparecer não quer dizer que terminou de gravar).
+  check(await until(() => fs.existsSync(saveTo) && fs.statSync(saveTo).size === molde.length), 'Baixar molde: o app salva o arquivo');
   check(fs.existsSync(saveTo) && Buffer.compare(fs.readFileSync(saveTo), molde) === 0 && molde.readUInt32BE(16) === 500 && molde.readUInt32BE(20) === 500, 'igual ao molde, 500 × 500');
 
   // Imagem própria.
