@@ -134,8 +134,9 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   festivas aparece nas Configurações; passada a data, volta a moldura de antes; no dia 31, a
   contagem e, à meia-noite de Brasília, "Feliz 2027!" com fogos.
 - `game-overlay-test.js` (com `with-wm.sh`): com o monitor das marcações do OBS em Desligado, a
-  captura nativa de jogo abre a camada de marcações e o mouse de quem assiste chega nela; o
-  monitor do OBS guardado com outro id (o Windows renumera as telas) é achado pelo nome e
+  captura nativa de jogo abre a camada de marcações e o mouse de quem assiste chega nela; a
+  camada cobre só a janela (de mentira: WSS_FAKE_WINDOW_RECT_FILE) e vai junto quando ela
+  muda de lugar e de tamanho, some com ela minimizada e volta; o monitor do OBS guardado com outro id (o Windows renumera as telas) é achado pelo nome e
   pelo lugar.
 - No Windows de verdade, a atualização pelo Velopack é testada no CI (velopack-check.yml):
   instalar pelo Setup, atualizar pela janela de início e ao fechar, e a passagem do

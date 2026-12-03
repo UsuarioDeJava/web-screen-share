@@ -1,6 +1,8 @@
 // Marcações em cima do jogo e o monitor das marcações do OBS.
 // 1. Com o monitor do OBS em "Desligado", a captura nativa de jogo abre a camada de marcações
-//    mesmo assim (no monitor do jogo) e o mouse do Bruno chega nela.
+//    mesmo assim e o mouse do Bruno chega nela. A camada cobre só a janela do jogo (de
+//    mentira: WSS_FAKE_WINDOW_RECT_FILE) e vai junto quando ela muda de lugar ou de tamanho;
+//    minimizada, some, e volta com ela.
 // 2. O monitor do OBS guardado com outro id (o Windows renumera as telas entre aberturas) é
 //    achado pelo nome e pelo lugar, e a configuração fica com o id novo.
 const { _electron: electron, chromium } = require('./playwright.cjs');
@@ -11,9 +13,12 @@ let failures = 0;
 const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); if (!ok) failures += 1; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const RECT_FILE = path.join(os.tmpdir(), `wss-window-${process.pid}.json`);
+const setWindow = (value) => fs.writeFileSync(RECT_FILE, JSON.stringify(value));
+
 async function launch(userData, login = true) {
   const app = await electron.launch({ executablePath: `${ROOT}/node_modules/electron/dist/electron`, args: ['--no-sandbox', ROOT],
-    env: { ...process.env, WSS_USER_DATA: userData, WSS_SERVER: 'http://localhost:3002', WSS_FORCE_OVERLAY: '1', WSS_FAKE_WINDOW_AUDIO: '1',
+    env: { ...process.env, WSS_USER_DATA: userData, WSS_FAKE_WINDOW_RECT_FILE: RECT_FILE, WSS_SERVER: 'http://localhost:3002', WSS_FORCE_OVERLAY: '1', WSS_FAKE_WINDOW_AUDIO: '1',
       WSS_FAKE_GAME_CAPTURE: `${ROOT}/test/helpers/fake-game-worker.cjs`, WSS_FAKE_GAME_H264: H264, WSS_FAKE_GAMES: 'Jogo de teste' } });
   const win = await app.firstWindow();
   await win.waitForSelector('#login-form', { timeout: 20000 });
@@ -27,6 +32,7 @@ async function launch(userData, login = true) {
   // A "janela do jogo" (um Chromium com janela, no mesmo Xvfb).
   const other = await chromium.launch({ headless: false, args: ['--no-proxy-server'] });
   await (await other.newPage()).setContent('<title>Jogo de teste</title><body style="background:#36a">jogo</body>');
+  setWindow({ x: 200, y: 150, width: 800, height: 600, foreground: true });
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-go-'));
   const configFile = path.join(userData, 'config.json');
   fs.writeFileSync(configFile, JSON.stringify({ server: 'http://localhost:3002', desktop: {}, obsDisplay: 'off' }));
@@ -57,6 +63,23 @@ async function launch(userData, login = true) {
   await sleep(600);
   const cursors = overlay ? await overlay.evaluate(() => document.querySelectorAll('.cursor').length) : 0;
   check(cursors === 1, `o mouse do Bruno aparece em cima do jogo (${cursors})`);
+  const bounds = () => app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('overlay.html'));
+    return w ? { ...w.getBounds(), visible: w.isVisible() } : null;
+  });
+  const same = (b, r) => b && b.x === r.x && b.y === r.y && b.width === r.width && b.height === r.height;
+  let b = await bounds();
+  check(same(b, { x: 200, y: 150, width: 800, height: 600 }) && b.visible, `a camada cobre só a janela do jogo ${JSON.stringify(b)}`);
+  setWindow({ x: 400, y: 100, width: 1024, height: 700, foreground: true });
+  await sleep(500);
+  b = await bounds();
+  check(same(b, { x: 400, y: 100, width: 1024, height: 700 }), `a janela mudou de lugar e de tamanho: a camada vai junto ${JSON.stringify(b)}`);
+  setWindow({ x: 400, y: 100, width: 1024, height: 700, minimized: true });
+  await sleep(500);
+  check((await bounds())?.visible === false, 'a janela minimizada: a camada some');
+  setWindow({ x: 400, y: 100, width: 1024, height: 700, foreground: false });
+  await sleep(500);
+  check((await bounds())?.visible === true, 'a janela de volta: a camada também');
   check(JSON.parse(fs.readFileSync(configFile, 'utf8')).obsDisplay === 'off', 'o monitor do OBS continua Desligado');
   await win.click('#btn-share').catch(() => {});
   await app.close();
