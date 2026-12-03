@@ -102,7 +102,8 @@ sealed class InstallSplash : Form
             var measure = new Thread(Measure) { IsBackground = true };
             measure.Start();
         }
-        try { if (parentId > 0) parent = Process.GetProcessById(parentId); } catch { parent = null; }
+        // O handle aberto já: sem ele, o código de saída não fica legível depois que o processo termina.
+        try { if (parentId > 0) { parent = Process.GetProcessById(parentId); var handle = parent.Handle; } } catch { parent = null; }
         if (parent == null) closeAt = 1.5; // sem instalador pra acompanhar
         timer.Interval = 16;
         timer.Tick += (sender, e) => Tick();

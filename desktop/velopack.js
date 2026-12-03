@@ -104,8 +104,18 @@ function runVelopackHooks({ argv = process.argv, env = process.env, platform = p
 // Antes de abrir qualquer janela. Devolve true quando o app tem que fechar já: o Velopack
 // está trocando a versão (fechou e abriu de novo em seguida) ou há uma versão baixada e
 // ainda não aplicada (aplica agora e abre de novo).
-function applyAtStartup({ version, load = () => require('velopack'), layout = velopackLayout(), show = showInstallWindow, now = Date.now } = {}) {
+function applyAtStartup({ version: appVersion, load = () => require('velopack'), layout = velopackLayout(), show = showInstallWindow, now = Date.now } = {}) {
   if (!layout) return false;
+  // A versão instalada pelo Velopack (a do app é a mesma, mas quem troca a pasta é ele).
+  let manager = null;
+  let version = appVersion;
+  try {
+    const { UpdateManager, FileSource } = load();
+    manager = new UpdateManager(new FileSource(layout.packages));
+    version = manager.getCurrentVersion() || appVersion;
+  } catch (err) {
+    console.error('Velopack ao abrir:', err && err.message);
+  }
   const markerFile = path.join(layout.root, MARKER);
   let marker = null;
   try { marker = JSON.parse(fs.readFileSync(markerFile, 'utf8')); } catch {}
@@ -116,10 +126,8 @@ function applyAtStartup({ version, load = () => require('velopack'), layout = ve
       return true;
     }
   }
-  if (restartedByUpdate) return false; // acabou de aplicar (ou falhou): abre
+  if (restartedByUpdate || !manager) return false; // acabou de aplicar (ou falhou): abre
   try {
-    const { UpdateManager, FileSource } = load();
-    const manager = new UpdateManager(new FileSource(layout.packages));
     const pending = manager.getUpdatePendingRestart();
     if (!pending || !isNewer(pending.Version, version)) return false;
     show(['--update', pending.Version, layout.root, dirSizeKb(layout.current)]);
@@ -240,7 +248,7 @@ function createVelopackUpdater({ app, feed = FEED, layout = velopackLayout(), lo
 // apontam para a antiga (o app fixado na barra de tarefas, por exemplo).
 const MIGRATE_SCRIPT = String.raw`param([int]$AppPid, [string]$Setup, [string]$OldDir, [string]$NewExe, [int]$Restart, [string]$Log)
 $ErrorActionPreference = 'Stop'
-function Note($m) { try { Add-Content -LiteralPath $Log -Value ((Get-Date).ToString('s') + ' ' + $m) } catch {} }
+function Note($m) { try { [System.IO.File]::AppendAllText($Log, [DateTime]::Now.ToString('s') + ' ' + $m + [Environment]::NewLine) } catch {} }
 $old = Join-Path $OldDir 'Web Screen Share.exe'
 Note ('inicio, app ' + $AppPid + ', reabrir ' + $Restart)
 try {
@@ -318,9 +326,16 @@ function startMigration({ setup, layout, userData, restart, pid = process.pid, s
   fs.writeFileSync(script, MIGRATE_SCRIPT);
   const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   note(userData, `passagem para o Velopack (${version}), reabrir: ${restart ? 'sim' : 'não'}`);
-  const child = run(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script,
+  // Sem o PSModulePath do PowerShell 7 (se o app foi aberto por ele): o 5 acha os próprios
+  // comandos. O que o PowerShell escrever vai para migrate-ps.log.
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
+  let output = 'ignore';
+  try { output = fs.openSync(path.join(state.dir, 'migrate-ps.log'), 'a'); } catch {}
+  const child = run(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script,
     '-AppPid', String(pid), '-Setup', setup, '-OldDir', layout.dir, '-NewExe', target.exe, '-Restart', restart ? '1' : '0',
-    '-Log', path.join(state.dir, 'migrate.log')], { detached: true, stdio: 'ignore', windowsHide: true, cwd: temp });
+    '-Log', path.join(state.dir, 'migrate.log')], { detached: true, stdio: ['ignore', output, output], windowsHide: true, cwd: temp, env });
+  if (typeof output === 'number') { try { fs.closeSync(output); } catch {} }
   child.unref();
   if (restart && child.pid) show([version, child.pid, target.current, dirSizeKb(layout.dir)]);
   return child;

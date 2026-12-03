@@ -9,8 +9,8 @@ const Module = require('node:module');
 const { EventEmitter } = require('node:events');
 const vp = require('../velopack');
 
-function fakeVelopack({ latest = null, pending = null } = {}) {
-  const calls = { latest, pending, applied: [], downloads: 0, sources: [], failDownload: false };
+function fakeVelopack({ latest = null, pending = null, current = '4.2.0' } = {}) {
+  const calls = { latest, pending, current, applied: [], downloads: 0, sources: [], failDownload: false };
   class FileSource { constructor(p) { this.path = p; } }
   class HttpSource { constructor(url, options) { this.url = url; this.options = options; } }
   class UpdateManager {
@@ -24,6 +24,7 @@ function fakeVelopack({ latest = null, pending = null } = {}) {
       if (calls.failDownload) throw new Error('caiu');
     }
     getUpdatePendingRestart() { return calls.pending; }
+    getCurrentVersion() { return calls.current; }
     waitExitThenApplyUpdate(asset, silent, restart) { calls.applied.push([asset.Version, silent, restart]); }
   }
   const VelopackApp = { build: () => ({ setAutoApplyOnStartup(v) { calls.autoApply = v; return this; }, run() { calls.ran = true; } }) };
@@ -167,7 +168,8 @@ test('ao abrir: fechou e abriu enquanto o Velopack troca a versão, espera e abr
   fs.writeFileSync(marker, JSON.stringify({ version: '4.2.1', at: 1000 }));
   assert.equal(vp.applyAtStartup({ version: '4.2.0', layout, load: () => fake.module, show: () => assert.fail('marca velha'), now: () => 1000 + 10 * 60000 }), false);
   fs.writeFileSync(marker, JSON.stringify({ version: '4.2.1', at: 1000 }));
-  assert.equal(vp.applyAtStartup({ version: '4.2.1', layout, load: () => fake.module, show: () => assert.fail('já é a nova'), now: () => 2000 }), false);
+  const applied = fakeVelopack({ current: '4.2.1' });
+  assert.equal(vp.applyAtStartup({ version: '4.2.0', layout, load: () => applied.module, show: () => assert.fail('já é a nova'), now: () => 2000 }), false, 'vale a versão que o Velopack instalou');
   assert.equal(fs.existsSync(marker), false);
 });
 
