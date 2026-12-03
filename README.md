@@ -930,7 +930,11 @@ que o navegador não faz:
 - **Aviso de versão nova**: o app procura atualização ao abrir, a cada 15 minutos e ao
   voltar pra ele. Na versão instalada (Setup), com **Atualizações automáticas** ligado
   (Configurações > Aplicativo, vem ligado), ele baixa sozinho e o aviso no topo da sala
-  aparece já pronto: **Reiniciar** aplica na hora; se fechar o app, aplica ao fechar.
+  aparece já pronto: **Reiniciar** fecha e abre o app já atualizado, em segundos; se
+  fechar o app, aplica ao fechar e ele abre atualizado na próxima vez. Desde a 4.2, no
+  Windows, quem atualiza é o [Velopack](https://velopack.io): o app fica em
+  `%LocalAppData%\WebScreenShare` e as versões seguintes baixam só o que mudou. As
+  instalações anteriores passam para ele sozinhas, com os dados e os atalhos.
   Desligado, o aviso tem **Atualizar**, que baixa, instala e abre o app de novo. Na
   versão portátil, o aviso traz o link pra baixar a nova. **Depois** esconde o aviso até
   o app abrir de novo (fica o link no rodapé da lista). Pra procurar na hora:
