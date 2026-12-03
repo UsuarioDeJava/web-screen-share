@@ -1,7 +1,8 @@
 // Mouse por movimento com o app de quem transmite recebendo o controle de verdade: a Ana
 // transmite pelo app (captura nativa, com a camada) e libera mouse e teclado; o Bruno, no
 // navegador, controla por movimento. O mouse da Ana tem que andar, sem pausa por engano e
-// sem o controle cair; e, de volta para coordenada, o mouse do Bruno continua visível.
+// sem o controle cair; o do Bruno é desenhado na sala onde o da Ana está, sem esperar o
+// vídeo (nem a posição voltar de lá); de volta para coordenada, continua visível.
 // Precisa do xdotool (no Linux é ele que mexe no mouse) e de dois displays: o app no
 // DISPLAY e o navegador do Bruno em WSS_VIEWER_DISPLAY (senão o mouse preso do Bruno e o
 // xdotool brigam pelo mesmo ponteiro).
@@ -83,7 +84,7 @@ const pointer = () => {
   await tile.locator('.mouse-btn').click();
   check(await tile.evaluate((n) => n.querySelector('.mouse-btn').getAttribute('aria-label')) === 'Mouse por movimento', 'o Bruno escolhe mouse por movimento');
   await sleep(400);
-  check(!(await oneMouse()), 'por movimento, o mouse da Ana volta para a captura (o do Bruno fica preso)');
+  check(await oneMouse(), 'por movimento, o mouse da Ana continua fora da captura');
 
   // Prende e mexe: o mouse da Ana anda.
   const box = await tile.locator('.tile-media').boundingBox();
@@ -97,6 +98,33 @@ const pointer = () => {
   await sleep(600);
   const moved = pointer();
   check(moved.x - start.x >= 100 && moved.y - start.y >= 50, `o mouse da Ana anda para a direita e para baixo (${start.x},${start.y} → ${moved.x},${moved.y})`);
+  // O mouse do Bruno desenhado na sala: onde está e quantos pixels da tela por pixel de lá.
+  const drawnAt = () => tile.evaluate((n) => {
+    const node = n.querySelector('.lock-pointer');
+    const m = node && !node.hidden && /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(node.style.transform);
+    const v = n.querySelector('video'), r = v.getBoundingClientRect();
+    const scale = Math.min(r.width / (v.videoWidth || 16), r.height / (v.videoHeight || 9));
+    return m ? { x: Number(m[1]), y: Number(m[2]), perPixel: ((v.videoWidth || 16) * scale) / 1919 } : null;
+  });
+  const drawn1 = await drawnAt(), hostA = pointer();
+  check(Boolean(drawn1), 'preso, o mouse do Bruno é desenhado em cima da transmissão');
+  // Mais 100 × 50: o desenho anda o mesmo que o mouse da Ana, na escala do vídeo.
+  for (let i = 1; i <= 10; i++) { await bruno.mouse.move(cx + 160 + i * 10, cy + 80 + i * 5); await sleep(16); }
+  await sleep(600);
+  const drawn2 = await drawnAt(), hostB = pointer();
+  const expectX = (hostB.x - hostA.x) * (drawn2?.perPixel || 0), expectY = (hostB.y - hostA.y) * (drawn2?.perPixel || 0);
+  check(drawn2 && Math.abs(drawn2.x - drawn1.x - expectX) <= 3 && Math.abs(drawn2.y - drawn1.y - expectY) <= 3,
+    `o desenho fica onde o mouse da Ana está (${drawn2 && (drawn2.x - drawn1.x).toFixed(1)} × ${expectX.toFixed(1)}, ${drawn2 && (drawn2.y - drawn1.y).toFixed(1)} × ${expectY.toFixed(1)})`);
+  // Com o app da Ana travado, o desenho já acompanha o mouse do Bruno: não espera a volta.
+  const stall = app.evaluate(() => { const end = Date.now() + 700; while (Date.now() < end) { /* travado */ } });
+  await sleep(60);
+  const frozenHost = pointer();
+  for (let i = 1; i <= 10; i++) { await bruno.mouse.move(cx + 260 - i * 10, cy + 130); await sleep(16); }
+  const duringDrawn = await drawnAt(), duringHost = pointer();
+  await stall;
+  check(duringHost.x === frozenHost.x && duringDrawn && drawn2.x - duringDrawn.x >= 0.5 * 100 * drawn2.perPixel,
+    `com o app da Ana travado, o desenho já anda ${duringDrawn && (drawn2.x - duringDrawn.x).toFixed(1)} px (o mouse de lá parado)`);
+  await sleep(800);
   // Movimento contínuo por 3 s: nada de pausa por engano nem de controle revogado.
   let pausedSeen = false;
   const t0 = Date.now();
@@ -144,6 +172,7 @@ const pointer = () => {
   // Esc solta; de volta para coordenada, o mouse do Bruno aparece e manda a posição.
   await bruno.keyboard.press('Escape'); await sleep(500);
   check(!(await bruno.evaluate(() => Boolean(document.pointerLockElement))), 'Esc solta o mouse do Bruno');
+  check(!(await drawnAt()), 'solto, o desenho some');
   await tile.locator('.tile-media').hover();
   await tile.locator('.mouse-btn').click();
   check(await tile.evaluate((n) => n.querySelector('.mouse-btn').getAttribute('aria-label')) === 'Mouse por coordenada', 'de volta para coordenada');
