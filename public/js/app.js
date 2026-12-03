@@ -6877,7 +6877,7 @@
     $('sharing-allowed').textContent = `${counts.allowed} / ${sharingState.options.maxGamepads}`;
     if (!sharingDialog.open) return;
     const problem = !canGrantControl() ? 'Liberar dispositivos exige o app no Windows com as marcações ativadas.'
-      : !myControlStream() ? 'Transmita a tela inteira para liberar dispositivos.' : '';
+      : !myControlStream() ? 'Transmita a tela ou uma janela para liberar dispositivos.' : '';
     $('sharing-note').textContent = problem || (sharingState.options.gamepadPaused ? 'Gamepads pausados. As permissões foram mantidas.' : '');
     $('sharing-physical').textContent = counts.physical === 1 ? '1 controle físico conectado.' : `${counts.physical} controles físicos conectados.`;
     if (!sharingOptionsDirty) {
@@ -6976,8 +6976,8 @@
     if (grant) socket.emit('control:receiver', { from: state.id, stream: grant.stream, connected: state.connected === true, failed: state.failed === true });
   });
 
-  // A sua transmissão que dá pra controlar: a tela inteira pelo app, ou o OBS com a
-  // camada ligada (é ela que sabe em qual monitor cada ponto cai).
+  // A sua transmissão que dá pra controlar: a tela ou uma janela pelo app, ou o OBS com a
+  // camada ligada (é ela que sabe onde cada ponto cai).
   function myControlStream() {
     if (desktopOverlay && localStream && me) return me.id;
     // Captura nativa: a transmissão sai pelo repasse (como a do OBS), com a camada na tela.
@@ -7004,7 +7004,7 @@
     let problem = '';
     if (typeof desktop.caps !== 'function') problem = 'Atualize o app para usar o controle remoto.';
     else if (!canGrantControl()) problem = 'O controle remoto exige o app no Windows.';
-    else if (!stream) problem = 'Transmita a tela inteira para liberar o controle.';
+    else if (!stream) problem = 'Transmita a tela ou uma janela para liberar o controle.';
     note.hidden = !problem;
     note.textContent = problem || (desktopCaps?.gamepad?.available ? 'Até quatro gamepads. Teclado e mouse: uma pessoa por vez.' : desktopCaps?.gamepad?.reason || 'Atualize o app para receber gamepads.');
     note.hidden = false;
@@ -7783,7 +7783,7 @@
       const photo = profileAvatars.get(me.name) || null;
       const photoColors = await window.WssColor.loadPalette(photo);
       const problem = !desktopCaps?.control ? 'O controle remoto está indisponível ou as marcações estão desligadas.'
-        : !myControlStream() ? 'Transmita a tela inteira para permitir controle remoto.' : '';
+        : !myControlStream() ? 'Transmita a tela ou uma janela para permitir controle remoto.' : '';
       return { available: true, name: me.name, photo: photo ? new URL(photo, location.href).href : null, photoColors, color: myColor, legacyHue: myHue, style: absoluteStyle(myFull), styleImages: true,
         look: myLookSettings, festiveFrame: window.WssFestiveRoom?.activeFrame() || null, nickColor: nameFill(toneOf(me.name), '75% 72%'), frameImages: true, frameImage: myImages.frame ? new URL(myImages.frame, location.href).href : null, autoFill: `hsl(${autoHue(me.name)} 45% 42%)`, markColor: markFill(toneOf(me.name)), recent: recentColors(),
         // shareCursor: o padrão das transmissões (o seu mouse agora liga em cada uma).

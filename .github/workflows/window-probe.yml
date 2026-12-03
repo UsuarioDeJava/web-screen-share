@@ -1,0 +1,63 @@
+name: Window probe
+
+# Temporário: desktop/window-rect.js no Windows, com duas janelas de verdade.
+on:
+  push:
+    branches:
+      - 'claude/**'
+    paths:
+      - desktop/window-rect.js
+      - .github/workflows/window-probe.yml
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: desktop/window-rect.js
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Probe
+        shell: pwsh
+        run: |
+          $mods = Join-Path $env:RUNNER_TEMP 'mods'
+          New-Item -ItemType Directory -Force $mods | Out-Null
+          Push-Location $mods; npm init -y | Out-Null; npm i koffi@3.3.6 --silent; Pop-Location
+          foreach ($t in 'Alvo', 'Camada') {
+            Start-Process powershell -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object System.Windows.Forms.Form; `$f.Text = '$t'; `$f.StartPosition = 'Manual'; `$f.Left = 300; `$f.Top = 200; `$f.Width = 800; `$f.Height = 600; [System.Windows.Forms.Application]::Run(`$f)"
+          }
+          Start-Sleep -Seconds 6
+          $alvo = (Get-Process | Where-Object { $_.MainWindowTitle -eq 'Alvo' }).MainWindowHandle
+          $camada = (Get-Process | Where-Object { $_.MainWindowTitle -eq 'Camada' }).MainWindowHandle
+          "alvo $alvo camada $camada"
+          $env:NODE_PATH = Join-Path $mods 'node_modules'
+          node -e "
+          const wr = require('./desktop/window-rect.js');
+          const koffi = require('koffi');
+          const user32 = koffi.load('user32.dll');
+          const GetWindow = user32.func('__stdcall', 'GetWindow', 'uintptr', ['uintptr', 'uint32']);
+          const GetWindowLongW = user32.func('__stdcall', 'GetWindowLongW', 'int32', ['uintptr', 'int32']);
+          const SetForegroundWindow = user32.func('__stdcall', 'SetForegroundWindow', 'bool', ['uintptr']);
+          const alvo = Number(process.argv[1]), camada = Number(process.argv[2]);
+          const check = (ok, label) => { console.log((ok ? 'OK   ' : 'FAIL ') + label); if (!ok) process.exitCode = 1; };
+          const frame = wr.windowRect(alvo, 'frame'), client = wr.windowRect(alvo, 'client');
+          console.log('frame', JSON.stringify(frame), 'client', JSON.stringify(client), 'state', JSON.stringify(wr.windowState(alvo)));
+          check(frame && frame.width > 700 && frame.width <= 800 && frame.x >= 300, 'frame da janela pela DWM');
+          check(client && client.width < frame.width && client.y > frame.y, 'conteúdo, sem a barra de título');
+          check(wr.windowState(12345).exists === false, 'janela que não existe');
+          SetForegroundWindow(alvo);
+          wr.keepAbove(camada, alvo, false);
+          check(Number(GetWindow(alvo, 3)) === camada, 'logo acima da janela, sem ficar por cima de tudo');
+          check((GetWindowLongW(camada, -20) & 8) === 0, 'não está por cima de tudo');
+          wr.keepAbove(camada, alvo, true);
+          check((GetWindowLongW(camada, -20) & 8) !== 0, 'com a janela na frente: por cima de tudo');
+          wr.keepAbove(camada, alvo, false);
+          check((GetWindowLongW(camada, -20) & 8) === 0 && Number(GetWindow(alvo, 3)) === camada, 'saiu da frente: volta para logo acima dela');
+          " $alvo $camada

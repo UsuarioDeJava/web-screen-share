@@ -38,7 +38,7 @@ const { createKeyHook } = require('./keyhook');
 const { createBorderlessFullscreen } = require('./borderless-fullscreen');
 const { resolveCaptureDisplay, findSelectedDisplay, snapshotInputDisplay, displayMemory, findSavedDisplay } = require('./capture-display');
 const { crossTarget } = require('./shared/display-cross');
-const { hwndOf, windowRect } = require('./window-rect');
+const { hwndOf, windowRect, windowState, keepAbove, nativeHandle } = require('./window-rect');
 const { createVirtualDisplay, RESOLUTIONS: VD_RESOLUTIONS, RATES: VD_RATES, DEFAULT_MODE: VD_DEFAULT, cleanMode: cleanVirtualMode } = require('./virtual-display');
 const { normalizePreferences, startupPreferences } = require('./preferences');
 const { createActivityLog } = require('./activity-log');
@@ -1044,18 +1044,55 @@ ipcMain.on('picker:cancel', (event) => {
 
 // ---------- camada por cima da tela transmitida ----------
 
-// Tela escolhida no seletor do app. Janela pela captura do navegador: nenhuma (não dá para
-// saber onde cada ponto cai). Janela ou jogo pela captura nativa: o monitor onde a janela
-// está (sem saber, o principal), como era pela camada do OBS, mas sem depender do monitor
-// das marcações do OBS.
+// Tela escolhida no seletor do app; numa janela (pela captura do navegador ou pela nativa, ou
+// um jogo), o monitor onde ela está: a camada fica só em cima da janela (windowArea).
 function shareDisplay() {
   if (!picked) return null;
   if (picked.kind === 'screen') return findSelectedDisplay(picked.displayId, allDisplays());
-  if (picked.kind !== 'window' || !picked.hwnd || !gameCapture.active()) return null;
-  const rect = windowRect(picked.hwnd);
-  if (!rect) return screen.getPrimaryDisplay();
+  if (picked.kind !== 'window' || !picked.hwnd) return null;
+  const area = windowArea();
+  if (area) return displayMatching(area) || screen.getPrimaryDisplay();
+  // Minimizada (ou ainda sem lugar): a camada abre escondida e aparece quando ela voltar.
+  return windowState(picked.hwnd).exists ? screen.getPrimaryDisplay() : null;
+}
+
+// A área da janela transmitida, em DIP: como a captura de janela pega (com a barra de título);
+// na captura de jogo, só o conteúdo. null se ela estiver minimizada ou não der para saber.
+function windowArea() {
+  if (!picked || picked.kind !== 'window' || !picked.hwnd) return null;
+  const rect = windowRect(picked.hwnd, gameCapture.active()?.kind === 'game' ? 'client' : 'frame');
+  if (!rect) return null;
   const dip = process.platform === 'win32' && screen.screenToDipRect ? screen.screenToDipRect(null, rect) : rect;
-  return displayMatching(dip) || screen.getPrimaryDisplay();
+  return { x: Math.round(dip.x), y: Math.round(dip.y), width: Math.round(dip.width), height: Math.round(dip.height) };
+}
+
+// Camada em cima de uma janela (como o overlay do Discord): acompanha a janela (lugar e
+// tamanho), some com ela minimizada e fica logo acima dela; por cima de tudo só enquanto ela
+// está na frente.
+const WINDOW_TRACK_MS = 80;
+function trackWindowOverlay(self, hwnd) {
+  let shownOnce = false;
+  const tick = () => {
+    if (overlay !== self || self.isDestroyed()) { clearInterval(timer); return; }
+    const state = windowState(hwnd);
+    const area = state.exists && !state.minimized ? windowArea() : null;
+    if (!area) { if (self.isVisible() && !drawMode) self.hide(); return; }
+    const display = displayMatching(area) || screen.getPrimaryDisplay();
+    const now = self.inputDisplay?.bounds;
+    if (!now || ['x', 'y', 'width', 'height'].some((k) => now[k] !== area[k])) {
+      const inputDisplay = snapshotInputDisplay({ id: display.id, bounds: area });
+      if (inputDisplay) {
+        self.displayId = inputDisplay.id;
+        self.inputDisplay = inputDisplay;
+        self.setBounds(inputDisplay.bounds);
+      }
+    }
+    if (!self.isVisible() && self.loaded) { self.showInactive(); shownOnce = true; }
+    if (shownOnce || self.isVisible()) keepAbove(nativeHandle(self.getNativeWindowHandle()), hwnd, state.foreground || drawMode);
+  };
+  const timer = setInterval(tick, WINDOW_TRACK_MS);
+  self.trackWindow = tick;
+  self.once('closed', () => clearInterval(timer));
 }
 
 // Monitor que o OBS está capturando: o escolhido na janela do OBS da sala, ou o principal.
@@ -1170,7 +1207,10 @@ function openOverlay(display, owner) {
   if (!OVERLAY_SUPPORTED || !display || !pendingPreferences.overlay) return false;
   // Na Ativa, a camada cobre a área do vídeo (faixas pretas inclusive), como nas trocas de tela.
   const follow = owner === 'share' && picked?.follow && display.bounds;
-  const inputDisplay = snapshotInputDisplay(follow ? { id: display.id, bounds: followBounds(display) } : display);
+  // Numa janela: só a área dela (sem saber ainda, abre escondida no monitor).
+  const windowed = owner === 'share' && picked?.kind === 'window' && picked.hwnd ? picked.hwnd : null;
+  const area = windowed ? windowArea() : null;
+  const inputDisplay = snapshotInputDisplay(follow ? { id: display.id, bounds: followBounds(display) } : area ? { id: display.id, bounds: area } : display);
   if (!inputDisplay) { closeOverlay(); return false; }
   closeOverlay();
   overlay = new BrowserWindow({
@@ -1191,6 +1231,7 @@ function openOverlay(display, owner) {
   });
   overlay.displayId = inputDisplay.id;
   overlay.inputDisplay = inputDisplay;
+  overlay.window = windowed;
   overlayOwner = owner;
   overlay.setIgnoreMouseEvents(true);
   overlay.setAlwaysOnTop(true, 'screen-saver');
@@ -1217,8 +1258,12 @@ function openOverlay(display, owner) {
     publishOverlayState();
   });
   overlay.once('ready-to-show', () => {
-    if (overlay) overlay.showInactive();
+    if (!overlay || overlay !== self) return;
+    self.loaded = true;
+    if (!windowed) self.showInactive();
+    else self.trackWindow?.();
   });
+  if (windowed) trackWindowOverlay(self, windowed);
   // O endereço do servidor: as fotos de perfil no mouse só podem vir dele.
   overlay.loadFile(path.join(PAGES, 'overlay.html'), { query: { server: config.server || '' } });
   publishOverlayState();
@@ -2228,7 +2273,7 @@ if (!gotLock) {
       }
       const display = resolveCaptureDisplay(choice, screen.getAllDisplays());
       picked = { kind: choice.kind, displayId: display ? String(display.id) : choice.displayId || null, virtual: choice.virtualScreen === true,
-        hwnd: choice.kind === 'window' && choice.native ? hwndOf(choice.source?.id) : null };
+        hwnd: choice.kind === 'window' ? hwndOf(choice.source?.id) : null };
       // Captura nativa (tela, janela, jogo): o app publica sozinho (a sala recebe "started");
       // aqui não sai vídeo. Som: o do programa, ou o do PC menos o app (sem a voz da sala).
       if (choice.virtual && !choice.native) {
@@ -2323,7 +2368,7 @@ if (!gotLock) {
 
     screen.on('display-metrics-changed', (event, display) => {
       if (borderlessFullscreen) borderlessFullscreen.position();
-      if (overlay && overlay.displayId === display.id) {
+      if (overlay && overlay.displayId === display.id && !overlay.window) {
         const inputDisplay = snapshotInputDisplay(display);
         if (!inputDisplay) { closeOverlay(); return; }
         overlay.inputDisplay = inputDisplay;
@@ -2332,7 +2377,7 @@ if (!gotLock) {
     });
     screen.on('display-removed', (event, display) => {
       if (borderlessFullscreen) borderlessFullscreen.position();
-      if (overlay && overlay.displayId === display.id) closeOverlay();
+      if (overlay && overlay.displayId === display.id && !overlay.window) closeOverlay();
     });
 
     startApp().catch((err) => { console.error('Início:', err); if (!mainWindow) createMainWindow(); });
