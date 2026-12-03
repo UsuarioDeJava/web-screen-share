@@ -209,6 +209,8 @@ if (receiverPage) {
       relative: Boolean(data && data.on === true && data.relative === true),
       look: data && data.look && typeof data.look === 'object' ? data.look : null }),
     onCursorShape: (callback) => { ipcRenderer.on('desktop:cursor-shape', (_event, shape) => callback(String(shape))); },
+    // Um jogo prendeu o seu mouse (escondeu e travou na janela) ou soltou.
+    onCursorCaptured: (callback) => { ipcRenderer.on('desktop:cursor-captured', (_event, captured) => callback(captured === true)); },
     // O app (qualquer janela dele) ganhou/perdeu o foco do Windows.
     onAppFocus: (callback) => { ipcRenderer.on('desktop:app-focus', (_event, on) => callback(on === true)); },
     // A janela foi pra bandeja (true) ou voltou (false).
@@ -218,8 +220,12 @@ if (receiverPage) {
     // Controlando alguém: o app pega todas as teclas (Win, Alt+Tab...) e manda pra cá.
     captureKeys: (on) => ipcRenderer.invoke('desktop:capture-keys', Boolean(on)),
     // O que o controle remoto deste app sabe fazer além do básico: mrel (mouse por
-    // movimento) e cursor (manda a posição do mouse para quem controla por movimento).
-    controlFeatures: ['mrel', 'cursor'],
+    // movimento), cursor (manda a posição do mouse para quem controla por movimento) e cross
+    // (passa o mouse para o monitor vizinho quando ele encosta na borda, por coordenada).
+    controlFeatures: ['mrel', 'cursor', 'cross'],
+    // Controlando por coordenada: o seu mouse vai para um ponto desta janela (depois de o
+    // mouse de lá passar de monitor, para os dois continuarem no mesmo lugar da imagem).
+    warpPointer: (point) => ipcRenderer.invoke('desktop:warp-pointer', { x: Number(point && point.x), y: Number(point && point.y) }),
     // A sala dentro deste app pode prender o mouse na transmissão (mouse por movimento).
     pointerLock: true,
     onCapturedKey: (callback) => { ipcRenderer.on('desktop:captured-key', (_event, data) => callback(data)); },
@@ -355,6 +361,11 @@ function projectNativeCommand(value) {
     const rx = value.rx, ry = value.ry;
     if (!nativeTotal(rx) || !nativeTotal(ry)) return null;
     out.rx = rx; out.ry = ry;
+  } else if (kind === 'cross') {
+    // Por coordenada, o mouse encostou na borda: passar para o monitor vizinho desse lado.
+    const dir = value.dir;
+    if (dir !== 'left' && dir !== 'right' && dir !== 'up' && dir !== 'down') return null;
+    out.dir = dir;
   } else if (kind === 'move' || kind === 'button' || kind === 'wheel') {
     const x = value.x, y = value.y;
     if (nativePoint(x) && nativePoint(y)) { out.x = x; out.y = y; }

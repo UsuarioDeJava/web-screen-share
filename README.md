@@ -886,18 +886,29 @@ que o navegador não faz:
   **Ctrl+Shift+H** (esse atalho fica com quem controla, não vai pra lá). Pra mostrar de
   novo: **Ctrl+Shift+H** ou o botão do olho na barra de baixo do quadro; parar de
   controlar também mostra.
-  **Mouse por coordenada ou por movimento:** o botão do mouse em cima de cada transmissão
-  troca o modo dela, e cada transmissão guarda a sua escolha. Por coordenada (a mira), o
-  mouse vai para o ponto em que você aponta no vídeo. Por movimento (as setas), clique no
-  vídeo para prender o mouse: só o deslocamento vai para lá, então o mouse passa de um
-  monitor para o outro na captura **Ativa** e funciona em jogos de primeira pessoa. O seu
-  mouse fica preso, e a sala desenha ele onde o de quem transmite está, sem esperar o
-  vídeo: o app de lá manda a posição pelo canal de comandos, e a sala já soma o que você
-  mexeu antes de ela voltar (o mouse de lá sai da captura, como por coordenada). Quando o
-  programa de lá esconde o mouse, como num jogo de primeira pessoa, o desenho some junto.
-  Esc solta. Nesse modo, o botão ao lado ajusta a sensibilidade. Precisa do app atualizado
-  de quem transmite; com app antigo, o botão não aparece e o mouse vai por coordenada, ou,
-  na 4.1.5 e na 4.1.6, o mouse de lá aparece no vídeo.
+  **Mouse automático, por coordenada ou por movimento:** o botão do mouse em cima de cada
+  transmissão troca o modo dela (automático → coordenada → movimento), e cada transmissão
+  guarda a sua escolha. Por coordenada (a mira), o mouse vai para o ponto em que você aponta
+  no vídeo e fica na tela mostrada. Por movimento (as setas), clique no vídeo para prender o
+  mouse: só o deslocamento vai para lá, então o mouse passa de um monitor para o outro na
+  captura **Ativa** e funciona em jogos de primeira pessoa. O seu mouse fica preso, e a sala
+  desenha ele onde o de quem transmite está, sem esperar o vídeo: o app de lá manda a posição
+  pelo canal de comandos, e a sala já soma o que você mexeu antes de ela voltar (o mouse de lá
+  sai da captura, como por coordenada). Quando o programa de lá esconde o mouse, como num jogo
+  de primeira pessoa, o desenho some junto. Esc solta. Nesse modo, o botão ao lado ajusta a
+  sensibilidade.
+  O **automático** (o mouse, o padrão) é por coordenada até um jogo de quem transmite prender
+  o mouse (esconder e travar na janela, como fazem os de primeira pessoa): aí ele troca para
+  movimento e prende o seu mouse sozinho; quando o jogo solta, volta para coordenada. Prender
+  sozinho só dá logo depois de um clique seu (é o que o navegador exige; o clique no jogo
+  conta); senão, o aviso em cima do vídeo pede o clique. No automático e com a captura
+  **Ativa**, encostar o mouse na borda do vídeo e segurar um instante passa o mouse de lá
+  para o monitor vizinho desse lado, como no Windows, e a captura vai junto. Pelo app, o seu
+  mouse vai para o mesmo lugar da imagem nova; no navegador isso não dá (a página não move o
+  seu mouse), então para passar de monitor use o movimento. Sair da transmissão pela borda
+  ou clicar ali não passa de monitor.
+  Precisa do app atualizado de quem transmite; com app antigo, o botão não aparece e o mouse
+  vai por coordenada, ou, na 4.1.5 e na 4.1.6, o mouse de lá aparece no vídeo por movimento.
   Com app e servidor atualizados, a recepção dos comandos roda em um processo
   separado da janela da sala, inclusive quando usa o servidor como fallback.
   Assim, travar a interface da sala não interrompe essa recepção. Se o app de quem

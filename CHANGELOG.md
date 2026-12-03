@@ -7,8 +7,10 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 
 ## 4.1.7 — 2026-12-03
 
-- **Controle remoto:** por movimento, o seu mouse aparece em cima da transmissão sem o atraso do vídeo e acompanha o seu movimento na hora.
-- O mouse preso deixou de dar aviso de falha mesmo prendendo.
+- **Controle remoto:** mouse automático, o novo padrão: por coordenada, e por movimento sozinho enquanto um jogo de quem transmite prende o mouse.
+- No automático, pelo app, encostar e segurar na borda do vídeo passa o mouse para o outro monitor de quem transmite, com a captura Ativa.
+- Por movimento, o seu mouse aparece em cima da transmissão sem o atraso do vídeo e acompanha o seu movimento na hora.
+- O mouse preso deixou de dar aviso de falha mesmo prendendo, e na Ativa o controle acerta o ponto desde o início em monitores de outro formato.
 
 ## 4.1.6 — 2026-12-02
 

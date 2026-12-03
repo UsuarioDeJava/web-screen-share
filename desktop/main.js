@@ -33,6 +33,7 @@ const { createTrayIcon } = require('./tray');
 const { createKeyHook } = require('./keyhook');
 const { createBorderlessFullscreen } = require('./borderless-fullscreen');
 const { resolveCaptureDisplay, findSelectedDisplay, snapshotInputDisplay } = require('./capture-display');
+const { crossTarget } = require('./shared/display-cross');
 const { createVirtualDisplay, RESOLUTIONS: VD_RESOLUTIONS, RATES: VD_RATES, DEFAULT_MODE: VD_DEFAULT, cleanMode: cleanVirtualMode } = require('./virtual-display');
 const { normalizePreferences, startupPreferences } = require('./preferences');
 const { createActivityLog } = require('./activity-log');
@@ -1035,7 +1036,7 @@ ipcMain.on('picker:cancel', (event) => {
 // cada ponto cai).
 function shareDisplay() {
   if (!picked || picked.kind !== 'screen') return null;
-  return findSelectedDisplay(picked.displayId, screen.getAllDisplays());
+  return findSelectedDisplay(picked.displayId, allDisplays());
 }
 
 // Monitor que o OBS está capturando: o escolhido na janela do OBS da sala, ou o principal.
@@ -1085,26 +1086,45 @@ async function displayForRect(rect) {
   }
   return null;
 }
+// Os monitores. Nos testes, de mentira (WSS_FAKE_DISPLAYS: uma lista de { id, bounds }), para
+// a Ativa e a passagem de monitor terem mais de um no Xvfb.
+function allDisplays() {
+  if (process.env.WSS_FAKE_DISPLAYS) {
+    try { return JSON.parse(process.env.WSS_FAKE_DISPLAYS).map((d) => ({ size: { width: d.bounds.width, height: d.bounds.height }, scaleFactor: 1, ...d })); } catch { return []; }
+  }
+  return screen.getAllDisplays();
+}
+function displayMatching(rect) {
+  if (!process.env.WSS_FAKE_DISPLAYS) return screen.getDisplayMatching(rect);
+  const overlap = (b) => Math.max(0, Math.min(b.x + b.width, rect.x + rect.width) - Math.max(b.x, rect.x))
+    * Math.max(0, Math.min(b.y + b.height, rect.y + rect.height) - Math.max(b.y, rect.y));
+  return allDisplays().reduce((best, d) => (!best || overlap(d.bounds) > overlap(best.bounds) ? d : best), null);
+}
 // Captura "Ativa": o worker avisou que foi pra outra tela. As marcações e o controle remoto vão
 // junto (a camada por cima da tela muda de lugar).
 function followCaptureDisplay(rect, token) {
   const active = gameCapture.active();
   if (!active || active.token !== token || active.kind !== 'follow') return;
   const dip = process.platform === 'win32' && screen.screenToDipRect ? screen.screenToDipRect(null, rect) : rect;
-  const display = screen.getDisplayMatching(dip);
+  const display = displayMatching(dip);
   if (!display) return;
   if (picked) picked.displayId = String(display.id);
   log('stream', `Captura Ativa: foi pra tela ${display.id} (${rect.width}×${rect.height})`, 'info');
-  if (overlay && !overlay.isDestroyed()) {
-    // O vídeo tem a proporção da maior tela: uma tela de outra proporção chega com faixas
-    // pretas. A camada (marcações e controle remoto) cobre a mesma área do vídeo, faixas inclusive.
-    const inputDisplay = snapshotInputDisplay({ id: display.id, bounds: followBounds(display) });
-    if (!inputDisplay) return;
-    overlay.displayId = inputDisplay.id;
-    overlay.inputDisplay = inputDisplay;
-    overlay.setBounds(inputDisplay.bounds);
-  }
+  if (overlay && !overlay.isDestroyed() && !moveInputDisplay(display)) return;
   toPage('desktop:game-capture', { type: 'display', token, displayId: String(display.id) });
+}
+// O vídeo tem a proporção da maior tela: uma tela de outra proporção chega com faixas pretas.
+// A camada (marcações e controle remoto) cobre a mesma área do vídeo, faixas inclusive.
+function moveInputDisplay(display) {
+  if (!overlay || overlay.isDestroyed()) return false;
+  const inputDisplay = snapshotInputDisplay({ id: display.id, bounds: followBounds(display) });
+  if (!inputDisplay) return false;
+  const now = overlay.inputDisplay?.bounds, next = inputDisplay.bounds;
+  if (overlay.inputDisplay?.id === inputDisplay.id && now && ['x', 'y', 'width', 'height'].every((k) => now[k] === next[k])) return true;
+  overlay.displayId = inputDisplay.id;
+  overlay.inputDisplay = inputDisplay;
+  overlay.setBounds(inputDisplay.bounds);
+  return true;
 }
 
 // A área da captura "Ativa" pra uma tela: a tela, aumentada pra proporção do vídeo (a da
@@ -1112,7 +1132,7 @@ function followCaptureDisplay(rect, token) {
 function followBounds(display) {
   const b = display.bounds;
   const physical = (d) => d.size.width * d.scaleFactor * d.size.height * d.scaleFactor;
-  const reference = screen.getAllDisplays().reduce((best, d) => (physical(d) > physical(best) ? d : best), display);
+  const reference = allDisplays().reduce((best, d) => (physical(d) > physical(best) ? d : best), display);
   const out = reference.size.width / reference.size.height, own = b.width / b.height;
   if (Math.abs(own - out) < 0.01) return { ...b };
   if (own < out) { const width = Math.round(b.height * out); return { x: Math.round(b.x - (width - b.width) / 2), y: b.y, width, height: b.height }; }
@@ -1122,7 +1142,9 @@ function followBounds(display) {
 
 function openOverlay(display, owner) {
   if (!OVERLAY_SUPPORTED || !display || !pendingPreferences.overlay) return false;
-  const inputDisplay = snapshotInputDisplay(display);
+  // Na Ativa, a camada cobre a área do vídeo (faixas pretas inclusive), como nas trocas de tela.
+  const follow = owner === 'share' && picked?.follow && display.bounds;
+  const inputDisplay = snapshotInputDisplay(follow ? { id: display.id, bounds: followBounds(display) } : display);
   if (!inputDisplay) { closeOverlay(); return false; }
   closeOverlay();
   overlay = new BrowserWindow({
@@ -1499,7 +1521,7 @@ function localClick(kind) {
 }
 function sharedDisplay() {
   if (overlayOwner !== 'share' || !overlay || overlay.isDestroyed()) return null;
-  return screen.getAllDisplays().find((d) => d.id === overlay.displayId) || null;
+  return allDisplays().find((d) => d.id === overlay.displayId) || null;
 }
 function syncRemoteCursor() {
   const cursor = getSystemCursor();
@@ -1524,6 +1546,7 @@ function syncRemoteCursor() {
       toPage('desktop:cursor-shape', shape);
     }
   }
+  if (cursor && controller && mouseControllers().length) noteCaptured(Boolean(cursor.captured?.()));
   sendControlPositions(p);
   // Na camada (fora da captura): o mouse, pra você ver onde ele está. Com o perfil de quem
   // controla, o mouse dela (setinha, foto, rastro); sem (sala de antes), a seta do Windows.
@@ -1550,6 +1573,18 @@ function restoreSystemCursor() {
 }
 
 process.on('exit', restoreSystemCursor); // nunca fica escondido depois que o app fecha
+
+// ---- um jogo prendeu o mouse (no automático, quem controla troca para movimento)
+// Só vale depois de um instante igual: menus e telas de carregamento ficam trocando.
+let capturedSent = null; // o que quem controla sabe (null: mandar de novo)
+let capturedSeen = { state: false, since: 0 };
+function noteCaptured(state) {
+  const now = Date.now();
+  if (state !== capturedSeen.state) capturedSeen = { state, since: now };
+  if (state === capturedSent || now - capturedSeen.since < (state ? 150 : 400)) return;
+  capturedSent = state;
+  toPage('desktop:cursor-captured', state);
+}
 
 // ---- por movimento: a posição do mouse vai para quem controla
 // Quem controla por movimento desenha o mouse na sala, sem o atraso do vídeo: vai a posição
@@ -1678,9 +1713,29 @@ ipcMain.on('desktop:control-mode', (event, data) => {
     const look = cleanLook(data.look);
     if (look) controlLooks.set(data.from, look); else controlLooks.delete(data.from);
     lastCursorShape = null; // manda o formato de novo pra quem entrou
+    capturedSent = null; // e se um jogo prendeu o mouse
     localCursorDrawn = ''; // e redesenha com o mouse dela
   } else { controlModes.delete(data.from); controlLooks.delete(data.from); controlRelative.delete(data.from); forgetRelative(data.from); }
   updateRemoteCursorTimer();
+});
+
+// Você controlando por coordenada: o mouse de lá passou de monitor e o seu vai para o mesmo
+// lugar da imagem nova. Só dentro desta janela, com ela em foco, e no máximo 10 vezes por
+// segundo (a página não leva o seu mouse para outro lugar).
+let lastWarpAt = 0;
+ipcMain.handle('desktop:warp-pointer', (event, point) => {
+  if (!fromServer(event) || !Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return false;
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed() || !win.isFocused() || Date.now() - lastWarpAt < 100) return false;
+  const b = win.getContentBounds(), zoom = event.sender.getZoomFactor() || 1;
+  const x = b.x + point.x * zoom, y = b.y + point.y * zoom;
+  if (x < b.x || y < b.y || x >= b.x + b.width || y >= b.y + b.height) return false;
+  const device = getInput();
+  if (!device) return false;
+  lastWarpAt = Date.now();
+  const target = toDevice({ x, y });
+  device.move(target.x, target.y);
+  return true;
 });
 
 // A permissão e o formato são conferidos aqui também: o DataChannel não passa
@@ -1688,6 +1743,7 @@ ipcMain.on('desktop:control-mode', (event, data) => {
 function resetPeerInput(id) {
   relativeBase.delete(id);
   forgetRelative(id);
+  crossHolds.delete(id);
   const devices = controlPeople.get(id);
   if (!devices) return;
   input?.releaseDevices?.(devices);
@@ -1706,6 +1762,41 @@ function receiveControlReset(msg) {
     resetPeerInput(msg.from); controlPulses.delete(msg.from);
   }
 }
+// ---- por coordenada: passar para o monitor vizinho
+// O mouse de quem controla encostou na borda do vídeo indo para fora. Na captura Ativa, se
+// outro monitor está colado nesse lado, o mouse de lá vai para ele (a captura vai junto) e
+// quem controla recebe o ponto novo, para o mouse dela ir para o mesmo lugar da imagem. Até
+// lá, o ponto na borda de onde ela veio não vale (senão o mouse volta para a outra ponta).
+const crossHolds = new Map(); // quem controla -> { dir, until }
+const CROSS_HOLD_MS = 600;
+function crossMonitor(from, dir, device) {
+  const active = gameCapture.active();
+  if (!active || active.kind !== 'follow' || !overlay || overlay.isDestroyed()) return;
+  const found = crossTarget(allDisplays(), screen.getCursorScreenPoint(), dir);
+  if (!found || !moveInputDisplay(found.display)) return;
+  const target = toDevice(found.point);
+  device.move(target.x, target.y);
+  recentMoves.push({ x: found.point.x, y: found.point.y, at: Date.now() });
+  if (recentMoves.length > 64) recentMoves.shift();
+  lastMouseFrom = from;
+  crossHolds.set(from, { dir, until: Date.now() + CROSS_HOLD_MS });
+  log('control', `Controle remoto: o mouse passou para a tela ${found.display.id}.`, 'info');
+  const session = controlSessions.get(from), b = overlay.inputDisplay.bounds;
+  const unit = (v) => Math.min(1, Math.max(0, v));
+  if (session) commandReceiver.event('cursor', { from, session, w: b.width, h: b.height, cross: true,
+    x: unit((found.point.x - b.x) / Math.max(1, b.width - 1)), y: unit((found.point.y - b.y) / Math.max(1, b.height - 1)) });
+}
+// Logo depois de passar: o ponto ainda na borda de onde veio (o mouse de quem controla ainda
+// não foi para o lugar novo) fica de fora.
+function heldAtCrossEdge(from, x, y) {
+  const hold = crossHolds.get(from);
+  if (!hold) return false;
+  const edge = hold.dir === 'right' ? x >= 0.97 : hold.dir === 'left' ? x <= 0.03 : hold.dir === 'down' ? y >= 0.97 : y <= 0.03;
+  if (edge && Date.now() < hold.until) return true;
+  crossHolds.delete(from);
+  return false;
+}
+
 let lastGamepadError = 0;
 function receiveControl(msg) {
   if (!controller || !msg) return;
@@ -1743,6 +1834,7 @@ function receiveControl(msg) {
     if (Math.abs(rel.dx) > RELATIVE_JUMP || Math.abs(rel.dy) > RELATIVE_JUMP || (!rel.dx && !rel.dy)) { noteRelative(msg.from, msg, false); return; }
   }
   if (localActive() && !release) { if (rel) noteRelative(msg.from, msg, false); return; }
+  if (msg.kind === 'cross') { crossMonitor(msg.from, msg.dir, device); return; }
   if (rel) {
     // O mouse ainda vai andar (e o jogo pode devolvê-lo para o meio): veja relativeUntil.
     sampleBeforeRelative(msg.from);
@@ -1752,7 +1844,7 @@ function receiveControl(msg) {
     lastMouseFrom = msg.from;
     return;
   }
-  if (kind === 'mouse' && Number.isFinite(msg.x) && Number.isFinite(msg.y) && !release) {
+  if (kind === 'mouse' && Number.isFinite(msg.x) && Number.isFinite(msg.y) && !release && !heldAtCrossEdge(msg.from, msg.x, msg.y)) {
     const point = toScreen(display, msg.x, msg.y);
     const target = toDevice(point);
     device.move(target.x, target.y);
@@ -2149,7 +2241,7 @@ if (!app.requestSingleInstanceLock()) {
             nativeChoice = null;
           } else {
             const cursor = screen.getCursorScreenPoint();
-            const here = screen.getDisplayNearestPoint(cursor);
+            const here = displayMatching({ x: cursor.x, y: cursor.y, width: 1, height: 1 }) || screen.getDisplayNearestPoint(cursor);
             const physical = process.platform === 'win32' && screen.dipToScreenPoint ? screen.dipToScreenPoint(cursor) : cursor;
             picked = { kind: 'screen', displayId: String(here.id), follow: true };
             started = gameCapture.start({ sourceId: 'special:follow', kind: 'follow', point: { x: Math.round(physical.x), y: Math.round(physical.y) }, name: 'a tela ativa', sound });

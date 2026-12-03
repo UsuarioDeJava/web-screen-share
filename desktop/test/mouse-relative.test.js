@@ -110,6 +110,44 @@ test('servidor: a posição do mouse de lá só vai para quem tem o mouse e o re
   assert.deepEqual(sent.at(-1).value, { from: 'a', stream: 'host', on: false, relative: false });
 });
 
+test('passar de monitor por coordenada: o pedido, o receptor e o aviso de mouse preso por um jogo', () => {
+  assert.deepEqual(wire.cleanInput({ kind: 'cross', dir: 'right', x: 1 }, MOUSE), { kind: 'cross', dir: 'right' });
+  for (const dir of ['diagonal', '', undefined, 1]) assert.equal(wire.cleanInput({ kind: 'cross', dir }, MOUSE), null);
+  assert.equal(wire.cleanInput({ kind: 'cross', dir: 'left' }, { keyboard: true, mouse: false, gamepad: false }), null);
+  assert.equal(model.kindDevice('cross'), 'mouse');
+  // O receptor entrega o pedido pelo canal confiável (nunca pelo rápido).
+  const got = [];
+  const r = wire.createReceiver({ session: 's', devices: MOUSE, deliver: (v) => got.push(v), now: () => 0 });
+  const held = { keys: [], buttons: [], pad: null };
+  assert.ok(r.accept({ v: 1, session: 's', epoch: 1, seq: 1, lane: 'event', input: { kind: 'cross', dir: 'up' }, held }));
+  assert.equal(r.accept({ v: 1, session: 's', epoch: 1, seq: 2, lane: 'move', input: { kind: 'cross', dir: 'up' } }), false);
+  assert.deepEqual(got, [{ kind: 'cross', dir: 'up' }]);
+  // Depois de passar, a posição nova volta com cross.
+  assert.deepEqual(wire.cleanCursor({ v: 1, session: 's', seq: 1, w: 10, h: 10, x: 0.1, y: 0.2, cross: true }, 's'),
+    { v: 1, session: 's', seq: 1, w: 10, h: 10, x: 0.1, y: 0.2, cross: true });
+  assert.equal(wire.cleanCursor({ v: 1, session: 's', seq: 1, w: 10, h: 10, out: true, cross: true }, 's').cross, undefined);
+  // Servidor: o recurso passa e o aviso de mouse preso vai só para quem tem o mouse.
+  const sent = [], users = new Map();
+  const service = createControl({ io: { to: (id) => ({ emit: (event, value) => sent.push({ id, event, value }) }) }, users,
+    ownsStream: (u, id) => id === u.id, allow: () => true, logEvent: () => {}, schedule: false });
+  const add = (id) => {
+    users.set(id, { id, name: id }); const handlers = {};
+    service.attach({ id, on: (event, handler) => { handlers[event] = handler; } });
+    return (event, value) => { let reply; handlers[event](value, (v) => { reply = v; }); return reply; };
+  };
+  const owner = add('host'); add('a'); add('b');
+  owner('control:grant', { to: 'a', stream: 'host', devices: { mouse: true }, protocol: 1, features: ['mrel', 'cursor', 'cross'] });
+  owner('control:grant', { to: 'b', stream: 'host', devices: { gamepad: true }, protocol: 1 });
+  assert.deepEqual(sent.find((m) => m.event === 'control:granted' && m.id === 'a').value.features, ['mrel', 'cursor', 'cross']);
+  sent.length = 0;
+  owner('control:captured', { captured: true });
+  owner('control:captured', { captured: 'sim' });
+  assert.deepEqual(sent, [
+    { id: 'a', event: 'control:captured', value: { stream: 'host', captured: true } },
+    { id: 'a', event: 'control:captured', value: { stream: 'host', captured: false } },
+  ]);
+});
+
 test('xdotool: movimento relativo soma o que ainda não foi enviado', () => {
   const lines = [];
   const proc = new EventEmitter();

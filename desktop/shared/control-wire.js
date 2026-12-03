@@ -11,6 +11,8 @@
   // Mouse "Jogo" (relativo): o total andado desde que começou a controlar, em contagens do
   // mouse. Vai o total (e não cada pedaço): perdeu um pacote, o próximo põe em dia.
   const total = (v) => Number.isSafeInteger(v) && Math.abs(v) <= 1e12;
+  // Passar de monitor por coordenada: o lado da tela de lá em que o mouse encostou.
+  const CROSS_DIRS = new Set(['left', 'right', 'up', 'down']);
   function cleanFeedback(p, session) {
     if (!p || p.v !== 1 || p.session !== session || !Number.isSafeInteger(p.epoch) || p.epoch < 1
       || !Number.isSafeInteger(p.seq) || p.seq < 1 || !point(p.strong) || !point(p.weak)
@@ -30,6 +32,7 @@
     if (p.out === true) out.out = true;
     else if (point(p.x) && point(p.y)) { out.x = p.x; out.y = p.y; }
     else return null;
+    if (p.cross === true && !out.out) out.cross = true; // acabou de passar de monitor: vá até aqui
     if (p.rx !== undefined || p.ry !== undefined) {
       if (!total(p.rx) || !total(p.ry)) return null;
       out.rx = p.rx; out.ry = p.ry;
@@ -48,6 +51,9 @@
     } else if (value.kind === 'mrel') {
       if (!total(value.rx) || !total(value.ry)) return null;
       out.rx = value.rx; out.ry = value.ry;
+    } else if (value.kind === 'cross') {
+      if (!CROSS_DIRS.has(value.dir)) return null;
+      out.dir = value.dir;
     } else {
       if (point(value.x) && point(value.y)) { out.x = value.x; out.y = value.y; }
       if (value.kind === 'move' && out.x === undefined) return null;
@@ -201,6 +207,7 @@
         deliver({ kind: 'gamepad', ...model.neutral() });
       }
       if (input?.kind === 'wheel') deliver({ ...input, x: undefined, y: undefined });
+      if (input?.kind === 'cross') deliver({ kind: 'cross', dir: input.dir });
       return true;
     }
     return { accept, neutralize, get modern() { return modern; },

@@ -51,7 +51,8 @@
   const NONE = -1;
   const GUIDE = 16;
   const permissions = (value) => ({ keyboard: value?.keyboard === true, mouse: value?.mouse === true, gamepad: value?.gamepad === true });
-  const kindDevice = (kind) => kind === 'key' ? 'keyboard' : kind === 'gamepad' ? 'gamepad' : ['move', 'mrel', 'button', 'wheel'].includes(kind) ? 'mouse' : null;
+  // cross: por coordenada, o mouse encostou na borda do vídeo indo para fora (passar de monitor).
+  const kindDevice = (kind) => kind === 'key' ? 'keyboard' : kind === 'gamepad' ? 'gamepad' : ['move', 'mrel', 'cross', 'button', 'wheel'].includes(kind) ? 'mouse' : null;
   function validState(value) {
     return value && Array.isArray(value.axes) && value.axes.length === 4 && Array.from(value.axes).every((v) => Number.isFinite(v) && v >= -1 && v <= 1)
       && Array.isArray(value.buttons) && value.buttons.length === 17 && Array.from(value.buttons).every((v) => Number.isFinite(v) && v >= 0 && v <= 1);

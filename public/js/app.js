@@ -42,6 +42,7 @@
     phoneOff: '<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91M22 2 2 22"/>',
     pointer: '<path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z"/>',
     pointerOff: '<path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z"/><path d="m2 2 20 20"/>',
+    mouse: '<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>',
     crosshair: '<circle cx="12" cy="12" r="10"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/>',
     move: '<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/>',
     gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
@@ -3112,8 +3113,8 @@
     // Controlando: esconde tudo que fica por cima da transmissão (pra clicar em qualquer
     // canto da tela de lá). Volta pelo botão na barra de baixo ou Ctrl+Shift+H.
     const btnHudHide = btnControl ? iconButton('eyeOff', 'Ocultar botões') : null;
-    // Mouse por coordenada ou por movimento, escolhido em cada transmissão.
-    const btnMouse = btnControl ? iconButton('crosshair', 'Mouse por coordenada') : null;
+    // Mouse automático, por coordenada ou por movimento, escolhido em cada transmissão.
+    const btnMouse = btnControl ? iconButton('mouse', 'Mouse automático') : null;
     const btnSens = btnControl ? iconButton('gauge', 'Sensibilidade do mouse') : null;
     if (btnMouse) {
       btnMouse.classList.add('mouse-btn');
@@ -3182,7 +3183,7 @@
       mousePop.addEventListener('pointerdown', (e) => e.stopPropagation());
       btnMouse.addEventListener('click', (e) => {
         e.stopPropagation();
-        setMouseMode(s, mouseFor(s).mode === 'game' ? 'point' : 'game');
+        setMouseMode(s, MOUSE_MODES[(MOUSE_MODES.indexOf(mouseFor(s).mode) + 1) % MOUSE_MODES.length]);
       });
       btnSens.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -7147,6 +7148,7 @@
   }
   if (desktop && typeof desktop.onCursorShape === 'function') {
     desktop.onCursorShape((shape) => { if (me) socket.emit('control:cursor', { shape }); });
+    desktop.onCursorCaptured?.((captured) => { if (me) socket.emit('control:captured', { captured }); });
   }
 
   // ---- quem assiste: controlar o PC de quem deixou
@@ -7160,12 +7162,14 @@
   const controlButtons = new Set();
   // Mouse por movimento ('game'): preso na transmissão, manda só o quanto andou (passa de
   // um monitor para o outro, serve para jogo em primeira pessoa). Por coordenada ('point'):
-  // o mouse vai para o ponto da tela de lá. Cada transmissão guarda o seu modo e a sua
-  // sensibilidade; sem escolha, vale a última de antes de ser por transmissão.
+  // o mouse vai para o ponto da tela de lá. Automático ('auto', o padrão): por coordenada, e
+  // por movimento enquanto um jogo de lá prende o mouse (o app de lá avisa). Cada
+  // transmissão guarda o seu modo e a sua sensibilidade.
+  const MOUSE_MODES = ['auto', 'point', 'game'];
   const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
   const store = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
   const clampSens = (v) => Math.min(4, Math.max(0.25, Number(v) || 1));
-  const mouseDefault = { mode: stored('wss.mouseMode') === 'game' ? 'game' : 'point', sens: clampSens(stored('wss.mouseSens')) };
+  const mouseDefault = { mode: stored('wss.mouseMode') === 'game' ? 'game' : 'auto', sens: clampSens(stored('wss.mouseSens')) };
   const mouseSaved = (() => {
     try { const v = JSON.parse(stored('wss.mouseModes') || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
   })();
@@ -7174,7 +7178,7 @@
   const clampGain = (v) => Math.min(20, Math.max(0.05, Number(v) || 1));
   function mouseFor(s) {
     const v = s && Object.hasOwn(mouseSaved, s.key) ? mouseSaved[s.key] : null;
-    return { mode: v?.mode === 'game' || v?.mode === 'point' ? v.mode : mouseDefault.mode,
+    return { mode: MOUSE_MODES.includes(v?.mode) ? v.mode : mouseDefault.mode,
       sens: v && Number.isFinite(v.sens) ? clampSens(v.sens) : mouseDefault.sens,
       gain: v && Number.isFinite(v.gain) ? clampGain(v.gain) : 1 };
   }
@@ -7189,28 +7193,59 @@
     store('wss.mouseModes', JSON.stringify(mouseSaved));
   }
   const gameAllowed = (id) => Boolean(controlAllowed.get(id)?.devices.mouse && controlAllowed.get(id)?.features?.includes('mrel'));
-  const gameMode = () => Boolean(controlling) && gameAllowed(controlling) && mouseFor(streams.get(controlling)).mode === 'game';
+  const remoteCaptured = new Map(); // transmissão -> um jogo de lá prendeu o mouse agora
+  // O modo valendo agora (no automático, por movimento só enquanto o jogo prende o mouse).
+  function mouseModeOf(s) {
+    if (!s || !gameAllowed(s.id)) return 'point';
+    const mode = mouseFor(s).mode;
+    return mode === 'auto' ? (remoteCaptured.get(s.id) ? 'game' : 'point') : mode;
+  }
+  const gameMode = () => Boolean(controlling) && mouseModeOf(streams.get(controlling)) === 'game';
   // O app de lá manda a posição do mouse dele: por movimento, o mouse é desenhado aqui.
   const pointerAllowed = (id) => gameAllowed(id) && Boolean(controlAllowed.get(id)?.features?.includes('cursor'));
-  const relativeMouse = (s) => pointerAllowed(s.id) && mouseFor(s).mode === 'game';
+  const relativeMouse = (s) => pointerAllowed(s.id) && mouseModeOf(s) === 'game';
+  // Por coordenada, o mouse de lá passa para o monitor vizinho quando o seu encosta na borda
+  // (só no app: é ele que leva o seu mouse para o lugar novo da imagem).
+  const crossAllowed = (id) => Boolean(controlAllowed.get(id)?.devices.mouse && controlAllowed.get(id)?.features?.includes('cross')
+    && typeof desktop?.warpPointer === 'function');
   const unlockMouse = () => { if (document.pointerLockElement) document.exitPointerLock?.(); };
   function setMouseMode(s, mode) {
-    saveMouse(s, { mode: mode === 'game' ? 'game' : 'point' });
-    if (controlling === s.id) {
-      if (!gameMode()) unlockMouse();
+    saveMouse(s, { mode: MOUSE_MODES.includes(mode) ? mode : 'auto' });
+    applyMouseMode(s);
+  }
+  // O modo valendo mudou: pela escolha ou, no automático, pelo jogo de lá prendendo ou
+  // soltando o mouse. Prender sozinho só dá logo depois de um clique seu (o navegador exige);
+  // senão, o aviso em cima do vídeo pede o clique.
+  function applyMouseMode(s, { captureChanged = false } = {}) {
+    const mode = mouseModeOf(s);
+    if (controlling === s.id && (!captureChanged || s.appliedMouseMode !== mode)) {
+      const wasLocked = document.pointerLockElement === s.media;
+      if (mode !== 'game') {
+        // O seu mouse volta onde o desenhado estava (no app), em vez de onde você prendeu.
+        if (wasLocked) s.warpOnUnlock = s.pointerAt?.() || null;
+        unlockMouse();
+      }
       // O app de lá manda o formato do mouse de novo (e a posição, por movimento).
       remoteCursors.delete(s.id); applyRemoteCursor(s);
       s.resetPointer?.();
       sendControlMode(s.id, oneMouse(s), relativeMouse(s));
+      if (captureChanged && mode === 'game' && !wasLocked) s.lockMouse?.({ quiet: true });
     }
+    s.appliedMouseMode = mode;
     renderControlButton(s);
   }
+  socket.on('control:captured', (msg) => {
+    if (!msg || !controlAllowed.has(msg.stream)) return;
+    remoteCaptured.set(msg.stream, msg.captured === true);
+    const s = streams.get(msg.stream);
+    if (s && mouseFor(s).mode === 'auto') applyMouseMode(s, { captureChanged: true });
+  });
 
   // Caiu a conexão: o servidor cancela as permissões dos dois lados.
   function resetControl() {
     stopControlling();
     controlTransport.revoke(); controlActivityAt.clear();
-    controlAllowed.clear();
+    controlAllowed.clear(); remoteCaptured.clear();
     controlGrants.clear();obsRoutes.sync();
     sharingState = { options: { gamepadPaused: false, maxGamepads: 4 }, people: [], counts: { connected: 0, receiving: 0, allowed: 0, physical: 0 } };
     sharingDrafts.clear(); sharingPeopleKey = ''; sharingOptionsDirty = false; renderSharingDetails();
@@ -7229,10 +7264,12 @@
     s.btnHudHide.hidden = controlling !== s.id;
     s.btnHudShow.hidden = !hud;
     const choose = Boolean(from) && gameAllowed(s.id);
-    const moving = choose && mouseFor(s).mode === 'game';
+    const chosen = mouseFor(s).mode;
+    const moving = choose && mouseModeOf(s) === 'game';
     s.btnMouse.hidden = !choose;
     s.btnMouse.classList.toggle('active', moving);
-    setIcon(s.btnMouse, moving ? 'move' : 'crosshair', moving ? 'Mouse por movimento' : 'Mouse por coordenada');
+    if (chosen === 'auto') setIcon(s.btnMouse, 'mouse', 'Mouse automático');
+    else setIcon(s.btnMouse, chosen === 'game' ? 'move' : 'crosshair', chosen === 'game' ? 'Mouse por movimento' : 'Mouse por coordenada');
     s.btnSens.hidden = !(moving && controlling === s.id);
     s.tile.classList.toggle('mouse-game', moving && controlling === s.id);
     if (s.btnSens.hidden) s.mousePop.hidden = true;
@@ -7276,7 +7313,7 @@
   function sendControlMode(stream, on, relative = false) {
     if (controlAllowed.get(stream)?.devices.mouse) socket.emit('control:mode', { stream, on, relative: Boolean(on && relative) });
   }
-  const oneMouse = (s) => !(gameAllowed(s.id) && mouseFor(s).mode === 'game') || pointerAllowed(s.id);
+  const oneMouse = (s) => mouseModeOf(s) !== 'game' || pointerAllowed(s.id);
   const remoteCursors = new Map(); // transmissão -> formato do mouse de lá (cursor do CSS)
   const CSS_CURSORS = new Set(['default', 'text', 'wait', 'crosshair', 'nwse-resize', 'nesw-resize', 'ew-resize', 'ns-resize', 'move', 'not-allowed', 'pointer', 'progress', 'help', 'none']);
   // O programa de lá esconder o mouse dele não esconde o seu: por coordenada, você precisa
@@ -7316,6 +7353,7 @@
     controlling = s.id;
     hudHidden = false;
     s.resetPointer?.();
+    s.appliedMouseMode = mouseModeOf(s);
     sendControlMode(s.id, oneMouse(s), relativeMouse(s));
     applyRemoteCursor(s);
     renderControlButton(s);
@@ -7431,10 +7469,57 @@
       pointer.x = x; pointer.y = y;
     }
     s.redrawPointer = drawPointer;
+    // Onde o mouse desenhado está (na tela), para o seu ir para lá ao soltar.
+    s.pointerAt = () => {
+      if (pointer.x == null) return null;
+      const mr = media.getBoundingClientRect();
+      return { x: mr.left + pointer.x, y: mr.top + pointer.y };
+    };
     // Começou a controlar ou trocou o modo: a posição de antes não vale mais.
     s.resetPointer = () => { pointer.report = null; pointer.gain = null; drawPointer(); };
+    // O mouse de lá passou de monitor: o seu vai para o mesmo lugar da imagem nova (e a
+    // borda não pede outra passagem logo em seguida).
+    let crossAt = -Infinity;
+    function crossedTo(p) {
+      crossAt = performance.now();
+      const vr = video.getBoundingClientRect(), box = contentBox(video, vr.width, vr.height);
+      desktop?.warpPointer?.({ x: vr.left + box.left + p.x * box.width, y: vr.top + box.top + p.y * box.height })?.catch?.(() => {});
+    }
+    // No automático, por coordenada: o seu mouse encostou na borda do vídeo indo para fora e
+    // ficou ali um instante. Pede para o de lá passar para o monitor vizinho desse lado (sem
+    // vizinho, o app de lá não faz nada). Sair da transmissão pela borda ou clicar ali não
+    // conta: na janela normal, você passa pela borda para ir ao chat.
+    const EDGE_DWELL_MS = 250;
+    let edge = null; // { dir, timer }
+    function cancelEdge() { if (edge) { clearTimeout(edge.timer); edge = null; } }
+    function edgeOf(e) {
+      const vr = video.getBoundingClientRect(), box = contentBox(video, vr.width, vr.height);
+      if (!(box.width > 0 && box.height > 0)) return null;
+      const x = (e.clientX - vr.left - box.left) / box.width, y = (e.clientY - vr.top - box.top) / box.height;
+      const ex = 2 / box.width, ey = 2 / box.height;
+      return x >= 1 - ex ? 'right' : x <= ex ? 'left' : y >= 1 - ey ? 'down' : y <= ey ? 'up' : null;
+    }
+    function edgeCross(e) {
+      const dir = crossAllowed(s.id) && mouseFor(s).mode === 'auto' && !gameMode() && !controlButtons.size ? edgeOf(e) : null;
+      if (dir !== edge?.dir) cancelEdge();
+      if (!dir || edge) return;
+      const mx = e.movementX || 0, my = e.movementY || 0;
+      const outward = dir === 'right' ? mx > 0 : dir === 'left' ? mx < 0 : dir === 'down' ? my > 0 : my < 0;
+      // O salto do próprio reposicionamento (movimento enorme) não conta.
+      if (!outward || Math.abs(mx) > 300 || Math.abs(my) > 300 || performance.now() - crossAt < 400) return;
+      edge = { dir, timer: setTimeout(() => {
+        const to = edge?.dir;
+        edge = null;
+        if (!to || !active() || gameMode()) return;
+        crossAt = performance.now();
+        moves.flush(); // o ponto na borda vai antes
+        sendControl({ kind: 'cross', dir: to });
+      }, EDGE_DWELL_MS) };
+    }
+    s.cancelEdge = cancelEdge;
     s.remotePointer = (p) => {
       if (!active()) return;
+      if (p.cross) { if (!gameMode()) crossedTo(p); return; }
       const prev = pointer.report;
       pointer.report = p;
       // Ganho: quanto o mouse de lá andou entre duas posições, pelo movimento mandado. Na
@@ -7471,14 +7556,16 @@
       document.addEventListener('pointerlockerror', fail);
       timer = setTimeout(() => finish(locked()), 1500);
     });
-    async function lockMouse() {
+    async function lockMouse({ quiet = false } = {}) {
       if (!(await lockOnce({ unadjustedMovement: true }) || await lockOnce())) {
-        // App de antes da 4.1.5: a janela não deixava prender o mouse.
-        showToast(desktop && !desktop.pointerLock ? 'Atualize o app para usar o mouse por movimento.' : 'Não foi possível prender o mouse; clique de novo na transmissão.');
+        // App de antes da 4.1.5: a janela não deixava prender o mouse. No automático, quieto:
+        // o aviso em cima do vídeo já pede o clique.
+        if (!quiet) showToast(desktop && !desktop.pointerLock ? 'Atualize o app para usar o mouse por movimento.' : 'Não foi possível prender o mouse; clique de novo na transmissão.');
         return;
       }
       if (!lockTip) { lockTip = true; store('wss.mouseLockTip', '1'); showToast('Mouse preso na transmissão. Pressione Esc para soltar.'); }
     }
+    s.lockMouse = lockMouse;
     document.addEventListener('pointerlockchange', () => {
       if (locked()) {
         if (!active() || !gameMode()) { unlockMouse(); return; }
@@ -7489,6 +7576,7 @@
       }
       if (!s.tile.classList.contains('mouse-locked')) return;
       s.tile.classList.remove('mouse-locked');
+      if (s.warpOnUnlock) { desktop?.warpPointer?.(s.warpOnUnlock)?.catch?.(() => {}); s.warpOnUnlock = null; }
       drawPointer();
       // O ganho aprendido fica para a próxima vez (cada PC de lá tem a sua velocidade).
       if (pointer.gain != null && Math.abs(pointer.gain - mouseFor(s).gain) > 0.01) saveMouse(s, { gain: pointer.gain });
@@ -7504,6 +7592,7 @@
     });
     media.addEventListener('pointerleave', () => {
       moves.clear();
+      cancelEdge();
       if (!active() || locked()) return;
       controlHover = false;
       syncKeyCapture();
@@ -7529,8 +7618,10 @@
       // Só calcula geometria quando vai enviar; eventos de alta frequência
       // substituem a posição pendente sem forçar layout a cada callback.
       moves.offer({ clientX: e.clientX, clientY: e.clientY });
+      edgeCross(e);
     });
     media.addEventListener('pointerdown', (e) => {
+      cancelEdge();
       if (!mouseActive() || (!locked() && e.target.closest('.tile-tools, .mouse-pop'))) return;
       if (s.mousePop && !s.mousePop.hidden) s.mousePop.hidden = true;
       moves.clear();
@@ -7632,6 +7723,7 @@
     controlAllowed.delete(stream);
     const tile=streams.get(stream);if(tile)obsRoutes.lost(tile);
     remoteCursors.delete(stream);
+    remoteCaptured.delete(stream);
     const s = streams.get(stream);
     if (s) renderControlButton(s);
     if (from) chatNote(`${from} tirou o seu controle`);

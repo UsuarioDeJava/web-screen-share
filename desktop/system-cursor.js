@@ -6,6 +6,8 @@
 // - restore(): volta o do usuário (o esquema de cursores dele, do registro).
 // - shape(): o formato agora (seta, texto, mãozinha...), em nome de cursor do CSS, pra quem
 //   controla ver o mouse dele com o mesmo formato.
+// - captured(): um jogo prendeu o mouse (escondeu e travou numa área menor que a área de
+//   trabalho, com ClipCursor). No automático, quem controla troca para movimento.
 // Só no Windows (user32.dll pela koffi, como o input.js). Se o app fechar com o mouse
 // escondido, um arquivo marca isso e a próxima abertura devolve o mouse.
 const fs = require('fs');
@@ -26,6 +28,7 @@ function windowsApi() {
   const user32 = koffi.load('user32.dll');
   const POINT = koffi.struct('WssCursorPoint', { x: 'int32', y: 'int32' });
   const CURSORINFO = koffi.struct('WssCursorInfo', { cbSize: 'uint32', flags: 'uint32', hCursor: 'uintptr', ptScreenPos: POINT });
+  const RECT = koffi.struct('WssCursorRect', { left: 'int32', top: 'int32', right: 'int32', bottom: 'int32' });
   api = {
     size: koffi.sizeof(CURSORINFO),
     LoadCursorW: user32.func('__stdcall', 'LoadCursorW', 'uintptr', ['uintptr', 'uintptr']),
@@ -33,6 +36,8 @@ function windowsApi() {
     SetSystemCursor: user32.func('__stdcall', 'SetSystemCursor', 'bool', ['uintptr', 'uint32']),
     SystemParametersInfoW: user32.func('__stdcall', 'SystemParametersInfoW', 'bool', ['uint32', 'uint32', 'void *', 'uint32']),
     GetCursorInfo: user32.func('__stdcall', 'GetCursorInfo', 'bool', [koffi.inout(koffi.pointer(CURSORINFO))]),
+    GetClipCursor: user32.func('__stdcall', 'GetClipCursor', 'bool', [koffi.out(koffi.pointer(RECT))]),
+    GetSystemMetrics: user32.func('__stdcall', 'GetSystemMetrics', 'int', ['int']),
   };
   return api;
 }
@@ -45,6 +50,7 @@ function fakeCursor() {
     hide() { hidden = true; },
     restore() { hidden = false; },
     shape: () => process.env.WSS_FAKE_CURSOR_SHAPE || 'pointer',
+    captured: () => process.env.WSS_FAKE_CURSOR_CAPTURED === '1',
   };
 }
 
@@ -97,6 +103,17 @@ function createSystemCursor({ markerFile } = {}) {
       if (!w.GetCursorInfo(info)) return null;
       if (!(info.flags & 1)) return 'none'; // CURSOR_SHOWING desligado (o programa escondeu)
       return byHandle.get(String(info.hCursor)) || 'default';
+    },
+    // Escondido e travado numa área menor que a área de trabalho inteira (as telas todas).
+    // Só escondido não basta (o Windows esconde enquanto você digita; vídeo em tela cheia).
+    captured() {
+      info.cbSize = w.size;
+      if (!w.GetCursorInfo(info) || (info.flags & 1)) return false;
+      const clip = {};
+      if (!w.GetClipCursor(clip)) return false;
+      const x = w.GetSystemMetrics(76), y = w.GetSystemMetrics(77); // SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN
+      const width = w.GetSystemMetrics(78), height = w.GetSystemMetrics(79); // SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN
+      return clip.left > x || clip.top > y || clip.right < x + width || clip.bottom < y + height;
     },
   };
   // O app fechou (ou caiu) da última vez com o mouse escondido: devolve agora.

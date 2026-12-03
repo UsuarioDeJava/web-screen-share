@@ -3,9 +3,10 @@ const { randomUUID, randomBytes } = require('node:crypto');
 const { cleanControl } = require('../public/js/signaling');
 const { cleanPacket, cleanFeedback, cleanCursor, MAX_BYTES } = require('../desktop/shared/control-wire');
 
-// O que o app de quem transmite sabe fazer além do básico: mrel (mouse por movimento) e
-// cursor (manda a posição do mouse dele para quem controla por movimento).
-const FEATURES = ['mrel', 'cursor'];
+// O que o app de quem transmite sabe fazer além do básico: mrel (mouse por movimento),
+// cursor (manda a posição do mouse dele para quem controla por movimento) e cross (por
+// coordenada, passa o mouse para o monitor vizinho quando ele encosta na borda).
+const FEATURES = ['mrel', 'cursor', 'cross'];
 // Formatos do mouse de quem transmite (nomes de cursor do CSS) que quem controla pode usar.
 const CURSOR_SHAPES = new Set(['default', 'text', 'wait', 'crosshair', 'nwse-resize', 'nesw-resize', 'ew-resize', 'ns-resize', 'move', 'not-allowed', 'pointer', 'progress', 'help', 'none']);
 
@@ -241,6 +242,15 @@ function createControl({ io, users, ownsStream, allow, logEvent, now = Date.now,
         const grant = grants(owner).get(socket.id);
         if (!grant || grant.stream !== msg.stream || !grant.devices.mouse) continue;
         io.to(owner.id).emit('control:mode', { from: socket.id, stream: msg.stream, on: msg.on === true, relative: msg.on === true && msg.relative === true });
+      }
+    });
+    // Um jogo de quem transmite prendeu o mouse (escondeu e travou na janela) ou soltou: no
+    // automático, quem controla troca para movimento e volta sozinho.
+    socket.on('control:captured', (msg) => {
+      const owner = users.get(socket.id);
+      if (!owner || !msg || !allow(socket, 'control-captured', 20, 1000)) return;
+      for (const grant of grants(owner).values()) {
+        if (grant.devices.mouse) io.to(grant.to).emit('control:captured', { stream: grant.stream, captured: msg.captured === true });
       }
     });
     // O formato do mouse de quem transmite (seta, texto, mãozinha...): vai pra quem pode
