@@ -391,7 +391,8 @@ sealed class InstallSplash : Form
 // extraída em <raiz>\wss-staged\<versão> enquanto rodava (velopack.js). Espera o app fechar,
 // renomeia as duas pastas, acerta a versão em Aplicativos instalados e, com o exe, abre o app
 // (o novo, ou o de antes se não deu). Normalmente leva menos de um segundo; com alguém
-// esperando e passando de 1,5 s, mostra a janela da instalação. Não deu: volta a pasta antiga
+// esperando, mostra a janela da instalação só se a troca passar de 1,5 s depois que o app
+// fechou (ou se o app levar mais de 8 s para fechar). Não deu: volta a pasta antiga
 // e, com alguém esperando, apaga o ready.json (o app abre e o Velopack aplica do jeito dele).
 // Fechando o app sem ninguém esperando, não força nada: a troca fica para a próxima abertura.
 static class Swap
@@ -406,6 +407,8 @@ static class Swap
 
     static string log = "";
     static string oldDir;
+    static readonly Stopwatch since = Stopwatch.StartNew();
+    static long exitedAt = -1; // quando o app fechou (ms de since)
 
     static void Note(string message)
     {
@@ -433,7 +436,7 @@ static class Swap
             }
         });
         worker.Start();
-        if (restart && !worker.Join(1500))
+        if (restart && !Quick(worker))
         {
             var form = new InstallSplash(version, 0, "", 0);
             form.FollowThread(worker);
@@ -446,6 +449,18 @@ static class Swap
             catch (Exception e) { Note("a pasta antiga ficou para depois: " + e.Message); }
         }
         return result;
+    }
+
+    // Terminou sem demorar: até 1,5 s depois que o app fechou, ou 8 s com ele ainda fechando.
+    static bool Quick(Thread worker)
+    {
+        while (!worker.Join(50))
+        {
+            long exited = Interlocked.Read(ref exitedAt);
+            long now = since.ElapsedMilliseconds;
+            if (exited >= 0 ? now - exited > 1500 : now > 8000) return false;
+        }
+        return true;
     }
 
     // Uma troca por vez (o app fechando e outro abrindo logo em seguida).
@@ -468,6 +483,7 @@ static class Swap
         string ready = Path.Combine(staging, "ready.json");
         Note("começou (a " + version + ", app " + pid + (restart ? ", abrir depois" : "") + ")");
         WaitExit(pid, 60000);
+        Interlocked.Exchange(ref exitedAt, since.ElapsedMilliseconds);
         if (!File.Exists(Path.Combine(staged, "sq.version")))
         {
             Note("a " + version + " não está preparada (já trocou?)");
@@ -517,9 +533,30 @@ static class Swap
         }
         TryDelete(ready);
         oldDir = old;
+        PlaceRootFiles(root, Path.Combine(current, "wss-root"));
         SetDisplayVersion(version);
         Note("trocou para a " + version + " em " + clock.ElapsedMilliseconds + " ms");
         return 0;
+    }
+
+    // O atalho da raiz da versão nova (velopack.js deixa em wss-root quando muda): vai para a
+    // raiz, como o Velopack faz ao aplicar. Não deu: fica o de antes, que abre o app do mesmo jeito.
+    static void PlaceRootFiles(string root, string dir)
+    {
+        if (!Directory.Exists(dir)) return;
+        foreach (string file in Directory.GetFiles(dir))
+        {
+            string target = Path.Combine(root, Path.GetFileName(file));
+            Exception last = null;
+            for (int i = 0; i < 10; i++)
+            {
+                try { File.Copy(file, target, true); last = null; break; }
+                catch (Exception e) { last = e; Thread.Sleep(100); }
+            }
+            Note(last == null ? Path.GetFileName(file) + " da raiz trocado" : Path.GetFileName(file) + " da raiz ficou o de antes: " + last.Message);
+        }
+        try { Directory.Delete(dir, true); }
+        catch (Exception e) { Note("wss-root ficou na current: " + e.Message); }
     }
 
     static void WaitExit(int pid, uint ms)

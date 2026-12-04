@@ -1,7 +1,8 @@
 name: Velopack check
 
 # Atualização pelo Velopack no Windows do GitHub. Monta duas versões do app (A e a seguinte,
-# B, com um arquivo a mais para conferir) e:
+# B, montada de novo com a versão dela, como numa release de verdade, e com um arquivo a mais
+# para conferir) e:
 # - instala a A pelo Setup (com a janela da instalação); com o app aberto, a B baixa (só a
 #   diferença) e fica preparada ao lado; o app cai e a próxima abertura só troca as pastas,
 #   sem a janela da instalação; a pasta trocada é igual à que o Setup da B instala;
@@ -74,8 +75,14 @@ jobs:
           ..\scripts\velopack-pack.ps1 -Version $v -PackDir dist\win-unpacked -OutDir $feed -Splash $gif -Icon $icon
           Copy-Item "$feed\WebScreenShare-win-Setup.exe" "$out\Web-Screen-Share-Setup-$v.exe"
           Copy-Item "$feed\releases.win.json", "$feed\WebScreenShare-$v-full.nupkg", "$out\Web-Screen-Share-Setup-$v.exe" "$out\feed-a"
-          $packB = Join-Path $env:RUNNER_TEMP 'pack-b'
-          Copy-Item dist\win-unpacked $packB -Recurse
+          # A B montada de novo com a versão dela: o app e o atalho da raiz mudam de uma versão
+          # para outra (os recursos do .exe levam a versão), como entre duas releases.
+          npx electron-builder --win dir --publish never "-c.extraMetadata.version=$vb" "-c.directories.output=dist-b"
+          if ($LASTEXITCODE -ne 0) { throw 'a B não montou' }
+          $packB = (Resolve-Path 'dist-b\win-unpacked').Path
+          $verB = (Get-Item (Join-Path $packB 'Web Screen Share.exe')).VersionInfo.ProductVersion
+          "B: $verB"
+          if ($verB -notmatch "^$([regex]::Escape($vb))") { throw "a B saiu com a versão $verB" }
           Set-Content (Join-Path $packB 'wss-ci-b.txt') $vb
           ..\scripts\velopack-pack.ps1 -Version $vb -PackDir $packB -OutDir $feed -Splash $gif -Icon $icon
           Copy-Item "$feed\*" "$out\feed-b"
@@ -164,6 +171,8 @@ jobs:
           "Setup: saída $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { throw 'o Setup falhou' }
           if (-not (Test-Path $app)) { throw 'o app não foi instalado' }
+          $stub = Join-Path $root 'Web Screen Share.exe'
+          $stubA = (Get-FileHash $stub).Hash
           WaitStaged '1'
           Shot '1-aberto'
           if ((Running).Count -eq 0) { throw 'o app não está aberto' }
@@ -189,7 +198,10 @@ jobs:
           if ($display -ne $vb) { throw "1: Aplicativos instalados ficou com $display" }
 
           if (Test-Path $swapLog) { Get-Content $swapLog }
-          # A pasta trocada é igual à que o Velopack instala: o Setup da B por cima, calado.
+          $stubSwapped = (Get-FileHash $stub).Hash
+          if ($stubSwapped -eq $stubA) { throw '1: o atalho da raiz ficou o da A' }
+          # A pasta trocada e o atalho da raiz são iguais aos que o Velopack instala: o Setup da B
+          # por cima, calado.
           Running | Stop-Process -Force
           Start-Sleep -Seconds 2
           $current = Join-Path $root 'current'
@@ -200,6 +212,7 @@ jobs:
           $diff = Compare-Object $swapped $installed
           "arquivos: $($swapped.Count) trocados, $($installed.Count) pelo Velopack; diferenças: $(@($diff).Count)"
           if ($diff) { $diff | Format-Table -AutoSize | Out-String -Width 400; throw 'a pasta trocada é diferente da instalada pelo Velopack' }
+          if ((Get-FileHash $stub).Hash -ne $stubSwapped) { throw 'o atalho da raiz trocado é diferente do instalado pelo Velopack' }
 
           # 2. Com o app aberto, a B fica preparada; ao fechar, troca sem reabrir (na hora).
           BackToA '2'

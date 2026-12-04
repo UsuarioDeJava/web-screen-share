@@ -497,7 +497,6 @@ test('versão preparada: pacote estragado, outro Update.exe ou caminho estranho 
   const cases = [
     [{ extra: [{ name: 'lib/app/estragado.bin', data: 'abc', badCrc: true }] }, /diferente do pacote/],
     [{ updater: 'OUTRO-UPDATE' }, /outro Update\.exe/],
-    [{ stub: 'OUTRO-STUB' }, /outro Web Screen Share\.exe/],
     [{ extra: [{ name: 'lib/app/../../fora.txt', data: 'x' }] }, /caminho estranho/],
   ];
   for (const [options, error] of cases) {
@@ -509,6 +508,19 @@ test('versão preparada: pacote estragado, outro Update.exe ou caminho estranho 
   }
   assert.equal(fs.existsSync(path.join(layout.root, 'fora.txt')), false);
   assert.equal(fs.existsSync(path.join(path.dirname(layout.root), 'fora.txt')), false);
+});
+
+test('versão preparada: o atalho da raiz de outra versão vai junto, em wss-root (a troca põe na raiz)', async (t) => {
+  const layout = stagedInstall(t);
+  const staged = await vp.stageUpdate({ layout, version: '4.2.1', packageFile: writePackage(layout, '4.2.1', { stub: 'STUB 4.2.1' }) });
+  assert.deepEqual(tree(staged.dir), ['Web Screen Share.exe', 'locales/pt-BR.pak', 'resources/app.asar', 'sq.version', 'vazio.txt', `${vp.ROOT_DIR}/Web Screen Share.exe`]);
+  assert.equal(fs.readFileSync(path.join(staged.dir, vp.ROOT_DIR, 'Web Screen Share.exe'), 'utf8'), 'STUB 4.2.1');
+  assert.equal(fs.readFileSync(path.join(layout.root, 'Web Screen Share.exe'), 'utf8'), 'STUB-EXE', 'a raiz só muda na troca');
+  // Sem o Update.exe no pacote, não dá para saber se é o mesmo programa: fica o Velopack.
+  const entries = packageEntries('4.2.2', { stub: 'STUB 4.2.2' }).filter((e) => !e.name.endsWith('Squirrel.exe'));
+  const file = path.join(layout.packages, 'WebScreenShare-4.2.2-full.nupkg');
+  fs.writeFileSync(file, makeZip(entries));
+  await assert.rejects(vp.stageUpdate({ layout, version: '4.2.2', packageFile: file }), /outro Web Screen Share\.exe/);
 });
 
 test('versão preparada: uma mais nova substitui a anterior; ao abrir, as sobras saem', async (t) => {

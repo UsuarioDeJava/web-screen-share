@@ -103,6 +103,9 @@ const STAGED = 'wss-staged';
 const ofs = (() => { try { return require('original-fs'); } catch { return fs; } })();
 const LIB_DIR = /lib[\\/][^\\/]*[\\/]/;
 const STUB = /_ExecutionStub\.exe$/;
+// Os arquivos da raiz que mudam com a versão (o atalho Web Screen Share.exe, que leva a
+// versão do app nos recursos): ficam nesta pasta da preparada e a troca põe na raiz.
+const ROOT_DIR = 'wss-root';
 
 const crcTable = (() => {
   const table = new Int32Array(256);
@@ -292,8 +295,12 @@ async function stageUpdate({ layout, version, packageFile, progress = () => {} }
     const rel = e.name.replace(LIB_DIR, '').replace(/[\\/]+/g, path.sep);
     if (!rel || rel.split(path.sep).some((seg) => seg === '..' || seg === '') || path.isAbsolute(rel)) throw new Error(`caminho estranho no pacote: ${e.name}`);
     if (STUB.test(rel)) {
-      const stub = path.join(layout.root, path.basename(rel).replace(STUB, '.exe'));
-      if (!(await sameAsEntry(stub, e))) throw new Error(`outro ${path.basename(stub)} no pacote`);
+      // O atalho da raiz é o do Velopack com os recursos do app (a versão muda a cada uma):
+      // com o mesmo Update.exe, é o mesmo programa, e vai junto para a troca pôr na raiz.
+      const name = path.basename(rel).replace(STUB, '.exe');
+      if (await sameAsEntry(path.join(layout.root, name), e)) continue;
+      if (updaterIdx < 0) throw new Error(`outro ${name} no pacote`);
+      files.push({ entry: e, rel: path.join(ROOT_DIR, name) });
       continue;
     }
     files.push({ entry: e, rel });
@@ -771,5 +778,5 @@ module.exports = {
   velopackLayout, nsisLayout, velopackRoot, migrationState, cleanMigration, selfTest, dirSizeKb,
   showInstallWindow, runVelopackHooks, applyAtStartup, migrateAtStartup, startMigration, launchPowerShell,
   createVelopackUpdater, createBridgeUpdater,
-  STAGED, crc32, zipEntries, stageUpdate, readStaged, installedVersion, cleanStaged, startSwap, swapAtStartup,
+  STAGED, ROOT_DIR, crc32, zipEntries, stageUpdate, readStaged, installedVersion, cleanStaged, startSwap, swapAtStartup,
 };
