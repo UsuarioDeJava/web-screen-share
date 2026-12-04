@@ -257,6 +257,9 @@ function validateRoomAction(value) {
     && typeof value.description === 'string' && value.description.trim() && value.description.length <= 600)
     return { type:value.type, id:value.id, description:value.description };
   if (value.type === 'sounds' && typeof value.enabled === 'boolean') return { type: value.type, enabled: value.enabled };
+  // Microfone da voz: a lista (com os nomes) e a escolha ('' é o padrão do sistema).
+  if (value.type === 'mic-list') return { type: value.type };
+  if (value.type === 'mic' && typeof value.deviceId === 'string' && value.deviceId.length <= 512) return { type: value.type, deviceId: value.deviceId };
   if (value.type === 'now-playing-place' && ['top', 'strip', 'bottom', 'float', 'off'].includes(value.place)) return { type: value.type, place: value.place };
   if (value.type === 'experiment' && typeof value.key === 'string' && Object.hasOwn(require('./shared/experiments').DEFAULTS, value.key) && typeof value.enabled === 'boolean') return { type: value.type, key: value.key, enabled: value.enabled };
   if (value.type === 'obs-display' && typeof value.value === 'string' && (value.value === 'off' || /^-?\d{1,20}$/.test(value.value))) return { type: value.type, value: value.value };

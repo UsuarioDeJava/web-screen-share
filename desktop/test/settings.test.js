@@ -78,6 +78,11 @@ test('ações da sala aceitam só comandos conhecidos e fotos limitadas', () => 
   assert.deepEqual(validateRoomAction({ type: 'color', color: '#12ab34', commit: false }), { type: 'color', color: '#12ab34', commit: false });
   assert.deepEqual(validateRoomAction({ type: 'obs-display', value: 'off' }), { type: 'obs-display', value: 'off' });
   assert.throws(() => validateRoomAction({ type: 'obs-display', value: 'qualquer monitor' }));
+  assert.deepEqual(validateRoomAction({ type: 'mic-list', extra: 1 }), { type: 'mic-list' });
+  assert.deepEqual(validateRoomAction({ type: 'mic', deviceId: 'abc123' }), { type: 'mic', deviceId: 'abc123' });
+  assert.deepEqual(validateRoomAction({ type: 'mic', deviceId: '' }), { type: 'mic', deviceId: '' }, 'o padrão do sistema');
+  assert.throws(() => validateRoomAction({ type: 'mic', deviceId: 42 }));
+  assert.throws(() => validateRoomAction({ type: 'mic', deviceId: 'x'.repeat(600) }));
 });
 
 test('toda ação que as Configurações mandam passa no filtro do app (senão: "Configuração inválida")', () => {

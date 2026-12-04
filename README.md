@@ -699,7 +699,8 @@ da GPU. O padrão permanece Completo.
     microfone e você passa a ouvir e falar com quem está na voz. No topo ficam as
     carinhas de quem está na voz (acende verde em quem está falando) e, com você na
     voz, os botões de **microfone** (tecla **V**), **ensurdecer** (para de ouvir a voz
-    e desliga o microfone) e **sair da voz**. Na lista de pessoas, quem está na voz
+    e desliga o microfone) e **sair da voz**. O microfone se escolhe na setinha ao lado
+    deles ou, antes de entrar, em **Configurações › Aplicativo › Voz**. Na lista de pessoas, quem está na voz
     ganha o ícone do microfone (vermelho se estiver mudo); com você na voz, clicar
     nesse ícone abre ali mesmo o **volume da voz daquela pessoa** (só pra você; fica
     guardado neste navegador). Se a sua conexão cair (ou o app for atualizado), você

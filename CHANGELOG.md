@@ -5,6 +5,10 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.2.5 — 2026-12-04
+
+- **Voz:** o microfone agora também se escolhe em **Configurações › Aplicativo › Voz**, antes de entrar na voz.
+
 ## 4.2.4 — 2026-12-04
 
 - **Atualizações:** como no Chrome, a versão nova fica instalada em segundo plano enquanto o app está aberto. O **Reiniciar**, fechar o app ou abrir de novo só troca a versão, na hora, sem a janela de instalação.

@@ -8286,6 +8286,7 @@
         // shareCursor: o padrão das transmissões (o seu mouse agora liga em cada uma).
         shareCursor: cursorDefault, cursorPerStream: true, showCursors, sounds: sounds.enabled, nowPlayingPlace, presets: [...COLOR_PRESETS], controlsAvailable: true,
         experiments: transportExperiments.snapshot(),
+        mic: micDevice, mics: await micOptions(false),
         gamepad: desktopCaps?.gamepad, gamepadOnly:Boolean(myControlStream() && myControlStream()===myObsStreamId() && !obsOverlay), controlNote: problem, controlPeople: [...users.values()].filter((u) => u.kind !== 'obs' && u.id !== me.id)
           .map((u) => ({ name: u.name, active: controlGrants.has(u.id), devices: controlGrants.get(u.id)?.devices || { keyboard: false, mouse: false, gamepad: false }, disabled: Boolean(problem) })),
         // Com contas: o nick e se ela abre a administração.
@@ -8316,6 +8317,11 @@
         }
         if (controlDialog.open) renderControlPanel();
       } else if (command.type === 'sounds') { sounds.enabled = command.enabled; }
+      else if (command.type === 'mic-list') return { mic: micDevice, mics: await micOptions(true) };
+      else if (command.type === 'mic') {
+        await switchMic(typeof command.deviceId === 'string' ? command.deviceId : '');
+        if (mediaDialog.open) micSelect.value = micDevice;
+      }
       else if (command.type === 'now-playing-place') { setNowPlayingPlace(command.place); }
       else if (command.type === 'style') { setMyStyle(command.style); }
       else if (command.type === 'fx-image') {
@@ -8448,6 +8454,17 @@
       } catch {}
     }
     return list;
+  }
+
+  // Os microfones para as Configurações (com os ids desta página). ask: sem os nomes ainda
+  // (o navegador não liberou), pede o microfone uma vez para eles aparecerem.
+  async function micOptions(ask) {
+    let list = [];
+    if (ask) list = await listDevices('audioinput');
+    else {
+      try { list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId && !['default', 'communications'].includes(d.deviceId)); } catch {}
+    }
+    return list.map((d, i) => ({ id: d.deviceId, label: d.label || `Microfone ${i + 1}` }));
   }
 
   async function fillMicSelect() {

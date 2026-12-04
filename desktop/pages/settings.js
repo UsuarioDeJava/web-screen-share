@@ -439,6 +439,7 @@ async function refreshRoom() {
   renderLook(fill);
   $('show-cursors').checked = roomState.showCursors;
   $('room-sounds').checked = roomState.sounds;
+  renderMics(roomState.mics, roomState.mic);
   $('now-playing-place').value = roomState.nowPlayingPlace || 'top';
   $('show-cursors').disabled = !roomState.controlsAvailable;
   renderColor();
@@ -498,6 +499,26 @@ async function roomAction(command) {
 }
 $('show-cursors').addEventListener('change', () => roomAction({ type: 'cursor', field: 'show', enabled: $('show-cursors').checked }));
 $('room-sounds').addEventListener('change', () => roomAction({ type: 'sounds', enabled: $('room-sounds').checked }));
+// Microfone da voz: quem lista e troca é a sala (vale ao entrar na voz; na voz, troca na hora).
+function renderMics(list, current) {
+  if (!Array.isArray(list)) return;
+  const select = $('mic-device');
+  select.replaceChildren(new Option('Padrão do sistema', ''), ...list.map((m) => new Option(m.label, m.id)));
+  select.value = list.some((m) => m.id === current) ? current : '';
+}
+// Sem os nomes (o navegador ainda não liberou o microfone): pede ao abrir a lista.
+let micsAsked = false;
+async function askMics() {
+  if (micsAsked || !roomState.available || (roomState.mics || []).some((m) => !/^Microfone \d+$/.test(m.label))) return;
+  micsAsked = true;
+  try {
+    const res = await api.roomAction({ type: 'mic-list' });
+    if (res && Array.isArray(res.mics)) { roomState.mics = res.mics; renderMics(res.mics, res.mic); }
+  } catch { micsAsked = false; }
+}
+$('mic-device').addEventListener('pointerdown', askMics);
+$('mic-device').addEventListener('focus', askMics);
+$('mic-device').addEventListener('change', () => roomAction({ type: 'mic', deviceId: $('mic-device').value }));
 $('now-playing-place').addEventListener('change', () => roomAction({ type: 'now-playing-place', place: $('now-playing-place').value }));
 function renderExperiments() {
   const experiments = roomState.available ? roomState.experiments || null : null;
