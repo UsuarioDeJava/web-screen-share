@@ -14,7 +14,7 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
   await win.fill('#nick', 'Ana'); await win.click('#login-btn');
   await win.waitForSelector('#app:not([hidden])'); await win.waitForTimeout(1200);
   check(!(await win.isVisible('#btn-capture-settings')), 'no app, sem o botão Transmissão em cima');
-  check(await win.evaluate(() => Boolean(document.querySelector('#sidebar-section #btn-chat'))), 'Chat na linha Na sala');
+  check(await win.evaluate(() => Boolean(document.querySelector('#rooms .room.is-current .room-chat')) && document.getElementById('btn-chat').hidden), 'o chat de cada sala na lista, sem o botão único');
   const pickerP = app.waitForEvent('window');
   await win.click('#btn-share');
   const picker = await pickerP;

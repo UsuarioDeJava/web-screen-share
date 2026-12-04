@@ -34,6 +34,7 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     DISPLAY=:99 sh with-wm.sh node window-audio-test.js
     node self-preview-test.js                       # só navegador
     node chat-test.js                               # só navegador
+    node room-chat-test.js                          # só navegador
     DISPLAY=:99 sh with-wm.sh node picker-settings-test.js
     DISPLAY=:99 sh with-wm.sh node mobile-test.js
     DISPLAY=:99 sh with-wm.sh node camera-test.js
@@ -96,8 +97,8 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
     DISPLAY=:99 sh with-wm.sh node host-mouse-move-test.js  # o app recebendo o controle (xdotool e :98)
     DISPLAY=:97 sh with-wm.sh node host-auto-cross-test.js  # automático e passagem de monitor (:97 e :98)
 
-- `rooms-test.js`: criar sala temporária pelo +, o ícone e o balão "Temporária", transmissão e
-  chat só na sala, voz indo junto, a temporária sumindo, menu das salas e o celular.
+- `rooms-test.js`: criar sala temporária pelo +, o ícone e o balão "Temporária", transmissão só
+  na sala, o chat de cada sala (com a não lida para quem está em outra), voz indo junto, a temporária sumindo, menu das salas e o celular.
 - `app-rooms-test.js`: a captura nativa (pelo servidor de mídia) muda de sala com a pessoa, a
   prévia local continua.
 - `look-frames-test.js`: estilo do nick e moldura nas Configurações do app (a Ana) e o
@@ -142,7 +143,12 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
 - `chat-test.js` (só navegador): responder pela ação da mensagem, o @ com a lista da sala
   (teclado e clique), a menção destacada pra quem foi citado, editar (pela ação, pela seta pra
   cima e Esc cancelando), reagir pelo seletor e pela reação dos outros, a citação levando à
-  mensagem e, no celular, tocar na mensagem mostrando as ações.
+  mensagem, o chat recolhível que não some escolhendo a reação e, no celular, tocar na
+  mensagem mostrando as ações.
+- `room-chat-test.js` (só navegador): o chat de cada sala, pelo botão dela na lista (sem o
+  botão único no computador): a não lida no botão da outra sala, abrir o chat de outra sala
+  (título, campo, botão aceso), responder com @ de quem está lá, reagir e editar chegando
+  para quem está nela, o chat da sua sala só com o dela e clicar de novo fechando.
 - No Windows de verdade, a atualização pelo Velopack é testada no CI (velopack-check.yml):
   instalar pelo Setup, atualizar pela janela de início e ao fechar, e a passagem do
   instalador antigo para o Velopack.

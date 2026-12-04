@@ -19,7 +19,11 @@ async function launch(userData, from) {
 }
 async function join(win, nick) {
   await win.waitForFunction(() => document.getElementById('app') && (!document.getElementById('app').hidden || document.getElementById('nick')?.offsetParent), null, { timeout: 20000 });
-  if (await win.evaluate(() => document.getElementById('app').hidden)) { await win.fill('#nick', nick); await win.click('#login-btn'); }
+  // Abriu de novo com o nick guardado: ele entra sozinho (o botão fica desligado e some).
+  if (await win.evaluate(() => document.getElementById('app').hidden && !document.getElementById('login-btn').disabled)) {
+    await win.fill('#nick', nick);
+    await win.click('#login-btn', { timeout: 3000 }).catch(() => {});
+  }
   await win.waitForSelector('#app:not([hidden])');
 }
 const news = async (app) => { for (let i = 0; i < 40; i++) { const w = app.windows().find((x) => /changelog\.html/.test(x.url())); if (w) return w; await sleep(250); } return null; };

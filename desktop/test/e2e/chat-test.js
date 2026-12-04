@@ -114,6 +114,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(300);
   check(await ana.locator('.chat-msg', { hasText: `Bora jogar hoje às 21h? ${RUN}` }).first().evaluate((li) => li.classList.contains('flash')), 'clicar na citação destaca a mensagem');
 
+  // Chat recolhível (não fixado): escolhendo a reação, ele não recolhe.
+  const peekCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await peekCtx.addInitScript(() => { localStorage.setItem('wss-chat', '1'); localStorage.setItem('wss-chat-docked', '0'); });
+  const eva = await peekCtx.newPage();
+  eva.on('pageerror', (e) => errors.push(`Eva: ${e.message}`));
+  await eva.goto('http://localhost:3002/');
+  await eva.fill('#nick', 'Eva'); await eva.click('#login-btn');
+  await eva.waitForSelector('#app:not([hidden])');
+  await eva.mouse.move(1279, 400); await sleep(400);
+  const evaMsg = eva.locator('.chat-msg', { hasText: `Bora! Chama ${RUN}` });
+  await evaMsg.hover(); await evaMsg.locator('[aria-label="Reagir"]').click();
+  await eva.waitForSelector('.chat-picker:not([hidden])');
+  const pick = await eva.locator('.chat-picker-emoji').nth(4).boundingBox();
+  await eva.mouse.move(pick.x + 10, pick.y + 10, { steps: 5 });
+  await sleep(2500);
+  check(await eva.evaluate(() => document.getElementById('app').classList.contains('chat-shown')), 'chat recolhível: não some escolhendo a reação');
+  await eva.mouse.click(pick.x + 10, pick.y + 10);
+  await evaMsg.locator('.chat-reaction', { hasText: '😢' }).waitFor();
+  check(true, 'e a reação entra');
+
   // Celular: tocar na mensagem mostra as ações.
   const phoneCtx = await browser.newContext({ ...devices['Pixel 7'] });
   await phoneCtx.addInitScript(() => localStorage.setItem('wss-chat', '1'));

@@ -109,14 +109,16 @@ const tileOf = (page, name) => page.evaluate((n) => {
   const cidVoicePeers = await cid.evaluate(() => [...document.querySelectorAll('#user-list .user')].filter((li) => li.querySelector('.voice-indicator, [data-voice-id]')).length);
   check(cidVoicePeers <= 1, `na voz da Geral, o Cid ficou sozinho (${cidVoicePeers})`);
 
-  // Chat: só na sala.
-  await bia.click('#btn-chat');
+  // Chat: o de cada sala; quem está em outra vê a não lida no botão do chat dela.
+  await bia.click('#rooms .room.is-current .room-chat');
   await bia.fill('#chat-input', 'oi jogatina');
   await bia.press('#chat-input', 'Enter');
   await sleep(800);
   const anaChat = await ana.evaluate(() => document.getElementById('chat-list').textContent);
   const cidChat = await cid.evaluate(() => document.getElementById('chat-list').textContent);
-  check(/oi jogatina/.test(anaChat) && !/oi jogatina/.test(cidChat), 'a mensagem fica na sala');
+  check(/oi jogatina/.test(anaChat) && !/oi jogatina/.test(cidChat), 'a mensagem fica no chat da sala');
+  const cidUnread = await cid.evaluate(() => [...document.querySelectorAll('#rooms .room')].find((r) => r.querySelector('.room-name-text')?.textContent === 'Jogatina')?.querySelector('.room-unread')?.textContent);
+  check(cidUnread === '1', `o Cid, na Geral, vê a não lida no chat da Jogatina (${cidUnread})`);
   await bia.screenshot({ path: `${SHOTS}/rooms-bia.png` });
 
   // A Ana para e todo mundo volta pra Geral: a temporária some.
