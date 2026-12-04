@@ -762,7 +762,11 @@ da GPU. O padrão permanece Completo.
     - **Ping** (Alt + clique): clássico, alvo, alerta, seta caindo, alfinete, bandeira,
       um **emoji** (👀 🎯 🔥 ⭐ 💥 ❤️ 😂 👉 🎉 💀 ❓ ✅ ❌ ⚠️ 💰 👻 😎 🤔 🚀 👏 🎁 🎄) ou uma
       **imagem sua** (PNG, JPG, WebP ou GIF), com o **som** que você escolher (ou sem
-      som).
+      som). Tudo isso fica num popup só do ping, com a prévia tocando. A imagem abre no
+      editor de imagem com a aba **Posição**: onde ela fica em volta do ponto (arrastar
+      ou em cima, embaixo, dos lados e no ponto), o **tamanho**, a **rotação** (pelo
+      botão de girar), a **animação** (pular, surgir, quicar, cair, girar, pulsar,
+      balançar, tremer, flutuar, zoom ou nenhuma) e o **anel** no ponto.
     - **Pincel** (Alt + arrastar): normal, neon, contorno, tracejado, pontilhado,
       marca-texto, arco-íris, purpurina ou rastro que some, em três **espessuras**.
       Com Shift junto, qualquer um deles vira flecha.
@@ -773,6 +777,33 @@ da GPU. O padrão permanece Completo.
     seu próprio mouse, a setinha é o cursor do sistema (sem atraso; a imagem própria
     animada troca de quadro também) e o resto vem junto logo atrás; o efeito animado na
     setinha (arco-íris, pulsando...) só os outros veem.
+15. **Cena da transmissão** (botão **Cena** no topo; nas transmissões que você pode
+    editar, o botão de camadas): um editor no estilo do OBS para o que aparece por
+    cima da transmissão, preso ao quadro do vídeo (cresce junto, sem as faixas pretas).
+    - **Camadas**: **texto** (fonte, tamanho, cor, negrito, itálico, alinhamento,
+      contorno, sombra e fundo), **imagem** (PNG, JPG, WebP ou GIF animado até 8 MB,
+      com cantos arredondados, sombra e espelhar), **forma** (retângulo ou círculo,
+      com cor ou degradê, borda e sombra), **relógio** (com o fuso), **cronômetro**
+      (tempo ao vivo, contagem regressiva até um horário ou cronômetro com iniciar,
+      pausar e zerar) e o **chat** da sala na tela (as últimas mensagens, com os nomes
+      coloridos, sumindo depois de um tempo se quiser).
+    - No quadro, cada camada **se move, cresce e gira** pelas alças, grudando no meio e
+      nas bordas (Alt solta); as setas do teclado movem (Shift: de 10 em 10). Cada uma
+      tem **opacidade**, **animação de entrada** (aparecer, subir, descer, dos lados,
+      zoom, saltar) e um **efeito** (pulsar, flutuar, girar, piscar, tremer, brilhar ou
+      letreiro). Dá para esconder, travar, renomear, duplicar (Ctrl+D), copiar e colar
+      entre cenas (Ctrl+C / Ctrl+V), apagar (Delete) e reordenar arrastando na lista;
+      **Ctrl+Z** desfaz e **Ctrl+Y** refaz.
+    - **Cenas**: várias (até 12, com até 60 camadas cada), uma **no ar** por vez:
+      montar uma cena fora do ar e trocar na hora (com transição). O fundo do editor é
+      a própria transmissão, quando você está assistindo.
+    - **Moderadores**: quem transmite escolhe quem da sala edita junto (o botão
+      **Moderadores** no editor). Cada mudança aparece na hora para quem está editando
+      e, na cena no ar, para a sala inteira.
+    - Cenas, a que está no ar e os moderadores ficam **salvos no servidor**
+      (`data/scenes.json`, com as imagens em `data/scene-assets/`) e voltam quando a
+      pessoa transmite de novo, mesmo depois de o servidor reiniciar. Com contas, vale a
+      conta; sem contas, o nick.
 
 ## App de desktop (Windows)
 

@@ -1,6 +1,6 @@
 // Cenas das transmissões (estilo OBS): o formato e as mudanças, iguais no servidor e na sala.
 // Cada pessoa que transmite tem cenas (uma no ar por vez) com camadas por cima do vídeo:
-// texto, imagem, forma, relógio e cronômetro. Os moderadores dela editam junto.
+// texto, imagem, forma, relógio, cronômetro e o chat da sala. Os moderadores dela editam junto.
 //
 // Coordenadas: x, y é o centro da camada, de 0 a 1 no quadro do vídeo; w é a largura (fração
 // da largura do quadro) e h a altura (fração da altura) nas formas; na imagem, a altura sai
@@ -8,7 +8,7 @@
 // No texto, w é a largura para quebrar linha (0: sem quebrar).
 (() => {
   const LIMITS = Object.freeze({ scenes: 12, layers: 60, mods: 30, text: 600, name: 40, done: 60 });
-  const TYPES = ['text', 'image', 'shape', 'clock', 'timer'];
+  const TYPES = ['text', 'image', 'shape', 'clock', 'timer', 'chat'];
   const FONTS = {
     sans: 'Sem serifa', display: 'Pesada', impact: 'Impact', serif: 'Serifada', round: 'Arredondada', mono: 'Monoespaçada', hand: 'Manuscrita',
   };
@@ -97,6 +97,14 @@
       out.run = bool(raw.run, false);
       out.done = line(raw.done, LIMITS.done, '');
       cleanText(raw, out);
+    } else if (type === 'chat') {
+      // As últimas mensagens da sala: quantas linhas, se somem depois de um tempo (s) e os
+      // nomes coloridos. w: a largura da caixa.
+      out.lines = int(raw.lines, 1, 12, 6);
+      out.fade = int(raw.fade, 0, 600, 0);
+      out.names = bool(raw.names, true);
+      cleanText(raw, out);
+      out.w = num(raw.w, 0.06, 3, 0.3);
     } else if (type === 'image') {
       if (typeof raw.src !== 'string' || !ASSET.test(raw.src)) return null;
       out.src = raw.src;
@@ -125,6 +133,7 @@
   function defaultName(layer) {
     if (layer.type === 'text') return line(layer.text, 28, 'Texto');
     if (layer.type === 'clock') return 'Relógio';
+    if (layer.type === 'chat') return 'Chat';
     if (layer.type === 'timer') return TIMER[layer.mode] || 'Cronômetro';
     if (layer.type === 'image') return 'Imagem';
     return SHAPES[layer.shape] || 'Forma';

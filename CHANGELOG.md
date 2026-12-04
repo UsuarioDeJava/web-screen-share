@@ -5,6 +5,13 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.2.7 — 2026-12-04
+
+- **Cena da transmissão:** um editor no estilo do OBS para o que aparece por cima da sua transmissão: texto, imagem, forma, relógio, cronômetro e o chat da sala na tela.
+- Cada camada se move, cresce e gira pelas alças, com animação de entrada e efeito. Dá para ter várias cenas e trocar a que está no ar na hora.
+- **Moderadores:** quem transmite escolhe moderadores, que editam as cenas junto, inclusive a que está no ar. Cenas e moderadores ficam salvos e voltam quando você transmite de novo.
+- **Ping:** um popup só dele, com a prévia tocando. A imagem própria ganhou a aba **Posição**: lugar em volta do ponto, tamanho, rotação, animação e o anel.
+
 ## 4.2.6 — 2026-12-04
 
 - **Atualizações:** corrigido o que fazia a janela de instalação aparecer mesmo com a versão nova já preparada. A partir da próxima atualização, a troca é na hora.

@@ -21,6 +21,7 @@
     circle: '<circle cx="12" cy="12" r="9"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     timer: '<path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/>',
+    chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     eyeOff: '<path d="M9.9 4.24A9 9 0 0 1 12 4c6.5 0 10 8 10 8a17 17 0 0 1-2.16 3.19M6.6 6.6C3.9 8.4 2 12 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.4-1.6M14.1 14.1a3 3 0 1 1-4.2-4.2M2 2l20 20"/>',
@@ -48,8 +49,14 @@
     grip: '<circle cx="9" cy="6" r="1.2" fill="currentColor"/><circle cx="15" cy="6" r="1.2" fill="currentColor"/><circle cx="9" cy="12" r="1.2" fill="currentColor"/><circle cx="15" cy="12" r="1.2" fill="currentColor"/><circle cx="9" cy="18" r="1.2" fill="currentColor"/><circle cx="15" cy="18" r="1.2" fill="currentColor"/>',
     pencil: '<path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>',
   };
-  const TYPE_ICON = { text: 'text', image: 'image', shape: 'shape', clock: 'clock', timer: 'timer' };
-  const TYPE_NAME = { text: 'Texto', image: 'Imagem', shape: 'Forma', clock: 'Relógio', timer: 'Cronômetro' };
+  const TYPE_ICON = { text: 'text', image: 'image', shape: 'shape', clock: 'clock', timer: 'timer', chat: 'chat' };
+  // O chat no editor, enquanto a sala não escreveu nada.
+  const SAMPLE_CHAT = [
+    { id: -3, name: 'Ana', text: 'Que jogada!', color: '#ff9ec4', at: 0 },
+    { id: -2, name: 'Bruno', text: 'kkkkk', color: '#8fdcff', at: 0 },
+    { id: -1, name: 'Caio', text: 'Bora de novo', color: '#b9f5a0', at: 0 },
+  ];
+  const FADES = [[0, 'Nunca'], [10, '10 s'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']];
   const FRAME_W = 1920;
   const FRAME_H = 1080;
   const ZONES = [
@@ -155,7 +162,8 @@
     const btnShape = textBtn('Forma', 'sce-tool', 'shape');
     const btnClock = textBtn('Relógio', 'sce-tool', 'clock');
     const btnTimer = textBtn('Cronômetro', 'sce-tool', 'timer');
-    addGroup.append(btnText, btnImage, btnShape, btnClock, btnTimer);
+    const btnChat = textBtn('Chat', 'sce-tool', 'chat');
+    addGroup.append(btnText, btnImage, btnShape, btnClock, btnTimer, btnChat);
     const histGroup = el('div', 'sce-hist');
     const btnUndo = iconBtn('undo', 'Desfazer');
     const btnRedo = iconBtn('redo', 'Refazer');
@@ -209,7 +217,11 @@
       if (source.videoWidth) aspect = { w: source.videoWidth, h: source.videoHeight };
     }
     empty.hidden = Boolean(source && source.srcObject);
-    const renderer = R.mount(stage, video.srcObject ? video : null, { editing: true, since: () => (opts.since ? opts.since() : 0), offset, aspectW: aspect.w, aspectH: aspect.h });
+    const chatFeed = () => {
+      const real = opts.chat ? opts.chat() : [];
+      return real.length ? real : SAMPLE_CHAT.map((m) => ({ ...m, at: now() }));
+    };
+    const renderer = R.mount(stage, video.srcObject ? video : null, { editing: true, since: () => (opts.since ? opts.since() : 0), offset, aspectW: aspect.w, aspectH: aspect.h, chat: chatFeed });
     stage.append(guides, selBox);
     const fitStage = () => {
       const r = stageWrap.getBoundingClientRect();
@@ -499,6 +511,7 @@
     btnShape.addEventListener('click', () => addLayer({ type: 'shape', shape: 'rect', w: 0.32, h: 0.12, x: 0.5, y: 0.82, fill: '#6b48f0', fill2: '#2f8fff', angle: 120, radius: 28, shadow: 0.4, enter: 'up' }));
     btnClock.addEventListener('click', () => addLayer({ type: 'clock', format: 'hm', tz: localZone(), size: 52, x: 0.92, y: 0.08, bgA: 0.45, pad: 14, radius: 14, shadow: 0 }));
     btnTimer.addEventListener('click', () => addLayer({ type: 'timer', mode: 'live', size: 52, x: 0.08, y: 0.08, bgA: 0.45, pad: 14, radius: 14, shadow: 0 }));
+    btnChat.addEventListener('click', () => addLayer({ type: 'chat', x: 0.17, y: 0.7, w: 0.3, size: 30, lines: 6, bold: false, align: 'left', bg: '#0b0d15', bgA: 0.6, pad: 12, radius: 14, shadow: 0.3 }));
     btnImage.addEventListener('click', () => { fileInput.dataset.mode = 'add'; fileInput.value = ''; fileInput.click(); });
     fileInput.addEventListener('change', async () => {
       const file = fileInput.files && fileInput.files[0];
@@ -794,14 +807,15 @@
       const color = colorInput();
       bind(color, { get: (l) => l.color, set: (v) => ({ color: v }) });
       font.append(rowOf('Tamanho', size, color));
+      const chat = layer.type === 'chat';
       const tools = el('div', 'sce-tools');
-      tools.append(toggle('bold', 'Negrito', 'bold'), toggle('italic', 'Itálico', 'italic'), el('span', 'sce-sep'),
-        seg([['left', 'Alinhar à esquerda', 'left'], ['center', 'Centralizar', 'center'], ['right', 'Alinhar à direita', 'right']], 'align', { iconOnly: true }));
+      tools.append(toggle('bold', 'Negrito', 'bold'), toggle('italic', 'Itálico', 'italic'));
+      if (!chat) tools.append(el('span', 'sce-sep'), seg([['left', 'Alinhar à esquerda', 'left'], ['center', 'Centralizar', 'center'], ['right', 'Alinhar à direita', 'right']], 'align', { iconOnly: true }));
       font.append(tools);
       font.append(rangeRow('Espaço entre letras', 'spacing', -5, 40, 0.5, { fmt: (v) => `${v}` }));
       if (layer.type === 'text') font.append(rangeRow('Altura da linha', 'lineH', 0.8, 2.5, 0.05, { fmt: (v) => v.toFixed(2) }));
-      const wrapW = numberInput(0, 5760);
-      bind(wrapW, { get: (l) => Math.round(l.w * FRAME_W), set: (v) => ({ w: clamp(v, 0, 5760) / FRAME_W }) });
+      const wrapW = numberInput(chat ? 120 : 0, 5760);
+      bind(wrapW, { get: (l) => Math.round(l.w * FRAME_W), set: (v) => ({ w: clamp(v, chat ? 120 : 0, 5760) / FRAME_W }) });
       font.append(rowOf('Largura', wrapW, el('span', 'sce-unit', 'px')));
       const look = section('Contorno e fundo');
       const stroke = colorInput();
@@ -814,7 +828,7 @@
       bind(bg, { get: (l) => l.bg, set: (v) => ({ bg: v }) });
       const bgA = rangeInput(0, 1, 0.05);
       bind(bgA, { get: (l) => l.bgA, set: (v) => ({ bgA: v }) });
-      look.append(rowOf('Fundo', bgA, bg));
+      look.append(rowOf(chat ? 'Balão' : 'Fundo', bgA, bg));
       look.append(rangeRow('Margem', 'pad', 0, 120, 1, { fmt: (v) => `${v} px` }));
       look.append(rangeRow('Cantos', 'radius', 0, 300, 1, { fmt: (v) => `${v} px` }));
     }
@@ -859,6 +873,15 @@
         sec.append(rowOf('Fuso', bind(selectInput(zones), { get: (l) => l.tz, set: (v) => ({ tz: v }), event: 'change' })));
       }
       if (layer.type === 'timer') buildTimer();
+      if (layer.type === 'chat') {
+        const sec = section('Chat');
+        sec.append(rangeRow('Mensagens', 'lines', 1, 12, 1, { fmt: (v) => String(v) }));
+        sec.append(rowOf('Somem depois', bind(selectInput(FADES.map(([v, l]) => [String(v), l])), { get: (l) => String(l.fade), set: (v) => ({ fade: Number(v) }), event: 'change' })));
+        const names = el('input', 'sce-check');
+        names.type = 'checkbox';
+        bind(names, { get: (l) => l.names, set: (v) => ({ names: v }), event: 'change' });
+        sec.append(rowOf('Nomes coloridos', names));
+      }
       if (layer.type === 'image') {
         const sec = section('Imagem');
         const swap = textBtn('Trocar imagem', 'sce-btn sce-btn-soft', 'image');
@@ -893,7 +916,7 @@
         if (layer.shape === 'rect') sec.append(rangeRow('Cantos', 'radius', 0, 540, 1, { fmt: (v) => `${v} px` }));
         sec.append(rangeRow('Sombra', 'shadow', 0, 1, 0.05, { fmt: pct }));
       }
-      if (layer.type === 'text' || layer.type === 'clock' || layer.type === 'timer') textStyle(layer);
+      if (layer.type === 'text' || layer.type === 'clock' || layer.type === 'timer' || layer.type === 'chat') textStyle(layer);
 
       // Posição, tamanho e o resto (em px de um quadro 1920 x 1080).
       const pos = section('Posição');
@@ -1186,9 +1209,9 @@
     renderSync();
     renderAll();
     requestAnimationFrame(fitStage);
-    current = { close, focus: () => dialog.focus(), key: st.key };
+    current = { close, focus: () => dialog.focus(), key: st.key, chat: () => renderer.chat() };
     return current;
   }
 
-  window.WssSceneEditor = Object.freeze({ open, isOpen: () => Boolean(current), close: () => current && current.close() });
+  window.WssSceneEditor = Object.freeze({ open, isOpen: () => Boolean(current), close: () => current && current.close(), chat: () => current && current.chat && current.chat() });
 })();

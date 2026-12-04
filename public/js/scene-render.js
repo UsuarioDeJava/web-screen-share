@@ -2,11 +2,12 @@
 // camadas ficam presas ao quadro do vídeo (sem as faixas pretas) e crescem junto com ele.
 // Usado em cada transmissão da sala e no editor de cenas.
 //
-// WssScene.mount(host, video, { editing, since }) -> { set(layers, sceneId), nodeOf(id),
-//   frame(), layout(), destroy() }
+// WssScene.mount(host, video, { editing, since, chat }) -> { set(layers, sceneId), nodeOf(id),
+//   frame(), layout(), chat(), destroy() }
 //   host: o elemento onde o vídeo está (a camada vai dentro dele); video: o <video> (o tamanho
 //   do quadro); editing: no editor (sem animação de entrada, camadas clicáveis); since(): quando
-//   a transmissão começou (o tempo ao vivo).
+//   a transmissão começou (o tempo ao vivo); chat(): as mensagens da sala ({ id, name, text,
+//   color, at }, a última no fim) para a camada Chat (chat() do controle redesenha).
 (() => {
   if (window.WssScene) return;
   const M = window.WssSceneModel;
@@ -24,6 +25,24 @@
     return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${Math.max(0, Math.min(1, a))})`;
   };
   const TEXTY = new Set(['text', 'clock', 'timer']);
+  // A caixa de letra (texto, relógio, cronômetro e chat): fonte, cor, contorno, sombra, fundo.
+  function letter(inner, layer) {
+    const s = inner.style;
+    s.setProperty('--fs', String(layer.size));
+    s.setProperty('--sw', String(layer.strokeW));
+    s.setProperty('--pad', String(layer.bgA > 0 ? layer.pad : 0));
+    s.setProperty('--rad', String(layer.radius));
+    s.setProperty('--ls', String(layer.spacing));
+    s.fontFamily = FONT_STACKS[layer.font] || FONT_STACKS.sans;
+    s.fontWeight = layer.font === 'display' || layer.font === 'impact' ? '900' : layer.bold ? '800' : '500';
+    s.fontStyle = layer.italic ? 'italic' : 'normal';
+    s.color = layer.color;
+    s.textAlign = layer.align;
+    s.lineHeight = String(layer.lineH);
+    s.webkitTextStrokeColor = layer.stroke;
+    s.textShadow = layer.shadow > 0 ? `0 calc(var(--k) * 3px) calc(var(--k) * 10px) ${rgba('#000000', layer.shadow * 0.85)}` : 'none';
+    inner.classList.toggle('scn-stroke', layer.strokeW > 0);
+  }
 
   // O estilo de uma camada (o que vai no elemento e no miolo). k: px da tela por px de 1080.
   function paint(node, inner, layer, frame) {
@@ -40,22 +59,16 @@
       node.style.width = w ? `${w * 100}%` : '';
       node.style.height = '';
       node.classList.toggle('scn-wrap', Boolean(w) && !marquee);
-      const s = inner.style;
-      s.setProperty('--fs', String(layer.size));
-      s.setProperty('--sw', String(layer.strokeW));
-      s.setProperty('--pad', String(layer.bgA > 0 ? layer.pad : 0));
-      s.setProperty('--rad', String(layer.radius));
-      s.setProperty('--ls', String(layer.spacing));
-      s.fontFamily = FONT_STACKS[layer.font] || FONT_STACKS.sans;
-      s.fontWeight = layer.font === 'display' || layer.font === 'impact' ? '900' : layer.bold ? '800' : '500';
-      s.fontStyle = layer.italic ? 'italic' : 'normal';
-      s.color = layer.color;
-      s.textAlign = layer.align;
-      s.lineHeight = String(layer.lineH);
-      s.webkitTextStrokeColor = layer.stroke;
-      s.textShadow = layer.shadow > 0 ? `0 calc(var(--k) * 3px) calc(var(--k) * 10px) ${rgba('#000000', layer.shadow * 0.85)}` : 'none';
-      s.background = layer.bgA > 0 ? rgba(layer.bg, layer.bgA) : 'transparent';
-      inner.classList.toggle('scn-stroke', layer.strokeW > 0);
+      letter(inner, layer);
+      inner.style.background = layer.bgA > 0 ? rgba(layer.bg, layer.bgA) : 'transparent';
+    } else if (layer.type === 'chat') {
+      // O fundo vai em cada mensagem (balões), não na caixa toda.
+      node.style.width = `${layer.w * 100}%`;
+      node.style.height = '';
+      letter(inner, layer);
+      inner.style.setProperty('--lines', String(layer.lines));
+      inner.style.setProperty('--bubble', layer.bgA > 0 ? rgba(layer.bg, layer.bgA) : 'transparent');
+      inner.style.background = 'transparent';
     } else if (layer.type === 'image') {
       node.style.width = `${layer.w * 100}%`;
       node.style.height = `${((layer.w * W) / layer.ar / (H || 1)) * 100}%`;
@@ -87,6 +100,9 @@
       const text = document.createElement('span');
       text.className = 'scn-text';
       inner.append(text);
+    } else if (layer.type === 'chat') {
+      inner.append(document.createElement('div'));
+      inner.firstChild.className = 'scn-chat';
     } else if (layer.type === 'image') {
       const img = document.createElement('img');
       img.alt = '';
@@ -137,12 +153,43 @@
       video.addEventListener('resize', onVideo);
     }
 
-    // Relógio e cronômetro: o texto muda sozinho.
+    // O chat: as últimas mensagens (as velhas somem, se a camada pede).
+    function paintChat(item) {
+      const layer = item.layer;
+      const now = Date.now() + (opts.offset ? opts.offset() : 0);
+      const all = typeof opts.chat === 'function' ? opts.chat() : [];
+      const list = all.filter((m) => !layer.fade || now - m.at < layer.fade * 1000).slice(-layer.lines);
+      const sig = `${layer.names}|${list.map((m) => `${m.id}:${m.text}`).join('|')}`;
+      if (item.chatSig === sig) return;
+      item.chatSig = sig;
+      const box = item.inner.firstChild;
+      const old = new Map([...box.children].map((n) => [n.dataset.id, n]));
+      box.replaceChildren(...list.map((m) => {
+        const known = old.get(String(m.id));
+        const line = document.createElement('div');
+        line.className = known ? 'scn-chat-line' : 'scn-chat-line scn-chat-new';
+        line.dataset.id = String(m.id);
+        const name = document.createElement('b');
+        name.className = 'scn-chat-name';
+        name.textContent = m.name;
+        if (layer.names && m.color) name.style.color = m.color;
+        const text = document.createElement('span');
+        text.textContent = ` ${m.text}`;
+        line.append(name, text);
+        return line;
+      }));
+    }
+
+    // Relógio, cronômetro e chat que some: o texto muda sozinho.
     let ticker = null;
     function tick() {
       const now = Date.now() + (opts.offset ? opts.offset() : 0);
       let any = false;
       for (const item of items.values()) {
+        if (item.layer && item.layer.type === 'chat') {
+          if (item.layer.fade) { any = true; paintChat(item); }
+          continue;
+        }
         if (!item.layer || !M.ticks(item.layer)) continue;
         any = true;
         const text = M.liveText(item.layer, now, since());
@@ -192,8 +239,9 @@
             const span = item.inner.firstChild;
             if (span.textContent !== layer.text) span.textContent = layer.text;
           }
+          if (layer.type === 'chat') { item.chatSig = null; paintChat(item); }
         }
-        if (M.ticks(layer)) ticking = true;
+        if (M.ticks(layer) || (layer.type === 'chat' && layer.fade)) ticking = true;
         // A ordem: a última camada fica por cima.
         const before = prev ? prev.nextSibling : root.firstChild;
         if (item.node !== before) root.insertBefore(item.node, before);
@@ -217,7 +265,12 @@
     }
 
     layout();
-    return { root, set, layout, destroy, nodeOf: (id) => items.get(id)?.node || null, frame: () => frame, scene: () => sceneId };
+    // Mensagem nova no chat da sala: as camadas Chat acompanham.
+    function chat() {
+      for (const item of items.values()) if (item.layer && item.layer.type === 'chat') paintChat(item);
+    }
+
+    return { root, set, layout, destroy, chat, nodeOf: (id) => items.get(id)?.node || null, frame: () => frame, scene: () => sceneId };
   }
 
   window.WssScene = Object.freeze({ mount, FONT_STACKS });

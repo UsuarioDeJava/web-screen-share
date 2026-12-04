@@ -21,6 +21,28 @@
 .scn-text { display: inline; }
 .scn-t-image img { display: block; width: 100%; height: 100%; object-fit: fill; user-select: none; }
 .scn-shape { box-sizing: border-box; width: 100%; height: 100%; }
+/* Chat: as mensagens de baixo para cima, numa caixa da altura das linhas. */
+.scn-t-chat .scn-in {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: calc(var(--k) * var(--fs, 30) * var(--lines, 6) * 2.05px);
+  overflow: hidden;
+  font-size: calc(var(--k) * var(--fs, 30) * 1px);
+  letter-spacing: calc(var(--k) * var(--ls, 0) * 1px);
+}
+.scn-chat { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--k) * 6px); }
+.scn-chat-line {
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: calc(var(--k) * var(--pad, 10) * 0.7px) calc(var(--k) * var(--pad, 10) * 1px);
+  border-radius: calc(var(--k) * var(--rad, 12) * 1px);
+  background: var(--bubble, transparent);
+  overflow-wrap: anywhere;
+}
+.scn-chat-name { font-weight: 800; }
+.scn-chat-new { animation: scn-chat-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@keyframes scn-chat-in { from { opacity: 0; translate: calc(var(--k) * -24px) 0; } }
 
 /* Entrada (quando aparece) e saída. Usa translate/scale (junto do transform da posição). */
 .scn-e-fade { animation: scn-fade 0.5s ease-out both; }

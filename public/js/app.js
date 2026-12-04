@@ -3994,7 +3994,7 @@
     } else {
       if (!target.sceneView) {
         target.sceneView = window.WssScene.mount(target.media, target.video, {
-          since: () => users.get(owner)?.since || 0, offset: () => serverOffset,
+          since: () => users.get(owner)?.since || 0, offset: () => serverOffset, chat: sceneChat,
         });
       }
       target.sceneView.set(live.layers, live.scene);
@@ -4005,6 +4005,17 @@
     for (const s of streams.values()) applyScene(s);
     if (selfTile) applyScene(selfTile);
     renderSceneTop();
+  }
+  // As mensagens da sala para a camada Chat (as últimas, com a cor do nome).
+  function sceneChat() {
+    return mobileChat.slice(-12).filter((m) => m && typeof m.text === 'string' && m.text).map((m) => ({
+      id: m.id, name: m.name, text: m.text, at: m.at || 0, color: nameFill(toneOf(m.name, m), '75% 72%'),
+    }));
+  }
+  function sceneChatChanged() {
+    for (const s of streams.values()) s.sceneView?.chat();
+    selfTile?.sceneView?.chat();
+    window.WssSceneEditor?.chat();
   }
   const canEditScene = (owner) => Boolean(scenesOn && me && owner && (owner === me.id || sceneAccess.has(owner)));
   // O botão Cena em cada transmissão que você pode editar.
@@ -4036,6 +4047,7 @@
       video: () => (target ? target.video : null),
       people: () => [...users.values()].filter((u) => u.kind !== 'obs' && !u.bot).map((u) => ({ id: u.id, name: u.name, self: u.id === me.id })),
       upload: (file) => sendImageAsset('scene', file),
+      chat: sceneChat,
       toast: (text) => showToast(text),
     });
   }
@@ -4915,6 +4927,7 @@
   // Entrou numa sala (ou chegou o histórico dela de novo): o celular e o painel com o chat dela.
   function loadRoomChat(history) {
     mobileChat = history.slice(-200);
+    sceneChatChanged();
     chatRoom = null;
     chatRequest += 1;
     loadChat(history);
@@ -4936,6 +4949,7 @@
     if (mine && !mobileChat.some((m) => m.id === msg.id)) {
       mobileChat.push(msg);
       if (mobileChat.length > 200) mobileChat.shift();
+      sceneChatChanged();
     }
     const shown = room === chatRoomId();
     if (shown) {
@@ -4967,6 +4981,7 @@
       msg.edited = edit.edited;
     }
     if (room === currentRoom?.id) for (const m of mobileChat) if (m.replyTo && m.replyTo.id === edit.id) m.replyTo.text = excerpt;
+    if (room === currentRoom?.id) sceneChatChanged();
     if (room !== chatRoomId()) return;
     for (const m of chatById.values()) if (m.replyTo && m.replyTo.id === edit.id) m.replyTo.text = excerpt;
     keepChatBottom(() => {
@@ -4991,7 +5006,7 @@
     if (!me) return;
     const room = roomOfChat(data);
     roomUnread.set(room, 0);
-    if (room === currentRoom?.id) mobileChat = [];
+    if (room === currentRoom?.id) { mobileChat = []; sceneChatChanged(); }
     if (room === chatRoomId()) loadChat([]);
     else renderUnread();
   });
