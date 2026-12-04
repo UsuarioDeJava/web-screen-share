@@ -95,6 +95,9 @@ function showInstallWindow(args, { source = path.join(process.resourcesPath || '
 // segundo: no Reiniciar, ao fechar o app ou ao abrir de novo. Se algo não bater (o pacote
 // com outro Update.exe, falha ao extrair, a troca não deu), fica o jeito do Velopack.
 const STAGED = 'wss-staged';
+// O fs do Electron trata qualquer caminho com .asar como um pacote (e não deixa gravar o
+// resources\app.asar da versão nova): aqui, o fs de verdade.
+const ofs = (() => { try { return require('original-fs'); } catch { return fs; } })();
 const LIB_DIR = /lib[\\/][^\\/]*[\\/]/;
 const STUB = /_ExecutionStub\.exe$/;
 
@@ -118,7 +121,7 @@ function crc32(buf, crc = 0) {
 // As entradas do zip (o .nupkg), pelo diretório central: nome, compressão, CRC, tamanhos e
 // onde começa cada uma. Zip64 também (o Velopack usa em pacotes grandes).
 async function zipEntries(file) {
-  const fh = await fs.promises.open(file, 'r');
+  const fh = await ofs.promises.open(file, 'r');
   try {
     const { size } = await fh.stat();
     const tailLen = Math.min(size, 22 + 65535);
@@ -180,10 +183,10 @@ async function zipEntries(file) {
 // Extrai uma entrada para dest, conferindo tamanho e CRC.
 async function extractEntry(file, fh, entry, dest, onBytes = () => {}) {
   if (entry.method !== 0 && entry.method !== 8) throw new Error(`compressão ${entry.method} em ${entry.name}`);
-  await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+  await ofs.promises.mkdir(path.dirname(dest), { recursive: true });
   if (!entry.csize) {
     if (entry.usize) throw new Error(`entrada vazia: ${entry.name}`);
-    await fs.promises.writeFile(dest, Buffer.alloc(0));
+    await ofs.promises.writeFile(dest, Buffer.alloc(0));
     return;
   }
   const head = Buffer.alloc(30);
@@ -195,26 +198,26 @@ async function extractEntry(file, fh, entry, dest, onBytes = () => {}) {
   const check = new Transform({
     transform(chunk, _enc, done) { crc = crc32(chunk, crc); size += chunk.length; onBytes(chunk.length); done(null, chunk); },
   });
-  const steps = [fs.createReadStream(file, { start, end: start + entry.csize - 1, highWaterMark: 1 << 20 })];
+  const steps = [ofs.createReadStream(file, { start, end: start + entry.csize - 1, highWaterMark: 1 << 20 })];
   if (entry.method === 8) steps.push(zlib.createInflateRaw());
-  await pipeline(...steps, check, fs.createWriteStream(dest));
+  await pipeline(...steps, check, ofs.createWriteStream(dest));
   if (size !== entry.usize || (crc >>> 0) !== entry.crc) throw new Error(`arquivo diferente do pacote: ${entry.name}`);
 }
 
 // O arquivo em disco é igual à entrada do pacote (tamanho e CRC)?
 async function sameAsEntry(file, entry) {
   let st;
-  try { st = await fs.promises.stat(file); } catch { return false; }
+  try { st = await ofs.promises.stat(file); } catch { return false; }
   if (st.size !== entry.usize) return false;
   let crc = 0;
-  for await (const chunk of fs.createReadStream(file, { highWaterMark: 1 << 20 })) crc = crc32(chunk, crc);
+  for await (const chunk of ofs.createReadStream(file, { highWaterMark: 1 << 20 })) crc = crc32(chunk, crc);
   return (crc >>> 0) === entry.crc;
 }
 
 // A versão instalada, direto do sq.version (sem carregar o Velopack).
 function installedVersion(layout) {
   try {
-    const m = /<version>\s*([^<\s]+)\s*<\/version>/i.exec(fs.readFileSync(path.join(layout.current, 'sq.version'), 'utf8'));
+    const m = /<version>\s*([^<\s]+)\s*<\/version>/i.exec(ofs.readFileSync(path.join(layout.current, 'sq.version'), 'utf8'));
     return m ? m[1] : null;
   } catch { return null; }
 }
@@ -223,27 +226,27 @@ function installedVersion(layout) {
 function readStaged(layout, installed = installedVersion(layout)) {
   if (!layout) return null;
   let ready = null;
-  try { ready = JSON.parse(fs.readFileSync(path.join(layout.root, STAGED, 'ready.json'), 'utf8')); } catch { return null; }
+  try { ready = JSON.parse(ofs.readFileSync(path.join(layout.root, STAGED, 'ready.json'), 'utf8')); } catch { return null; }
   const version = ready && typeof ready.version === 'string' ? ready.version : null;
   if (!version || !/^[0-9][0-9A-Za-z.+-]*$/.test(version) || !installed || !isNewer(version, installed)) return null;
   const dir = path.join(layout.root, STAGED, version);
-  if (!fs.existsSync(path.join(dir, 'sq.version')) || !fs.existsSync(path.join(dir, EXE))) return null;
+  if (!ofs.existsSync(path.join(dir, 'sq.version')) || !ofs.existsSync(path.join(dir, EXE))) return null;
   return { version, dir };
 }
 
 function stagedNote(layout, message) {
   try {
-    fs.mkdirSync(path.join(layout.root, STAGED), { recursive: true });
-    fs.appendFileSync(path.join(layout.root, STAGED, 'swap.log'), `${new Date().toISOString()} app: ${message}\n`);
+    ofs.mkdirSync(path.join(layout.root, STAGED), { recursive: true });
+    ofs.appendFileSync(path.join(layout.root, STAGED, 'swap.log'), `${new Date().toISOString()} app: ${message}\n`);
   } catch {}
 }
 
 // Tira de wss-staged o que não serve mais: versões preparadas que não são a keep, as pastas
 // antigas das trocas e extrações pela metade (o swap.log fica).
-async function pruneStaged(layout, keep, rm = (p) => fs.promises.rm(p, { recursive: true, force: true })) {
+async function pruneStaged(layout, keep, rm = (p) => ofs.promises.rm(p, { recursive: true, force: true })) {
   const base = path.join(layout.root, STAGED);
   let names = [];
-  try { names = await fs.promises.readdir(base); } catch { return; }
+  try { names = await ofs.promises.readdir(base); } catch { return; }
   for (const name of names) {
     if (name === 'swap.log') continue;
     if (keep && (name === keep || name === 'ready.json')) continue;
@@ -301,21 +304,21 @@ async function stageUpdate({ layout, version, packageFile, progress = () => {} }
     const p = Math.floor((done / total) * 100);
     if (p !== last) { last = p; progress(p / 100); }
   };
-  await fs.promises.rm(part, { recursive: true, force: true });
-  await fs.promises.mkdir(part, { recursive: true });
-  const fh = await fs.promises.open(packageFile, 'r');
+  await ofs.promises.rm(part, { recursive: true, force: true });
+  await ofs.promises.mkdir(part, { recursive: true });
+  const fh = await ofs.promises.open(packageFile, 'r');
   try {
     await extractEntry(packageFile, fh, nuspec, path.join(part, 'sq.version'));
     for (const f of files) await extractEntry(packageFile, fh, f.entry, path.join(part, f.rel), onBytes);
   } catch (err) {
     await fh.close().catch(() => {});
-    await fs.promises.rm(part, { recursive: true, force: true }).catch(() => {});
+    await ofs.promises.rm(part, { recursive: true, force: true }).catch(() => {});
     throw err;
   }
   await fh.close();
-  await fs.promises.rm(dir, { recursive: true, force: true });
-  await fs.promises.rename(part, dir);
-  await fs.promises.writeFile(path.join(base, 'ready.json'), JSON.stringify({ version, files: files.length + 1, at: Date.now() }));
+  await ofs.promises.rm(dir, { recursive: true, force: true });
+  await ofs.promises.rename(part, dir);
+  await ofs.promises.writeFile(path.join(base, 'ready.json'), JSON.stringify({ version, files: files.length + 1, at: Date.now() }));
   await pruneStaged(layout, version); // uma preparada antes desta sai
   stagedNote(layout, `versão ${version} preparada (${files.length} arquivos, ${Math.round(total / 1048576)} MB)`);
   return { version, dir };
