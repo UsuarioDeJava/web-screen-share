@@ -5,9 +5,13 @@
 // a aba Clique marca onde fica o clique (Centro e Canto levam até lá). Animadas (GIF, APNG,
 // .ani) são editadas quadro a quadro. O recorte fica sempre dentro da imagem.
 //
-// WssImageEditor.edit(file, { kind: 'photo' | 'cursor' | 'ping', size, hx, hy, tab })
-//   -> { blob, hx, hy, changed } ou null (cancelou). blob: a imagem pronta (null quando a
-//   imagem não mudou: aí vale o arquivo de antes); hx, hy: o ponto do clique da setinha, em %.
+// No ping, a aba Posição põe a imagem em volta do ponto: lugar, tamanho, rotação, animação e
+// o anel, com a prévia tocando o ping de verdade.
+//
+// WssImageEditor.edit(file, { kind: 'photo' | 'cursor' | 'ping', size, hx, hy, tab, place, color })
+//   -> { blob, hx, hy, changed, place } ou null (cancelou). blob: a imagem pronta (null quando
+//   a imagem não mudou: aí vale o arquivo de antes); hx, hy: o ponto do clique da setinha, em
+//   %; place: o lugar da imagem do ping (pingX, pingY, pingSize, pingRot, pingAnim, pingRing).
 (() => {
   if (window.WssImageEditor) return;
 
@@ -33,13 +37,21 @@
     center: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/>',
     corner: '<path d="M7 17V7h10"/><path d="M17 17 7 7"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
+    move: '<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>',
+    arrowUp: '<path d="m5 12 7-7 7 7M12 19V5"/>',
+    arrowDown: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
+    arrowLeft: '<path d="m12 19-7-7 7-7M19 12H5"/>',
+    arrowRight: '<path d="M5 12h14M12 5l7 7-7 7"/>',
   };
   const KINDS = {
     photo: { title: 'Editar foto', icon: 'image', aspect: 1, circle: true, tabs: ['crop', 'adjust'], preview: 'Como fica' },
     cursor: { title: 'Editar setinha', icon: 'pointer', aspect: null, tabs: ['crop', 'adjust', 'point'], preview: 'Tamanho real' },
-    ping: { title: 'Editar imagem do ping', icon: 'pin', aspect: null, tabs: ['crop', 'adjust'], preview: 'Tamanho real' },
+    ping: { title: 'Editar imagem do ping', icon: 'pin', aspect: null, tabs: ['place', 'crop', 'adjust'], preview: 'Como fica' },
   };
-  const TABS = { crop: ['Cortar', 'crop'], adjust: ['Ajustes', 'sliders'], point: ['Clique', 'crosshair'] };
+  const TABS = { crop: ['Cortar', 'crop'], adjust: ['Ajustes', 'sliders'], point: ['Clique', 'crosshair'], place: ['Posição', 'move'] };
+  // A aba Posição: o pedaço da sala em volta do ponto que cabe no palco (px).
+  const SCENE = 340;
+  const PLACE_QUICK = [['up', 'Em cima', 'arrowUp'], ['down', 'Embaixo', 'arrowDown'], ['left', 'Esquerda', 'arrowLeft'], ['right', 'Direita', 'arrowRight'], ['center', 'No ponto', 'center']];
   const ADJUST = [['brightness', 'Brilho', 'sun'], ['contrast', 'Contraste', 'contrast'], ['saturation', 'Saturação', 'droplet']];
   const ASPECTS = [['free', 'Livre'], ['square', '1:1'], ['original', 'Original']];
   const PAD = 28; // folga em volta da imagem no palco
@@ -358,7 +370,8 @@
         const side = animatedSrc ? 192 : 512;
         return { w: side, h: side, k: side / c.w };
       }
-      const k = Math.min(1, 128 / Math.max(c.w, c.h));
+      // O ping pode ficar grande (até 160 px): sai com mais pixels.
+      const k = Math.min(1, (kind === 'ping' ? 192 : 128) / Math.max(c.w, c.h));
       return { w: Math.max(1, Math.round(c.w * k)), h: Math.max(1, Math.round(c.h * k)), k };
     }
     function renderOut(frame, target) {
@@ -386,7 +399,18 @@
 
     let frameIndex = 0;
     let interacting = false;
-    let tab = opts.tab && conf.tabs.includes(opts.tab) ? opts.tab : 'crop';
+    let tab = opts.tab && conf.tabs.includes(opts.tab) ? opts.tab : conf.tabs[0];
+
+    // ---------- Posição (ping): a imagem em volta do ponto ----------
+    const Fx = window.WssFx || null;
+    const LIMITS = (Fx && Fx.PING_LIMITS) || { pingX: [-150, 150], pingY: [-150, 150], pingSize: [16, 160], pingRot: [-180, 180] };
+    const ANIMS = (Fx && Fx.PING_ANIMS) || { hop: 'Pular', none: 'Nenhuma' };
+    const RINGS = (Fx && Fx.PING_RINGS) || { on: 'Com anel', off: 'Sem anel' };
+    const place0 = kind !== 'ping' ? null : Fx && Fx.pingPlace ? Fx.pingPlace(opts.place)
+      : { pingX: 0, pingY: -34, pingSize: 44, pingRot: 0, pingAnim: 'hop', pingRing: 'on', ...(opts.place || {}) };
+    const place = place0 && { ...place0 };
+    const pingColor = /^#[0-9a-f]{6}$/i.test(opts.color || '') ? opts.color : '#5b6cff';
+    const samePlace = (a, b) => Object.keys(place0 || {}).every((key) => a[key] === b[key]);
 
     // ---------- a janela ----------
     const dialog = el('dialog', 'wie');
@@ -440,7 +464,10 @@
       panel.setAttribute('role', 'tabpanel');
       panels.set(name, panel);
     }
-    side.append(tabs, ...panels.values());
+    // As abas rolam sozinhas; a prévia fica sempre embaixo.
+    const panelsBox = el('div', 'wie-panels');
+    panelsBox.append(...panels.values());
+    side.append(tabs, panelsBox);
 
     // Cortar: proporção (setinha e ping), girar e espelhar, endireitar, o tamanho do recorte.
     const cropPanel = panels.get('crop');
@@ -468,14 +495,15 @@
     tools.append(btnLeft, btnRight, el('span', 'wie-sep'), btnFlipH, btnFlipV);
     cropPanel.append(group('Girar e espelhar', tools));
     // Um controle deslizante com o valor e o ponto do meio (endireitar e ajustes).
-    function slider({ label, iconName, min, max, value, unit = '', onInput }) {
+    // base: o valor do meio (o zerar volta para ele); com base 0, o sinal aparece.
+    function slider({ label, iconName, min, max, value, unit = '', base = 0, onInput }) {
       const row = el('div', 'wie-slider');
       const top = el('div', 'wie-slider-top');
       const name = el('span', 'wie-slider-name');
       if (iconName) name.append(svg(iconName));
       name.append(el('span', null, label));
       const val = el('span', 'wie-slider-val');
-      const reset = iconButton('reset', `Zerar ${label.toLowerCase()}`, 'wie-mini');
+      const reset = iconButton('reset', base === 0 ? `Zerar ${label.toLowerCase()}` : `${label} padrão`, 'wie-mini');
       top.append(name, val, reset);
       const range = el('input', 'wie-range');
       range.type = 'range';
@@ -485,17 +513,17 @@
       range.setAttribute('aria-label', label);
       const paint = (v) => {
         const p = ((v - min) / (max - min)) * 100;
-        const mid = ((0 - min) / (max - min)) * 100;
+        const mid = ((base - min) / (max - min)) * 100;
         range.style.setProperty('--from', `${Math.min(p, mid)}%`);
         range.style.setProperty('--to', `${Math.max(p, mid)}%`);
-        val.textContent = `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}${unit}`;
-        reset.hidden = v === 0;
-        row.classList.toggle('changed', v !== 0);
+        val.textContent = base === 0 ? `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}${unit}` : `${v}${unit}`;
+        reset.hidden = v === base;
+        row.classList.toggle('changed', v !== base);
       };
       const set = (v, fire = true) => { range.value = String(v); paint(v); if (fire) onInput(v); };
       range.addEventListener('input', () => set(Number(range.value)));
-      range.addEventListener('dblclick', () => set(0));
-      reset.addEventListener('click', () => set(0));
+      range.addEventListener('dblclick', () => set(base));
+      reset.addEventListener('click', () => set(base));
       row.append(top, range);
       set(value, false);
       return { row, set };
@@ -511,6 +539,42 @@
     for (const [key, label, iconName] of ADJUST) {
       adjustSliders[key] = slider({ label, iconName, min: -100, max: 100, value: 0, onInput: (v) => { st.adjust[key] = v; sync(); } });
       panels.get('adjust').append(adjustSliders[key].row);
+    }
+
+    // Posição (ping): lugar rápido, tamanho, rotação, animação e o anel no ponto.
+    const placeUi = {};
+    if (panels.has('place')) {
+      const p = panels.get('place');
+      const quick = el('div', 'wie-tools wie-quick-place');
+      for (const [id, label, iconName] of PLACE_QUICK) {
+        const b = iconButton(iconName, label);
+        b.dataset.place = id;
+        b.addEventListener('click', () => { placeAt(id); canvas.focus({ preventScroll: true, focusVisible: false }); });
+        quick.append(b);
+      }
+      p.append(group('Lugar', quick));
+      placeUi.size = slider({ label: 'Tamanho', min: LIMITS.pingSize[0], max: LIMITS.pingSize[1], value: place.pingSize, unit: ' px', base: 44, onInput: (v) => setPlace({ pingSize: v }) });
+      placeUi.rot = slider({ label: 'Rotação', min: LIMITS.pingRot[0], max: LIMITS.pingRot[1], value: place.pingRot, unit: '°', onInput: (v) => setPlace({ pingRot: v }) });
+      p.append(placeUi.size.row, placeUi.rot.row);
+      const anims = el('div', 'wie-chips');
+      placeUi.anims = new Map();
+      for (const [id, label] of Object.entries(ANIMS)) {
+        const b = textButton(label, 'wie-chip wie-chip-sm');
+        b.dataset.anim = id;
+        b.addEventListener('click', () => setPlace({ pingAnim: id }, true));
+        placeUi.anims.set(id, b);
+        anims.append(b);
+      }
+      p.append(group('Animação', anims));
+      const rings = el('div', 'wie-seg');
+      placeUi.rings = new Map();
+      for (const [id, label] of Object.entries(RINGS)) {
+        const b = textButton(label, 'wie-segbtn');
+        b.addEventListener('click', () => setPlace({ pingRing: id }, true));
+        placeUi.rings.set(id, b);
+        rings.append(b);
+      }
+      p.append(group('Ponto', rings));
     }
 
     // Clique (setinha): onde fica a ponta.
@@ -543,8 +607,18 @@
       previewCanvases.push(c);
       return c;
     };
+    // O ping toca de verdade (fx.js), com a imagem como vai ficar.
+    const pingLayers = [];
     if (kind === 'photo') {
       for (const size of [88, 52, 30]) previewRow.append(pcanvas(size, size, 'wie-avatar'));
+    } else if (kind === 'ping' && Fx && Fx.pingImage) {
+      for (const tone of ['dark', 'light']) {
+        const tile = el('div', `wie-tile wie-tile-${tone} wie-ping-tile`);
+        const layer = el('div', 'wie-ping-layer');
+        tile.append(layer);
+        previewRow.append(tile);
+        pingLayers.push(layer);
+      }
     } else {
       for (const tone of ['dark', 'light']) previewRow.append(pcanvas(116, 86, `wie-tile wie-tile-${tone}`));
     }
@@ -568,7 +642,166 @@
       const k = scale();
       return { x: a.x, y: a.y, w: st.crop.w * k, h: st.crop.h * k };
     };
+    // ---------- Posição: o palco é um pedaço da sala, com o ponto no meio ----------
+    const sceneK = () => Math.max(0.4, Math.min(areaW(), areaH()) / SCENE);
+    const sceneO = () => ({ x: vw / 2, y: midY() });
+    // A caixa da imagem (px da sala): o lado maior é o tamanho escolhido.
+    function placeBox() {
+      const { w, h } = outSize();
+      const m = Math.max(w, h) || 1;
+      return { w: (place.pingSize * w) / m, h: (place.pingSize * h) / m };
+    }
+    function placeGeo() {
+      const K = sceneK();
+      const o = sceneO();
+      const b = placeBox();
+      const r = (place.pingRot * Math.PI) / 180;
+      const cos = Math.cos(r);
+      const sin = Math.sin(r);
+      const cx = o.x + place.pingX * K;
+      const cy = o.y + place.pingY * K;
+      const hw = (b.w * K) / 2;
+      const hh = (b.h * K) / 2;
+      const at = (x, y) => ({ x: cx + x * cos - y * sin, y: cy + x * sin + y * cos });
+      return { K, o, cx, cy, hw, hh, cos, sin, pts: [at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)], top: at(0, -hh), knob: at(0, -hh - 28) };
+    }
+    function renderOutNow() {
+      const { w, h } = outSize();
+      if (out.width !== w || out.height !== h) { out.width = w; out.height = h; }
+      renderOut(frames[frameIndex], out);
+    }
+    function drawPlace() {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, vw, vh);
+      renderOutNow();
+      const g = placeGeo();
+      const { K, o } = g;
+      // O pedaço da sala: um quadro escuro com a grade (20 px da sala) e as linhas pelo ponto.
+      const half = (SCENE / 2) * K;
+      ctx.save();
+      const bg = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, half * 1.4);
+      bg.addColorStop(0, '#1b2033');
+      bg.addColorStop(1, '#0d1019');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.roundRect(o.x - half, o.y - half, half * 2, half * 2, 14);
+      ctx.fill();
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let d = 20; d <= SCENE / 2; d += 20) {
+        for (const s of [-1, 1]) {
+          const x = Math.round(o.x + s * d * K) + 0.5;
+          const y = Math.round(o.y + s * d * K) + 0.5;
+          ctx.moveTo(x, o.y - half); ctx.lineTo(x, o.y + half);
+          ctx.moveTo(o.x - half, y); ctx.lineTo(o.x + half, y);
+        }
+      }
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.moveTo(Math.round(o.x) + 0.5, o.y - half); ctx.lineTo(Math.round(o.x) + 0.5, o.y + half);
+      ctx.moveTo(o.x - half, Math.round(o.y) + 0.5); ctx.lineTo(o.x + half, Math.round(o.y) + 0.5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // O ponto do ping: o anel (como na sala) ou só uma marquinha.
+      if (place.pingRing === 'on') {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx.strokeStyle = pingColor;
+        ctx.lineWidth = 3 * K;
+        ctx.shadowColor = pingColor;
+        ctx.shadowBlur = 10 * K;
+        ctx.beginPath();
+        ctx.arc(o.x, o.y, 7.5 * K, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      } else {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(o.x - 6, o.y); ctx.lineTo(o.x + 6, o.y);
+        ctx.moveTo(o.x, o.y - 6); ctx.lineTo(o.x, o.y + 6);
+        ctx.stroke();
+      }
+      // A imagem no lugar, com a sombra da sala.
+      ctx.save();
+      ctx.translate(g.cx, g.cy);
+      ctx.rotate((place.pingRot * Math.PI) / 180);
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+      ctx.shadowBlur = 6 * K;
+      ctx.shadowOffsetY = 3 * K;
+      ctx.imageSmoothingEnabled = !(pixelArt && g.hw * 2 >= out.width * 2);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(out, -g.hw, -g.hh, g.hw * 2, g.hh * 2);
+      ctx.restore();
+      ctx.restore();
+      // A caixa, as alças e o botão de girar.
+      ctx.save();
+      ctx.strokeStyle = interacting ? '#fff' : 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      g.pts.forEach((pt, i) => (i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)));
+      ctx.closePath();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(g.top.x, g.top.y);
+      ctx.lineTo(g.knob.x, g.knob.y);
+      ctx.stroke();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+      ctx.shadowBlur = 4;
+      ctx.fillStyle = '#fff';
+      ctx.strokeStyle = '#5b6cff';
+      ctx.lineWidth = 2;
+      for (const pt of g.pts) {
+        ctx.beginPath();
+        ctx.roundRect(pt.x - 5, pt.y - 5, 10, 10, 2.5);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(g.knob.x, g.knob.y, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#5b6cff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(g.knob.x, g.knob.y, 3.2, -Math.PI * 0.9, Math.PI * 0.4);
+      ctx.stroke();
+      ctx.restore();
+    }
+    function setPlace(patch, fire = false) {
+      for (const [key, value] of Object.entries(patch)) {
+        if (LIMITS[key]) {
+          const [min, max] = LIMITS[key];
+          place[key] = clamp(Math.round(value), min, max);
+        } else place[key] = value;
+      }
+      if ('pingSize' in patch && placeUi.size) placeUi.size.set(place.pingSize, false);
+      if ('pingRot' in patch && placeUi.rot) placeUi.rot.set(place.pingRot, false);
+      sync();
+      if (fire) firePing(true);
+    }
+    // Lugar rápido: encostado no ponto, de cada lado (com o anel, um pouco mais longe).
+    function placeAt(id) {
+      const b = placeBox();
+      // A caixa girada: o quanto ela ocupa de cada lado.
+      const t = (place.pingRot * Math.PI) / 180;
+      const ew = Math.abs(b.w * Math.cos(t)) + Math.abs(b.h * Math.sin(t));
+      const eh = Math.abs(b.w * Math.sin(t)) + Math.abs(b.h * Math.cos(t));
+      const gap = place.pingRing === 'on' ? 12 : 4;
+      const spots = { up: [0, -(eh / 2 + gap)], down: [0, eh / 2 + gap], left: [-(ew / 2 + gap), 0], right: [ew / 2 + gap, 0], center: [0, 0] };
+      const [x, y] = spots[id];
+      setPlace({ pingX: x, pingY: y }, true);
+    }
+
     function draw() {
+      if (tab === 'place') { drawPlace(); return; }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, vw, vh);
       const k = scale();
@@ -691,7 +924,36 @@
     }
 
     const out = makeCanvas(1, 1);
+    // A prévia do ping: o ping de verdade (fx.js) a cada mudança (um pouco depois) e a cada 3 s.
+    let fireTimer = null;
+    let loopTimer = null;
+    function firePing(now = false) {
+      clearTimeout(fireTimer);
+      if (!pingLayers.length) return;
+      if (!now) { fireTimer = setTimeout(() => firePing(true), 260); return; }
+      clearTimeout(loopTimer);
+      renderOutNow();
+      const src = out.toDataURL('image/png');
+      const b = placeBox();
+      const R = Math.hypot(b.w, b.h) / 2;
+      const x0 = Math.min(-10, place.pingX - R);
+      const x1 = Math.max(10, place.pingX + R);
+      const y0 = Math.min(-10, place.pingY - R);
+      const y1 = Math.max(10, place.pingY + R);
+      for (const layer of pingLayers) {
+        const tile = layer.parentElement;
+        const tw = tile.clientWidth || 116;
+        const th = tile.clientHeight || 86;
+        // O ping e a imagem cabendo no quadradinho (encolhe só se precisar).
+        const k = Math.min(1, (tw - 14) / (x1 - x0), (th - 14) / (y1 - y0));
+        layer.style.transform = `translate(${tw / 2 - ((x0 + x1) / 2) * k}px, ${th / 2 - ((y0 + y1) / 2) * k}px) scale(${k})`;
+        layer.replaceChildren();
+        Fx.pingImage(layer, '0px', '0px', src, place, pingColor);
+      }
+      loopTimer = setTimeout(() => firePing(true), 3300);
+    }
     function drawPreview() {
+      if (pingLayers.length) { firePing(); return; }
       const { w, h } = outSize();
       if (out.width !== w || out.height !== h) { out.width = w; out.height = h; }
       renderOut(frames[frameIndex], out);
@@ -770,6 +1032,11 @@
         // O pixel em que o clique cai, na imagem que sai.
         pointCoords.textContent = `x ${Math.min(w - 1, Math.floor((hx / 100) * w))} · y ${Math.min(h - 1, Math.floor((hy / 100) * h))} px`;
       }
+      if (place) {
+        for (const [id, b] of placeUi.anims) { b.classList.toggle('active', place.pingAnim === id); b.setAttribute('aria-pressed', String(place.pingAnim === id)); }
+        for (const [id, b] of placeUi.rings) { b.classList.toggle('active', place.pingRing === id); b.setAttribute('aria-pressed', String(place.pingRing === id)); }
+        canvas.dataset.place = [place.pingX, place.pingY, place.pingSize, place.pingRot].join(' ');
+      }
       btnReset.disabled = !changedAnything();
     }
     function setTab(name) {
@@ -781,8 +1048,10 @@
         if (on && id === 'point') b.querySelector('.wie-dot')?.remove();
       }
       for (const [id, p] of panels) p.hidden = id !== name;
+      zoomBar.hidden = name === 'place';
       canvas.style.cursor = name === 'point' ? 'crosshair' : '';
-      canvas.setAttribute('aria-label', name === 'point' ? 'Imagem: clique onde fica a ponta' : 'Imagem: arraste a caixa para recortar');
+      canvas.setAttribute('aria-label', name === 'point' ? 'Imagem: clique onde fica a ponta'
+        : name === 'place' ? 'Imagem do ping: arraste para mudar o lugar' : 'Imagem: arraste a caixa para recortar');
       sync();
     }
     function setAspect(id) {
@@ -816,15 +1085,21 @@
     const imageChanged = () => st.turn !== 0 || st.angle !== 0 || st.flipX || st.flipY
       || Object.values(st.adjust).some((v) => v !== 0) || !sameRect(st.crop, initialCrop);
     const changedAnything = () => imageChanged() || (st.hot && (Math.abs(st.hot.x - hot0.x) > 0.01 || Math.abs(st.hot.y - hot0.y) > 0.01))
-      || view.zoom !== 1 || st.aspect !== (conf.aspect ? 'square' : 'free');
+      || view.zoom !== 1 || st.aspect !== (conf.aspect ? 'square' : 'free') || (place && !samePlace(place, place0));
     function resetAll() {
       Object.assign(st, { turn: 0, angle: 0, flipX: false, flipY: false, aspect: conf.aspect ? 'square' : 'free', hot: hot0 && { ...hot0 } });
       for (const key of Object.keys(st.adjust)) { st.adjust[key] = 0; adjustSliders[key].set(0, false); }
       straighten.set(0, false);
+      if (place) {
+        Object.assign(place, place0);
+        placeUi.size.set(place.pingSize, false);
+        placeUi.rot.set(place.pingRot, false);
+      }
       geometry();
       st.crop = defaultCrop();
       fitView();
       sync();
+      if (place) firePing(true);
     }
 
     // ---------- mexer no palco ----------
@@ -852,6 +1127,42 @@
       return 'pan';
     }
     const CURSORS = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', move: 'move' };
+    // Posição: o botão de girar, as alças (tamanho), dentro (mover) ou fora (a imagem vai até lá).
+    function placeHit(p) {
+      const g = placeGeo();
+      if (Math.hypot(p.x - g.knob.x, p.y - g.knob.y) <= 12) return 'rotate';
+      if (g.pts.some((pt) => Math.hypot(p.x - pt.x, p.y - pt.y) <= 11)) return 'size';
+      const dx = p.x - g.cx;
+      const dy = p.y - g.cy;
+      const lx = dx * g.cos + dy * g.sin;
+      const ly = -dx * g.sin + dy * g.cos;
+      if (Math.abs(lx) <= g.hw + 3 && Math.abs(ly) <= g.hh + 3) return 'move';
+      return 'jump';
+    }
+    const PLACE_CURSORS = { rotate: 'grab', size: 'nwse-resize', move: 'move', jump: 'crosshair' };
+    // Perto do eixo do ponto, gruda nele (Alt solta).
+    const snapAxis = (v, free) => (!free && Math.abs(v) < 5 ? 0 : v);
+    function placeDrag(p, e) {
+      const g = placeGeo();
+      if (drag.mode === 'pmove') {
+        const x = drag.start.pingX + (p.x - drag.p0.x) / g.K;
+        const y = drag.start.pingY + (p.y - drag.p0.y) / g.K;
+        setPlace({ pingX: snapAxis(x, e.altKey), pingY: snapAxis(y, e.altKey) });
+      } else if (drag.mode === 'psize') {
+        const d0 = Math.max(4, Math.hypot(drag.p0.x - drag.c.x, drag.p0.y - drag.c.y));
+        const d1 = Math.hypot(p.x - drag.c.x, p.y - drag.c.y);
+        setPlace({ pingSize: drag.start.pingSize * (d1 / d0) });
+      } else if (drag.mode === 'protate') {
+        const a0 = Math.atan2(drag.p0.y - drag.c.y, drag.p0.x - drag.c.x);
+        const a1 = Math.atan2(p.y - drag.c.y, p.x - drag.c.x);
+        let deg = drag.start.pingRot + ((a1 - a0) * 180) / Math.PI;
+        deg = ((((deg + 180) % 360) + 360) % 360) - 180;
+        // Shift: de 15 em 15; sem ele, gruda no reto (0, 90, 180) quando chega perto.
+        if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+        else for (const right of [-180, -90, 0, 90, 180]) if (Math.abs(deg - right) < 4) deg = right;
+        setPlace({ pingRot: deg === -180 ? 180 : deg });
+      }
+    }
     let drag = null;
     let spaceDown = false;
     canvas.addEventListener('pointerdown', (e) => {
@@ -861,6 +1172,17 @@
       const p = stagePoint(e);
       canvas.setPointerCapture(e.pointerId);
       const pan = e.button === 1 || spaceDown;
+      if (tab === 'place') {
+        if (e.button !== 0) return;
+        const g = placeGeo();
+        const mode = placeHit(p);
+        if (mode === 'jump') setPlace({ pingX: (p.x - g.o.x) / g.K, pingY: (p.y - g.o.y) / g.K });
+        drag = { mode: mode === 'jump' || mode === 'move' ? 'pmove' : `p${mode}`, p0: p, start: { ...place }, c: { x: g.cx, y: g.cy } };
+        interacting = true;
+        if (mode === 'rotate') canvas.style.cursor = 'grabbing';
+        draw();
+        return;
+      }
       if (!pan && tab === 'point') {
         drag = { mode: 'point' };
         setHot(toWork(p));
@@ -874,6 +1196,11 @@
     });
     canvas.addEventListener('pointermove', (e) => {
       const p = stagePoint(e);
+      if (tab === 'place') {
+        if (drag) placeDrag(p, e);
+        else canvas.style.cursor = PLACE_CURSORS[placeHit(p)];
+        return;
+      }
       if (!drag) {
         if (tab === 'point' && !spaceDown) return;
         const mode = spaceDown ? 'pan' : hit(p);
@@ -899,8 +1226,10 @@
     });
     const endDrag = () => {
       if (!drag) return;
+      const placed = drag.mode[0] === 'p' && drag.mode !== 'pan' && drag.mode !== 'point';
       drag = null;
       interacting = false;
+      if (placed) firePing(true);
       canvas.style.cursor = tab === 'point' ? 'crosshair' : '';
       sync();
     };
@@ -908,12 +1237,24 @@
     canvas.addEventListener('pointercancel', endDrag);
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
+      // Na Posição, a rodinha muda o tamanho da imagem.
+      if (tab === 'place') { setPlace({ pingSize: place.pingSize * Math.exp(-e.deltaY * 0.0012) }); firePing(); return; }
       setZoom(view.zoom * Math.exp(-e.deltaY * 0.0016), stagePoint(e));
     }, { passive: false });
-    canvas.addEventListener('dblclick', () => { fitView(); sync(); });
+    canvas.addEventListener('dblclick', () => { if (tab === 'place') return; fitView(); sync(); });
     canvas.addEventListener('keydown', (e) => {
       const step = e.shiftKey ? 10 : 1;
       const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+      if (tab === 'place') {
+        if (moves[e.key]) setPlace({ pingX: place.pingX + moves[e.key][0], pingY: place.pingY + moves[e.key][1] });
+        else if (e.key === '+' || e.key === '=') setPlace({ pingSize: place.pingSize + 4 });
+        else if (e.key === '-') setPlace({ pingSize: place.pingSize - 4 });
+        else if (e.key === 'Enter' && !btnApply.disabled) btnApply.click();
+        else return;
+        e.preventDefault();
+        firePing();
+        return;
+      }
       if (moves[e.key]) {
         const [dx, dy] = moves[e.key];
         if (tab === 'point') {
@@ -969,7 +1310,7 @@
     function tick() {
       frameIndex = (frameIndex + 1) % frames.length;
       if (!drag) draw();
-      drawPreview();
+      if (!pingLayers.length) drawPreview();
       animTimer = setTimeout(tick, Math.max(20, frames[frameIndex].duration || 100));
     }
 
@@ -1003,6 +1344,8 @@
         if (finished) return;
         finished = true;
         clearTimeout(animTimer);
+        clearTimeout(fireTimer);
+        clearTimeout(loopTimer);
         observer.disconnect();
         dialog.close();
         dialog.remove();
@@ -1020,7 +1363,7 @@
           const changed = imageChanged();
           const blob = changed || (kind === 'photo' && !animatedSrc) ? await exportImage() : null;
           const point = kind === 'cursor' ? hotPercent() : { hx: null, hy: null };
-          done({ blob, hx: point.hx, hy: point.hy, changed });
+          done({ blob, hx: point.hx, hy: point.hy, changed, ...(place ? { place: { ...place } } : {}) });
         } catch (err) {
           error.textContent = (err && err.message) || 'Não foi possível preparar a imagem.';
           btnApply.disabled = false;

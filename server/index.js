@@ -456,7 +456,9 @@ const cleanColor = (raw) => (typeof raw === 'string' && /^#[0-9a-f]{6}$/i.test(r
 // Estilo do mouse e das marcações (setinha, efeito, rastro, clique, ping, pincel...). O
 // que cada valor quer dizer fica com a página (public/js/fx.js, que ignora o que não
 // conhece); aqui só confere o formato: chaves conhecidas, textos curtos.
-const STYLE_KEYS = ['skin', 'size', 'aura', 'voice', 'trail', 'click', 'ping', 'emoji', 'pingSound', 'brush', 'width', 'outline'];
+const STYLE_KEYS = ['skin', 'size', 'aura', 'voice', 'trail', 'click', 'ping', 'emoji', 'pingSound', 'brush', 'width', 'outline', 'pingAnim', 'pingRing'];
+// O lugar da imagem do ping em volta do ponto (px e graus).
+const STYLE_NUMBERS = { pingX: [-150, 150], pingY: [-150, 150], pingSize: [16, 160], pingRot: [-180, 180] };
 function cleanStyle(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const out = {};
@@ -466,6 +468,9 @@ function cleanStyle(raw) {
   // A ponta da setinha com imagem própria, em % da imagem.
   for (const key of ['hx', 'hy']) {
     if (Number.isInteger(raw[key]) && raw[key] >= 0 && raw[key] <= 100) out[key] = raw[key];
+  }
+  for (const [key, [min, max]] of Object.entries(STYLE_NUMBERS)) {
+    if (Number.isInteger(raw[key]) && raw[key] >= min && raw[key] <= max) out[key] = raw[key];
   }
   return Object.keys(out).length ? out : null;
 }

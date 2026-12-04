@@ -117,7 +117,7 @@
   gap: 16px;
   min-height: 0;
   padding: 16px;
-  overflow-y: auto;
+  overflow: hidden;
   border-left: 1px solid var(--wie-line);
   background: rgba(255, 255, 255, 0.012);
 }
@@ -156,6 +156,7 @@
   color: #fff;
 }
 .wie-dot { position: absolute; top: 7px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: #ff5a6e; box-shadow: 0 0 0 2px #151826; }
+.wie-panels { flex: 1 1 auto; min-height: 0; margin: -4px -8px; padding: 4px 8px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.16) transparent; }
 .wie-panel { display: flex; flex-direction: column; gap: 16px; }
 .wie-panel[hidden] { display: none; }
 .wie-group { display: flex; flex-direction: column; gap: 8px; }
@@ -297,8 +298,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Posição (ping): lugar rápido, animações e a prévia tocando o ping. */
+.wie-quick-place .wie-tool { flex: 1; }
+.wie-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wie-chip-sm { flex: 0 0 auto; height: 30px; padding: 0 11px; border-radius: 9px; font-size: 12.5px; }
+.wie-chip.active { border-color: transparent; background: var(--grad, linear-gradient(135deg, #7c5cff, #2f8fff)); color: #fff; box-shadow: 0 6px 14px -8px rgba(91, 108, 255, 0.9); }
+.wie-ping-tile { position: relative; width: 116px; height: 86px; overflow: hidden; }
+.wie-ping-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+
 /* A prévia, embaixo. */
 .wie-preview {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 10px;
