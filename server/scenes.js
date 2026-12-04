@@ -14,7 +14,8 @@ const ASSET_FILE = /^[a-f0-9]{32}\.(png|gif|webp|jpg)$/;
 const ASSET_MAX_SIDE = 4096;
 const LIVE_THROTTLE_MS = 60;
 
-function createScenes({ file, assetsDir, io, users, roomKey, allow, logEvent = () => {}, imageInfo }) {
+function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEvent = () => {}, imageInfo }) {
+  const assetsDir = path.resolve(dir); // sendFile pede o caminho completo (DATA_DIR pode ser relativo)
   const docs = new Map(); // chave -> { doc, rev }
   const keyOf = (user) => (user.account ? `a:${user.account}` : `n:${String(user.name).toLowerCase()}`);
   const editRoom = (key) => `scene:${key}`;
