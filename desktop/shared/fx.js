@@ -1087,6 +1087,8 @@
       if (kind === 'cursor') set({ skin: 'custom', hx: res.hx || 0, hy: res.hy || 0, keepCustom: true });
       else set({ ping: 'image', keepCustom: true });
       demo(kind === 'cursor' ? 'move' : 'ping');
+      // PNG, GIF ou WebP não dizem onde fica o clique (o .cur e o .ani dizem): já pergunta.
+      if (kind === 'cursor' && !/\.(cur|ani)$/i.test(file.name || '')) pickPoint();
     });
     const thumb = (url) => {
       const span = el('span', 'wfx-ed-icon wfx-ed-thumb');
@@ -1117,13 +1119,32 @@
     customRow.append(el('div', 'wfx-ed-label', 'Sua setinha'));
     const customBody = el('div', 'wfx-ed-custom-body');
     const hotBox = el('div', 'wfx-ed-hot');
-    hotBox.title = 'Clique na imagem para marcar a ponta do ponteiro';
+    hotBox.dataset.tip = 'Escolher onde fica o clique';
+    hotBox.setAttribute('role', 'button');
+    hotBox.setAttribute('aria-label', 'Escolher onde fica o clique');
+    hotBox.tabIndex = 0;
     const hotImg = el('img');
     hotImg.alt = 'A sua setinha';
     hotImg.draggable = false;
     const hotMark = el('span', 'wfx-ed-hotmark');
     hotBox.append(hotImg, hotMark);
-    hotBox.addEventListener('click', (e) => {
+    // Onde fica o clique: no editor grande (Configurações), com precisão; sem ele, aqui mesmo.
+    const pickPoint = async () => {
+      const style = current();
+      const editor = window.WssImageEditor;
+      if (!editor || !style.img) return false;
+      let point = null;
+      try { point = await editor.pickPoint({ src: style.img, hx: style.hx, hy: style.hy, size: CUSTOM_PX[style.size] || 32 }); } catch { return true; }
+      if (point) { set({ hx: point.hx, hy: point.hy }); demo('click'); }
+      return true;
+    };
+    hotBox.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      pickPoint();
+    });
+    hotBox.addEventListener('click', async (e) => {
+      if (await pickPoint()) return;
       const r = hotImg.getBoundingClientRect();
       if (!r.width || !r.height) return;
       const hx = Math.round(Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)));
@@ -1132,7 +1153,7 @@
       demo('click');
     });
     const customSide = el('div', 'wfx-ed-custom-side');
-    customSide.append(el('p', 'wfx-ed-note', 'PNG, GIF, .cur ou .ani. Clique na imagem para marcar a ponta.'));
+    customSide.append(el('p', 'wfx-ed-note', 'PNG, GIF, .cur ou .ani. Clique na imagem para escolher onde fica o clique.'));
     const customBtns = el('div', 'wfx-ed-chips');
     const btnSkinFile = el('button', 'wfx-ed-chip', 'Enviar imagem…');
     btnSkinFile.type = 'button';

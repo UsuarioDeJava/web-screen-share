@@ -721,7 +721,9 @@ da GPU. O padrão permanece Completo.
     app (Aplicativo, Log, servidor, marcações na tela e controle remoto).
     **Perfil**: escolha
     a sua **cor** e uma **foto** (PNG, JPG, WebP ou GIF animado até 5 MB; as fotos
-    paradas viram um quadradinho de 256 px). A cor pode ser **Automática** (a do nick),
+    paradas viram um quadradinho de 256 px). Antes de enviar uma foto parada, um editor
+    pequeno deixa enquadrar: arrastar move, a barra (ou a rodinha) aproxima e **Girar**
+    vira 90°. A cor pode ser **Automática** (a do nick),
     uma das 20 prontas ou qualquer outra pelo lápis: quadrado de saturação e brilho,
     faixa do tom, código **HEX** ou **R G B**, **conta-gotas** (pega a cor de qualquer
     lugar da tela; Chrome, Edge e app), as cores **da sua foto** e as **recentes**. Numa
@@ -742,7 +744,10 @@ da GPU. O padrão permanece Completo.
     - **Imagem própria**: a sua setinha pode ser uma imagem sua: **PNG**, **GIF**
       (animado também), **WebP** ou um cursor do Windows (**.cur** e **.ani**, com a
       ponta que vem no arquivo). Imagens grandes são reduzidas (até 128 px) e as
-      animadas continuam animadas. Clique na imagem pra marcar onde fica a ponta.
+      animadas continuam animadas. Onde fica o clique se escolhe na imagem ampliada,
+      pixel a pixel, com a setinha no tamanho real ao lado, as setas do teclado pra
+      ajustar e **Canto** e **Centro**: abre sozinho ao enviar uma imagem sem a ponta
+      (PNG, GIF, WebP) e de novo clicando na miniatura.
     - **Efeito** na setinha (brilho, arco-íris, pulsando, pulinho, balançando,
       estrelinhas) e **rastro** (brilhinhos, arco-íris, corações, bolhas, fogo, neve,
       notas musicais, fumaça, pixels). A sua foto vai na bolinha do mouse pros outros;

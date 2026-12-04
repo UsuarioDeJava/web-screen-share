@@ -549,8 +549,16 @@ for (const key of ['binaryFast', 'smallFastQueue', 'expireFastPackets', 'respons
 $('choose-photo').addEventListener('click', () => $('profile-file').click());
 $('remove-photo').addEventListener('click', () => roomAction({ type: 'photo-remove' }));
 $('profile-file').addEventListener('change', async (event) => {
-  const file = event.target.files[0]; event.target.value = '';
+  let file = event.target.files[0]; event.target.value = '';
   if (!file) return;
+  // Antes de enviar, o enquadramento (o GIF vai como veio, animado).
+  const gif = file.type === 'image/gif' || /\.gif$/i.test(file.name);
+  if (!gif && window.WssImageEditor) {
+    let framed;
+    try { framed = await window.WssImageEditor.cropPhoto(file); } catch (error) { return status(error.message, true); }
+    if (!framed) return;
+    file = new File([framed], 'foto', { type: framed.type });
+  }
   if (file.size > 5 * 1024 * 1024) return status('A foto deve ter até 5 MB.', true);
   $('choose-photo').disabled = true; status('Enviando foto…');
   try {

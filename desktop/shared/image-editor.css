@@ -1,0 +1,63 @@
+/* Editores de imagem (image-editor.js): enquadrar a foto e o ponto do clique da setinha. */
+.wie {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
+  border-radius: 16px;
+  background: var(--panel, #161927);
+  color: var(--text, #eef0f8);
+  box-shadow: 0 24px 70px -20px rgba(0, 0, 0, 0.85);
+}
+.wie::backdrop { background: rgba(4, 5, 10, 0.66); backdrop-filter: blur(3px); }
+.wie-card { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+.wie-title { margin: 0; font-size: 17px; font-weight: 700; }
+.wie-body { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.wie-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.wie-canvas { display: block; border-radius: 12px; touch-action: none; }
+
+/* Foto: arrastar move; a barra aproxima. */
+.wie-crop { background: #0b0d14; cursor: grab; }
+.wie-crop.dragging { cursor: grabbing; }
+.wie-crop:focus-visible, .wie-point-stage:focus-visible { outline: 2px solid var(--accent-2, #2fc2ff); outline-offset: 3px; }
+.wie-row { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 420px; }
+.wie-zoom { flex: 1; min-width: 0; accent-color: var(--accent, #5b6cff); }
+.wie-zoom-icon { flex: none; width: 14px; color: var(--muted, #9ba1b6); font-size: 16px; font-weight: 700; text-align: center; }
+.wie-row .btn { flex: none; }
+
+/* Ponto do clique: a imagem ampliada (pixel a pixel) e, ao lado, no tamanho real. */
+.wie-point { display: flex; align-items: flex-start; justify-content: center; gap: 18px; flex-wrap: wrap; }
+.wie-point-stage {
+  position: relative;
+  flex: none;
+  cursor: crosshair;
+  touch-action: none;
+  background-color: #2a2e3d;
+  background-image: linear-gradient(45deg, #1d202b 25%, transparent 25%), linear-gradient(-45deg, #1d202b 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1d202b 75%), linear-gradient(-45deg, transparent 75%, #1d202b 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--border-strong, rgba(255, 255, 255, 0.16));
+}
+.wie-point-stage .wie-canvas { border-radius: 0; image-rendering: pixelated; }
+.wie-mark { position: absolute; width: 0; height: 0; pointer-events: none; }
+.wie-mark::before, .wie-mark::after { content: ""; position: absolute; background: #ff4d5e; box-shadow: 0 0 0 1px #fff; }
+.wie-mark::before { left: -12px; top: -1px; width: 24px; height: 2px; }
+.wie-mark::after { left: -1px; top: -12px; width: 2px; height: 24px; }
+.wie-point-side { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 150px; }
+.wie-label { margin: 0; color: var(--muted, #9ba1b6); font-size: 12px; font-weight: 600; }
+.wie-real {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 50%, rgba(91, 108, 255, 0.25), transparent 60%), #0b0d14;
+  box-shadow: 0 0 0 1px var(--border, rgba(255, 255, 255, 0.08));
+}
+.wie-real img { position: absolute; image-rendering: auto; }
+.wie-target { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border: 2px solid #ff4d5e; border-radius: 50%; box-shadow: 0 0 0 1px #fff; }
+.wie-coords { margin: 0; color: var(--text, #eef0f8); font-size: 13px; font-variant-numeric: tabular-nums; }
+.wie-presets { display: flex; gap: 6px; }
+@media (max-width: 560px) { .wie-point-side { width: auto; } }

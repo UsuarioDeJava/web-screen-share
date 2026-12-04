@@ -8,6 +8,8 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 ## 4.2.5 — 2026-12-04
 
 - **Voz:** o microfone agora também se escolhe em **Configurações › Aplicativo › Voz**, antes de entrar na voz.
+- **Perfil:** ao escolher uma foto, um editor pequeno deixa enquadrar antes de enviar: arrastar, aproximar e girar.
+- **Setinha própria:** o ponto do clique se escolhe numa janela maior, pixel a pixel, com a setinha no tamanho real ao lado. Ela abre sozinha ao enviar uma imagem sem o ponto do clique, e clicando na miniatura.
 
 ## 4.2.4 — 2026-12-04
 
