@@ -32,7 +32,7 @@ const ownPreview = (win) => win.waitForFunction(() => {
   const t = document.querySelector('.tile-self'); const v = t && t.querySelector('video');
   return t && !t.hidden && v && v.readyState >= 2 && v.videoWidth > 0;
 }, null, { timeout: 15000 }).then(() => true, () => false);
-const ownClose = (win) => win.evaluate(() => { const b = document.querySelector('.tile-self .tile-tools .icon-btn'); return b ? b.hidden : null; });
+const ownClose = (win) => win.evaluate(() => { const b = document.querySelector('.tile-self .tile-tools .icon-btn[aria-label="Parar de assistir"]'); return b ? b.hidden : null; });
 const relayTile = (page, ms = 25000) => page.waitForFunction(() => {
   const t = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay' && x.querySelector('.tile-name')?.textContent.includes('Ana') && !x.hidden);
   const v = t && t.querySelector('video');

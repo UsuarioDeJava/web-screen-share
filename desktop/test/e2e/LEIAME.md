@@ -37,6 +37,8 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     node room-chat-test.js                          # só navegador
     DISPLAY=:99 sh with-wm.sh node mic-settings-test.js
     DISPLAY=:99 sh with-wm.sh node image-editor-test.js
+    node ping-popup-test.js                         # só navegador
+    node scene-test.js                              # só navegador
     DISPLAY=:99 sh with-wm.sh node picker-settings-test.js
     DISPLAY=:99 sh with-wm.sh node mobile-test.js
     DISPLAY=:99 sh with-wm.sh node camera-test.js
@@ -162,6 +164,15 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   ponto), a animada continuando animada (APNG) e o ping sem a aba Clique. No app, o editor na
   janela de Configurações e a imagem de agora vindo da sala pela ponte (Editar foto e a
   miniatura da setinha).
+- `ping-popup-test.js` (só navegador): o popup do ping (estilos, emoji, imagem e som, com a
+  prévia tocando) e a aba Posição do editor da imagem (arrastar, girar pelo botão, tamanho,
+  Direita, animação, sem anel), o lugar chegando na sala, Editar abrindo com o lugar salvo
+  (só o lugar muda, sem mandar a imagem de novo) e a sala desenhando a imagem no lugar.
+- `scene-test.js` (só navegador): a cena da transmissão e os moderadores com três pessoas:
+  montar a cena (texto arrastado grudando no meio, forma, relógio, contagem regressiva,
+  imagem e chat), pôr no ar e quem assiste ver por cima do vídeo (com o chat da sala), o
+  moderador ganhando o botão e editando junto, apagar e Ctrl+Z, tirar o moderador fechando o
+  editor dele e a cena voltando ao transmitir de novo.
 - No Windows de verdade, a atualização pelo Velopack é testada no CI (velopack-check.yml):
   instalar pelo Setup, atualizar pela janela de início e ao fechar, e a passagem do
   instalador antigo para o Velopack.

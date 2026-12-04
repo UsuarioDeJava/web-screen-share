@@ -48,7 +48,7 @@ const selfState = (ana) => ana.evaluate(() => {
   let st = await selfState(ana);
   check(!st.hidden && st.playing && !st.watchBtn, `a prévia aparece no começo ${JSON.stringify(st)}`);
   await ana.hover('.tile-self');
-  await ana.click('.tile-self .tile-tools .icon-btn');
+  await ana.click('.tile-self .tile-tools .icon-btn[aria-label="Parar de assistir"]');
   st = await selfState(ana);
   check(st.hidden && !st.playing && st.watchBtn, `o × esconde a prévia (sem desenhar) e aparece "Assistir" na linha da Ana ${JSON.stringify(st)}`);
   check(st.empty && /A sua transmissão está no ar/.test(st.emptyTitle || ''), `a tela vazia diz que a transmissão está no ar (${st.emptyTitle})`);
@@ -59,7 +59,7 @@ const selfState = (ana) => ana.evaluate(() => {
   check(!st.hidden && st.playing && !st.watchBtn, `"Assistir" traz a prévia de volta ${JSON.stringify(st)}`);
   // Esconde de novo, para e transmite de novo: começa escondida (lembrado).
   await ana.hover('.tile-self');
-  await ana.click('.tile-self .tile-tools .icon-btn');
+  await ana.click('.tile-self .tile-tools .icon-btn[aria-label="Parar de assistir"]');
   await ana.click('#btn-share');
   await ana.waitForFunction(() => !document.querySelector('.tile-self'), null, { timeout: 8000 });
   await ana.waitForTimeout(500);

@@ -158,10 +158,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check(animated, 'animada: continua animada (APNG) depois de editar');
 
   // ---- Ping ----
-  await frame.locator('#fx-editor [data-key="ping"][data-value="image"]').click();
-  await frame.locator('#fx-editor input[type="file"]').setInputFiles({ name: 'ping.png', mimeType: 'image/png', buffer: photo });
+  // O popup do ping; a imagem abre o editor na aba Posição.
+  await frame.locator('.wfx-ed-pingcard').click();
+  await frame.locator('.wfx-pp[open]').waitFor();
+  const [pingChooser] = await Promise.all([page.waitForEvent('filechooser'), frame.locator('.wfx-pp-style[data-ping="image"]').click()]);
+  await pingChooser.setFiles({ name: 'ping.png', mimeType: 'image/png', buffer: photo });
   await frame.locator('.wie-stage').waitFor();
-  check((await frame.locator('.wie-title').textContent()) === 'Editar imagem do ping' && await frame.locator('.wie-tab').count() === 2, 'ping: o editor, sem a aba Clique');
+  check((await frame.locator('.wie-title').textContent()) === 'Editar imagem do ping' && JSON.stringify(await frame.locator('.wie-tab').allTextContents()) === '["Posição","Cortar","Ajustes"]', 'ping: o editor, com a aba Posição e sem a Clique');
+  await frame.locator('.wie-tab', { hasText: 'Cortar' }).click();
   await frame.locator('.wie-segbtn', { hasText: '1:1' }).click();
   await sleep(300);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/ed-ping.png` });
@@ -170,6 +174,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(600);
   style = await page.evaluate(() => window.wssRoomSettings.read().then((r) => r.style));
   check(style.ping === 'image' && /\/avatar\//.test(style.pingImg || ''), 'ping: aplicado');
+  await frame.locator('.wfx-pp-done').click();
   await browser.close();
 
   // ---- App: a janela de Configurações (file://); a imagem de agora vem da sala pela ponte ----
