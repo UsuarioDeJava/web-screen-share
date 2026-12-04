@@ -2182,9 +2182,11 @@ app.on('certificate-error', (event, webContents, url, error, certificate, callba
 });
 
 const gotLock = app.requestSingleInstanceLock();
-// Versão nova já baixada e não aplicada (ou o Velopack ainda trocando a versão): fecha e
-// abre de novo com ela, antes de qualquer janela.
-const updateFirst = gotLock && process.platform === 'win32' && app.isPackaged && !SELF_TEST && velopack.applyAtStartup({ version: app.getVersion() });
+// Versão nova já baixada e não aplicada (ou o Velopack ainda trocando a versão), ou, no
+// instalador antigo, o Setup do Velopack já baixado: fecha e abre de novo com ela, antes de
+// qualquer janela (só aplica, em segundos; nada para baixar).
+const updateFirst = gotLock && process.platform === 'win32' && app.isPackaged && !SELF_TEST
+  && (velopack.applyAtStartup({ version: app.getVersion() }) || velopack.migrateAtStartup({ userData: app.getPath('userData'), version: app.getVersion() }));
 if (!gotLock) {
   app.quit();
 } else if (updateFirst) {
@@ -2383,12 +2385,13 @@ if (!gotLock) {
     startApp().catch((err) => { console.error('Início:', err); if (!mainWindow) createMainWindow(); });
   });
 
-  // Janela de início (app instalado; WSS_SPLASH=1 nos testes): procura atualização antes
-  // de abrir e mostra quando acabou de atualizar. Rodando do código-fonte, abre direto.
+  // Janela de início (app instalado; WSS_SPLASH=1 nos testes): mostra quando acabou de
+  // atualizar e abre, sem esperar atualização (ela baixa com o app aberto). Rodando do
+  // código-fonte, abre direto.
   async function startApp() {
     const useSplash = !SELF_TEST && (app.isPackaged || process.env.WSS_SPLASH === '1') && process.env.WSS_SPLASH !== '0';
     const version = app.getVersion();
-    const splash = useSplash ? createSplash({ icon: ICON, pages: PAGES, version, onSkip: () => updates.skipStartup() }) : null;
+    const splash = useSplash ? createSplash({ icon: ICON, pages: PAGES, version }) : null;
     if (splash) {
       const updated = config.lastVersion && config.lastVersion !== version;
       if (config.lastVersion !== version) { config.lastVersion = version; saveConfig(); }
@@ -2396,8 +2399,6 @@ if (!gotLock) {
         splash.set({ step: 'updated', version });
         await new Promise((r) => setTimeout(r, 1200));
       }
-      const result = await updates.startup((state) => splash.set(state));
-      if (result === 'install') return; // o app fecha pra instalar
       splash.set({ step: 'open' });
     }
     createMainWindow();

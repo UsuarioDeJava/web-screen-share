@@ -129,8 +129,8 @@ test('procura a cada 15 minutos e ao voltar pro app (se faz mais de 5 minutos)',
   const original = updater.checkForUpdates;
   updater.checkForUpdates = async () => { calls += 1; return original(); };
   updates.start();
-  t.mock.timers.tick(8000); await new Promise(setImmediate);
-  assert.equal(calls, 1, 'ao abrir');
+  t.mock.timers.tick(3000); await new Promise(setImmediate);
+  assert.equal(calls, 1, 'logo depois de abrir');
   t.mock.timers.tick(60 * 1000); fakeApp.emit('browser-window-focus'); await new Promise(setImmediate);
   assert.equal(calls, 1, 'voltou pro app logo depois: não procura de novo');
   t.mock.timers.tick(5 * 60 * 1000); fakeApp.emit('browser-window-focus'); await new Promise(setImmediate);
@@ -146,50 +146,19 @@ test('procura a cada 15 minutos e ao voltar pro app (se faz mais de 5 minutos)',
   fakeApp.removeAllListeners('browser-window-focus');
 });
 
-test('janela de início: sem versão nova, abre; com versão nova, baixa mostrando o progresso e instala', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let s = setup({ auto: true });
-  const states = [];
-  assert.equal(await s.updates.startup((st) => states.push(st)), 'open');
-  assert.equal(states[0].step, 'check');
-
-  s = setup({ auto: true, latest: '2.3.0' });
-  const seen = [];
-  const result = s.updates.startup((st) => seen.push(st));
-  await new Promise(setImmediate);
-  assert.equal(seen.at(-1).step, 'download');
-  s.updater.emit('download-progress', { percent: 55 });
-  assert.deepEqual([seen.at(-1).step, seen.at(-1).percent, seen.at(-1).version], ['download', 55, '2.3.0']);
-  s.updater.emit('update-downloaded', { version: '2.3.0' });
-  assert.equal(await result, 'install');
-  assert.equal(seen.at(-1).step, 'install');
-  t.mock.timers.tick(800);
-  assert.deepEqual(s.updater.installs, [[false, true]], 'instala na hora, com o instalador à vista');
-});
-
-test('janela de início: "Abrir agora" no meio do download abre o app e o download continua', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const s = setup({ auto: true, latest: '2.3.0' });
-  const seen = [];
-  const result = s.updates.startup((st) => seen.push(st), { skipAfter: 5000 });
-  await new Promise(setImmediate);
-  t.mock.timers.tick(5000);
-  assert.equal(seen.at(-1).skip, true, 'o botão aparece depois de um tempo');
-  s.updates.skipStartup();
-  assert.equal(await result, 'open');
-  s.updater.emit('update-downloaded', { version: '2.3.0' });
-  assert.equal(s.last().state, 'ready', 'baixou depois: o aviso normal (reinicie pra aplicar)');
-  assert.deepEqual(s.updater.installs, []);
-});
-
-test('janela de início: atualização automática desligada ou sem resposta, abre direto', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let s = setup({ auto: false, latest: '2.3.0' });
-  assert.equal(await s.updates.startup(() => {}), 'open');
-  assert.equal(s.updater.downloads, 0);
-  s = setup({ auto: true });
-  s.updater.checkForUpdates = () => new Promise(() => {}); // não responde
-  const result = s.updates.startup(() => {}, { limit: 8000 });
-  t.mock.timers.tick(8000);
-  assert.equal(await result, 'open');
+test('ao abrir não espera: procura logo depois, baixa em segundo plano e fica pronta, sem reiniciar sozinho', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const { updates, updater, sent, last } = setup({ auto: true, latest: '2.3.0' });
+  assert.equal(typeof updates.startup, 'undefined', 'a janela de início não segura mais o app');
+  updates.start();
+  t.mock.timers.tick(2999); await new Promise(setImmediate);
+  assert.equal(updater.downloads, 0);
+  t.mock.timers.tick(1); await new Promise(setImmediate);
+  assert.equal(updater.downloads, 1, 'três segundos depois de abrir, já baixando');
+  assert.ok(sent.every((s) => s.state !== 'installing'));
+  updater.emit('update-downloaded', { version: '2.3.0' });
+  assert.equal(last().state, 'ready', 'pronta: o aviso de reiniciar');
+  t.mock.timers.tick(60000);
+  assert.deepEqual(updater.installs, [], 'só aplica pelo botão, ao fechar ou na próxima abertura');
+  fakeApp.removeAllListeners('browser-window-focus');
 });

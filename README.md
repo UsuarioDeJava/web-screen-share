@@ -929,11 +929,13 @@ que o navegador não faz:
 - A transmissão e a voz continuam firmes com o app minimizado, e a barra de tarefas
   pisca quando chega mensagem no chat com o app em segundo plano.
 - Ao compartilhar uma janela no Windows, mantenha a janela capturada restaurada. No ensaio com quatro espectadores, minimizar a fonte reduziu a captura para 1 FPS; restaurá-la recuperou cerca de 60 FPS na mesma transmissão.
-- **Aviso de versão nova**: o app procura atualização ao abrir, a cada 15 minutos e ao
-  voltar pra ele. Na versão instalada (Setup), com **Atualizações automáticas** ligado
-  (Configurações > Aplicativo, vem ligado), ele baixa sozinho e o aviso no topo da sala
-  aparece já pronto: **Reiniciar** fecha e abre o app já atualizado, em segundos; se
-  fechar o app, aplica ao fechar e ele abre atualizado na próxima vez. Desde a 4.2, no
+- **Aviso de versão nova**: o app abre sem esperar atualização e procura logo depois, a
+  cada 15 minutos e ao voltar pra ele. Na versão instalada (Setup), com **Atualizações
+  automáticas** ligado (Configurações > Aplicativo, vem ligado), ele baixa sozinho em
+  segundo plano e o aviso no topo da sala aparece já pronto: **Reiniciar** fecha e abre o
+  app já atualizado, em segundos; se fechar o app, aplica ao fechar; se ficar para depois
+  (o app na bandeja, o PC desligado), entra na próxima abertura, em segundos, sem baixar
+  nada. Desde a 4.2, no
   Windows, quem atualiza é o [Velopack](https://velopack.io): o app fica em
   `%LocalAppData%\WebScreenShare` e as versões seguintes baixam só o que mudou. As
   instalações anteriores passam para ele sozinhas, com os dados e os atalhos.

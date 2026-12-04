@@ -1,10 +1,9 @@
-// Janela de início (como a do Discord): aparece antes do app, procura atualização e, com as
-// automáticas ligadas, baixa e instala antes de abrir (updates.startup). Também mostra
-// quando o app acabou de ser atualizado. onSkip: o "Abrir agora" (aparece se demorar).
-const { BrowserWindow, ipcMain } = require('electron');
+// Janela de início: aparece enquanto o app abre e mostra quando ele acabou de ser atualizado.
+// Não espera atualização (ela baixa com o app aberto, updates.js).
+const { BrowserWindow } = require('electron');
 const path = require('path');
 
-function createSplash({ icon, pages, version, onSkip = () => {} }) {
+function createSplash({ icon, pages, version }) {
   const win = new BrowserWindow({
     width: 300,
     height: 330,
@@ -23,9 +22,6 @@ function createSplash({ icon, pages, version, onSkip = () => {} }) {
   win.loadFile(path.join(pages, 'splash.html'), { query: { version } });
   win.once('ready-to-show', () => { if (!win.isDestroyed()) win.show(); });
   win.webContents.on('did-finish-load', () => { if (last && !win.isDestroyed()) win.webContents.send('splash:state', last); });
-  const skip = (event) => { if (!win.isDestroyed() && event.sender === win.webContents) onSkip(); };
-  ipcMain.on('splash:skip', skip);
-  win.on('closed', () => ipcMain.removeListener('splash:skip', skip));
   return {
     win,
     set(state) {

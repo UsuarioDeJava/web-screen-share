@@ -352,6 +352,29 @@ function startMigration({ setup, layout, userData, restart, pid = process.pid, s
   return child;
 }
 
+// Ao abrir, ainda no instalador antigo, com o Setup do Velopack já baixado (o app não fechou
+// de verdade depois: ficou na bandeja ou o PC desligou): passa agora, com a janela da
+// instalação, e abre o app novo. Devolve true quando o app tem que fechar já.
+function migrateAtStartup({ userData, version, layout = nsisLayout(), start = startMigration }) {
+  if (!layout || !userData) return false;
+  const state = migrationState(userData);
+  if (state.gaveUp) return false;
+  let names = [];
+  try { names = fs.readdirSync(state.dir); } catch { return false; }
+  const setups = names.map((n) => /^Web-Screen-Share-Setup-(.+)\.exe$/.exec(n)).filter(Boolean)
+    .map((m) => ({ version: m[1], file: path.join(state.dir, m[0]) }));
+  if (!setups.length) return false;
+  const best = setups.reduce((a, b) => (isNewer(b.version, a.version) ? b : a));
+  if (isNewer(version, best.version)) return false; // Setup de uma versão mais velha que esta
+  try {
+    start({ setup: best.file, layout, userData, restart: true, version: best.version });
+    return true;
+  } catch (err) {
+    note(userData, `não começou a passagem ao abrir: ${err && err.message}`);
+    return false;
+  }
+}
+
 // Ainda no instalador antigo: a "versão nova" é a do Velopack. Mesmo jeito do electron-updater.
 // Versão nova de verdade: aviso normal, baixa (o Setup) e Reiniciar passa para o Velopack.
 // Mesma versão (acabou de chegar pelo caminho antigo): com as automáticas ligadas, baixa
@@ -462,6 +485,6 @@ function createBridgeUpdater({ app, net, feed = FEED, layout = nsisLayout(), get
 module.exports = {
   FEED, PACK_ID, EXE, MARKER, MIGRATE_TRIES, MIGRATE_SCRIPT, setupName, isNewer,
   velopackLayout, nsisLayout, velopackRoot, migrationState, cleanMigration, selfTest, dirSizeKb,
-  showInstallWindow, runVelopackHooks, applyAtStartup, startMigration, launchPowerShell,
+  showInstallWindow, runVelopackHooks, applyAtStartup, migrateAtStartup, startMigration, launchPowerShell,
   createVelopackUpdater, createBridgeUpdater,
 };

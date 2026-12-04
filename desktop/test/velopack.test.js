@@ -355,3 +355,24 @@ test('limpeza depois da passagem: tira o Setup baixado e deixa o log', (t) => {
   assert.deepEqual(fs.readdirSync(dir).sort(), ['migrate.json', 'migrate.log']);
   vp.cleanMigration(tempRoot(t)); // sem a pasta: nada
 });
+
+test('passagem ao abrir: com o Setup já baixado (o app não fechou de verdade), passa antes de abrir', (t) => {
+  const layout = nsisInstall(t);
+  const userData = tempRoot(t);
+  const started = [];
+  const start = (o) => started.push(o);
+  assert.equal(vp.migrateAtStartup({ userData, version: '4.2.0', layout, start }), false, 'nada baixado: abre');
+  const dir = path.join(userData, 'velopack');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'Web-Screen-Share-Setup-4.2.1.exe.part'), '');
+  assert.equal(vp.migrateAtStartup({ userData, version: '4.2.0', layout, start }), false, 'baixando pela metade: abre');
+  fs.writeFileSync(path.join(dir, 'Web-Screen-Share-Setup-4.2.1.exe'), 'S');
+  fs.writeFileSync(path.join(dir, 'Web-Screen-Share-Setup-4.2.2.exe'), 'S');
+  assert.equal(vp.migrateAtStartup({ userData, version: '4.2.0', layout, start }), true);
+  assert.equal(started[0].version, '4.2.2', 'o mais novo');
+  assert.equal(started[0].restart, true, 'com a janela da instalação, e abre o app novo');
+  assert.equal(vp.migrateAtStartup({ userData, version: '4.3.0', layout, start }), false, 'Setup mais velho que o app: abre');
+  assert.equal(vp.migrateAtStartup({ userData, version: '4.2.0', layout: null, start }), false, 'fora do instalador antigo: nada');
+  fs.writeFileSync(path.join(dir, 'migrate.json'), JSON.stringify({ tries: vp.MIGRATE_TRIES }));
+  assert.equal(vp.migrateAtStartup({ userData, version: '4.2.0', layout, start }), false, 'desistiu: fica no caminho antigo');
+});

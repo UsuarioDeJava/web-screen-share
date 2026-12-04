@@ -125,11 +125,12 @@ jobs:
           function Running { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $app }) }
           function Version { $m = Select-String -Path (Join-Path $root 'current\sq.version') -Pattern '<version>([^<]+)</version>'; if ($m) { $m.Matches[0].Groups[1].Value } }
 
-          # 1. Instala a A pelo Setup; a janela de início acha a B, baixa e reabre atualizada.
+          # 1. Instala a A pelo Setup; o app abre sem esperar a B, que baixa em segundo plano.
+          # O app cai sem fechar direito (como o PC desligando): na próxima abertura, a B
+          # entra antes de abrir (a janela da instalação, sem baixar nada) e o app abre nela.
           $env:WSS_UPDATE_FEED = Join-Path $out 'feed-b'
           $env:WSS_USER_DATA = Join-Path $env:RUNNER_TEMP 'ud'
           $p = Start-Process -FilePath "$out\Web-Screen-Share-Setup-$v.exe" -PassThru
-          $splashSeen = $false
           for ($i = 0; $i -lt 120 -and -not $p.HasExited; $i++) {
             if ($i % 2 -eq 0 -and $i -lt 30) { Shot ("1-setup-{0:d2}" -f $i) }
             Start-Sleep -Milliseconds 250
@@ -138,17 +139,31 @@ jobs:
           "Setup: saída $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { throw 'o Setup falhou' }
           if (-not (Test-Path $app)) { throw 'o app não foi instalado' }
+          $pending = Join-Path $root "packages\WebScreenShare-$vb-full.nupkg"
+          for ($i = 0; $i -lt 120 -and -not (Test-Path $pending); $i++) { Start-Sleep -Milliseconds 500 }
+          Shot '1-aberto'
+          "B baixada: $(Test-Path $pending); versão: $(Version)"
+          if (-not (Test-Path $pending)) { throw 'a B não baixou em segundo plano' }
+          if ((Version) -ne $v) { throw 'aplicou sem ninguém pedir' }
+          if ((Running).Count -eq 0) { throw 'o app não está aberto' }
+          if (Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue) { throw 'a janela da instalação apareceu ao abrir' }
+          Start-Sleep -Seconds 2
+          Running | Stop-Process -Force
+          Start-Sleep -Seconds 2
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          Start-Process -FilePath $app
+          $splashSeen = $false
           $updated = $false
-          for ($i = 0; $i -lt 180 -and -not $updated; $i++) {
+          for ($i = 0; $i -lt 120 -and -not $updated; $i++) {
             if (Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue) { if (-not $splashSeen) { Shot '1-aplicando' }; $splashSeen = $true }
-            if ($i % 4 -eq 0) { Shot ("1-app-{0:d3}" -f $i) }
             $updated = (Test-Path $marker) -and (Running).Count -gt 0
-            Start-Sleep -Milliseconds 500
+            Start-Sleep -Milliseconds 250
           }
+          "aplicou e abriu na B em $([int]$clock.Elapsed.TotalSeconds) s"
           Start-Sleep -Seconds 3
           Shot '1-final'
           "versão instalada: $(Version); janela da instalação ao aplicar: $splashSeen"
-          if (-not $updated) { throw 'a janela de início não atualizou para a B' }
+          if (-not $updated) { throw 'a próxima abertura não aplicou a B' }
           if ((Version) -ne $vb) { throw "versão errada: $(Version)" }
           if (-not $splashSeen) { throw 'a janela da instalação não apareceu ao aplicar' }
           Running | Stop-Process -Force
@@ -294,8 +309,19 @@ jobs:
             Shot 'mesma-depois'
             if (Running $new) { throw 'abriu sozinho depois de fechar' }
           } else {
-            # Versão nova: a janela de início baixa e passa para o Velopack, que abre.
+            # Versão nova: o app abre sem esperar e baixa o Setup em segundo plano; ele cai sem
+            # fechar direito (bandeja, PC desligando) e a próxima abertura passa para o Velopack,
+            # com a janela da instalação, e abre o app novo.
             Start-Process -FilePath $old -RedirectStandardOutput "$shots\app-out.txt" -RedirectStandardError "$shots\app-err.txt"
+            $setupB = Join-Path $userData "velopack\Web-Screen-Share-Setup-$vb.exe"
+            for ($i = 0; $i -lt 180 -and -not (Test-Path $setupB); $i++) { Start-Sleep -Milliseconds 500 }
+            Shot 'nova-aberto'
+            if (-not (Test-Path $setupB)) { throw 'o Setup novo não baixou em segundo plano' }
+            if (Test-Path $new) { throw 'passou sem ninguém pedir' }
+            Start-Sleep -Seconds 2
+            Running $old | Stop-Process -Force
+            Start-Sleep -Seconds 2
+            Start-Process -FilePath $old
             $splashSeen = $false
             for ($i = 0; $i -lt 240 -and (Running $new).Count -eq 0; $i++) {
               if (Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue) { if (-not $splashSeen) { Shot 'nova-instalando' }; $splashSeen = $true }

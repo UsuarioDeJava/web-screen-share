@@ -4,12 +4,14 @@
 //   reiniciar (botão do aviso) ou ao fechar o app. No Windows é o Velopack (velopack.js;
 //   nas instalações antigas, a passagem para ele); no Linux, o electron-updater (AppImage).
 // - Portátil: só avisa, com o link para baixar a versão nova.
-// Procura ao abrir, a cada 15 minutos e ao voltar para o app; se falhar (sem internet),
-// tenta de novo em 1 minuto. Rodando do código-fonte (sem empacotar), não procura nada.
+// O app abre sem esperar: procura logo depois de abrir, a cada 15 minutos e ao voltar para
+// o app; se falhar (sem internet), tenta de novo em 1 minuto. A versão baixada em segundo
+// plano entra ao reiniciar, ao fechar o app ou, se ficar para depois, na próxima abertura
+// (velopack.js: só aplica, em segundos). Rodando do código-fonte, não procura nada.
 const { app, net, shell, Notification } = require('electron');
 
 const RELEASES = 'https://github.com/UsuarioDeJava/web-screen-share/releases';
-const FIRST_CHECK = 8000;
+const FIRST_CHECK = 3000;
 const CHECK_EVERY = 15 * 60 * 1000;
 const FOCUS_GAP = 5 * 60 * 1000; // ao voltar pro app, procura se a última foi há mais que isso
 const RETRY = 60 * 1000;
@@ -61,15 +63,12 @@ function createUpdates({ getWindow, send, icon, getAuto = () => false, loadUpdat
   let running = null; // a procura em andamento (uma por vez)
   let lastCheck = 0;
   let background = false; // baixando sozinho: a sala só fica sabendo quando estiver pronta
-  let startupHook = null; // janela de início esperando (startup)
-  let skipStartup = null;
 
   const auto = () => mode === 'install' && getAuto() === true;
   const publicState = () => ({ ...state, mode, current: app.getVersion(), auto: auto() });
 
   function set(next) {
     state = next;
-    if (startupHook) startupHook(state);
     send(publicState());
     const win = getWindow();
     if (win && !win.isDestroyed()) {
@@ -121,8 +120,6 @@ function createUpdates({ getWindow, send, icon, getAuto = () => false, loadUpdat
       const version = info.version || state.version;
       if (background) {
         background = false;
-        // Baixou na janela de início: instala agora (ela mostra "Instalando").
-        if (startupHook) { installNow(version); return; }
         set({ state: 'ready', version });
         return;
       }
@@ -192,39 +189,6 @@ function createUpdates({ getWindow, send, icon, getAuto = () => false, loadUpdat
     setTimeout(() => getUpdater().quitAndInstall(false, true), delay);
   }
 
-  // Janela de início: procura antes de abrir o app. Com as automáticas ligadas e versão
-  // nova, baixa (com o progresso) e instala: devolve 'install'. Senão 'open' (sem segurar:
-  // sem resposta em `limit`, abre e a procura continua; baixando, "Abrir agora" aparece
-  // depois de `skipAfter` e o download segue em segundo plano).
-  function startup(onState, { limit = 8000, skipAfter = 10000 } = {}) {
-    if (mode !== 'install' || !auto()) return Promise.resolve('open');
-    return new Promise((resolve) => {
-      let settled = false;
-      let skip = false;
-      let last = { step: 'check' };
-      const show = (value) => { last = value; onState({ ...value, skip }); };
-      const end = (value) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        clearTimeout(skipTimer);
-        if (value === 'open') startupHook = null;
-        skipStartup = null;
-        resolve(value);
-      };
-      startupHook = (s) => {
-        if (s.state === 'downloading') { clearTimeout(timer); show({ step: 'download', version: s.version, percent: s.percent }); }
-        else if (s.state === 'installing') { show({ step: 'install', version: s.version }); end('install'); }
-        else if (s.state === 'available' || s.state === 'error' || s.state === 'ready') end('open');
-      };
-      const timer = setTimeout(() => end('open'), limit);
-      const skipTimer = setTimeout(() => { skip = true; show(last); }, skipAfter);
-      skipStartup = () => end('open');
-      show(last);
-      check().then((found) => { if (['current', 'error', 'off'].includes(found.result)) end('open'); });
-    });
-  }
-
   function openReleases() {
     shell.openExternal(`${RELEASES}/latest`);
   }
@@ -258,8 +222,6 @@ function createUpdates({ getWindow, send, icon, getAuto = () => false, loadUpdat
       app.on('browser-window-focus', () => { if (Date.now() - lastCheck > FOCUS_GAP) check(); });
     },
     check,
-    startup,
-    skipStartup: () => { if (skipStartup) skipStartup(); },
     // Ligou as atualizações automáticas com uma versão nova já avisada: baixa agora.
     autoChanged() {
       if (auto() && state.state === 'available') downloadInBackground(state.version);
