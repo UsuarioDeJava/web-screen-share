@@ -9,6 +9,8 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 
 - **Atualizações:** como no Chrome, a versão nova fica instalada em segundo plano enquanto o app está aberto. O **Reiniciar**, fechar o app ou abrir de novo só troca a versão, na hora, sem a janela de instalação.
 - Vale a partir da próxima atualização.
+- **Chat:** cada sala da lista tem o botão do chat dela, com as mensagens não lidas. Dá para ler e escrever no chat de outra sala sem sair da sua.
+- O chat não recolhe mais enquanto você escolhe uma reação.
 
 ## 4.2.3 — 2026-12-04
 

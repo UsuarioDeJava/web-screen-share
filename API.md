@@ -264,7 +264,7 @@ Conecte no endereço da sala com `auth: { bot: '<token>' }` (WebSocket). Token e
 |---|---|
 | `bot:ready` | `{ id, name, users: Pessoa[], now, boot, room }`. `now`: hora do servidor (ms). `boot` muda quando o servidor reinicia: refaça a voz e a transmissão. `room`: `{ id, name }`, a sala do bot (escolhida na administração; sem escolha, a primeira). `users` e os eventos abaixo são só dessa sala. |
 | `room:moved` | `{ room, users: Pessoa[], chat, how }`: a administração mudou o bot de sala (ou apagou a dele). Troque a lista de pessoas por `users`. |
-| `chat:message` | `Mensagem` (inclui as do próprio bot) |
+| `chat:message` | `Mensagem` (inclui as do próprio bot), com `room`: o bot recebe só o chat da sala dele |
 | `chat:edited` | `{ id, text, edited }` |
 | `chat:reaction` | `{ id, emoji, name, on, reactions }` |
 | `user:joined` / `user:updated` | `Pessoa` |

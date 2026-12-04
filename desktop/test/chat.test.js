@@ -144,3 +144,54 @@ test('responder, editar, reagir e o histórico depois de reiniciar', async () =>
   assert.equal((await ask(bruno2, 'chat:edit', { id: first.id, text: 'não' })).error, 'Você só pode editar as suas mensagens.');
   assert.ok((await ask(bruno2, 'chat:edit', { id: answer.id, text: 'eu! @Ana (editado)' })).ok);
 });
+
+test('chat de outra sala: lê o histórico, manda, responde e reage; o bot só vê a sala dele', async () => {
+  const ana = await join('Ana2');
+  const bia = await join('Bia2');
+  const created = await ask(bia, 'room:create', { name: 'Jogatina' });
+  assert.ok(created && !created.error, JSON.stringify(created));
+  const tid = await until(() => got(bia, 'room:moved').at(-1)?.room?.id, 'a Bia na sala nova');
+  const home = ana.joined.room.id;
+  cookie = ''; // o servidor reiniciou no outro teste
+  assert.ok((await admin('login', { password: 'segredo123' })).ok);
+  const { token } = await admin('bot-create', { name: 'Radio' });
+  const { WssBot } = require('../../bots/wss-bot');
+  const bot = new WssBot({ server: base, token });
+  await bot.connect();
+  const botSaw = [];
+  bot.on('chat', (m) => botSaw.push(m.text));
+
+  // A Bia (na Jogatina) escreve no chat da sala da Ana: a Ana recebe, com a sala.
+  const sent = await ask(bia, 'chat:send', { text: 'oi da jogatina', room: home });
+  assert.ok(sent.ok);
+  const msg = await until(() => got(ana, 'chat:message').find((m) => m.id === sent.id), 'a Ana recebe');
+  assert.equal(msg.room, home);
+  assert.equal(msg.name, 'Bia2');
+  // A Ana responde lá na Jogatina e reage; a Bia edita a dela.
+  const reply = await ask(ana, 'chat:send', { text: 'oi!', room: tid, replyTo: sent.id });
+  assert.ok(reply.ok);
+  const there = await until(() => got(bia, 'chat:message').find((m) => m.id === reply.id), 'a Bia recebe');
+  assert.equal(there.room, tid);
+  assert.equal(there.replyTo, undefined, 'a respondida é de outra sala: vai sem citação');
+  assert.deepEqual(await ask(ana, 'chat:react', { id: sent.id, emoji: '👋', room: home }), { ok: true, on: true });
+  assert.ok((await ask(bia, 'chat:edit', { id: sent.id, text: 'oi da jogatina!', room: home })).ok);
+  assert.equal((await ask(bia, 'chat:edit', { id: sent.id, text: 'x' })).error, 'Essa mensagem não está mais no chat.', 'sem room: a sala dela');
+  assert.equal((await ask(bia, 'chat:send', { text: 'x', room: 'nao-existe' })).error, 'Essa sala não existe mais.');
+
+  // O histórico de outra sala.
+  const history = await ask(ana, 'chat:history', { room: tid });
+  assert.equal(history.room, tid);
+  assert.deepEqual(history.chat.map((m) => m.text), ['oi!']);
+  assert.equal((await ask(ana, 'chat:history', { room: 'nao-existe' })).error, 'Essa sala não existe mais.');
+  const homeHistory = (await ask(bia, 'chat:history', { room: home })).chat.find((m) => m.id === sent.id);
+  assert.equal(homeHistory.text, 'oi da jogatina!');
+  assert.deepEqual(homeHistory.reactions, [{ emoji: '👋', names: ['Ana2'] }]);
+
+  // O bot (na sala da Ana) vê a mensagem de lá, não a da Jogatina; e não escolhe outra sala.
+  await until(() => botSaw.includes('oi da jogatina'), 'o bot vê a da sala dele');
+  assert.equal(botSaw.includes('oi!'), false);
+  const fromBot = await bot.say('tocando');
+  const botMsg = await until(() => got(ana, 'chat:message').find((m) => m.id === fromBot.id), 'o bot fala');
+  assert.equal(botMsg.room, home);
+  await bot.close();
+});

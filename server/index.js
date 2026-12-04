@@ -585,7 +585,7 @@ function clearChat(room = null) {
   for (const [id, list] of chats) {
     if (room && id !== room) continue;
     list.length = 0;
-    toRoom(id).emit('chat:cleared');
+    emitChat(id, 'chat:cleared', {});
   }
   chatStore.changed();
   void chatStore.flush();
@@ -910,31 +910,48 @@ function sendChat(socket, raw, ack) {
   if (!user) return reply({ error: 'Você não está na sala.' });
   const text = cleanChatText(raw && typeof raw === 'object' ? raw.text : raw);
   if (!text) return reply({ error: 'Mensagem vazia.' });
+  const room = chatRoomFor(user, raw);
+  if (!room) return reply({ error: 'Essa sala não existe mais.' });
   if (!allow(socket, 'chat', 5, 5000)) return reply({ error: 'Aguarde um instante para mandar mais mensagens.' });
   lastChatId = Math.max(lastChatId + 1, Date.now());
   const message = { id: lastChatId, name: user.name, text, at: Date.now() };
   if (Number.isInteger(user.hue)) message.hue = user.hue; // a cor fica no histórico
   if (user.color) message.color = user.color;
   if (user.bot) message.bot = true;
-  const original = raw && typeof raw === 'object' ? findChat(user.room, raw.replyTo) : null;
+  const original = raw && typeof raw === 'object' ? findChat(room, raw.replyTo) : null;
   if (original) message.replyTo = { id: original.id, name: original.name, text: replyExcerpt(original.text) };
   chatAuthors.set(message, authorOf(user));
-  const history = chatOf(user.room);
+  const history = chatOf(room);
   if (chatLimit()) history.push(message);
   while (history.length > chatLimit()) history.shift();
-  chatChanged(user.room);
-  toRoom(user.room).emit('chat:message', message);
+  chatChanged(room);
+  emitChat(room, 'chat:message', message);
   reply({ ok: true, id: message.id });
 }
 
 const chatChanged = (room) => { if (!room.startsWith('t_')) chatStore.changed(); };
+
+// O chat de cada sala vai para todo mundo que está em alguma sala (dá para ler e escrever no
+// chat de outra sala, com { room }); os bots só recebem o da sala deles. Tudo leva room.
+const CHAT_WATCHERS = 'chat-watchers';
+function emitChat(room, event, data) {
+  const payload = { ...data, room };
+  io.to(CHAT_WATCHERS).emit(event, payload);
+  io.to(roomKey(room)).except(CHAT_WATCHERS).emit(event, payload);
+}
+// A sala do chat pedido: a de { room } (gente; o bot fica na dele) ou a sua.
+function chatRoomFor(user, raw) {
+  if (user.bot || !raw || typeof raw !== 'object' || raw.room === undefined || raw.room === user.room) return user.room;
+  return typeof raw.room === 'string' && rooms.has(raw.room) ? raw.room : null;
+}
 
 // Editar a própria mensagem: { id, text }. A sala recebe chat:edited { id, text, edited }.
 function editChat(socket, raw, ack) {
   const reply = typeof ack === 'function' ? ack : () => {};
   const user = users.get(socket.id);
   if (!user) return reply({ error: 'Você não está na sala.' });
-  const message = findChat(user.room, raw && raw.id);
+  const room = chatRoomFor(user, raw);
+  const message = room ? findChat(room, raw && raw.id) : null;
   if (!message) return reply({ error: 'Essa mensagem não está mais no chat.' });
   if (chatAuthors.get(message) !== authorOf(user)) return reply({ error: 'Você só pode editar as suas mensagens.' });
   const text = cleanChatText(raw.text);
@@ -943,9 +960,9 @@ function editChat(socket, raw, ack) {
   if (!allow(socket, 'chat-edit', 5, 5000)) return reply({ error: 'Aguarde um instante para editar de novo.' });
   message.text = text;
   message.edited = Date.now();
-  for (const m of chatOf(user.room)) if (m.replyTo && m.replyTo.id === message.id) m.replyTo.text = replyExcerpt(text);
-  chatChanged(user.room);
-  toRoom(user.room).emit('chat:edited', { id: message.id, text, edited: message.edited });
+  for (const m of chatOf(room)) if (m.replyTo && m.replyTo.id === message.id) m.replyTo.text = replyExcerpt(text);
+  chatChanged(room);
+  emitChat(room, 'chat:edited', { id: message.id, text, edited: message.edited });
   reply({ ok: true });
 }
 
@@ -957,7 +974,8 @@ function reactChat(socket, raw, ack) {
   if (!user) return reply({ error: 'Você não está na sala.' });
   const emoji = cleanEmoji(raw && raw.emoji);
   if (!emoji) return reply({ error: 'Use um emoji.' });
-  const message = findChat(user.room, raw.id);
+  const room = chatRoomFor(user, raw);
+  const message = room ? findChat(room, raw.id) : null;
   if (!message) return reply({ error: 'Essa mensagem não está mais no chat.' });
   const reactions = message.reactions || [];
   let entry = reactions.find((r) => r.emoji === emoji);
@@ -976,8 +994,8 @@ function reactChat(socket, raw, ack) {
   }
   if (reactions.length) message.reactions = reactions;
   else delete message.reactions;
-  chatChanged(user.room);
-  toRoom(user.room).emit('chat:reaction', { id: message.id, emoji, name: user.name, on, reactions: message.reactions || [] });
+  chatChanged(room);
+  emitChat(room, 'chat:reaction', { id: message.id, emoji, name: user.name, on, reactions: message.reactions || [] });
   reply({ ok: true, on });
 }
 
@@ -985,6 +1003,15 @@ function chatEvents(socket) {
   socket.on('chat:send', (raw, ack) => sendChat(socket, raw, ack));
   socket.on('chat:edit', (raw, ack) => editChat(socket, raw, ack));
   socket.on('chat:react', (raw, ack) => reactChat(socket, raw, ack));
+  // O histórico do chat de outra sala (gente; o bot só tem a dele): { room } -> { room, chat }.
+  socket.on('chat:history', (raw, ack) => {
+    if (typeof ack !== 'function') return;
+    const user = users.get(socket.id);
+    if (!user || user.bot) return ack({ error: 'Você não está na sala.' });
+    const room = raw && typeof raw.room === 'string' && rooms.has(raw.room) ? raw.room : null;
+    if (!room) return ack({ error: 'Essa sala não existe mais.' });
+    ack({ room, chat: chatOf(room) });
+  });
 }
 
 // ---------- bots (BOTS.md) ----------
@@ -1132,6 +1159,7 @@ function removeUser(socket, revokePublication = true) {
   if (!users.delete(socket.id)) return;
   socket.leave(roomKey(user.room));
   socket.leave(MEMBERS);
+  socket.leave(CHAT_WATCHERS);
   toRoom(user.room).emit('user:left', { id: socket.id });
   // Caiu a conexão (revokePublication falso): a temporária espera um pouco a volta.
   rooms.vacated(user.room, { grace: !revokePublication });
@@ -1216,6 +1244,7 @@ io.on('connection', (socket) => {
     logEvent(`${user.name} entrou na sala ${rooms.get(room).name} (${clientAddress(socket)})`);
     socket.join(roomKey(room));
     socket.join(MEMBERS);
+    socket.join(CHAT_WATCHERS);
     socket.to(roomKey(room)).emit('user:joined', publicUser(user));
     if (obs && user.account) obs.refreshOwners(); // o OBS dela (endereço antigo) já no ar: fica dela
     roomsChanged();

@@ -671,8 +671,10 @@ da GPU. O padrão permanece Completo.
    TCP, uma conexão completa por ele, se o navegador decodifica H.264 (o formato do
    OBS) e a conexão com uma transmissão do OBS que estiver no ar. O botão **Copiar
    resultado** copia tudo pra mandar pra quem cuida do servidor.
-9. **Chat** (botão no topo, ou tecla **C**): abre do lado das transmissões (embaixo
-   delas no celular). Links viram clicáveis, mensagens com `@seu-nick` ou respostas a
+9. **Chat** (o botão de cada sala, na lista; no celular, o botão no topo; ou a tecla
+   **C**): abre do lado das transmissões (embaixo delas no celular). Cada sala tem o seu
+   chat, e dá para ler e escrever no de outra sala sem sair da sua: o botão dela na lista
+   mostra as mensagens não lidas. Links viram clicáveis, mensagens com `@seu-nick` ou respostas a
    você ficam destacadas, e quem entra, sai ou começa a transmitir aparece numa linha
    cinza. Passando o mouse numa mensagem (no celular, tocando nela) dá pra **reagir**,
    **responder** e, nas suas, **editar** (a **seta pra cima** no campo vazio edita a

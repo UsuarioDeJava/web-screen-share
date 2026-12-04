@@ -472,19 +472,24 @@ static class Swap
             Note("a " + version + " não está preparada (já trocou?)");
             return 2;
         }
+        long exited = clock.ElapsedMilliseconds;
         string old = Path.Combine(staging, "old-" + DateTime.Now.Ticks);
-        // Os processos do app (GPU, janelas) saem logo depois dele: tenta por uns segundos.
-        // Com alguém esperando, fecha o que ainda roda de dentro da current, como o Velopack.
+        // Os processos que o app abriu (GPU, janelas, o de relatório de falhas) saem um pouco
+        // depois dele. Com alguém esperando, fecha na hora o que ainda roda de dentro da current,
+        // como o Velopack (o app já fechou); só fechando o app, espera uns segundos.
         Exception last = null;
         bool moved = false, killed = false;
+        int tries = 0;
         var wait = Stopwatch.StartNew();
         while (wait.ElapsedMilliseconds < 10000)
         {
+            tries++;
             try { Directory.Move(current, old); moved = true; break; }
             catch (Exception e) { last = e; }
-            if (restart && !killed && wait.ElapsedMilliseconds > 2000) { KillUnder(current); killed = true; }
-            Thread.Sleep(150);
+            if (restart && !killed) { KillUnder(current); killed = true; continue; }
+            Thread.Sleep(100);
         }
+        Note("o app fechou em " + exited + " ms; a versão de antes saiu em " + tries + " tentativa(s)" + (killed ? ", fechando o que sobrou dele" : ""));
         if (!moved)
         {
             Note("não deu para tirar a versão de antes: " + (last != null ? last.Message : "?"));

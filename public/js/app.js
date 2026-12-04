@@ -31,6 +31,7 @@
     video: '<path d="m16 13 5.22 3.48a.5.5 0 0 0 .78-.42V7.87a.5.5 0 0 0-.75-.43L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
     chevronDown: '<path d="m6 9 6 6 6-6"/>',
     smile: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>',
+    chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     smilePlus: '<path d="M22 11v1a10 10 0 1 1-9-10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01M16 5h6M19 2v6"/>',
     reply: '<path d="m9 17-5-5 5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
     edit: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
@@ -689,7 +690,6 @@
     stopSharing();
     showToast((msg && msg.reason) || 'Você não pode transmitir nesta sala.');
   });
-  socket.on('chat:cleared', () => { if (me) loadChat([]); });
 
   // Trocou de nick: sai e entra de novo com o nick novo (pros outros, sai um e entra o
   // outro; transmissão e voz continuam).
@@ -805,7 +805,7 @@
       reporting.joined();
       maybeAskConsent();
       if(obsIdentitySupported && desktop?.obsLocal) configureLocalObs().catch(e=>showToast('Entrada OBS local indisponível: '+e.message));
-      loadChat(res.chat || []);
+      loadRoomChat(res.chat || []);
       window.WssMobileHost?.room(true); // WSS Mobile: a porta do celular abre com o app na sala
       renderCamera();
       if (voice.joined) {
@@ -877,7 +877,8 @@
     leaveVoice();
     streamPrefs.clear();
     pinnedKey = null;
-    chatSeenId = null;
+    roomSeen.clear();
+    roomUnread.clear();
     joinedBefore = false;
     stopSharing();
     setAutoJoin(false);
@@ -971,6 +972,7 @@
   // sua abre com a lista completa. Trocar de sala leva junto a sua transmissão e a voz.
   let currentRoom = null; // { id, name, temp }
   let roomList = []; // [{ id, name, temp, live, members: [...] }]
+  const roomChatButtons = new Map(); // sala -> o botão do chat dela na lista
   let tempRoomsAllowed = true;
   const roomsEl = $('rooms');
   const roomNewForm = $('room-new');
@@ -991,7 +993,12 @@
     roomList = list;
     const mine = list.find((r) => r.id === currentRoom?.id);
     if (mine && mine.name !== currentRoom.name) currentRoom.name = mine.name; // renomeada
+    // O chat de uma sala que sumiu: volta para o da sua.
+    for (const room of roomUnread.keys()) if (!list.some((r) => r.id === room)) roomUnread.delete(room);
+    if (chatRoom && !list.some((r) => r.id === chatRoom)) showRoomChat(null);
     renderRooms();
+    renderChatTitle();
+    renderUnread();
   });
 
   // Mudou de sala (você trocou, criou uma, a administração levou ou a sala foi apagada):
@@ -1026,7 +1033,7 @@
       }
     }
     for (const u of users.values()) if (u.sharing && u.id !== me.id) addStreamTile(u);
-    loadChat(snap.chat || []);
+    loadRoomChat(snap.chat || []);
     window.WssMobileHost?.chatReset?.();
     const name = currentRoom.name;
     if (snap.how === 'created') chatNote(`Sala ${name} criada: chame a galera.`);
@@ -1100,11 +1107,14 @@
       live.title = r.live === 1 ? '1 transmissão ao vivo' : `${r.live} transmissões ao vivo`;
       head.append(live);
     }
+    // A linha da sala: entrar (ou o menu, no celular), o chat dela e quantos estão lá.
+    const line = el('div', current ? 'room-line is-current' : 'room-line');
+    line.append(head, roomChatButton(r));
     if (current) {
       userCountEl.hidden = false;
-      head.append(userCountEl);
-    } else if (r.members.length) head.append(el('span', 'room-count', String(r.members.length)));
-    return head;
+      line.append(userCountEl);
+    } else if (r.members.length) line.append(el('span', 'room-count', String(r.members.length)));
+    return line;
   }
   function renderRooms() {
     if (!roomsEl) return;
@@ -1124,6 +1134,7 @@
       document.title = `${currentRoom.name} · ${roomSettings.roomName || 'Web Screen Share'}`;
     } else roomTitle.textContent = 'Transmissões';
     const list = roomList.length ? roomList : currentRoom ? [{ ...currentRoom, members: [], live: 0 }] : [];
+    roomChatButtons.clear();
     const blocks = list.map((r) => {
       const current = r.id === currentRoom?.id;
       const block = el('section', current ? 'room is-current' : 'room');
@@ -1149,6 +1160,7 @@
     // O formulário de sala nova fica no fim; a lista da sala atual é sempre o mesmo nó.
     roomsEl.replaceChildren(...blocks, roomNewForm);
     if (!currentRoom) roomsEl.append(userListEl);
+    if (me) renderRoomChatButtons();
     if (!roomMenu.hidden) fillRoomMenu();
   }
 
@@ -3486,13 +3498,10 @@
   renderSidebarPin();
   btnSidebarPin.addEventListener('click', () => setSidebarDocked(!sidebarDocked, true));
 
-  // O Chat fica na linha "Na sala" da lista (no computador); no celular a lista vira a faixa
-  // de cima, e ele volta pra barra de cima.
-  const chatHome = { parent: btnChat.parentElement, next: btnChat.nextElementSibling };
+  // No computador, cada sala da lista tem o botão do chat dela; no celular a lista vira a
+  // faixa de cima e fica o Chat da barra de cima (o da sua sala).
   function placeChatButton() {
-    if (desktopLayout.matches) $('sidebar-section').append(btnChat);
-    else chatHome.parent.insertBefore(btnChat, chatHome.next);
-    btnChat.classList.toggle('chat-btn-side', desktopLayout.matches);
+    btnChat.hidden = desktopLayout.matches;
   }
   desktopLayout.addEventListener('change', placeChatButton);
   placeChatButton();
@@ -4368,10 +4377,14 @@
   const URL_PATTERN = /\bhttps?:\/\/[^\s<>"]+/gi;
   let chatOpen = false;
   try { chatOpen = localStorage.getItem('wss-chat') === '1'; } catch {}
-  let chatUnread = 0;
-  let chatSeenId = null; // última mensagem que você já viu (null: ainda não entrou)
-  let chatLastId = 0;
-  let mobileChat = []; // o histórico, pro celular (WSS Mobile)
+  // O chat de cada sala: dá para ler e escrever no de outra sala (o botão do chat dela na
+  // lista). O painel mostra um por vez; as outras contam as não lidas.
+  let chatRoom = null; // a sala do chat no painel, quando não é a sua
+  const chatRoomId = () => chatRoom || currentRoom?.id || null;
+  const roomUnread = new Map(); // sala -> mensagens não lidas
+  const roomSeen = new Map(); // sala -> última mensagem vista
+  let chatLastId = 0; // última mensagem no painel
+  let mobileChat = []; // o histórico da sua sala, pro celular (WSS Mobile)
   let chatLast = null; // última linha, pra juntar mensagens seguidas da mesma pessoa
   let chatErrorTimer = null;
   const isTouch = window.matchMedia('(hover: none)').matches;
@@ -4399,6 +4412,7 @@
     btnChat.setAttribute('aria-label', open ? 'Desligar o chat' : 'Ligar o chat');
     try { localStorage.setItem('wss-chat', open ? '1' : '0'); } catch {}
     setChatShown(open && peek && !chatDocked, CHAT_PEEK_MS);
+    renderRoomChatButtons();
     if (open) {
       if (chatVisible()) markChatRead();
       scrollChat();
@@ -4427,7 +4441,7 @@
     chatTimer = setTimeout(() => {
       chatTimer = null;
       if (!chatShown || chatDocked) return;
-      if (chatEl.matches(':hover') || chatTyping()) return; // em cima ou digitando: espera sair
+      if (chatEl.matches(':hover') || chatTyping() || chatPickerOpen()) return; // em cima, digitando ou escolhendo reação: espera
       setChatShown(false);
     }, ms);
   }
@@ -4501,15 +4515,83 @@
   chatResize.addEventListener('dblclick', () => setChatWidth(CHAT_WIDTH.base, true));
 
   function markChatRead() {
-    chatSeenId = chatLastId;
-    chatUnread = 0;
+    const room = chatRoomId();
+    if (!room) return;
+    roomSeen.set(room, chatLastId);
+    roomUnread.set(room, 0);
     renderUnread();
   }
 
+  const unreadText = (n) => (n > 99 ? '99+' : String(n));
+  // O botão do chat (celular) conta a sua sala; cada sala da lista, a dela; a aba, todas.
   function renderUnread() {
-    chatUnreadEl.hidden = !chatUnread;
-    chatUnreadEl.textContent = chatUnread > 99 ? '99+' : String(chatUnread);
-    document.title = chatUnread ? `(${chatUnread}) ${BASE_TITLE}` : BASE_TITLE;
+    const mine = roomUnread.get(currentRoom?.id) || 0;
+    chatUnreadEl.hidden = !mine;
+    chatUnreadEl.textContent = unreadText(mine);
+    let total = 0;
+    for (const n of roomUnread.values()) total += n;
+    document.title = total ? `(${total}) ${BASE_TITLE}` : BASE_TITLE;
+    renderRoomChatButtons();
+  }
+
+  // O botão do chat de cada sala (na lista): aceso com o chat dela no painel, e as não lidas.
+  function renderRoomChatButtons() {
+    for (const [room, btn] of roomChatButtons) {
+      const on = chatOpen && chatRoomId() === room;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+      const n = roomUnread.get(room) || 0;
+      const badge = btn.querySelector('.room-unread');
+      badge.hidden = !n;
+      badge.textContent = unreadText(n);
+    }
+  }
+  function roomChatButton(r) {
+    const btn = el('button', 'icon-btn room-chat');
+    btn.type = 'button';
+    btn.append(icon('chat'), el('span', 'room-unread'));
+    btn.dataset.tip = 'Chat';
+    btn.setAttribute('aria-label', `Chat da sala ${r.name}`);
+    btn.addEventListener('click', (e) => { e.stopPropagation(); toggleRoomChat(r.id); });
+    roomChatButtons.set(r.id, btn);
+    return btn;
+  }
+
+  // O título do painel e o campo dizem de que sala é o chat (com mais de uma sala).
+  const chatTitle = chatEl.querySelector('.chat-title');
+  function renderChatTitle() {
+    const room = roomList.find((r) => r.id === chatRoomId());
+    const name = room ? room.name : currentRoom?.name;
+    chatTitle.textContent = roomList.length > 1 && name ? `Chat · ${name}` : 'Chat';
+    chatInput.placeholder = chatRoom && name ? `Mensagem para ${name}` : 'Mensagem';
+  }
+
+  // Mostra no painel o chat de uma sala (a sua: o histórico que já está aqui; outra: pede).
+  let chatRequest = 0;
+  function showRoomChat(room) {
+    if (!me || !currentRoom) return;
+    const next = !room || room === currentRoom.id ? null : room;
+    if (next === chatRoom && chatList.childElementCount) return;
+    chatRoom = next;
+    renderChatTitle();
+    renderRoomChatButtons();
+    const ask = ++chatRequest;
+    if (!chatRoom) { loadChat(mobileChat.slice()); return; }
+    loadChat([]);
+    chatEmpty.hidden = true;
+    socket.emit('chat:history', { room: chatRoom }, (res) => {
+      if (ask !== chatRequest || !res || res.room !== chatRoom) return;
+      if (res.error) { showChatError(res.error); showRoomChat(null); return; }
+      loadChat(res.chat || []);
+    });
+  }
+
+  // O botão de uma sala na lista: abre o chat dela (ou fecha, se já é o que está na tela).
+  function toggleRoomChat(room) {
+    const target = room === currentRoom?.id ? null : room;
+    if (chatOpen && target === chatRoom && (chatDocked || chatShown || !chatSide())) { setChat(false); return; }
+    showRoomChat(room);
+    setChat(true, { focus: true });
   }
 
   const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -4532,6 +4614,7 @@
   const seenNames = new Set();
   function mentionPattern() {
     for (const u of users.values()) if (u.kind !== 'obs') seenNames.add(u.name);
+    for (const r of roomList) for (const m of r.members || []) seenNames.add(m.name);
     const names = new Set(seenNames);
     for (const m of chatById.values()) {
       names.add(m.name);
@@ -4665,6 +4748,7 @@
   // Linha cinza de aviso (entrou, saiu, começou a transmitir). Fica só nesta página.
   const recentNotes = new Map();
   function chatNote(text) {
+    if (chatRoom) return; // o painel está no chat de outra sala
     const now = Date.now();
     if (now - (recentNotes.get(text) || 0) < 120000) return; // OBS caindo e voltando não enche o chat
     recentNotes.set(text, now);
@@ -4674,60 +4758,108 @@
     chatLast = null;
   }
 
+  // Põe no painel o histórico do chat que ele mostra (chatRoomId).
   function loadChat(history) {
-    mobileChat = history.slice(-200);
     chatList.replaceChildren();
     chatById.clear();
     closeChatPicker();
     setCompose(null);
     chatLast = null;
+    chatLastId = 0;
     for (const msg of history) appendChatMessage(msg);
     chatEmpty.hidden = history.length > 0;
+    const room = chatRoomId();
     const lastId = history.length ? history[history.length - 1].id : 0;
-    if (chatSeenId == null || chatVisible()) chatSeenId = lastId; // ao entrar, o histórico conta como lido
-    chatUnread = history.filter((m) => m.id > chatSeenId && m.name !== me.name).length;
+    if (!roomSeen.has(room) || chatVisible()) roomSeen.set(room, lastId); // aberto pela primeira vez: conta como lido
+    const seen = roomSeen.get(room);
+    roomUnread.set(room, history.filter((m) => m.id > seen && m.name !== me.name).length);
     renderUnread();
+    renderChatTitle();
     scrollChat();
   }
 
+  // Entrou numa sala (ou chegou o histórico dela de novo): o celular e o painel com o chat dela.
+  function loadRoomChat(history) {
+    mobileChat = history.slice(-200);
+    chatRoom = null;
+    chatRequest += 1;
+    loadChat(history);
+  }
+
+  const roomOfChat = (data) => (data && typeof data.room === 'string' ? data.room : currentRoom?.id);
+  // As cópias de uma mensagem aqui: a do painel e a do histórico do celular.
+  function chatCopies(room, id) {
+    const out = new Set();
+    if (room === chatRoomId() && chatById.has(id)) out.add(chatById.get(id));
+    if (room === currentRoom?.id) for (const m of mobileChat) if (m.id === id) out.add(m);
+    return [...out];
+  }
+
   socket.on('chat:message', (msg) => {
-    if (!me || !msg || msg.id <= chatLastId) return;
-    mobileChat.push(msg);
-    if (mobileChat.length > 200) mobileChat.shift();
-    appendChatMessage(msg);
-    fsChatLine(msg);
+    if (!me || !msg) return;
+    const room = roomOfChat(msg);
+    const mine = room === currentRoom?.id;
+    if (mine && !mobileChat.some((m) => m.id === msg.id)) {
+      mobileChat.push(msg);
+      if (mobileChat.length > 200) mobileChat.shift();
+    }
+    const shown = room === chatRoomId();
+    if (shown) {
+      if (msg.id <= chatLastId) return;
+      appendChatMessage(msg);
+    }
+    if (mine) fsChatLine(msg);
     if (msg.name === me.name) return;
-    if (chatVisible()) chatSeenId = msg.id;
+    const visible = shown && chatVisible();
+    if (visible) roomSeen.set(room, msg.id);
     else {
-      chatUnread += 1;
+      roomUnread.set(room, (roomUnread.get(room) || 0) + 1);
       renderUnread();
     }
-    if (mentionsMe(msg)) sounds.play('mention');
-    else if (!chatVisible()) sounds.play('message');
-    if (desktop && (!chatVisible() || !document.hasFocus())) desktop.attention();
+    const mention = mentionsMe(msg);
+    if (mention) sounds.play('mention');
+    else if (!visible && mine) sounds.play('message');
+    if (desktop && (mine || mention) && (!visible || !document.hasFocus())) desktop.attention();
   });
 
   socket.on('chat:edited', (edit) => {
-    const msg = me && edit && chatById.get(edit.id);
-    if (!msg || typeof edit.text !== 'string') return;
-    msg.text = edit.text;
-    msg.edited = edit.edited;
+    if (!me || !edit || typeof edit.text !== 'string') return;
+    const room = roomOfChat(edit);
+    const copies = chatCopies(room, edit.id);
+    if (!copies.length) return;
     const excerpt = replyExcerpt(edit.text);
-    for (const m of chatById.values()) if (m.replyTo && m.replyTo.id === msg.id) m.replyTo.text = excerpt;
+    for (const msg of copies) {
+      msg.text = edit.text;
+      msg.edited = edit.edited;
+    }
+    if (room === currentRoom?.id) for (const m of mobileChat) if (m.replyTo && m.replyTo.id === edit.id) m.replyTo.text = excerpt;
+    if (room !== chatRoomId()) return;
+    for (const m of chatById.values()) if (m.replyTo && m.replyTo.id === edit.id) m.replyTo.text = excerpt;
     keepChatBottom(() => {
-      const li = chatLine(msg.id);
-      if (li) renderChatBody(li, msg);
-      for (const quote of chatList.querySelectorAll(`.chat-reply[data-reply-to="${msg.id}"] .chat-reply-text`)) quote.textContent = excerpt;
+      const li = chatLine(edit.id);
+      if (li) renderChatBody(li, chatById.get(edit.id));
+      for (const quote of chatList.querySelectorAll(`.chat-reply[data-reply-to="${Number(edit.id)}"] .chat-reply-text`)) quote.textContent = excerpt;
     });
   });
 
   socket.on('chat:reaction', (reaction) => {
-    const msg = me && reaction && chatById.get(reaction.id);
-    if (!msg || !Array.isArray(reaction.reactions)) return;
-    if (reaction.reactions.length) msg.reactions = reaction.reactions;
-    else delete msg.reactions;
-    const li = chatLine(msg.id);
-    if (li) keepChatBottom(() => renderReactions(li, msg));
+    if (!me || !reaction || !Array.isArray(reaction.reactions)) return;
+    const room = roomOfChat(reaction);
+    for (const msg of chatCopies(room, reaction.id)) {
+      if (reaction.reactions.length) msg.reactions = reaction.reactions;
+      else delete msg.reactions;
+    }
+    const li = room === chatRoomId() ? chatLine(reaction.id) : null;
+    if (li) keepChatBottom(() => renderReactions(li, chatById.get(reaction.id)));
+  });
+
+  socket.on('chat:cleared', (data) => {
+    if (!me) return;
+    const room = roomOfChat(data);
+    roomUnread.set(room, 0);
+    if (room === currentRoom?.id) mobileChat = [];
+    if (room === chatRoomId()) loadChat([]);
+    else renderUnread();
   });
 
   document.addEventListener('visibilitychange', () => {
@@ -4767,8 +4899,10 @@
   }
   $('btn-chat-compose-close').addEventListener('click', () => { setCompose(null); chatInput.focus(); });
 
+  // O que vai pro servidor sobre o chat do painel leva a sala, quando não é a sua.
+  const withChatRoom = (data) => (chatRoom ? { ...data, room: chatRoom } : data);
   function reactTo(id, emoji) {
-    socket.emit('chat:react', { id, emoji }, (res) => { if (res && res.error) showChatError(res.error); });
+    socket.emit('chat:react', withChatRoom({ id, emoji }), (res) => { if (res && res.error) showChatError(res.error); });
   }
 
   function jumpToMessage(id) {
@@ -4854,6 +4988,11 @@
     chatPicker.hidden = true;
     pickerFor = null;
     if (!chatList.matches(':hover')) hideChatActions();
+    if (chatShown && !chatDocked && !chatEl.matches(':hover')) scheduleChatHide(CHAT_LEAVE_MS);
+  }
+  // O seletor fica fora do painel: aberto, o chat recolhível não recolhe.
+  function chatPickerOpen() {
+    return !chatPicker.hidden;
   }
   btnMsgReact.addEventListener('click', () => (chatPicker.hidden ? openChatPicker(btnMsgReact) : closeChatPicker()));
   document.addEventListener('pointerdown', (e) => {
@@ -4866,7 +5005,8 @@
   // ---------- @ no campo do chat ----------
 
   // Digitou @: a lista de quem está na sala; clicar (ou Enter/Tab) completa o nick.
-  function attachMentions(input, host) {
+  // pool: quem pode ser citado (a sala do chat daquele campo).
+  function attachMentions(input, host, pool = () => [...users.values()]) {
     const list = el('ul', 'mention-list');
     list.setAttribute('role', 'listbox');
     list.hidden = true;
@@ -4884,8 +5024,8 @@
     }
     function people(query) {
       const q = foldName(query);
-      return [...users.values()]
-        .filter((u) => u.kind !== 'obs' && !(me && u.id === me.id))
+      return pool()
+        .filter((u) => u.kind !== 'obs' && !(me && (u.id === me.id || u.name === me.name)))
         .filter((u) => {
           const name = foldName(u.name);
           return name.startsWith(q) || (!q.includes(' ') && name.split(/[\s._-]+/).some((w) => w.startsWith(q)));
@@ -4950,7 +5090,8 @@
       e.stopImmediatePropagation();
     });
   }
-  attachMentions(chatInput, chatForm);
+  // No chat de outra sala, quem está nela (o que a lista das salas traz).
+  attachMentions(chatInput, chatForm, () => (chatRoom ? (roomList.find((r) => r.id === chatRoom)?.members || []) : [...users.values()]));
 
   function sendChat(input) {
     const text = input.value.trim();
@@ -4959,7 +5100,7 @@
     if (mode && mode.mode === 'edit') {
       if (!text) return;
       setCompose(null);
-      socket.emit('chat:edit', { id: mode.msg.id, text }, (res) => {
+      socket.emit('chat:edit', withChatRoom({ id: mode.msg.id, text }), (res) => {
         if (!res || !res.error) return;
         if (!chatInput.value && !compose) { setCompose(mode); chatInput.value = text; }
         showChatError(res.error);
@@ -4970,7 +5111,8 @@
     input.value = '';
     const replyTo = mode && mode.mode === 'reply' ? mode.msg.id : null;
     if (replyTo) setCompose(null);
-    socket.emit('chat:send', replyTo ? { text, replyTo } : text, (res) => {
+    const other = input === chatInput && chatRoom;
+    socket.emit('chat:send', replyTo || other ? { text, ...(replyTo ? { replyTo } : {}), ...(other ? { room: chatRoom } : {}) } : text, (res) => {
       if (!res || !res.error) return;
       if (!input.value) input.value = text;
       showChatError(res.error);
@@ -4991,7 +5133,10 @@
       if (last) { e.preventDefault(); setCompose({ mode: 'edit', msg: last }); }
     }
   });
-  btnChat.addEventListener('click', () => setChat(!chatOpen, { focus: true }));
+  btnChat.addEventListener('click', () => {
+    if (!chatOpen) showRoomChat(null); // o botão de cima é o da sua sala
+    setChat(!chatOpen, { focus: true });
+  });
   $('btn-chat-close').addEventListener('click', () => setChat(false));
   setChat(chatOpen, { peek: false }); // ao abrir a sala, ligado: só fixado aparece (ou encostando na borda)
 
@@ -8525,7 +8670,11 @@
       if (event === 'draw' && data) handleDraw({ ...data, name: me.name }, true);
       ack({});
     },
-    onSocket: (fn) => socket.onAny(fn),
+    // O chat das outras salas não vai pro celular (ele mostra o da sua).
+    onSocket: (fn) => socket.onAny((event, data, ...rest) => {
+      if (event.startsWith('chat:') && data && typeof data.room === 'string' && data.room !== currentRoom?.id) return;
+      fn(event, data, ...rest);
+    }),
     // Celular com câmera conectou ou saiu: a lista de câmeras atualiza.
     camerasChanged: () => { if (mediaDialog.open) fillCameraSelect(); },
     voice: {

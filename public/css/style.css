@@ -1652,10 +1652,6 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .media-camera { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
 .media-camera[hidden] { display: none; }
 .media-camera .dialog-sub:empty { display: none; }
-/* Na linha "Na sala" da lista: só o ícone, pequeno. */
-.chat-btn.chat-btn-side { height: 28px; min-height: 0; padding: 0 8px; gap: 0; letter-spacing: normal; text-transform: none; font-size: 12px; }
-.chat-btn.chat-btn-side .btn-label { display: none; }
-.chat-btn.chat-btn-side .icon svg { width: 15px; height: 15px; }
 /* No app, o "Transmissão" abre pela engrenagem do seletor de telas; no navegador, só o ícone. */
 #btn-capture-settings.capture-settings-in-picker { display: none; }
 #btn-capture-settings .btn-label { display: none; }
@@ -2422,6 +2418,32 @@ button.room-head:focus-visible { outline: 2px solid rgb(var(--accent-rgb) / 0.7)
 .room-head.is-current .room-icon:not(.is-temp) { color: rgb(var(--accent-rgb)); opacity: 1; }
 .room-name-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-count { flex: none; color: var(--faint); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* A linha de cada sala: entrar, o chat dela e quantos estão lá. */
+.room-line { display: flex; align-items: center; gap: 2px; padding-right: 8px; }
+.room-line .room-head { flex: 1; min-width: 0; }
+.room-line > .room-count { min-width: 10px; margin-left: 4px; text-align: right; }
+.room-chat { position: relative; width: 26px; height: 26px; color: var(--faint); }
+.room-chat .icon svg { width: 15px; height: 15px; }
+.room-chat:hover { background: rgb(var(--ink-rgb) / 0.06); color: var(--text); }
+.room-chat.active { background: rgb(var(--accent-2-rgb) / 0.14); color: var(--accent-2); }
+.room-unread {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border: 2px solid var(--sidebar);
+  border-radius: 999px;
+  background: var(--live);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 12px;
+  text-align: center;
+  box-sizing: border-box;
+}
+.room-unread[hidden] { display: none; }
 .room-count[hidden] { display: none; }
 .room-live {
   flex: none;
@@ -2565,7 +2587,8 @@ button.room-head:focus-visible { outline: 2px solid rgb(var(--accent-rgb) / 0.7)
     background: rgb(var(--accent-rgb) / 0.12);
     cursor: pointer;
   }
-  .rooms .room-head.is-current .room-count { display: none; }
+  .rooms .room-line { flex: none; padding: 0; }
+  .rooms .room-chat, .rooms .room-line > .room-count { display: none; }
   .rooms .user-list { flex: 1; min-width: 0; }
 }
 .room-new .btn { flex: none; padding: 6px 12px; font-size: 13px; }

@@ -119,14 +119,15 @@ test('salas no servidor: lista, chat e transmissões separados, temporária some
   await until(() => lastRooms(bia)?.find((r) => r.id === tid)?.members.some((m) => m.name === 'Ana'), 'a lista de salas mostra a Ana na temporária');
   assert.equal(lastRooms(bia).find((r) => r.id === tid).temp, true);
 
-  // Chat, sinal e transmissão não passam de uma sala pra outra.
+  // Sinal e transmissão não passam de uma sala pra outra; o chat de cada sala chega a todo
+  // mundo, com a sala (cada um lê e escreve no de outra sala).
   await ask(ana, 'chat:send', 'só na jogatina');
   await ask(bia, 'chat:send', 'só na geral');
   bia.emit('signal', { to: ana.me.id, data: { type: 'watch', stream: ana.me.id } });
   bia.emit('share', true, Date.now());
   await sleep(300);
-  assert.deepEqual(got(ana, 'chat:message').map((e) => e.data.text), ['só na jogatina']);
-  assert.deepEqual(got(bia, 'chat:message').map((e) => e.data.text), ['só na geral']);
+  assert.deepEqual(got(ana, 'chat:message').map((e) => [e.data.room, e.data.text]), [[tid, 'só na jogatina'], ['sala', 'só na geral']]);
+  assert.deepEqual(got(bia, 'chat:message').map((e) => [e.data.room, e.data.text]), [[tid, 'só na jogatina'], ['sala', 'só na geral']]);
   assert.equal(got(ana, 'signal').length, 0, 'sinal entre salas diferentes não passa');
   assert.equal(got(ana, 'user:updated', (d) => d.id === bia.me.id).length, 0, 'a transmissão da Bia fica na sala dela');
   await until(() => lastRooms(ana)?.find((r) => r.id === 'sala')?.members.find((m) => m.name === 'Bia')?.live, 'a lista mostra a Bia ao vivo');

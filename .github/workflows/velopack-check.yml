@@ -245,6 +245,8 @@ jobs:
           WaitStaged '4'
           Running | Stop-Process -Force
           Start-Sleep -Seconds 2
+          Get-Content $swapLog
+          Copy-Item $swapLog (Join-Path $shots 'swap-1-3.log')
           Remove-Item -LiteralPath $staging -Recurse -Force
           Start-Process -FilePath $app
           $splashSeen = $false
