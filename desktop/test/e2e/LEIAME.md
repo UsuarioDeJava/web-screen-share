@@ -35,6 +35,7 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     node self-preview-test.js                       # só navegador
     node chat-test.js                               # só navegador
     node room-chat-test.js                          # só navegador
+    DISPLAY=:99 sh with-wm.sh node mic-settings-test.js
     DISPLAY=:99 sh with-wm.sh node picker-settings-test.js
     DISPLAY=:99 sh with-wm.sh node mobile-test.js
     DISPLAY=:99 sh with-wm.sh node camera-test.js
@@ -149,6 +150,10 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   botão único no computador): a não lida no botão da outra sala, abrir o chat de outra sala
   (título, campo, botão aceso), responder com @ de quem está lá, reagir e editar chegando
   para quem está nela, o chat da sua sala só com o dela e clicar de novo fechando.
+- `mic-settings-test.js`: o microfone da voz em Configurações › Aplicativo › Voz, no navegador
+  (o popup) e no app (a janela dele, pela ponte com a sala), com os microfones de mentira do
+  Chromium: a lista com os nomes, a escolha salva na sala, a voz entrando com ele e a volta ao
+  padrão do sistema.
 - No Windows de verdade, a atualização pelo Velopack é testada no CI (velopack-check.yml):
   instalar pelo Setup, atualizar pela janela de início e ao fechar, e a passagem do
   instalador antigo para o Velopack.
