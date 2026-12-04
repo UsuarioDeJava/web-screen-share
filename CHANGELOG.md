@@ -8,8 +8,9 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 ## 4.2.5 — 2026-12-04
 
 - **Voz:** o microfone agora também se escolhe em **Configurações › Aplicativo › Voz**, antes de entrar na voz.
-- **Perfil:** ao escolher uma foto, um editor pequeno deixa enquadrar antes de enviar: arrastar, aproximar e girar.
-- **Setinha própria:** o ponto do clique se escolhe numa janela maior, pixel a pixel, com a setinha no tamanho real ao lado. Ela abre sozinha ao enviar uma imagem sem o ponto do clique, e clicando na miniatura.
+- **Editor de imagem:** a foto de perfil, a setinha própria e a imagem do ping abrem num editor antes de enviar. Dá para recortar pelas alças, aproximar, girar, espelhar, endireitar e ajustar brilho, contraste e saturação, vendo como fica.
+- **Setinha própria:** na aba **Clique** você escolhe onde fica a ponta, pixel a pixel, ou usa **Centro** e **Canto**. Clicar na miniatura abre a setinha de agora no editor.
+- **Editar foto**, no Perfil, abre a sua foto de agora para ajustar.
 
 ## 4.2.4 — 2026-12-04
 

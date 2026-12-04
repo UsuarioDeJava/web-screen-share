@@ -721,9 +721,11 @@ da GPU. O padrão permanece Completo.
     app (Aplicativo, Log, servidor, marcações na tela e controle remoto).
     **Perfil**: escolha
     a sua **cor** e uma **foto** (PNG, JPG, WebP ou GIF animado até 5 MB; as fotos
-    paradas viram um quadradinho de 256 px). Antes de enviar uma foto parada, um editor
-    pequeno deixa enquadrar: arrastar move, a barra (ou a rodinha) aproxima e **Girar**
-    vira 90°. A cor pode ser **Automática** (a do nick),
+    paradas viram um quadradinho de 256 px). Antes de enviar, a foto abre no **editor de
+    imagem**: em **Cortar**, o recorte pelas alças (arrastar dentro move), o zoom pela
+    barra ou pela rodinha, girar 90°, espelhar e **Endireitar**; em **Ajustes**, brilho,
+    contraste e saturação; ao lado, como fica nos tamanhos da sala. **Editar foto** abre
+    a foto de agora no editor. A cor pode ser **Automática** (a do nick),
     uma das 20 prontas ou qualquer outra pelo lápis: quadrado de saturação e brilho,
     faixa do tom, código **HEX** ou **R G B**, **conta-gotas** (pega a cor de qualquer
     lugar da tela; Chrome, Edge e app), as cores **da sua foto** e as **recentes**. Numa
@@ -744,10 +746,12 @@ da GPU. O padrão permanece Completo.
     - **Imagem própria**: a sua setinha pode ser uma imagem sua: **PNG**, **GIF**
       (animado também), **WebP** ou um cursor do Windows (**.cur** e **.ani**, com a
       ponta que vem no arquivo). Imagens grandes são reduzidas (até 128 px) e as
-      animadas continuam animadas. Onde fica o clique se escolhe na imagem ampliada,
-      pixel a pixel, com a setinha no tamanho real ao lado, as setas do teclado pra
-      ajustar e **Canto** e **Centro**: abre sozinho ao enviar uma imagem sem a ponta
-      (PNG, GIF, WebP) e de novo clicando na miniatura.
+      animadas continuam animadas. Ela passa pelo mesmo editor da foto (recortar em
+      pixels inteiros, girar, espelhar e ajustar), com a aba **Clique**: onde fica a
+      ponta se escolhe na imagem ampliada, pixel a pixel, com as setas do teclado,
+      **Centro** e **Canto**, e a setinha no tamanho real ao lado. Uma imagem sem a ponta
+      (PNG, GIF, WebP) chega com a aba **Clique** marcada; clicando na miniatura, a
+      setinha de agora abre no editor. A imagem do ping também passa pelo editor.
     - **Efeito** na setinha (brilho, arco-íris, pulsando, pulinho, balançando,
       estrelinhas) e **rastro** (brilhinhos, arco-íris, corações, bolhas, fogo, neve,
       notas musicais, fumaça, pixels). A sua foto vai na bolinha do mouse pros outros;

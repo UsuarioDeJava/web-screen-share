@@ -1,63 +1,360 @@
-/* Editores de imagem (image-editor.js): enquadrar a foto e o ponto do clique da setinha. */
+/* Editor de imagem das Configurações (image-editor.js): foto, setinha e ping. */
 .wie {
-  width: min(560px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
+  --wie-accent: var(--accent, #5b6cff);
+  --wie-accent-2: var(--accent-2, #2fc2ff);
+  --wie-line: rgba(255, 255, 255, 0.08);
+  --wie-line-strong: rgba(255, 255, 255, 0.14);
+  --wie-muted: var(--muted, #9ba1b6);
+  --wie-text: var(--text, #eef0f8);
+  width: min(1000px, calc(100vw - 32px));
+  max-width: none;
+  height: min(690px, calc(100vh - 32px));
+  max-height: none;
+  margin: auto;
   padding: 0;
-  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
-  border-radius: 16px;
-  background: var(--panel, #161927);
-  color: var(--text, #eef0f8);
-  box-shadow: 0 24px 70px -20px rgba(0, 0, 0, 0.85);
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  color: var(--wie-text);
+  font: inherit;
 }
-.wie::backdrop { background: rgba(4, 5, 10, 0.66); backdrop-filter: blur(3px); }
-.wie-card { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
-.wie-title { margin: 0; font-size: 17px; font-weight: 700; }
-.wie-body { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.wie-foot { display: flex; justify-content: flex-end; gap: 8px; }
-.wie-canvas { display: block; border-radius: 12px; touch-action: none; }
-
-/* Foto: arrastar move; a barra aproxima. */
-.wie-crop { background: #0b0d14; cursor: grab; }
-.wie-crop.dragging { cursor: grabbing; }
-.wie-crop:focus-visible, .wie-point-stage:focus-visible { outline: 2px solid var(--accent-2, #2fc2ff); outline-offset: 3px; }
-.wie-row { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 420px; }
-.wie-zoom { flex: 1; min-width: 0; accent-color: var(--accent, #5b6cff); }
-.wie-zoom-icon { flex: none; width: 14px; color: var(--muted, #9ba1b6); font-size: 16px; font-weight: 700; text-align: center; }
-.wie-row .btn { flex: none; }
-
-/* Ponto do clique: a imagem ampliada (pixel a pixel) e, ao lado, no tamanho real. */
-.wie-point { display: flex; align-items: flex-start; justify-content: center; gap: 18px; flex-wrap: wrap; }
-.wie-point-stage {
-  position: relative;
-  flex: none;
-  cursor: crosshair;
-  touch-action: none;
-  background-color: #2a2e3d;
-  background-image: linear-gradient(45deg, #1d202b 25%, transparent 25%), linear-gradient(-45deg, #1d202b 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #1d202b 75%), linear-gradient(-45deg, transparent 75%, #1d202b 75%);
-  background-size: 16px 16px;
-  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
-  border-radius: 8px;
-  box-shadow: 0 0 0 1px var(--border-strong, rgba(255, 255, 255, 0.16));
-}
-.wie-point-stage .wie-canvas { border-radius: 0; image-rendering: pixelated; }
-.wie-mark { position: absolute; width: 0; height: 0; pointer-events: none; }
-.wie-mark::before, .wie-mark::after { content: ""; position: absolute; background: #ff4d5e; box-shadow: 0 0 0 1px #fff; }
-.wie-mark::before { left: -12px; top: -1px; width: 24px; height: 2px; }
-.wie-mark::after { left: -1px; top: -12px; width: 2px; height: 24px; }
-.wie-point-side { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 150px; }
-.wie-label { margin: 0; color: var(--muted, #9ba1b6); font-size: 12px; font-weight: 600; }
-.wie-real {
-  position: relative;
-  width: 120px;
-  height: 120px;
+.wie::backdrop { background: rgba(3, 4, 9, 0.72); backdrop-filter: blur(6px) saturate(120%); }
+.wie-shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
   overflow: hidden;
-  border-radius: 10px;
-  background: radial-gradient(circle at 50% 50%, rgba(91, 108, 255, 0.25), transparent 60%), #0b0d14;
-  box-shadow: 0 0 0 1px var(--border, rgba(255, 255, 255, 0.08));
+  border: 1px solid var(--wie-line-strong);
+  border-radius: 18px;
+  background: linear-gradient(180deg, #181b2a 0%, #121421 100%);
+  box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  animation: wie-in 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
-.wie-real img { position: absolute; image-rendering: auto; }
-.wie-target { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border: 2px solid #ff4d5e; border-radius: 50%; box-shadow: 0 0 0 1px #fff; }
-.wie-coords { margin: 0; color: var(--text, #eef0f8); font-size: 13px; font-variant-numeric: tabular-nums; }
-.wie-presets { display: flex; gap: 6px; }
-@media (max-width: 560px) { .wie-point-side { width: auto; } }
+@keyframes wie-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } }
+
+/* Cabeçalho: o tipo, o nome e o tamanho do arquivo, fechar. */
+.wie-head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 18px; border-bottom: 1px solid var(--wie-line); }
+.wie-head-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--grad, linear-gradient(135deg, #6b48f0 0%, #3d5ee0 48%, #1a7fbf 100%));
+  box-shadow: 0 8px 20px -8px rgba(91, 108, 255, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  color: #fff;
+}
+.wie-head-badge .wie-ico svg { width: 19px; height: 19px; }
+.wie-head-text { flex: 1; min-width: 0; }
+.wie-title { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+.wie-sub { margin: 2px 0 0; overflow: hidden; color: var(--wie-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.wie-ico { display: inline-flex; flex: none; }
+.wie-ico svg { display: block; width: 17px; height: 17px; }
+.wie-x {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--wie-muted);
+  cursor: pointer;
+}
+.wie-x:hover { background: rgba(255, 255, 255, 0.07); color: var(--wie-text); }
+
+/* Corpo: o palco e, ao lado, as ferramentas e a prévia. */
+.wie-main { display: grid; grid-template-columns: minmax(0, 1fr) 318px; min-height: 0; }
+.wie-stage-wrap {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 80% 70% at 50% 42%, rgba(91, 108, 255, 0.1), transparent 70%),
+    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.05) 1px, transparent 0) 0 0 / 22px 22px,
+    #0b0d15;
+}
+.wie-stage { position: absolute; inset: 0; display: block; touch-action: none; outline: none; }
+.wie-stage:focus-visible { box-shadow: inset 0 0 0 2px var(--wie-accent-2); }
+.wie-zoombar {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border: 1px solid var(--wie-line-strong);
+  border-radius: 999px;
+  background: rgba(13, 15, 24, 0.82);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.85);
+  transform: translateX(-50%);
+}
+.wie-zbtn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--wie-muted);
+  cursor: pointer;
+}
+.wie-zbtn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); color: var(--wie-text); }
+.wie-zbtn:disabled { opacity: 0.35; cursor: default; }
+.wie-zbtn .wie-ico svg { width: 16px; height: 16px; }
+.wie input.wie-zoom { width: 132px; }
+.wie-zlabel { width: 46px; color: var(--wie-text); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+
+.wie-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 16px;
+  overflow-y: auto;
+  border-left: 1px solid var(--wie-line);
+  background: rgba(255, 255, 255, 0.012);
+}
+.wie-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--wie-line);
+  border-radius: 13px;
+  background: rgba(0, 0, 0, 0.22);
+}
+.wie-tab {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--wie-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.wie-tab .wie-ico svg { width: 16px; height: 16px; }
+.wie-tab:hover { color: var(--wie-text); }
+.wie-tab.active {
+  background: linear-gradient(135deg, rgba(107, 72, 240, 0.42), rgba(26, 127, 191, 0.34));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 6px 16px -8px rgba(91, 108, 255, 0.9);
+  color: #fff;
+}
+.wie-dot { position: absolute; top: 7px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: #ff5a6e; box-shadow: 0 0 0 2px #151826; }
+.wie-panel { display: flex; flex-direction: column; gap: 16px; }
+.wie-panel[hidden] { display: none; }
+.wie-group { display: flex; flex-direction: column; gap: 8px; }
+.wie-label { color: var(--wie-muted); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* Proporção: botões juntos. */
+.wie-seg { display: flex; gap: 4px; padding: 3px; border: 1px solid var(--wie-line); border-radius: 11px; background: rgba(0, 0, 0, 0.18); }
+.wie-segbtn {
+  flex: 1;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--wie-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wie-segbtn:hover { color: var(--wie-text); }
+.wie-segbtn.active { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); color: #fff; }
+
+/* Girar e espelhar. */
+.wie-tools { display: flex; align-items: center; gap: 6px; }
+.wie-tool {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--wie-line);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--wie-text);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.wie-tool:hover { border-color: var(--wie-line-strong); background: rgba(255, 255, 255, 0.08); }
+.wie-tool:active { transform: scale(0.95); }
+.wie-tool.active { border-color: rgba(91, 108, 255, 0.7); background: rgba(91, 108, 255, 0.2); color: #fff; }
+.wie-sep { width: 1px; height: 22px; margin: 0 4px; background: var(--wie-line-strong); }
+
+/* Controles deslizantes (endireitar, ajustes, zoom). */
+.wie-slider { display: flex; flex-direction: column; gap: 6px; }
+.wie-slider-top { display: flex; align-items: center; gap: 8px; min-height: 22px; }
+.wie-slider-name { display: flex; flex: 1; align-items: center; gap: 8px; color: var(--wie-text); font-size: 13px; font-weight: 600; }
+.wie-slider-name .wie-ico { color: var(--wie-muted); }
+.wie-slider.changed .wie-slider-name .wie-ico { color: var(--wie-accent-2); }
+.wie-slider-val { min-width: 40px; color: var(--wie-muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+.wie-slider.changed .wie-slider-val { color: var(--wie-text); }
+.wie-mini {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wie-muted);
+  cursor: pointer;
+}
+.wie-mini[hidden] { display: none; }
+.wie-mini:hover { background: rgba(255, 255, 255, 0.08); color: var(--wie-text); }
+.wie-mini .wie-ico svg { width: 13px; height: 13px; }
+.wie input.wie-range {
+  --from: 0%;
+  --to: 0%;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.wie-range:focus { outline: none; }
+.wie-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.12) var(--from), var(--wie-accent) var(--from), var(--wie-accent-2) var(--to), rgba(255, 255, 255, 0.12) var(--to));
+}
+.wie-range::-moz-range-track { height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); }
+.wie-range::-moz-range-progress { height: 4px; border-radius: 4px; background: var(--wie-accent); }
+.wie-range::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(91, 108, 255, 0.28), 0 2px 6px rgba(0, 0, 0, 0.55);
+  transition: box-shadow 0.15s;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.wie-range::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(91, 108, 255, 0.28); }
+.wie-range:hover::-webkit-slider-thumb, .wie-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 6px rgba(91, 108, 255, 0.36), 0 2px 6px rgba(0, 0, 0, 0.55); }
+.wie-note { margin: 0; color: var(--wie-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.wie-note-lead { color: var(--wie-text); font-size: 13px; line-height: 1.45; }
+
+/* Clique (setinha). */
+.wie-quick { display: flex; gap: 8px; }
+.wie-chip {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--wie-line);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--wie-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wie-chip:hover { border-color: var(--wie-line-strong); background: rgba(255, 255, 255, 0.08); }
+.wie-chip .wie-ico { color: #ff5a6e; }
+.wie-coords {
+  align-self: flex-start;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--wie-line);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--wie-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A prévia, embaixo. */
+.wie-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+  padding: 12px;
+  border: 1px solid var(--wie-line);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.2);
+}
+.wie-preview-row { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.wie-avatar { border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08), 0 8px 18px -10px rgba(0, 0, 0, 0.9); background: #0b0d15; }
+.wie-tile { border-radius: 11px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.wie-tile-dark { background: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.07) 1px, transparent 0) 0 0 / 12px 12px, #0d0f18; }
+.wie-tile-light { background: radial-gradient(circle at 1px 1px, rgba(0, 0, 0, 0.08) 1px, transparent 0) 0 0 / 12px 12px, #eef0f6; }
+
+/* Rodapé. */
+.wie-foot { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--wie-line); background: rgba(0, 0, 0, 0.16); }
+.wie-error { flex: 1; min-width: 0; margin: 0; color: #ff8a9a; font-size: 12.5px; }
+.wie-ghost, .wie-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 11px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.wie-ghost { padding: 0 12px; border: 0; background: transparent; color: var(--wie-muted); }
+.wie-ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); color: var(--wie-text); }
+.wie-ghost:disabled { opacity: 0.4; cursor: default; }
+.wie-btn { border: 1px solid var(--wie-line-strong); background: rgba(255, 255, 255, 0.05); color: var(--wie-text); }
+.wie-btn:hover { background: rgba(255, 255, 255, 0.1); }
+.wie-primary {
+  min-width: 118px;
+  border: 0;
+  background: var(--grad, linear-gradient(135deg, #6b48f0 0%, #3d5ee0 48%, #1a7fbf 100%));
+  box-shadow: 0 10px 24px -12px rgba(91, 108, 255, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+.wie-primary:hover { filter: brightness(1.08); background: var(--grad, linear-gradient(135deg, #6b48f0 0%, #3d5ee0 48%, #1a7fbf 100%)); }
+.wie-primary:disabled { cursor: progress; filter: saturate(0.6) brightness(0.85); }
+.wie-primary.busy .wie-ico { animation: wie-spin 0.8s linear infinite; }
+.wie-primary.busy .wie-ico svg path { d: path("M21 12a9 9 0 1 1-6.2-8.56"); }
+@keyframes wie-spin { to { transform: rotate(360deg); } }
+.wie button:focus-visible, .wie-range:focus-visible { outline: 2px solid var(--wie-accent-2); outline-offset: 2px; }
+
+@media (max-width: 820px) {
+  .wie { height: calc(100vh - 24px); }
+  .wie-main { grid-template-columns: 1fr; grid-template-rows: minmax(260px, 1fr) auto; }
+  .wie-side { max-height: 46vh; border-top: 1px solid var(--wie-line); border-left: 0; }
+  .wie input.wie-zoom { width: 96px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wie-shell { animation: none; }
+}

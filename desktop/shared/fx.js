@@ -1065,31 +1065,64 @@
       fileInput.value = '';
       fileInput.click();
     };
-    fileInput.addEventListener('change', async () => {
-      const file = fileInput.files && fileInput.files[0];
-      const kind = fileKind;
-      if (!file || !kind) return;
+    // As imagens próprias passam pelo editor (nas Configurações): recortar, ajustar e, na
+    // setinha, o ponto do clique. existing: a imagem de agora (só manda de novo se mudou).
+    // Sem o editor (a sala antiga), vão direto.
+    async function editAndUpload(kind, file, existing = false) {
+      const editor = window.WssImageEditor;
+      const style = current();
+      let edited = null;
+      if (editor) {
+        edited = await editor.edit(file, { kind, size: CUSTOM_PX[style.size] || 32,
+          ...(existing && kind === 'cursor' ? { hx: style.hx, hy: style.hy, tab: 'point' } : {}) });
+        if (!edited) return null; // cancelou
+      }
+      let res = { ok: true };
+      if (!edited || edited.blob || !existing) {
+        const upload = edited && edited.blob ? new File([edited.blob], kind === 'cursor' ? 'setinha.png' : 'ping.png', { type: edited.blob.type }) : file;
+        res = await images.upload(kind, upload);
+        if (!res || res.error) return res || { error: 'Não foi possível usar esta imagem.' };
+      }
+      if (edited && kind === 'cursor') return { ...res, hx: edited.hx, hy: edited.hy };
+      return res;
+    }
+    async function useImage(kind, file, existing = false) {
       const status = kind === 'cursor' ? skinStatus : pingStatus;
-      status.textContent = 'Enviando…';
+      status.textContent = '';
       status.classList.remove('wfx-ed-error');
       let res;
       try {
-        res = await images.upload(kind, file);
+        res = await editAndUpload(kind, file, existing);
       } catch (err) {
         res = { error: (err && err.message) || 'Não foi possível usar esta imagem.' };
       }
+      if (res === null) return; // cancelou no editor
       if (!res || res.error) {
         status.textContent = (res && res.error) || 'Não foi possível usar esta imagem.';
         status.classList.add('wfx-ed-error');
         return;
       }
-      status.textContent = '';
       if (kind === 'cursor') set({ skin: 'custom', hx: res.hx || 0, hy: res.hy || 0, keepCustom: true });
       else set({ ping: 'image', keepCustom: true });
-      demo(kind === 'cursor' ? 'move' : 'ping');
-      // PNG, GIF ou WebP não dizem onde fica o clique (o .cur e o .ani dizem): já pergunta.
-      if (kind === 'cursor' && !/\.(cur|ani)$/i.test(file.name || '')) pickPoint();
+      demo(kind === 'cursor' ? 'click' : 'ping');
+    }
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (file && fileKind) useImage(fileKind, file);
     });
+    // Editar a imagem de agora (clicando na miniatura): abre no editor.
+    async function editCurrent(kind) {
+      if (!images || !images.get || !window.WssImageEditor) return false;
+      const status = kind === 'cursor' ? skinStatus : pingStatus;
+      let file;
+      try { file = await images.get(kind); } catch (err) {
+        status.textContent = (err && err.message) || 'Não foi possível abrir a imagem.';
+        status.classList.add('wfx-ed-error');
+        return true;
+      }
+      await useImage(kind, file, true);
+      return true;
+    }
     const thumb = (url) => {
       const span = el('span', 'wfx-ed-icon wfx-ed-thumb');
       if (url) {
@@ -1119,32 +1152,25 @@
     customRow.append(el('div', 'wfx-ed-label', 'Sua setinha'));
     const customBody = el('div', 'wfx-ed-custom-body');
     const hotBox = el('div', 'wfx-ed-hot');
-    hotBox.dataset.tip = 'Escolher onde fica o clique';
+    hotBox.dataset.tip = 'Editar a setinha e o ponto do clique';
     hotBox.setAttribute('role', 'button');
-    hotBox.setAttribute('aria-label', 'Escolher onde fica o clique');
+    hotBox.setAttribute('aria-label', 'Editar a setinha e o ponto do clique');
     hotBox.tabIndex = 0;
+    if (images && images.get && window.WssImageEditor) hotBox.classList.add('wfx-ed-editable');
     const hotImg = el('img');
     hotImg.alt = 'A sua setinha';
     hotImg.draggable = false;
     const hotMark = el('span', 'wfx-ed-hotmark');
     hotBox.append(hotImg, hotMark);
-    // Onde fica o clique: no editor grande (Configurações), com precisão; sem ele, aqui mesmo.
-    const pickPoint = async () => {
-      const style = current();
-      const editor = window.WssImageEditor;
-      if (!editor || !style.img) return false;
-      let point = null;
-      try { point = await editor.pickPoint({ src: style.img, hx: style.hx, hy: style.hy, size: CUSTOM_PX[style.size] || 32 }); } catch { return true; }
-      if (point) { set({ hx: point.hx, hy: point.hy }); demo('click'); }
-      return true;
-    };
+    // Clicar na miniatura: o editor (Configurações), na aba do ponto do clique; sem ele, o
+    // clique marca a ponta aqui mesmo.
     hotBox.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault();
-      pickPoint();
+      editCurrent('cursor');
     });
     hotBox.addEventListener('click', async (e) => {
-      if (await pickPoint()) return;
+      if (await editCurrent('cursor')) return;
       const r = hotImg.getBoundingClientRect();
       if (!r.width || !r.height) return;
       const hx = Math.round(Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)));
@@ -1153,7 +1179,7 @@
       demo('click');
     });
     const customSide = el('div', 'wfx-ed-custom-side');
-    customSide.append(el('p', 'wfx-ed-note', 'PNG, GIF, .cur ou .ani. Clique na imagem para escolher onde fica o clique.'));
+    customSide.append(el('p', 'wfx-ed-note', 'PNG, GIF, .cur ou .ani. Clique na imagem para recortar, ajustar e escolher onde fica o clique.'));
     const customBtns = el('div', 'wfx-ed-chips');
     const btnSkinFile = el('button', 'wfx-ed-chip', 'Enviar imagem…');
     btnSkinFile.type = 'button';
@@ -1208,6 +1234,14 @@
     const pingBody = el('div', 'wfx-ed-custom-body');
     const pingThumb = el('img', 'wfx-ed-pingthumb');
     pingThumb.alt = 'A imagem do seu ping';
+    if (images && images.get && window.WssImageEditor) {
+      pingThumb.classList.add('wfx-ed-editable');
+      pingThumb.tabIndex = 0;
+      pingThumb.setAttribute('role', 'button');
+      pingThumb.dataset.tip = 'Editar a imagem do ping';
+      pingThumb.addEventListener('click', () => editCurrent('ping'));
+      pingThumb.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); editCurrent('ping'); } });
+    }
     const pingSide = el('div', 'wfx-ed-custom-side');
     pingSide.append(el('p', 'wfx-ed-note', 'PNG, JPG, WebP ou GIF: aparece pulando onde você der o ping.'));
     const pingBtns = el('div', 'wfx-ed-chips');

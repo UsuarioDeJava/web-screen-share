@@ -6191,6 +6191,13 @@
       if (file.size > PHOTO_MAX_BYTES) throw new Error('Esse GIF passa de 5 MB. Escolha um menor.');
       return file; // do jeito que veio, animado
     }
+    // PNG animado (o editor de imagem faz assim as fotos animadas): vai como veio.
+    if ((file.type === 'image/png' || /\.png$/i.test(file.name)) && file.size <= PHOTO_MAX_BYTES) {
+      const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
+      for (let i = 8; i + 4 <= head.length; i += 1) {
+        if (head[i] === 0x61 && head[i + 1] === 0x63 && head[i + 2] === 0x54 && head[i + 3] === 0x4c) return file; // acTL
+      }
+    }
     if (!/^image\/(png|jpeg|webp)$/.test(file.type) && !/\.(png|jpe?g|webp)$/i.test(file.name)) {
       throw new Error('Use uma foto PNG, JPG, WebP ou GIF.');
     }
@@ -8318,6 +8325,18 @@
         if (controlDialog.open) renderControlPanel();
       } else if (command.type === 'sounds') { sounds.enabled = command.enabled; }
       else if (command.type === 'mic-list') return { mic: micDevice, mics: await micOptions(true) };
+      else if (command.type === 'image-get') {
+        // A foto, a setinha ou o ping de agora, para o editor de imagem das Configurações.
+        const url = command.which === 'photo' ? profileAvatars.get(me.name) : myImages[command.which];
+        if (!url) throw new Error('Nenhuma imagem para editar.');
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('Não foi possível abrir a imagem.');
+        const blob = await res.blob();
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return { data: btoa(binary), mime: blob.type || 'image/png' };
+      }
       else if (command.type === 'mic') {
         await switchMic(typeof command.deviceId === 'string' ? command.deviceId : '');
         if (mediaDialog.open) micSelect.value = micDevice;

@@ -436,6 +436,7 @@ async function refreshRoom() {
   if (roomState.photo) $('profile-photo').src = roomState.photo;
   else $('profile-photo').removeAttribute('src');
   $('remove-photo').disabled = !roomState.photo;
+  $('edit-photo').hidden = !roomState.photo || !window.WssImageEditor;
   renderLook(fill);
   $('show-cursors').checked = roomState.showCursors;
   $('room-sounds').checked = roomState.sounds;
@@ -548,26 +549,36 @@ for (const key of ['binaryFast', 'smallFastQueue', 'expireFastPackets', 'respons
 }
 $('choose-photo').addEventListener('click', () => $('profile-file').click());
 $('remove-photo').addEventListener('click', () => roomAction({ type: 'photo-remove' }));
-$('profile-file').addEventListener('change', async (event) => {
-  let file = event.target.files[0]; event.target.value = '';
-  if (!file) return;
-  // Antes de enviar, o enquadramento (o GIF vai como veio, animado).
-  const gif = file.type === 'image/gif' || /\.gif$/i.test(file.name);
-  if (!gif && window.WssImageEditor) {
-    let framed;
-    try { framed = await window.WssImageEditor.cropPhoto(file); } catch (error) { return status(error.message, true); }
-    if (!framed) return;
-    file = new File([framed], 'foto', { type: framed.type });
+// Foto: escolher abre o editor (recortar, girar, ajustar); Editar foto abre a de agora (só
+// manda de novo se mudou). Sem o editor, vai como veio.
+const fileFromBase64 = (data, mime, name) => new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type: mime });
+async function usePhoto(file, existing = false) {
+  let photo = file;
+  if (window.WssImageEditor) {
+    let edited;
+    try { edited = await window.WssImageEditor.edit(file, { kind: 'photo' }); } catch (error) { return status(error.message, true); }
+    if (!edited || (existing && !edited.changed)) return;
+    if (edited.blob) photo = new File([edited.blob], 'foto', { type: edited.blob.type });
   }
-  if (file.size > 5 * 1024 * 1024) return status('A foto deve ter até 5 MB.', true);
+  if (photo.size > 5 * 1024 * 1024) return status('A foto deve ter até 5 MB.', true);
   $('choose-photo').disabled = true; status('Enviando foto…');
   try {
     const data = await new Promise((resolve, reject) => {
-      const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(new Error('Não foi possível ler a foto.')); reader.readAsDataURL(file);
+      const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(new Error('Não foi possível ler a foto.')); reader.readAsDataURL(photo);
     });
-    await roomAction({ type: 'photo', data, mime: file.type, name: file.name });
+    await roomAction({ type: 'photo', data, mime: photo.type, name: photo.name });
   } catch (error) { status(error.message, true); }
   finally { $('choose-photo').disabled = !roomState.available; }
+}
+$('profile-file').addEventListener('change', (event) => {
+  const file = event.target.files[0]; event.target.value = '';
+  if (file) usePhoto(file);
+});
+$('edit-photo').addEventListener('click', async () => {
+  try {
+    const res = await api.roomAction({ type: 'image-get', which: 'photo' });
+    await usePhoto(fileFromBase64(res.data, res.mime, 'imagem'), true);
+  } catch (error) { status(error.message, true); }
 });
 
 // Estilo do nick e moldura da foto: cada opção mostra como fica (o nome no estilo, a sua
@@ -1151,6 +1162,11 @@ function renderFx() {
             if (res && res.url) roomState.style = { ...roomState.style, [kind === 'cursor' ? 'img' : 'pingImg']: res.url };
             return res;
           } catch (error) { return { error: error.message }; }
+        },
+        // A imagem de agora (para editar), pela sala.
+        get: async (kind) => {
+          const res = await api.roomAction({ type: 'image-get', which: kind });
+          return fileFromBase64(res.data, res.mime, 'imagem');
         },
         remove: async (kind) => {
           try {

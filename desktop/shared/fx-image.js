@@ -424,7 +424,73 @@
     return { blob: result.blob, hx: pct(result.hx), hy: pct(result.hy) };
   }
 
-  const api = { MAX_SIDE, MAX_BYTES, parseIco, bestEntry, decodeDib, parseAni, crc32, pngChunks, assembleApng, sniff, decodeFrames, prepare };
+  // Para o editor (image-editor.js): os quadros na resolução de origem (cabendo em maxSide;
+  // animados, em maxAnimated), sem preparar pro servidor. -> { frames: [{ canvas, duration }],
+  // hx, hy (a ponta, de 0 a 1; null se o arquivo não diz), width, height }.
+  // kind: 'cursor' (aceita .cur e .ani), 'ping' ou 'photo'.
+  const limit = (canvas, max) => {
+    const k = Math.min(1, max / Math.max(canvas.width, canvas.height));
+    if (k >= 1) return canvas;
+    const c = makeCanvas(canvas.width * k, canvas.height * k);
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(canvas, 0, 0, c.width, c.height);
+    return c;
+  };
+  async function load(file, kind = 'cursor', { maxSide = 2048, maxAnimated = 512 } = {}) {
+    if (!file || !file.size) fail('Escolha uma imagem.');
+    if (file.size > MAX_INPUT) fail('Esse arquivo é grande demais (até 12 MB).');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const name = String(file.name || '').toLowerCase();
+    let frames = null;
+    let hot = null;
+    if (ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'ACON') {
+      if (kind !== 'cursor') fail('Use PNG, JPG, WebP ou GIF.');
+      const ani = parseAni(bytes);
+      const decoded = [];
+      for (const icon of ani.icons) {
+        const entry = bestEntry(parseIco(icon));
+        if (!hot) hot = entry.cursor ? [entry.hotX / entry.w, entry.hotY / entry.h] : null;
+        decoded.push(await entryCanvas(entry));
+      }
+      frames = ani.order.map((i, k) => ({ canvas: decoded[i], duration: Math.max(20, Math.round(ani.delays[k] || 100)) }));
+    } else if (bytes.length > 6 && u16(bytes, 0) === 0 && (u16(bytes, 2) === 2 || (u16(bytes, 2) === 1 && /\.(ico|cur)$/.test(name)))) {
+      if (kind !== 'cursor') fail('Use PNG, JPG, WebP ou GIF.');
+      const entry = bestEntry(parseIco(bytes));
+      hot = entry.cursor ? [entry.hotX / entry.w, entry.hotY / entry.h] : null;
+      frames = [{ canvas: await entryCanvas(entry), duration: 0 }];
+    } else {
+      const type = sniff(bytes);
+      if (!type) fail(kind === 'cursor' ? 'Use PNG, GIF, WebP, .cur ou .ani.' : 'Use PNG, JPG, WebP ou GIF.');
+      const many = type === 'image/jpeg' ? null : await decodeFrames(bytes, type);
+      if (many && many.length > 1) frames = many;
+      else {
+        let bitmap;
+        try { bitmap = await createImageBitmap(new Blob([bytes], { type })); } catch { fail('Não foi possível abrir esta imagem.'); }
+        const c = makeCanvas(bitmap.width, bitmap.height);
+        c.getContext('2d').drawImage(bitmap, 0, 0);
+        if (bitmap.close) bitmap.close();
+        frames = [{ canvas: c, duration: 0 }];
+      }
+    }
+    const max = frames.length > 1 ? maxAnimated : maxSide;
+    const canvases = sameSizeAs(frames.map((f) => f.canvas)).map((c) => limit(c, max));
+    frames = frames.map((f, i) => ({ canvas: canvases[i], duration: f.duration }));
+    return { frames, hx: hot ? hot[0] : null, hy: hot ? hot[1] : null, width: frames[0].canvas.width, height: frames[0].canvas.height };
+  }
+  // Os quadros no tamanho do maior (sem reduzir: quem reduz é o limit).
+  function sameSizeAs(canvases) {
+    const w = Math.max(...canvases.map((c) => c.width));
+    const h = Math.max(...canvases.map((c) => c.height));
+    return canvases.map((src) => {
+      if (src.width === w && src.height === h) return src;
+      const c = makeCanvas(w, h);
+      c.getContext('2d').drawImage(src, 0, 0, w, h);
+      return c;
+    });
+  }
+
+  const api = { MAX_SIDE, MAX_BYTES, parseIco, bestEntry, decodeDib, parseAni, crc32, pngChunks, assembleApng, sniff, decodeFrames, prepare, load };
   if (typeof window !== 'undefined') window.WssFxImage = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

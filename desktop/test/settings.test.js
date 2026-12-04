@@ -83,6 +83,8 @@ test('ações da sala aceitam só comandos conhecidos e fotos limitadas', () => 
   assert.deepEqual(validateRoomAction({ type: 'mic', deviceId: '' }), { type: 'mic', deviceId: '' }, 'o padrão do sistema');
   assert.throws(() => validateRoomAction({ type: 'mic', deviceId: 42 }));
   assert.throws(() => validateRoomAction({ type: 'mic', deviceId: 'x'.repeat(600) }));
+  assert.deepEqual(validateRoomAction({ type: 'image-get', which: 'cursor' }), { type: 'image-get', which: 'cursor' });
+  assert.throws(() => validateRoomAction({ type: 'image-get', which: '../../etc' }));
 });
 
 test('toda ação que as Configurações mandam passa no filtro do app (senão: "Configuração inválida")', () => {

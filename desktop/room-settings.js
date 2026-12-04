@@ -259,6 +259,8 @@ function validateRoomAction(value) {
   if (value.type === 'sounds' && typeof value.enabled === 'boolean') return { type: value.type, enabled: value.enabled };
   // Microfone da voz: a lista (com os nomes) e a escolha ('' é o padrão do sistema).
   if (value.type === 'mic-list') return { type: value.type };
+  // A foto, a setinha ou o ping de agora (para o editor de imagem).
+  if (value.type === 'image-get' && ['photo', 'cursor', 'ping'].includes(value.which)) return { type: value.type, which: value.which };
   if (value.type === 'mic' && typeof value.deviceId === 'string' && value.deviceId.length <= 512) return { type: value.type, deviceId: value.deviceId };
   if (value.type === 'now-playing-place' && ['top', 'strip', 'bottom', 'float', 'off'].includes(value.place)) return { type: value.type, place: value.place };
   if (value.type === 'experiment' && typeof value.key === 'string' && Object.hasOwn(require('./shared/experiments').DEFAULTS, value.key) && typeof value.enabled === 'boolean') return { type: value.type, key: value.key, enabled: value.enabled };

@@ -37,6 +37,9 @@
 
   function show(node) {
     const tip = element();
+    // Dentro de uma janela modal (camada de cima), o balão vai junto, senão fica atrás dela.
+    const host = (node.closest && node.closest('dialog[open]')) || document.body;
+    if (tip.parentElement !== host) host.append(tip);
     const main = document.createElement('b');
     main.textContent = node.dataset.tip;
     tip.replaceChildren(main);
