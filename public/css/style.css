@@ -729,7 +729,9 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
    comiam o nome: "U."). */
 .user-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
 .user-text .user-name { flex: none; line-height: 18px; }
-.user-meta { display: flex; align-items: center; gap: 6px; min-width: 0; line-height: 14px; }
+/* Sem espaço (lista estreita, nick comprido), as etiquetas e o Assistir descem de linha em vez
+   de passar por baixo do microfone. */
+.user-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; min-width: 0; line-height: 14px; }
 .user-meta .tag-bot {
   flex: none;
   border: 1px solid rgb(var(--ok-rgb) / 0.45);
@@ -1617,6 +1619,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 
 /* Microfone de quem está na voz, na lista da sala; com você na voz, abre o volume. */
 .user-voice svg { width: 15px; height: 15px; }
+.user > .user-voice { flex: none; }
 .user-voice { color: var(--ok); }
 .user-voice.is-off { color: var(--live-text); }
 .user-voice-btn {
