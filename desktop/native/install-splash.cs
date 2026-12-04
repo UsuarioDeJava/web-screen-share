@@ -409,7 +409,7 @@ static class Swap
 
     static void Note(string message)
     {
-        try { File.AppendAllText(log, DateTime.Now.ToString("s") + " swap: " + message + Environment.NewLine); } catch { }
+        try { File.AppendAllText(log, DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss.fff") + " swap: " + message + Environment.NewLine); } catch { }
     }
 
     public static int Run(string[] args)
@@ -466,6 +466,7 @@ static class Swap
         string staging = Path.Combine(root, "wss-staged");
         string staged = Path.Combine(staging, version);
         string ready = Path.Combine(staging, "ready.json");
+        Note("começou (a " + version + ", app " + pid + (restart ? ", abrir depois" : "") + ")");
         WaitExit(pid, 60000);
         if (!File.Exists(Path.Combine(staged, "sq.version")))
         {

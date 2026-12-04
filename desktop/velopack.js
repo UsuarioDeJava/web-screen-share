@@ -78,7 +78,10 @@ function dirSizeKb(dir) {
 // apagada enquanto ela está aberta). args: os do install-splash.exe.
 function showInstallWindow(args, { source = path.join(process.resourcesPath || '', 'app.asar.unpacked', 'native', 'bin', 'install-splash.exe'), temp = require('os').tmpdir(), run = spawn } = {}) {
   const copy = path.join(temp, 'wss-install-splash.exe');
-  try { fs.copyFileSync(source, copy); } catch { if (!fs.existsSync(copy)) return false; } // aberta: usa a que está lá
+  // A cópia que já está lá, igual: usa ela (uma cópia nova passa de novo pelo antivírus).
+  let same = false;
+  try { same = fs.readFileSync(copy).equals(fs.readFileSync(source)); } catch {}
+  if (!same) { try { fs.copyFileSync(source, copy); } catch { if (!fs.existsSync(copy)) return false; } } // aberta: usa a que está lá
   try {
     // cwd fora da pasta do app: uma pasta que é o diretório de trabalho de um processo não
     // pode ser renomeada nem apagada (e o Velopack troca a current inteira).
@@ -331,7 +334,7 @@ function startSwap({ layout, staged, exe = null, pid = process.pid, show = showI
   const args = ['--swap', pid, layout.root, staged.version];
   if (exe) args.push(exe);
   const ok = show(args);
-  stagedNote(layout, ok ? `trocando para a ${staged.version}${exe ? ' e abrindo' : ' ao fechar'}` : 'não abriu a troca');
+  stagedNote(layout, ok ? `trocando para a ${staged.version}${exe ? ' e abrindo' : ' ao fechar'} (app aberto há ${Math.round(process.uptime() * 1000)} ms)` : 'não abriu a troca');
   return ok;
 }
 

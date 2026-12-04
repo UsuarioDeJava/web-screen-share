@@ -188,6 +188,7 @@ jobs:
           "Aplicativos instalados: $display"
           if ($display -ne $vb) { throw "1: Aplicativos instalados ficou com $display" }
 
+          if (Test-Path $swapLog) { Get-Content $swapLog }
           # A pasta trocada é igual à que o Velopack instala: o Setup da B por cima, calado.
           Running | Stop-Process -Force
           Start-Sleep -Seconds 2
@@ -218,6 +219,7 @@ jobs:
           if ((Swaps) -le $before) { throw '2: não foi pela troca das pastas' }
           if ((Test-Path $marker) -eq $false) { throw '2: a B sem o arquivo dela' }
           if (Running) { throw '2: reabriu sozinho depois de fechar' }
+          if (Test-Path $swapLog) { Get-Content $swapLog }
           Remove-Item Env:WSS_UPDATE_QUIT_AFTER
 
           # 3. Reiniciar pelo aviso: troca e abre de novo na hora.
@@ -238,6 +240,7 @@ jobs:
           if ((Version) -ne $vb) { throw '3: o Reiniciar não trocou' }
           if ((Running).Count -eq 0) { throw '3: não abriu de novo' }
           if ((Swaps) -le $before) { throw '3: não foi pela troca das pastas' }
+          if (Test-Path $swapLog) { Get-Content $swapLog }
 
           # 4. Sem a versão preparada (sumiu): o Velopack aplica do jeito dele, como antes.
           BackToA '4'
