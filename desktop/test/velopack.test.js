@@ -94,7 +94,8 @@ test('Velopack: acha, baixa em segundo plano e Reiniciar aplica e abre de novo',
   assert.equal(fake.calls.sources[1].options, undefined, 'baixar não tem tempo limite');
   assert.deepEqual(events, [
     ['update-available', { version: '4.2.1' }],
-    ['download-progress', { percent: 10 }],
+    ['download-progress', { percent: 8 }],
+    ['download-progress', { percent: 80 }],
     ['download-progress', { percent: 100 }],
     ['update-downloaded', { version: '4.2.1' }],
   ]);
@@ -328,8 +329,7 @@ test('updates.js com o Velopack: aviso, baixa e Reiniciar aplica pelo Velopack',
   updates.listen();
   assert.deepEqual(await updates.check(), { result: 'available', version: '4.2.1', current: '4.2.0' });
   updates.act();
-  for (let i = 0; i < 5; i++) await Promise.resolve();
-  await new Promise(setImmediate);
+  for (let i = 0; i < 200 && sent.at(-1).state !== 'installing'; i++) await new Promise(setImmediate); // baixa e tenta preparar
   assert.equal(sent.at(-1).state, 'installing');
   t.mock.timers.tick(1500);
   assert.deepEqual(fake.calls.applied, [['4.2.1', true, true]]);
@@ -375,4 +375,230 @@ test('passagem ao abrir: com o Setup já baixado (o app não fechou de verdade),
   assert.equal(vp.migrateAtStartup({ userData, version: '4.2.0', layout: null, start }), false, 'fora do instalador antigo: nada');
   fs.writeFileSync(path.join(dir, 'migrate.json'), JSON.stringify({ tries: vp.MIGRATE_TRIES }));
   assert.equal(vp.migrateAtStartup({ userData, version: '4.2.0', layout, start }), false, 'desistiu: fica no caminho antigo');
+});
+
+// --- Versão preparada (como no Chrome) ----------------------------------------------------
+
+const zlib = require('node:zlib');
+
+// Um zip como o .nupkg do Velopack (deflate ou guardado; zip64 opcional).
+function makeZip(entries, { zip64 = false } = {}) {
+  const locals = [];
+  const central = [];
+  let offset = 0;
+  for (const e of entries) {
+    const name = Buffer.from(e.name, 'utf8');
+    const data = Buffer.from(e.data);
+    const method = e.store ? 0 : 8;
+    const comp = method === 8 ? zlib.deflateRawSync(data) : data;
+    const crc = (vp.crc32(data) ^ (e.badCrc ? 1 : 0)) >>> 0;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0x0800, 6); local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(crc, 14); local.writeUInt32LE(comp.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(name.length, 26);
+    locals.push(local, name, comp);
+    let extra = Buffer.alloc(0);
+    if (zip64) {
+      extra = Buffer.alloc(28);
+      extra.writeUInt16LE(1, 0); extra.writeUInt16LE(24, 2);
+      extra.writeBigUInt64LE(BigInt(data.length), 4); extra.writeBigUInt64LE(BigInt(comp.length), 12); extra.writeBigUInt64LE(BigInt(offset), 20);
+    }
+    const c = Buffer.alloc(46);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(45, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(method, 10);
+    c.writeUInt32LE(crc, 16);
+    c.writeUInt32LE(zip64 ? 0xffffffff : comp.length, 20); c.writeUInt32LE(zip64 ? 0xffffffff : data.length, 24);
+    c.writeUInt16LE(name.length, 28); c.writeUInt16LE(extra.length, 30);
+    c.writeUInt32LE(zip64 ? 0xffffffff : offset, 42);
+    central.push(c, name, extra);
+    offset += 30 + name.length + comp.length;
+  }
+  const cd = Buffer.concat(central);
+  const tail = [];
+  if (zip64) {
+    const rec = Buffer.alloc(56);
+    rec.writeUInt32LE(0x06064b50, 0); rec.writeBigUInt64LE(44n, 4); rec.writeUInt16LE(45, 12); rec.writeUInt16LE(45, 14);
+    rec.writeBigUInt64LE(BigInt(entries.length), 24); rec.writeBigUInt64LE(BigInt(entries.length), 32);
+    rec.writeBigUInt64LE(BigInt(cd.length), 40); rec.writeBigUInt64LE(BigInt(offset), 48);
+    const loc = Buffer.alloc(20);
+    loc.writeUInt32LE(0x07064b50, 0); loc.writeBigUInt64LE(BigInt(offset + cd.length), 8); loc.writeUInt32LE(1, 16);
+    tail.push(rec, loc);
+  }
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(zip64 ? 0xffff : entries.length, 8); eocd.writeUInt16LE(zip64 ? 0xffff : entries.length, 10);
+  eocd.writeUInt32LE(zip64 ? 0xffffffff : cd.length, 12); eocd.writeUInt32LE(zip64 ? 0xffffffff : offset, 16);
+  return Buffer.concat([...locals, cd, ...tail, eocd]);
+}
+
+const nuspec = (v) => `<?xml version="1.0"?><package><metadata><id>WebScreenShare</id><version>${v}</version></metadata></package>`;
+const BIG = Buffer.alloc(300000, 'asar ');
+function packageEntries(version, { updater = 'UPDATE-EXE', stub = 'STUB-EXE', extra = [] } = {}) {
+  return [
+    { name: '[Content_Types].xml', data: '<Types/>' },
+    { name: '_rels/.rels', data: '<Relationships/>' },
+    { name: 'WebScreenShare.nuspec', data: nuspec(version) },
+    { name: 'lib/app/', data: '', store: true },
+    { name: 'lib/app/Web Screen Share.exe', data: `app ${version}` },
+    { name: 'lib/app/resources/app.asar', data: BIG },
+    { name: 'lib/app/locales/pt-BR.pak', data: 'pak', store: true },
+    { name: 'lib/app/vazio.txt', data: '', store: true },
+    { name: 'lib/app/Squirrel.exe', data: updater },
+    { name: 'lib/app/Web Screen Share_ExecutionStub.exe', data: stub },
+    ...extra,
+  ];
+}
+
+// Instalação do Velopack com o Update.exe e o atalho da raiz iguais aos do pacote.
+function stagedInstall(t, installed = '4.2.0') {
+  const layout = velopackInstall(t);
+  fs.writeFileSync(path.join(layout.root, 'Update.exe'), 'UPDATE-EXE');
+  fs.writeFileSync(path.join(layout.root, 'Web Screen Share.exe'), 'STUB-EXE');
+  fs.writeFileSync(path.join(layout.current, 'sq.version'), nuspec(installed));
+  return layout;
+}
+function writePackage(layout, version, options, zipOptions) {
+  const file = path.join(layout.packages, `WebScreenShare-${version}-full.nupkg`);
+  fs.writeFileSync(file, makeZip(packageEntries(version, options), zipOptions));
+  return file;
+}
+const tree = (dir) => {
+  const out = [];
+  const walk = (d, rel) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(path.join(d, e.name), r); else out.push(r);
+    }
+  };
+  walk(dir, '');
+  return out.sort();
+};
+
+test('versão preparada: o pacote extraído ao lado como o Velopack faz (lib/app, .nuspec como sq.version)', async (t) => {
+  for (const zip64 of [false, true]) {
+    const layout = stagedInstall(t);
+    const file = writePackage(layout, '4.2.1', {}, { zip64 });
+    const progress = [];
+    const staged = await vp.stageUpdate({ layout, version: '4.2.1', packageFile: file, progress: (p) => progress.push(p) });
+    assert.equal(staged.dir, path.join(layout.root, vp.STAGED, '4.2.1'));
+    assert.deepEqual(tree(staged.dir), ['Web Screen Share.exe', 'locales/pt-BR.pak', 'resources/app.asar', 'sq.version', 'vazio.txt'],
+      `só lib/app, sem o Update.exe nem o atalho da raiz (zip64: ${zip64})`);
+    assert.equal(fs.readFileSync(path.join(staged.dir, 'sq.version'), 'utf8'), nuspec('4.2.1'));
+    assert.deepEqual(fs.readFileSync(path.join(staged.dir, 'resources', 'app.asar')), BIG);
+    assert.equal(fs.readFileSync(path.join(staged.dir, 'Web Screen Share.exe'), 'utf8'), 'app 4.2.1');
+    assert.equal(progress.at(-1), 1);
+    assert.equal(vp.installedVersion(layout), '4.2.0');
+    assert.deepEqual(vp.readStaged(layout), { version: '4.2.1', dir: staged.dir });
+    assert.equal(vp.readStaged(layout, '4.2.1'), null, 'já instalada: nada a trocar');
+    assert.equal(fs.readdirSync(path.join(layout.root, vp.STAGED)).some((n) => n.endsWith('.part')), false);
+  }
+});
+
+test('versão preparada: pacote estragado, outro Update.exe ou caminho estranho não preparam (fica o Velopack)', async (t) => {
+  const layout = stagedInstall(t);
+  const cases = [
+    [{ extra: [{ name: 'lib/app/estragado.bin', data: 'abc', badCrc: true }] }, /diferente do pacote/],
+    [{ updater: 'OUTRO-UPDATE' }, /outro Update\.exe/],
+    [{ stub: 'OUTRO-STUB' }, /outro Web Screen Share\.exe/],
+    [{ extra: [{ name: 'lib/app/../../fora.txt', data: 'x' }] }, /caminho estranho/],
+  ];
+  for (const [options, error] of cases) {
+    const file = writePackage(layout, '4.2.1', options);
+    await assert.rejects(vp.stageUpdate({ layout, version: '4.2.1', packageFile: file }), error);
+    assert.equal(vp.readStaged(layout), null);
+    const left = fs.existsSync(path.join(layout.root, vp.STAGED)) ? fs.readdirSync(path.join(layout.root, vp.STAGED)) : [];
+    assert.deepEqual(left.filter((n) => n !== 'swap.log'), [], `nada pela metade (${error})`);
+  }
+  assert.equal(fs.existsSync(path.join(layout.root, 'fora.txt')), false);
+  assert.equal(fs.existsSync(path.join(path.dirname(layout.root), 'fora.txt')), false);
+});
+
+test('versão preparada: uma mais nova substitui a anterior; ao abrir, as sobras saem', async (t) => {
+  const layout = stagedInstall(t);
+  await vp.stageUpdate({ layout, version: '4.2.1', packageFile: writePackage(layout, '4.2.1') });
+  await vp.stageUpdate({ layout, version: '4.2.2', packageFile: writePackage(layout, '4.2.2') });
+  const base = path.join(layout.root, vp.STAGED);
+  assert.deepEqual(fs.readdirSync(base).sort(), ['4.2.2', 'ready.json', 'swap.log']);
+  // Trocou (a 4.2.2 virou a current) e sobrou a pasta antiga e uma extração pela metade.
+  fs.renameSync(path.join(base, '4.2.2'), path.join(base, 'old-1'));
+  fs.mkdirSync(path.join(base, '4.2.3.part'));
+  fs.writeFileSync(path.join(layout.current, 'sq.version'), nuspec('4.2.2'));
+  delete require.cache[require.resolve('../velopack')]; // outra abertura do app
+  await require('../velopack').cleanStaged(layout, { installed: '4.2.2' });
+  assert.deepEqual(fs.readdirSync(base), ['swap.log'], 'só o log fica');
+});
+
+test('Velopack com a versão preparada: Reiniciar e fechar só trocam as pastas (install-splash --swap)', async (t) => {
+  const layout = stagedInstall(t);
+  writePackage(layout, '4.2.1');
+  const fake = fakeVelopack({ latest: '4.2.1' });
+  const app = fakeApp();
+  const shown = [];
+  const u = vp.createVelopackUpdater({ app, layout, load: () => fake.module, show: (args) => { shown.push(args); return true; } });
+  const percents = [];
+  u.on('download-progress', (p) => percents.push(p.percent));
+  await u.checkForUpdates();
+  await u.downloadUpdate();
+  assert.equal(vp.readStaged(layout).version, '4.2.1', 'pronta antes do aviso');
+  assert.deepEqual([percents[0], percents.includes(80), percents.at(-1)], [8, true, 100]);
+  u.quitAndInstall();
+  assert.deepEqual(shown, [['--swap', process.pid, layout.root, '4.2.1', layout.exe]]);
+  assert.deepEqual(fake.calls.applied, [], 'o Velopack não precisa extrair nada');
+  assert.equal(app.quits, 1);
+  app.emit('will-quit');
+  assert.equal(shown.length, 1, 'uma troca só');
+
+  // Fechar o app (sem Reiniciar): troca sem abrir.
+  const app2 = fakeApp();
+  const shown2 = [];
+  const u2 = vp.createVelopackUpdater({ app: app2, layout, load: () => fake.module, show: (args) => { shown2.push(args); return true; } });
+  await u2.checkForUpdates();
+  await u2.downloadUpdate();
+  app2.emit('will-quit');
+  assert.deepEqual(shown2, [['--swap', process.pid, layout.root, '4.2.1']]);
+  assert.deepEqual(fake.calls.applied, []);
+
+  // A troca não abriu (sem o install-splash): o Velopack aplica do jeito dele.
+  const app3 = fakeApp();
+  const u3 = vp.createVelopackUpdater({ app: app3, layout, load: () => fake.module, show: () => false });
+  await u3.checkForUpdates();
+  await u3.downloadUpdate();
+  app3.emit('will-quit');
+  assert.deepEqual(fake.calls.applied, [['4.2.1', true, false]]);
+});
+
+test('Velopack sem como preparar (pacote diferente): o aviso vem igual e aplica pelo Velopack', async (t) => {
+  const layout = stagedInstall(t);
+  writePackage(layout, '4.2.1', { updater: 'OUTRO' });
+  const fake = fakeVelopack({ latest: '4.2.1' });
+  const app = fakeApp();
+  const u = vp.createVelopackUpdater({ app, layout, load: () => fake.module, show: () => true });
+  let downloaded = null;
+  u.on('update-downloaded', (v) => { downloaded = v; });
+  await u.checkForUpdates();
+  await u.downloadUpdate();
+  assert.deepEqual(downloaded, { version: '4.2.1' });
+  assert.equal(vp.readStaged(layout), null);
+  u.quitAndInstall();
+  assert.deepEqual(fake.calls.applied, [['4.2.1', true, true]]);
+  assert.match(fs.readFileSync(path.join(layout.root, vp.STAGED, 'swap.log'), 'utf8'), /não preparou a 4\.2\.1: outro Update\.exe/);
+});
+
+test('ao abrir com a versão preparada: troca antes de carregar o resto, só a primeira instância', async (t) => {
+  const layout = stagedInstall(t);
+  const started = [];
+  const start = (o) => { started.push(o); return true; };
+  const base = { platform: 'win32', packaged: true, argv: ['app'], layout, start };
+  assert.equal(vp.swapAtStartup({ ...base, lock: () => assert.fail('sem versão preparada nem pede a trava') }), false);
+  await vp.stageUpdate({ layout, version: '4.2.1', packageFile: writePackage(layout, '4.2.1') });
+  assert.equal(vp.swapAtStartup({ ...base, lock: () => false }), false, 'o app já está aberto: troca quando ele fechar');
+  assert.equal(vp.swapAtStartup({ ...base, packaged: false, lock: () => true }), false);
+  assert.equal(vp.swapAtStartup({ ...base, argv: ['app', '--self-test'], lock: () => true }), false);
+  assert.equal(vp.swapAtStartup({ ...base, platform: 'linux', lock: () => true }), false);
+  assert.deepEqual(started, []);
+  assert.equal(vp.swapAtStartup({ ...base, lock: () => true }), true);
+  assert.equal(started.length, 1);
+  assert.equal(started[0].exe, layout.exe, 'abre o app de novo depois de trocar');
+  assert.equal(started[0].staged.version, '4.2.1');
+  const args = [];
+  assert.equal(vp.startSwap({ layout, staged: started[0].staged, show: (a) => { args.push(a); return true; } }), true);
+  assert.deepEqual(args, [['--swap', process.pid, layout.root, '4.2.1']]);
 });

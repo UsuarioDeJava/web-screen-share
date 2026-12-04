@@ -2,10 +2,11 @@ name: Velopack check
 
 # Atualização pelo Velopack no Windows do GitHub. Monta duas versões do app (A e a seguinte,
 # B, com um arquivo a mais para conferir) e:
-# - instala a A pelo Setup (com a janela da instalação) e a janela de início acha a B, baixa
-#   só a diferença e reabre atualizada;
-# - com o app aberto, baixa a B em segundo plano e aplica ao fechar, sem reabrir; ao abrir
-#   de novo, já é a B;
+# - instala a A pelo Setup (com a janela da instalação); com o app aberto, a B baixa (só a
+#   diferença) e fica preparada ao lado; o app cai e a próxima abertura só troca as pastas,
+#   sem a janela da instalação; a pasta trocada é igual à que o Setup da B instala;
+# - ao fechar o app, troca sem reabrir; no Reiniciar, troca e abre de novo;
+# - sem a versão preparada, o Velopack aplica do jeito dele (com a janela da instalação);
 # - a passagem do instalador antigo (NSIS) para o Velopack: na mesma versão (baixa quieto e
 #   passa ao fechar) e com versão nova (Reiniciar pela janela de início).
 # Guarda os prints e os logs.
@@ -102,7 +103,7 @@ jobs:
           name: velopack-feed
           path: ${{ runner.temp }}/out
 
-      - name: Install, update at start, update on close
+      - name: Install, staged swap at start, on close and on restart
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -122,14 +123,36 @@ jobs:
           $root = Join-Path $env:LOCALAPPDATA 'WebScreenShare'
           $app = Join-Path $root 'current\Web Screen Share.exe'
           $marker = Join-Path $root 'current\wss-ci-b.txt'
+          $staging = Join-Path $root 'wss-staged'
+          $ready = Join-Path $staging 'ready.json'
+          $swapLog = Join-Path $staging 'swap.log'
           function Running { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $app }) }
           function Version { $m = Select-String -Path (Join-Path $root 'current\sq.version') -Pattern '<version>([^<]+)</version>'; if ($m) { $m.Matches[0].Groups[1].Value } }
-
-          # 1. Instala a A pelo Setup; o app abre sem esperar a B, que baixa em segundo plano.
-          # O app cai sem fechar direito (como o PC desligando): na próxima abertura, a B
-          # entra antes de abrir (a janela da instalação, sem baixar nada) e o app abre nela.
+          function Splash { [bool](Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }) }
+          function Swaps { if (Test-Path $swapLog) { @(Select-String -Path $swapLog -Pattern "trocou para a $([regex]::Escape($vb))").Count } else { 0 } }
+          function WaitStaged($label) {
+            for ($i = 0; $i -lt 240 -and -not ((Test-Path $ready) -and ((Get-Content $ready -Raw) -match [regex]::Escape($vb))); $i++) { Start-Sleep -Milliseconds 500 }
+            if (Test-Path $swapLog) { Get-Content $swapLog -Tail 5 }
+            if (-not (Test-Path $ready)) { throw "${label}: a B não ficou preparada" }
+            if ((Version) -ne $v) { throw "${label}: aplicou sem ninguém pedir" }
+          }
+          function BackToA($label) {
+            Running | Stop-Process -Force
+            Start-Sleep -Seconds 2
+            $p = Start-Process -FilePath "$out\Web-Screen-Share-Setup-$v.exe" -ArgumentList '--silent' -PassThru -Wait
+            if ($p.ExitCode -ne 0 -or (Version) -ne $v) { throw "${label}: não voltou para a A ($($p.ExitCode), $(Version))" }
+            if (Running) { throw "${label}: o Setup calado abriu o app" }
+          }
+          function Tree($dir) {
+            Get-ChildItem -LiteralPath $dir -Recurse -File | ForEach-Object { '{0} {1} {2}' -f $_.FullName.Substring($dir.Length + 1), $_.Length, (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } | Sort-Object
+          }
           $env:WSS_UPDATE_FEED = Join-Path $out 'feed-b'
           $env:WSS_USER_DATA = Join-Path $env:RUNNER_TEMP 'ud'
+
+          # 1. Instala a A pelo Setup; o app abre sem esperar a B, que baixa e fica preparada
+          # ao lado (wss-staged) em segundo plano. O app cai sem fechar direito (como o PC
+          # desligando): a próxima abertura só troca as pastas e abre na B, sem a janela da
+          # instalação.
           $p = Start-Process -FilePath "$out\Web-Screen-Share-Setup-$v.exe" -PassThru
           for ($i = 0; $i -lt 120 -and -not $p.HasExited; $i++) {
             if ($i % 2 -eq 0 -and $i -lt 30) { Shot ("1-setup-{0:d2}" -f $i) }
@@ -139,64 +162,102 @@ jobs:
           "Setup: saída $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { throw 'o Setup falhou' }
           if (-not (Test-Path $app)) { throw 'o app não foi instalado' }
-          $pending = Join-Path $root "packages\WebScreenShare-$vb-full.nupkg"
-          for ($i = 0; $i -lt 120 -and -not (Test-Path $pending); $i++) { Start-Sleep -Milliseconds 500 }
+          WaitStaged '1'
           Shot '1-aberto'
-          "B baixada: $(Test-Path $pending); versão: $(Version)"
-          if (-not (Test-Path $pending)) { throw 'a B não baixou em segundo plano' }
-          if ((Version) -ne $v) { throw 'aplicou sem ninguém pedir' }
           if ((Running).Count -eq 0) { throw 'o app não está aberto' }
-          if (Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue) { throw 'a janela da instalação apareceu ao abrir' }
-          Start-Sleep -Seconds 2
+          if (Splash) { throw 'a janela da instalação apareceu ao abrir' }
           Running | Stop-Process -Force
           Start-Sleep -Seconds 2
           $clock = [Diagnostics.Stopwatch]::StartNew()
           Start-Process -FilePath $app
           $splashSeen = $false
           $updated = $false
-          for ($i = 0; $i -lt 120 -and -not $updated; $i++) {
-            if (Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue) { if (-not $splashSeen) { Shot '1-aplicando' }; $splashSeen = $true }
+          for ($i = 0; $i -lt 240 -and -not $updated; $i++) {
+            if (Splash) { if (-not $splashSeen) { Shot '1-janela' }; $splashSeen = $true }
             $updated = (Test-Path $marker) -and (Running).Count -gt 0
-            Start-Sleep -Milliseconds 250
+            Start-Sleep -Milliseconds 100
           }
-          "aplicou e abriu na B em $([int]$clock.Elapsed.TotalSeconds) s"
+          "1: trocou e abriu na B em $([math]::Round($clock.Elapsed.TotalSeconds, 1)) s; janela da instalação: $splashSeen"
           Start-Sleep -Seconds 3
           Shot '1-final'
-          "versão instalada: $(Version); janela da instalação ao aplicar: $splashSeen"
-          if (-not $updated) { throw 'a próxima abertura não aplicou a B' }
-          if ((Version) -ne $vb) { throw "versão errada: $(Version)" }
-          if (-not $splashSeen) { throw 'a janela da instalação não apareceu ao aplicar' }
+          if (-not $updated) { throw '1: a próxima abertura não trocou para a B' }
+          if ((Version) -ne $vb) { throw "1: versão errada: $(Version)" }
+          if ((Swaps) -lt 1) { throw '1: não foi pela troca das pastas' }
+          if (Test-Path (Join-Path $root 'packages\VelopackTemp')) { Get-ChildItem (Join-Path $root 'packages\VelopackTemp') }
+          $display = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WebScreenShare' -ErrorAction SilentlyContinue).DisplayVersion
+          "Aplicativos instalados: $display"
+          if ($display -ne $vb) { throw "1: Aplicativos instalados ficou com $display" }
+
+          # A pasta trocada é igual à que o Velopack instala: o Setup da B por cima, calado.
           Running | Stop-Process -Force
           Start-Sleep -Seconds 2
+          $current = Join-Path $root 'current'
+          $swapped = Tree $current
+          $p = Start-Process -FilePath "$out\feed-b\Web-Screen-Share-Setup-$vb.exe" -ArgumentList '--silent' -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or (Version) -ne $vb) { throw "o Setup da B falhou ($($p.ExitCode), $(Version))" }
+          $installed = Tree $current
+          $diff = Compare-Object $swapped $installed
+          "arquivos: $($swapped.Count) trocados, $($installed.Count) pelo Velopack; diferenças: $(@($diff).Count)"
+          if ($diff) { $diff | Format-Table -AutoSize | Out-String -Width 400; throw 'a pasta trocada é diferente da instalada pelo Velopack' }
 
-          # 2. Volta para a A (o Setup de novo, calado) e, com o app aberto, a B baixa em
-          # segundo plano; o app segue na A até fechar, e aplica ao fechar, sem reabrir.
-          $p = Start-Process -FilePath "$out\Web-Screen-Share-Setup-$v.exe" -ArgumentList '--silent' -PassThru -Wait
-          if ($p.ExitCode -ne 0 -or (Version) -ne $v) { throw "não voltou para a A ($($p.ExitCode), $(Version))" }
-          if (Running) { throw 'o Setup calado abriu o app' }
-          $env:WSS_UPDATE_FEED = Join-Path $out 'feed-b'
+          # 2. Com o app aberto, a B fica preparada; ao fechar, troca sem reabrir (na hora).
+          BackToA '2'
+          $before = Swaps
           $env:WSS_UPDATE_QUIT_AFTER = '60000'
           Start-Process -FilePath $app -RedirectStandardOutput "$shots\app2-out.txt" -RedirectStandardError "$shots\app2-err.txt"
-          $pending = Join-Path $root "packages\WebScreenShare-$vb-full.nupkg"
-          for ($i = 0; $i -lt 90 -and -not (Test-Path $pending); $i++) { Start-Sleep -Milliseconds 500 }
+          WaitStaged '2'
           Shot '2-aberto'
-          if (-not (Test-Path $pending)) { throw 'a B não baixou em segundo plano' }
-          if ((Version) -ne $v) { throw 'atualizou antes da hora' }
-          for ($i = 0; $i -lt 90 -and (Running).Count -gt 0; $i++) { Start-Sleep -Seconds 1 }
-          if (Running) { throw 'o app não fechou' }
-          "fechou; esperando o Velopack aplicar"
-          for ($i = 0; $i -lt 60 -and -not (Test-Path $marker); $i++) { Start-Sleep -Seconds 1 }
-          Start-Sleep -Seconds 5
+          for ($i = 0; $i -lt 900 -and (Running).Count -gt 0; $i++) { Start-Sleep -Milliseconds 100 }
+          if (Running) { throw '2: o app não fechou' }
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          for ($i = 0; $i -lt 300 -and (Version) -ne $vb; $i++) { Start-Sleep -Milliseconds 100 }
+          "2: trocou $([math]::Round($clock.Elapsed.TotalSeconds, 1)) s depois de o app fechar"
+          Start-Sleep -Seconds 3
           Shot '2-depois'
-          "versão depois de fechar: $(Version)"
-          if ((Version) -ne $vb) { throw 'não aplicou ao fechar' }
-          if (Running) { throw 'reabriu sozinho depois de fechar' }
+          if ((Version) -ne $vb) { throw '2: não trocou ao fechar' }
+          if ((Swaps) -le $before) { throw '2: não foi pela troca das pastas' }
+          if ((Test-Path $marker) -eq $false) { throw '2: a B sem o arquivo dela' }
+          if (Running) { throw '2: reabriu sozinho depois de fechar' }
           Remove-Item Env:WSS_UPDATE_QUIT_AFTER
+
+          # 3. Reiniciar pelo aviso: troca e abre de novo na hora.
+          BackToA '3'
+          $before = Swaps
+          $env:WSS_UPDATE_RESTART_WHEN_READY = '1'
+          Start-Process -FilePath $app -RedirectStandardOutput "$shots\app3-out.txt" -RedirectStandardError "$shots\app3-err.txt"
+          WaitStaged '3'
+          $gone = $false
+          for ($i = 0; $i -lt 300 -and -not $gone; $i++) { $gone = (Version) -eq $vb; if (-not $gone) { Start-Sleep -Milliseconds 100 } }
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          $splashSeen = $false
+          for ($i = 0; $i -lt 200 -and (Running).Count -eq 0; $i++) { if (Splash) { $splashSeen = $true }; Start-Sleep -Milliseconds 100 }
+          "3: Reiniciar: aberto na B $([math]::Round($clock.Elapsed.TotalSeconds, 1)) s depois da troca; janela da instalação: $splashSeen"
+          Start-Sleep -Seconds 3
+          Shot '3-reiniciado'
+          Remove-Item Env:WSS_UPDATE_RESTART_WHEN_READY
+          if ((Version) -ne $vb) { throw '3: o Reiniciar não trocou' }
+          if ((Running).Count -eq 0) { throw '3: não abriu de novo' }
+          if ((Swaps) -le $before) { throw '3: não foi pela troca das pastas' }
+
+          # 4. Sem a versão preparada (sumiu): o Velopack aplica do jeito dele, como antes.
+          BackToA '4'
           Start-Process -FilePath $app
-          Start-Sleep -Seconds 8
-          Shot '2-reaberto'
-          if ((Running).Count -eq 0) { throw 'não abriu de novo' }
-          if (Test-Path (Join-Path $root 'wss-apply.json')) { throw 'a marca de aplicando ficou' }
+          WaitStaged '4'
+          Running | Stop-Process -Force
+          Start-Sleep -Seconds 2
+          Remove-Item -LiteralPath $staging -Recurse -Force
+          Start-Process -FilePath $app
+          $splashSeen = $false
+          $updated = $false
+          for ($i = 0; $i -lt 240 -and -not $updated; $i++) {
+            if (Splash) { if (-not $splashSeen) { Shot '4-velopack' }; $splashSeen = $true }
+            $updated = ((Version) -eq $vb) -and (Running).Count -gt 0
+            Start-Sleep -Milliseconds 250
+          }
+          "4: pelo Velopack: $updated; janela da instalação: $splashSeen"
+          if (-not $updated) { throw '4: o Velopack não aplicou a B' }
+          if (-not $splashSeen) { throw '4: a janela da instalação não apareceu' }
+          Start-Sleep -Seconds 6
           Running | Stop-Process -Force
           "tudo certo"
 
@@ -207,6 +268,7 @@ jobs:
           $shots = Join-Path $env:RUNNER_TEMP 'shots'
           New-Item -ItemType Directory -Force $shots | Out-Null
           Get-ChildItem (Join-Path $env:LOCALAPPDATA 'velopack') -Filter *.log -ErrorAction SilentlyContinue | Copy-Item -Destination $shots
+          Copy-Item (Join-Path $env:LOCALAPPDATA 'WebScreenShare\wss-staged\swap.log') $shots -ErrorAction SilentlyContinue
           Get-ChildItem $shots -Filter *.log | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 80 }
           Get-ChildItem $shots -Filter *.txt | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
           Get-ChildItem (Join-Path $env:LOCALAPPDATA 'WebScreenShare') -ErrorAction SilentlyContinue | Format-Table Name, Length -AutoSize

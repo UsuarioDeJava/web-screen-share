@@ -1,16 +1,20 @@
 // Atualização do app instalado no Windows, pelo Velopack (desde a 4.2). O app fica em
 // %LocalAppData%\WebScreenShare\current e a versão nova é baixada em segundo plano (só a
-// diferença, quando dá); para aplicar, o Velopack troca a pasta current inteira com o app
-// fechado, em segundos. Reiniciar aplica e abre de novo; fechar o app com a versão nova
-// baixada aplica sem abrir, e na próxima vez ele já abre atualizado. A janela da
-// instalação (native/install-splash.cs) aparece enquanto troca, quando alguém espera.
+// diferença, quando dá). Como no Chrome, o app já deixa ela extraída numa pasta ao lado
+// enquanto roda (desde a 4.2.4): aplicar é só trocar as pastas, em menos de um segundo, no
+// Reiniciar, ao fechar o app ou ao abrir de novo. Sem a versão preparada, o Velopack aplica
+// do jeito dele (extrai com o app fechado, em segundos), com a janela da instalação
+// (native/install-splash.cs) quando alguém espera.
 // Também a passagem das instalações antigas (instalador NSIS, até a 4.1) para o Velopack:
 // a versão nova chega a elas pelo caminho antigo (electron-updater) e, nela, o app baixa o
 // Setup do Velopack, instala calado, tira a instalação antiga e acerta os atalhos.
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const { spawn, spawnSync } = require('child_process');
 const { EventEmitter } = require('events');
+const { Transform } = require('stream');
+const { pipeline } = require('stream/promises');
 
 const RELEASES = 'https://github.com/UsuarioDeJava/web-screen-share/releases';
 const FEED = `${RELEASES}/latest/download`;
@@ -81,6 +85,261 @@ function showInstallWindow(args, { source = path.join(process.resourcesPath || '
     run(copy, args.map(String), { detached: true, stdio: 'ignore', cwd: temp }).unref();
     return true;
   } catch { return false; }
+}
+
+// --- Versão nova preparada, como no Chrome ---------------------------------------------
+// Baixada a versão nova, o app extrai o pacote inteiro numa pasta ao lado
+// (<raiz>\wss-staged\<versão>) enquanto continua aberto, do mesmo jeito que o Velopack faz
+// ao aplicar: os arquivos de lib\<x>\ e o .nuspec como sq.version. Aí aplicar é só trocar o
+// nome de duas pastas (install-splash.exe --swap, com o app fechado), em menos de um
+// segundo: no Reiniciar, ao fechar o app ou ao abrir de novo. Se algo não bater (o pacote
+// com outro Update.exe, falha ao extrair, a troca não deu), fica o jeito do Velopack.
+const STAGED = 'wss-staged';
+const LIB_DIR = /lib[\\/][^\\/]*[\\/]/;
+const STUB = /_ExecutionStub\.exe$/;
+
+const crcTable = (() => {
+  const table = new Int32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c;
+  }
+  return table;
+})();
+// CRC-32 do zip (o do zlib quando tem: Node 22).
+function crc32(buf, crc = 0) {
+  if (zlib.crc32) return zlib.crc32(buf, crc);
+  let c = ~crc;
+  for (let i = 0; i < buf.length; i += 1) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return ~c >>> 0;
+}
+
+// As entradas do zip (o .nupkg), pelo diretório central: nome, compressão, CRC, tamanhos e
+// onde começa cada uma. Zip64 também (o Velopack usa em pacotes grandes).
+async function zipEntries(file) {
+  const fh = await fs.promises.open(file, 'r');
+  try {
+    const { size } = await fh.stat();
+    const tailLen = Math.min(size, 22 + 65535);
+    const tail = Buffer.alloc(tailLen);
+    await fh.read(tail, 0, tailLen, size - tailLen);
+    let eocd = -1;
+    for (let i = tailLen - 22; i >= 0; i -= 1) if (tail.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error('pacote sem o diretório do zip');
+    let count = tail.readUInt16LE(eocd + 10);
+    let cdSize = tail.readUInt32LE(eocd + 12);
+    let cdOffset = tail.readUInt32LE(eocd + 16);
+    if (count === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) {
+      const loc = eocd - 20;
+      if (loc < 0 || tail.readUInt32LE(loc) !== 0x07064b50) throw new Error('pacote zip64 sem o localizador');
+      const rec = Buffer.alloc(56);
+      await fh.read(rec, 0, 56, Number(tail.readBigUInt64LE(loc + 8)));
+      if (rec.readUInt32LE(0) !== 0x06064b50) throw new Error('pacote zip64 estragado');
+      count = Number(rec.readBigUInt64LE(32));
+      cdSize = Number(rec.readBigUInt64LE(40));
+      cdOffset = Number(rec.readBigUInt64LE(48));
+    }
+    const cd = Buffer.alloc(cdSize);
+    await fh.read(cd, 0, cdSize, cdOffset);
+    const entries = [];
+    let p = 0;
+    for (let i = 0; i < count; i += 1) {
+      if (p + 46 > cd.length || cd.readUInt32LE(p) !== 0x02014b50) throw new Error('diretório do zip estragado');
+      const method = cd.readUInt16LE(p + 10);
+      const crc = cd.readUInt32LE(p + 16);
+      let csize = cd.readUInt32LE(p + 20);
+      let usize = cd.readUInt32LE(p + 24);
+      const nameLen = cd.readUInt16LE(p + 28);
+      const extraLen = cd.readUInt16LE(p + 30);
+      const commentLen = cd.readUInt16LE(p + 32);
+      let offset = cd.readUInt32LE(p + 42);
+      const name = cd.toString('utf8', p + 46, p + 46 + nameLen);
+      let e = p + 46 + nameLen;
+      const end = e + extraLen;
+      while (e + 4 <= end) {
+        const id = cd.readUInt16LE(e);
+        const len = cd.readUInt16LE(e + 2);
+        if (id === 1) { // zip64: o que não coube em 32 bits, nessa ordem
+          let q = e + 4;
+          if (usize === 0xffffffff) { usize = Number(cd.readBigUInt64LE(q)); q += 8; }
+          if (csize === 0xffffffff) { csize = Number(cd.readBigUInt64LE(q)); q += 8; }
+          if (offset === 0xffffffff) { offset = Number(cd.readBigUInt64LE(q)); q += 8; }
+        }
+        e += 4 + len;
+      }
+      entries.push({ name, method, crc, csize, usize, offset });
+      p = end + commentLen;
+    }
+    return entries;
+  } finally {
+    await fh.close();
+  }
+}
+
+// Extrai uma entrada para dest, conferindo tamanho e CRC.
+async function extractEntry(file, fh, entry, dest, onBytes = () => {}) {
+  if (entry.method !== 0 && entry.method !== 8) throw new Error(`compressão ${entry.method} em ${entry.name}`);
+  await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+  if (!entry.csize) {
+    if (entry.usize) throw new Error(`entrada vazia: ${entry.name}`);
+    await fs.promises.writeFile(dest, Buffer.alloc(0));
+    return;
+  }
+  const head = Buffer.alloc(30);
+  await fh.read(head, 0, 30, entry.offset);
+  if (head.readUInt32LE(0) !== 0x04034b50) throw new Error(`entrada estragada: ${entry.name}`);
+  const start = entry.offset + 30 + head.readUInt16LE(26) + head.readUInt16LE(28);
+  let crc = 0;
+  let size = 0;
+  const check = new Transform({
+    transform(chunk, _enc, done) { crc = crc32(chunk, crc); size += chunk.length; onBytes(chunk.length); done(null, chunk); },
+  });
+  const steps = [fs.createReadStream(file, { start, end: start + entry.csize - 1, highWaterMark: 1 << 20 })];
+  if (entry.method === 8) steps.push(zlib.createInflateRaw());
+  await pipeline(...steps, check, fs.createWriteStream(dest));
+  if (size !== entry.usize || (crc >>> 0) !== entry.crc) throw new Error(`arquivo diferente do pacote: ${entry.name}`);
+}
+
+// O arquivo em disco é igual à entrada do pacote (tamanho e CRC)?
+async function sameAsEntry(file, entry) {
+  let st;
+  try { st = await fs.promises.stat(file); } catch { return false; }
+  if (st.size !== entry.usize) return false;
+  let crc = 0;
+  for await (const chunk of fs.createReadStream(file, { highWaterMark: 1 << 20 })) crc = crc32(chunk, crc);
+  return (crc >>> 0) === entry.crc;
+}
+
+// A versão instalada, direto do sq.version (sem carregar o Velopack).
+function installedVersion(layout) {
+  try {
+    const m = /<version>\s*([^<\s]+)\s*<\/version>/i.exec(fs.readFileSync(path.join(layout.current, 'sq.version'), 'utf8'));
+    return m ? m[1] : null;
+  } catch { return null; }
+}
+
+// A versão preparada e pronta para trocar, se for mais nova que a instalada.
+function readStaged(layout, installed = installedVersion(layout)) {
+  if (!layout) return null;
+  let ready = null;
+  try { ready = JSON.parse(fs.readFileSync(path.join(layout.root, STAGED, 'ready.json'), 'utf8')); } catch { return null; }
+  const version = ready && typeof ready.version === 'string' ? ready.version : null;
+  if (!version || !/^[0-9][0-9A-Za-z.+-]*$/.test(version) || !installed || !isNewer(version, installed)) return null;
+  const dir = path.join(layout.root, STAGED, version);
+  if (!fs.existsSync(path.join(dir, 'sq.version')) || !fs.existsSync(path.join(dir, EXE))) return null;
+  return { version, dir };
+}
+
+function stagedNote(layout, message) {
+  try {
+    fs.mkdirSync(path.join(layout.root, STAGED), { recursive: true });
+    fs.appendFileSync(path.join(layout.root, STAGED, 'swap.log'), `${new Date().toISOString()} app: ${message}\n`);
+  } catch {}
+}
+
+// Tira de wss-staged o que não serve mais: versões preparadas que não são a keep, as pastas
+// antigas das trocas e extrações pela metade (o swap.log fica).
+async function pruneStaged(layout, keep, rm = (p) => fs.promises.rm(p, { recursive: true, force: true })) {
+  const base = path.join(layout.root, STAGED);
+  let names = [];
+  try { names = await fs.promises.readdir(base); } catch { return; }
+  for (const name of names) {
+    if (name === 'swap.log') continue;
+    if (keep && (name === keep || name === 'ready.json')) continue;
+    try { await rm(path.join(base, name)); } catch {}
+  }
+}
+
+// Ao abrir: o que sobrou das trocas e das versões já aplicadas (pelo Velopack, inclusive).
+// Uma vez por abertura; a preparação espera terminar.
+const cleaning = new Map(); // raiz -> a limpeza desta abertura
+function cleanStaged(layout, { installed = installedVersion(layout), rm } = {}) {
+  if (!layout) return Promise.resolve();
+  if (!cleaning.has(layout.root)) {
+    const keep = readStaged(layout, installed);
+    cleaning.set(layout.root, pruneStaged(layout, keep && keep.version, rm));
+  }
+  return cleaning.get(layout.root);
+}
+
+// Prepara a versão baixada (o pacote inteiro em packages\). progress(0..1). Devolve
+// { version, dir }; joga erro se não der (aí aplica o Velopack).
+async function stageUpdate({ layout, version, packageFile, progress = () => {} }) {
+  if (!layout) throw new Error('fora da instalação do Velopack');
+  if (!/^[0-9][0-9A-Za-z.+-]*$/.test(version)) throw new Error(`versão estranha: ${version}`);
+  await cleanStaged(layout);
+  const base = path.join(layout.root, STAGED);
+  const dir = path.join(base, version);
+  const part = `${dir}.part`;
+  const entries = await zipEntries(packageFile);
+  const nuspec = entries.find((e) => e.name.endsWith('.nuspec'));
+  if (!nuspec) throw new Error('pacote sem o .nuspec');
+  if (entries.some((e) => /\.__symlink$/.test(e.name))) throw new Error('pacote com links');
+  const updaterIdx = entries.findIndex((e) => e.name.endsWith('Squirrel.exe'));
+  // O Velopack troca também o Update.exe e os atalhos da raiz: só prepara se o pacote trouxer
+  // os mesmos que já estão lá.
+  if (updaterIdx >= 0 && !(await sameAsEntry(path.join(layout.root, 'Update.exe'), entries[updaterIdx]))) throw new Error('outro Update.exe no pacote');
+  const files = [];
+  for (const [i, e] of entries.entries()) {
+    if (i === updaterIdx || !LIB_DIR.test(e.name) || /[\\/]$/.test(e.name)) continue;
+    const rel = e.name.replace(LIB_DIR, '').replace(/[\\/]+/g, path.sep);
+    if (!rel || rel.split(path.sep).some((seg) => seg === '..' || seg === '') || path.isAbsolute(rel)) throw new Error(`caminho estranho no pacote: ${e.name}`);
+    if (STUB.test(rel)) {
+      const stub = path.join(layout.root, path.basename(rel).replace(STUB, '.exe'));
+      if (!(await sameAsEntry(stub, e))) throw new Error(`outro ${path.basename(stub)} no pacote`);
+      continue;
+    }
+    files.push({ entry: e, rel });
+  }
+  if (!files.some((f) => f.rel.toLowerCase() === EXE.toLowerCase())) throw new Error(`pacote sem o ${EXE}`);
+  const total = files.reduce((n, f) => n + f.entry.usize, 0) || 1;
+  let done = 0;
+  let last = -1;
+  const onBytes = (n) => {
+    done += n;
+    const p = Math.floor((done / total) * 100);
+    if (p !== last) { last = p; progress(p / 100); }
+  };
+  await fs.promises.rm(part, { recursive: true, force: true });
+  await fs.promises.mkdir(part, { recursive: true });
+  const fh = await fs.promises.open(packageFile, 'r');
+  try {
+    await extractEntry(packageFile, fh, nuspec, path.join(part, 'sq.version'));
+    for (const f of files) await extractEntry(packageFile, fh, f.entry, path.join(part, f.rel), onBytes);
+  } catch (err) {
+    await fh.close().catch(() => {});
+    await fs.promises.rm(part, { recursive: true, force: true }).catch(() => {});
+    throw err;
+  }
+  await fh.close();
+  await fs.promises.rm(dir, { recursive: true, force: true });
+  await fs.promises.rename(part, dir);
+  await fs.promises.writeFile(path.join(base, 'ready.json'), JSON.stringify({ version, files: files.length + 1, at: Date.now() }));
+  await pruneStaged(layout, version); // uma preparada antes desta sai
+  stagedNote(layout, `versão ${version} preparada (${files.length} arquivos, ${Math.round(total / 1048576)} MB)`);
+  return { version, dir };
+}
+
+// Abre a troca: o install-splash.exe (copiado para a pasta temporária) espera este processo
+// fechar e troca as pastas; com exe, abre o app novo em seguida (e mostra a janela da
+// instalação só se demorar).
+function startSwap({ layout, staged, exe = null, pid = process.pid, show = showInstallWindow }) {
+  const args = ['--swap', pid, layout.root, staged.version];
+  if (exe) args.push(exe);
+  const ok = show(args);
+  stagedNote(layout, ok ? `trocando para a ${staged.version}${exe ? ' e abrindo' : ' ao fechar'}` : 'não abriu a troca');
+  return ok;
+}
+
+// Primeira coisa do app (antes de carregar o resto): com uma versão preparada, troca agora
+// e abre de novo. Só a primeira instância (com o app já aberto, a troca fica para quando ele
+// fechar). Devolve true quando o app tem que sair já.
+function swapAtStartup({ platform = process.platform, packaged, argv = process.argv, layout = platform === 'win32' ? velopackLayout() : null, lock, start = startSwap } = {}) {
+  if (platform !== 'win32' || !packaged || !layout || argv.includes('--self-test')) return false;
+  const staged = readStaged(layout);
+  if (!staged || !lock()) return false;
+  return start({ layout, staged, exe: layout.exe });
 }
 
 // --- Primeira coisa do app ------------------------------------------------------------
@@ -164,7 +423,7 @@ function selfTest({ version, layout = velopackLayout(), load = () => require('ve
 // --- Atualizador (Velopack instalado) --------------------------------------------------
 // Mesmo jeito do electron-updater (updates.js não muda): checkForUpdates, downloadUpdate,
 // quitAndInstall e os eventos update-available, download-progress, update-downloaded e error.
-function createVelopackUpdater({ app, feed = FEED, layout = velopackLayout(), load = () => require('velopack'), show = showInstallWindow }) {
+function createVelopackUpdater({ app, feed = FEED, layout = velopackLayout(), load = () => require('velopack'), show = showInstallWindow, stage = stageUpdate }) {
   const u = new EventEmitter();
   u.autoInstallOnAppQuit = true;
   let base = feed;
@@ -172,6 +431,7 @@ function createVelopackUpdater({ app, feed = FEED, layout = velopackLayout(), lo
   let downloader = null;
   let found = null; // UpdateInfo da última procura
   let ready = null; // VelopackAsset baixado
+  let staged = null; // { version, dir }: a versão baixada já extraída ao lado, pronta para trocar
   let applying = false;
 
   const source = (timeout) => {
@@ -198,14 +458,22 @@ function createVelopackUpdater({ app, feed = FEED, layout = velopackLayout(), lo
     if (!info) throw new Error('Nenhuma versão nova para baixar.');
     const version = info.TargetFullRelease.Version;
     try {
+      // O progresso: baixar vai até 80%; preparar (extrair ao lado), o resto.
       let last = -1;
-      await forDownload().downloadUpdateAsync(info, (percent) => {
-        const p = Math.floor(Number(percent) || 0);
+      const progress = (p) => {
         if (p === last) return;
         last = p;
         u.emit('download-progress', { percent: p });
-      });
+      };
+      await forDownload().downloadUpdateAsync(info, (percent) => progress(Math.floor((Number(percent) || 0) * 0.8)));
       ready = info.TargetFullRelease;
+      staged = null;
+      try {
+        staged = await stage({ layout, version, packageFile: path.join(layout.packages, ready.FileName), progress: (f) => progress(80 + Math.floor(f * 20)) });
+      } catch (err) {
+        stagedNote(layout, `não preparou a ${version}: ${err && err.message}`);
+      }
+      progress(100);
       u.emit('update-downloaded', { version });
     } catch (err) {
       u.emit('error', err);
@@ -213,9 +481,15 @@ function createVelopackUpdater({ app, feed = FEED, layout = velopackLayout(), lo
     }
   };
 
-  // Reiniciar: o Velopack espera o app fechar, troca a versão e abre de novo.
+  // Reiniciar: com a versão preparada, troca as pastas e abre de novo na hora; sem, o
+  // Velopack espera o app fechar, aplica e abre de novo.
   u.quitAndInstall = () => {
     if (!ready || applying) return;
+    if (staged && startSwap({ layout, staged, exe: layout.exe, show })) {
+      applying = true;
+      app.quit();
+      return;
+    }
     try {
       show(['--update', ready.Version, layout.root, dirSizeKb(layout.current)]);
       forDownload().waitExitThenApplyUpdate(ready, true, true);
@@ -227,9 +501,13 @@ function createVelopackUpdater({ app, feed = FEED, layout = velopackLayout(), lo
     app.quit();
   };
 
-  // Fechou o app com a versão nova baixada: aplica sem abrir.
+  // Fechou o app com a versão nova baixada: aplica sem abrir (preparada: só troca as pastas).
   app.on('will-quit', () => {
     if (applying || !ready || !u.autoInstallOnAppQuit) return;
+    if (staged && startSwap({ layout, staged, show })) {
+      applying = true;
+      return;
+    }
     try {
       fs.writeFileSync(path.join(layout.root, MARKER), JSON.stringify({ version: ready.Version, at: Date.now() }));
       forDownload().waitExitThenApplyUpdate(ready, true, false);
@@ -487,4 +765,5 @@ module.exports = {
   velopackLayout, nsisLayout, velopackRoot, migrationState, cleanMigration, selfTest, dirSizeKb,
   showInstallWindow, runVelopackHooks, applyAtStartup, migrateAtStartup, startMigration, launchPowerShell,
   createVelopackUpdater, createBridgeUpdater,
+  STAGED, crc32, zipEntries, stageUpdate, readStaged, installedVersion, cleanStaged, startSwap, swapAtStartup,
 };

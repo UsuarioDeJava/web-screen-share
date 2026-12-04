@@ -935,10 +935,10 @@ que o navegador não faz:
 - **Aviso de versão nova**: o app abre sem esperar atualização e procura logo depois, a
   cada 15 minutos e ao voltar pra ele. Na versão instalada (Setup), com **Atualizações
   automáticas** ligado (Configurações > Aplicativo, vem ligado), ele baixa sozinho em
-  segundo plano e o aviso no topo da sala aparece já pronto: **Reiniciar** fecha e abre o
-  app já atualizado, em segundos; se fechar o app, aplica ao fechar; se ficar para depois
-  (o app na bandeja, o PC desligado), entra na próxima abertura, em segundos, sem baixar
-  nada. Desde a 4.2, no
+  segundo plano e, como o Chrome, já deixa a versão nova instalada ao lado enquanto você
+  usa o app. O aviso no topo da sala aparece pronto: **Reiniciar** fecha e abre o app já
+  atualizado na hora; se fechar o app, a versão nova entra ao fechar; se ficar para depois
+  (o app na bandeja, o PC desligado), entra na próxima abertura, sem esperar. Desde a 4.2, no
   Windows, quem atualiza é o [Velopack](https://velopack.io): o app fica em
   `%LocalAppData%\WebScreenShare` e as versões seguintes baixam só o que mudou. As
   instalações anteriores passam para ele sozinhas, com os dados e os atalhos.

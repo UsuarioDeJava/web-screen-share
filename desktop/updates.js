@@ -6,8 +6,9 @@
 // - Portátil: só avisa, com o link para baixar a versão nova.
 // O app abre sem esperar: procura logo depois de abrir, a cada 15 minutos e ao voltar para
 // o app; se falhar (sem internet), tenta de novo em 1 minuto. A versão baixada em segundo
-// plano entra ao reiniciar, ao fechar o app ou, se ficar para depois, na próxima abertura
-// (velopack.js: só aplica, em segundos). Rodando do código-fonte, não procura nada.
+// plano já fica preparada (velopack.js) e entra ao reiniciar, ao fechar o app ou, se ficar
+// para depois, na próxima abertura, só trocando as pastas. Rodando do código-fonte, não
+// procura nada.
 const { app, net, shell, Notification } = require('electron');
 
 const RELEASES = 'https://github.com/UsuarioDeJava/web-screen-share/releases';
@@ -121,6 +122,7 @@ function createUpdates({ getWindow, send, icon, getAuto = () => false, loadUpdat
       if (background) {
         background = false;
         set({ state: 'ready', version });
+        if (process.env.WSS_UPDATE_RESTART_WHEN_READY) setTimeout(act, 1500); // testes: o Reiniciar do aviso
         return;
       }
       installNow(version, 1500);

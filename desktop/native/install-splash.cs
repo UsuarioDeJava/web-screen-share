@@ -6,11 +6,14 @@
 // clique. Quem abre: o instalador antigo (build/installer.nsh) e o app (velopack.js), na
 // passagem para o Velopack e ao aplicar uma atualização: com --update <versão> <raiz> <KB>
 // [<exe>], ela acompanha o Update.exe do Velopack daquela raiz e, se receber o exe, abre ele
-// quando o Update.exe terminar bem.
+// quando o Update.exe terminar bem. Com --swap, é ela que troca a versão preparada pelo app
+// (a classe Swap, abaixo), e a janela só aparece se a troca demorar.
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Threading;
+using Microsoft.Win32;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -26,6 +29,7 @@ static class InstallSplashProgram
     {
         try { SetProcessDPIAware(); } catch { }
         Application.EnableVisualStyles();
+        if (args.Length > 0 && args[0] == "--swap") return Swap.Run(args);
         if (args.Length > 0 && args[0] == "--update")
         {
             string root = args.Length > 2 ? args[2] : "";
@@ -64,6 +68,7 @@ sealed class InstallSplash : Form
     Process parent;
     string updater = ""; // --update: o Update.exe que ela procura e acompanha
     string openAfter = "";
+    Thread followed; // --swap: a troca, que roda ao lado
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
     readonly Bitmap face; // o ícone já arredondado, no tamanho certo (desenhado sem escala)
@@ -114,6 +119,12 @@ sealed class InstallSplash : Form
     {
         updater = updaterPath;
         openAfter = exe;
+        closeAt = -1;
+    }
+
+    public void FollowThread(Thread thread)
+    {
+        followed = thread;
         closeAt = -1;
     }
 
@@ -207,6 +218,7 @@ sealed class InstallSplash : Form
     void Tick()
     {
         double t = clock.Elapsed.TotalSeconds;
+        if (followed != null && closeAt < 0 && !followed.IsAlive) closeAt = t + 0.3; // trocou: o app já está abrindo
         if (parent == null && updater.Length > 0 && closeAt < 0 && !failed)
         {
             // O Update.exe aparece logo depois dela (o app fecha e ele começa); sem ele em
@@ -372,5 +384,195 @@ sealed class InstallSplash : Form
     {
         if (disposing) { timer.Dispose(); if (logo != null) logo.Dispose(); if (face != null) face.Dispose(); }
         base.Dispose(disposing);
+    }
+}
+
+// --swap <pid> <raiz> <versão> [<exe>]: troca a pasta current pela versão que o app deixou
+// extraída em <raiz>\wss-staged\<versão> enquanto rodava (velopack.js). Espera o app fechar,
+// renomeia as duas pastas, acerta a versão em Aplicativos instalados e, com o exe, abre o app
+// (o novo, ou o de antes se não deu). Normalmente leva menos de um segundo; com alguém
+// esperando e passando de 1,5 s, mostra a janela da instalação. Não deu: volta a pasta antiga
+// e, com alguém esperando, apaga o ready.json (o app abre e o Velopack aplica do jeito dele).
+// Fechando o app sem ninguém esperando, não força nada: a troca fica para a próxima abertura.
+static class Swap
+{
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle, uint ms);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool QueryFullProcessImageName(IntPtr handle, int flags, StringBuilder name, ref int size);
+    const uint Synchronize = 0x00100000, QueryLimited = 0x1000;
+    const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\WebScreenShare"; // o id do pacote no Velopack
+
+    static string log = "";
+    static string oldDir;
+
+    static void Note(string message)
+    {
+        try { File.AppendAllText(log, DateTime.Now.ToString("s") + " swap: " + message + Environment.NewLine); } catch { }
+    }
+
+    public static int Run(string[] args)
+    {
+        int pid = 0;
+        if (args.Length > 1) int.TryParse(args[1], out pid);
+        string root = args.Length > 2 ? args[2] : "";
+        string version = args.Length > 3 ? args[3] : "";
+        string exe = args.Length > 4 ? args[4] : "";
+        bool restart = exe.Length > 0;
+        log = Path.Combine(Path.Combine(root, "wss-staged"), "swap.log");
+        int result = 1;
+        var worker = new Thread(() =>
+        {
+            try { result = Locked(pid, root, version, restart); }
+            catch (Exception e) { Note("falhou: " + e.Message); }
+            if (restart)
+            {
+                try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) }); }
+                catch (Exception e) { Note("não abriu o app: " + e.Message); }
+            }
+        });
+        worker.Start();
+        if (restart && !worker.Join(1500))
+        {
+            var form = new InstallSplash(version, 0, "", 0);
+            form.FollowThread(worker);
+            Application.Run(form);
+        }
+        worker.Join();
+        if (oldDir != null)
+        {
+            try { Directory.Delete(oldDir, true); }
+            catch (Exception e) { Note("a pasta antiga ficou para depois: " + e.Message); }
+        }
+        return result;
+    }
+
+    // Uma troca por vez (o app fechando e outro abrindo logo em seguida).
+    static int Locked(int pid, string root, string version, bool restart)
+    {
+        using (var mutex = new Mutex(false, @"Local\WebScreenShareSwap"))
+        {
+            try { mutex.WaitOne(120000); } catch (AbandonedMutexException) { }
+            try { return Exchange(pid, root, version, restart); }
+            finally { try { mutex.ReleaseMutex(); } catch { } }
+        }
+    }
+
+    static int Exchange(int pid, string root, string version, bool restart)
+    {
+        var clock = Stopwatch.StartNew();
+        string current = Path.Combine(root, "current");
+        string staging = Path.Combine(root, "wss-staged");
+        string staged = Path.Combine(staging, version);
+        string ready = Path.Combine(staging, "ready.json");
+        WaitExit(pid, 60000);
+        if (!File.Exists(Path.Combine(staged, "sq.version")))
+        {
+            Note("a " + version + " não está preparada (já trocou?)");
+            return 2;
+        }
+        string old = Path.Combine(staging, "old-" + DateTime.Now.Ticks);
+        // Os processos do app (GPU, janelas) saem logo depois dele: tenta por uns segundos.
+        // Com alguém esperando, fecha o que ainda roda de dentro da current, como o Velopack.
+        Exception last = null;
+        bool moved = false, killed = false;
+        var wait = Stopwatch.StartNew();
+        while (wait.ElapsedMilliseconds < 10000)
+        {
+            try { Directory.Move(current, old); moved = true; break; }
+            catch (Exception e) { last = e; }
+            if (restart && !killed && wait.ElapsedMilliseconds > 2000) { KillUnder(current); killed = true; }
+            Thread.Sleep(150);
+        }
+        if (!moved)
+        {
+            Note("não deu para tirar a versão de antes: " + (last != null ? last.Message : "?"));
+            if (restart) TryDelete(ready);
+            return 3;
+        }
+        bool placed = false;
+        wait.Restart();
+        while (wait.ElapsedMilliseconds < 10000)
+        {
+            try { Directory.Move(staged, current); placed = true; break; }
+            catch (Exception e) { last = e; }
+            Thread.Sleep(150);
+        }
+        if (!placed)
+        {
+            Note("não deu para pôr a " + version + ": " + (last != null ? last.Message : "?"));
+            for (int i = 0; i < 100 && !Directory.Exists(current); i++)
+            {
+                try { Directory.Move(old, current); } catch { Thread.Sleep(150); }
+            }
+            TryDelete(ready);
+            return 4;
+        }
+        TryDelete(ready);
+        oldDir = old;
+        SetDisplayVersion(version);
+        Note("trocou para a " + version + " em " + clock.ElapsedMilliseconds + " ms");
+        return 0;
+    }
+
+    static void WaitExit(int pid, uint ms)
+    {
+        if (pid <= 0) return;
+        IntPtr handle = OpenProcess(Synchronize, false, pid);
+        if (handle == IntPtr.Zero) return; // já fechou
+        try { WaitForSingleObject(handle, ms); } finally { CloseHandle(handle); }
+    }
+
+    static string ImagePath(int pid)
+    {
+        IntPtr handle = OpenProcess(QueryLimited, false, pid);
+        if (handle == IntPtr.Zero) return null;
+        try
+        {
+            var name = new StringBuilder(1024);
+            int size = name.Capacity;
+            return QueryFullProcessImageName(handle, 0, name, ref size) ? name.ToString(0, size) : null;
+        }
+        finally { CloseHandle(handle); }
+    }
+
+    static void KillUnder(string dir)
+    {
+        string prefix = dir.TrimEnd('\\') + "\\";
+        int self = Process.GetCurrentProcess().Id;
+        foreach (var p in Process.GetProcesses())
+        {
+            try
+            {
+                if (p.Id == self) continue;
+                string image = ImagePath(p.Id);
+                if (image == null || !image.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                Note("fechando " + image + " (" + p.Id + ")");
+                p.Kill();
+                p.WaitForExit(3000);
+            }
+            catch { }
+        }
+    }
+
+    // Aplicativos instalados do Windows mostra a versão nova (o Velopack faz o mesmo ao aplicar).
+    static void SetDisplayVersion(string version)
+    {
+        try
+        {
+            using (var key = Registry.CurrentUser.OpenSubKey(UninstallKey, true))
+            {
+                if (key == null) return;
+                int dash = version.IndexOf('-');
+                key.SetValue("DisplayVersion", dash > 0 ? version.Substring(0, dash) : version);
+            }
+        }
+        catch (Exception e) { Note("versão em Aplicativos instalados: " + e.Message); }
+    }
+
+    static void TryDelete(string file)
+    {
+        try { File.Delete(file); } catch { }
     }
 }

@@ -17,6 +17,9 @@ const path = require('path');
 // para isso e saem.
 const velopack = require('./velopack');
 if (velopack.runVelopackHooks()) process.exit(0);
+// Versão nova já preparada enquanto o app rodava (e ele caiu ou o PC desligou antes de
+// trocar): troca as pastas e abre de novo, antes de carregar o resto.
+if (velopack.swapAtStartup({ packaged: app.isPackaged, lock: () => app.requestSingleInstanceLock() })) process.exit(0);
 const { createInput } = require('./input');
 const { createSystemCursor } = require('./system-cursor');
 const { createWindowAudio } = require('./window-audio');
@@ -2198,7 +2201,10 @@ if (!gotLock) {
     // Fechou (ou caiu) da última vez com o mouse escondido por um controle: devolve já.
     if (fs.existsSync(path.join(app.getPath('userData'), 'cursor-hidden'))) getSystemCursor();
     if (process.platform === 'win32') app.setAppUserModelId('com.webscreenshare.desktop');
-    if (process.platform === 'win32' && velopack.velopackLayout()) velopack.cleanMigration(app.getPath('userData'));
+    if (process.platform === 'win32' && velopack.velopackLayout()) {
+      velopack.cleanMigration(app.getPath('userData'));
+      setTimeout(() => velopack.cleanStaged(velopack.velopackLayout()).catch(() => {}), 5000); // sobras das trocas
+    }
     Menu.setApplicationMenu(null);
     roomSettings = createRoomSettings({ getContents: () => mainWindow?.webContents, isServer: isServerUrl });
     prepareChangelog();
