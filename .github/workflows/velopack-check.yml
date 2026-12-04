@@ -169,21 +169,19 @@ jobs:
           Running | Stop-Process -Force
           Start-Sleep -Seconds 2
 
-          # 2. Volta para a A (o Setup de novo, calado) e, com o app aberto, a B aparece no
-          # feed: baixa em segundo plano e aplica ao fechar, sem reabrir.
+          # 2. Volta para a A (o Setup de novo, calado) e, com o app aberto, a B baixa em
+          # segundo plano; o app segue na A até fechar, e aplica ao fechar, sem reabrir.
           $p = Start-Process -FilePath "$out\Web-Screen-Share-Setup-$v.exe" -ArgumentList '--silent' -PassThru -Wait
           if ($p.ExitCode -ne 0 -or (Version) -ne $v) { throw "não voltou para a A ($($p.ExitCode), $(Version))" }
           if (Running) { throw 'o Setup calado abriu o app' }
-          $live = Join-Path $env:RUNNER_TEMP 'feed-live'
-          New-Item -ItemType Directory -Force $live | Out-Null
-          Copy-Item "$out\feed-a\*" $live
-          $env:WSS_UPDATE_FEED = $live
+          $env:WSS_UPDATE_FEED = Join-Path $out 'feed-b'
           $env:WSS_UPDATE_QUIT_AFTER = '60000'
           Start-Process -FilePath $app -RedirectStandardOutput "$shots\app2-out.txt" -RedirectStandardError "$shots\app2-err.txt"
-          Start-Sleep -Seconds 6
+          $pending = Join-Path $root "packages\WebScreenShare-$vb-full.nupkg"
+          for ($i = 0; $i -lt 90 -and -not (Test-Path $pending); $i++) { Start-Sleep -Milliseconds 500 }
           Shot '2-aberto'
+          if (-not (Test-Path $pending)) { throw 'a B não baixou em segundo plano' }
           if ((Version) -ne $v) { throw 'atualizou antes da hora' }
-          Copy-Item "$out\feed-b\*" $live -Force
           for ($i = 0; $i -lt 90 -and (Running).Count -gt 0; $i++) { Start-Sleep -Seconds 1 }
           if (Running) { throw 'o app não fechou' }
           "fechou; esperando o Velopack aplicar"
