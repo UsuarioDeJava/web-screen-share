@@ -36,6 +36,7 @@
     reply: '<path d="m9 17-5-5 5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
     edit: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+    layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
     pip: '<path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2"/>',
     bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
     bellOff: '<path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/>',
@@ -772,6 +773,7 @@
       if (transportExperiments.snapshot().active.relaySelection && window.WssRelayProbe)
         stopRelayProbe = window.WssRelayProbe.start(socket);
       assetUploadHttp = res.assetUpload === 1;
+      scenesOn = res.scenes === 1 && Boolean(window.WssScene);
       // Permissões de controle não sobrevivem a uma queda (o servidor já cancelou): o
       // aviso do app some junto.
       if (window.wssDesktop && window.wssDesktop.controlState) window.wssDesktop.controlState({ on: false });
@@ -791,6 +793,7 @@
       applyRoom(res.room, res.rooms);
       indexProfiles();
       sendDesktopIdentity();
+      renderSceneTop();
       // Reconexão no meio de uma transmissão: continua transmitindo.
       if (localStream) {
         users.get(me.id).sharing = true;
@@ -867,8 +870,10 @@
     for (const id of [...voicePeers.keys()]) closeVoicePeer(id);
     for (const id of [...outgoing.keys()]) closeOutgoing(id);
     for (const id of [...streams.keys()]) removeStreamTile(id);
+    resetScenes();
     users.clear();
     renderAll();
+    renderSceneTop();
   }
 
   btnLeave.addEventListener('click', async () => {
@@ -964,6 +969,7 @@
     clearPeerCursors((key) => key.endsWith(`|${id}`));
     removeStreamTile(id, { ended: true });
     closeOutgoing(id);
+    if (liveScenes.delete(id) || sceneAccess.delete(id)) applyScenes();
     renderUsers();
   });
 
@@ -1019,6 +1025,9 @@
       closeOutgoing(id);
     }
     for (const u of snap.users) users.set(u.id, u);
+    liveScenes.clear();
+    sceneAccess = new Set();
+    window.WssSceneEditor?.close();
     const self = users.get(me.id);
     if (self && localStream) self.sharing = true;
     applyRoom(snap.room, snap.rooms);
@@ -1722,6 +1731,7 @@
   function renderSelfTile() {
     if (!localStream) {
       if (selfTile) {
+        selfTile.sceneView?.destroy();
         selfTile.tile.remove();
         selfTile = null;
         layoutGrid();
@@ -1753,6 +1763,7 @@
       enableMarkup(base, () => me && me.id);
       base.tile.hidden = selfHiddenNow();
       gridInner.prepend(base.tile);
+      applyScene(selfTile);
       layoutGrid();
       renderUptimes();
     }
@@ -3287,6 +3298,7 @@
     }
     streams.set(user.id, s);
     gridInner.append(s.tile);
+    applyScene(s);
     renderControlButton(s);
     renderAudio(s);
     if (s.watching) requestWatch(s);
@@ -3310,6 +3322,7 @@
     closeIncoming(s);
     stopStats(s);
     if (document.fullscreenElement === s.tile) exitFullscreen();
+    s.sceneView?.destroy();
     s.tile.remove();
     layoutGrid();
   }
@@ -3953,6 +3966,127 @@
     const vh = video.videoHeight || 9;
     const scale = Math.min(width / vw, height / vh);
     return { left: (width - vw * scale) / 2, top: (height - vh * scale) / 2, width: vw * scale, height: vh * scale };
+  }
+
+  // ---------- cenas da transmissão (estilo OBS) ----------
+  // A cena no ar de cada pessoa que transmite vem do servidor e fica por cima do vídeo dela
+  // (presa ao quadro, crescendo junto). Quem transmite e os moderadores dela editam pelo botão
+  // Cena (no topo e em cada transmissão).
+  const SceneModel = window.WssSceneModel;
+  const liveScenes = new Map(); // id de quem transmite -> { scene, layers }
+  let sceneAccess = new Set(); // quem da sala me pôs de moderador
+  let scenesOn = false; // o servidor tem cenas
+  const btnScene = $('btn-scene');
+  // De quem é a transmissão (a câmera do app fica sem cena: é outra imagem).
+  function sceneOwnerOf(target) {
+    if (target === selfTile) return me ? me.id : null;
+    const user = users.get(target.id);
+    if (!user) return null;
+    if (user.kind === 'obs') return user.source === 'camera' ? null : user.ownerId || null;
+    return user.id;
+  }
+  function applyScene(target) {
+    if (!target || !window.WssScene) return;
+    const owner = sceneOwnerOf(target);
+    const live = owner ? liveScenes.get(owner) : null;
+    if (!live || !live.layers.length) {
+      if (target.sceneView) target.sceneView.set([], null);
+    } else {
+      if (!target.sceneView) {
+        target.sceneView = window.WssScene.mount(target.media, target.video, {
+          since: () => users.get(owner)?.since || 0, offset: () => serverOffset,
+        });
+      }
+      target.sceneView.set(live.layers, live.scene);
+    }
+    renderSceneButton(target);
+  }
+  function applyScenes() {
+    for (const s of streams.values()) applyScene(s);
+    if (selfTile) applyScene(selfTile);
+    renderSceneTop();
+  }
+  const canEditScene = (owner) => Boolean(scenesOn && me && owner && (owner === me.id || sceneAccess.has(owner)));
+  // O botão Cena em cada transmissão que você pode editar.
+  function renderSceneButton(target) {
+    const owner = sceneOwnerOf(target);
+    const can = canEditScene(owner);
+    if (!target.sceneBtn && can) {
+      const tools = target.tile.querySelector('.tile-tools');
+      if (!tools) return;
+      target.sceneBtn = iconButton('layers', 'Editar a cena');
+      target.sceneBtn.addEventListener('click', () => openSceneEditor(sceneOwnerOf(target)));
+      tools.prepend(target.sceneBtn);
+    }
+    if (target.sceneBtn) target.sceneBtn.hidden = !can;
+  }
+  function renderSceneTop() {
+    btnScene.hidden = !scenesOn || !me || !window.WssSceneEditor;
+  }
+  function openSceneEditor(ownerId = null) {
+    if (!window.WssSceneEditor || !me) return;
+    const owner = ownerId && ownerId !== me.id ? ownerId : null;
+    const ownerKey = owner || me.id;
+    // O fundo do quadro: a transmissão dessa pessoa, se você está assistindo.
+    const target = [...streams.values()].find((s) => sceneOwnerOf(s) === ownerKey && s.video.srcObject)
+      || (!owner && selfTile && selfTile.video.srcObject ? selfTile : null);
+    window.WssSceneEditor.open({
+      socket, owner, offset: () => serverOffset,
+      since: () => users.get(ownerKey)?.since || 0,
+      video: () => (target ? target.video : null),
+      people: () => [...users.values()].filter((u) => u.kind !== 'obs' && !u.bot).map((u) => ({ id: u.id, name: u.name, self: u.id === me.id })),
+      upload: (file) => sendImageAsset('scene', file),
+      toast: (text) => showToast(text),
+    });
+  }
+  // O botão do topo: a sua cena; sendo moderador de alguém, escolhe de quem.
+  let sceneMenu = null;
+  function closeSceneMenu() {
+    if (!sceneMenu) return;
+    sceneMenu.remove();
+    sceneMenu = null;
+    document.removeEventListener('pointerdown', sceneMenuOutside, true);
+  }
+  const sceneMenuOutside = (e) => { if (sceneMenu && !sceneMenu.contains(e.target) && e.target !== btnScene && !btnScene.contains(e.target)) closeSceneMenu(); };
+  btnScene.addEventListener('click', () => {
+    if (sceneMenu) { closeSceneMenu(); return; }
+    const owners = [...sceneAccess].map((id) => users.get(id)).filter(Boolean);
+    if (!owners.length) { openSceneEditor(null); return; }
+    sceneMenu = el('div', 'scene-menu');
+    sceneMenu.setAttribute('role', 'menu');
+    const item = (label, id) => {
+      const b = el('button', 'scene-menu-item', label);
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.addEventListener('click', () => { closeSceneMenu(); openSceneEditor(id); });
+      sceneMenu.append(b);
+    };
+    item('Sua cena', null);
+    for (const u of owners) item(`Cena de ${u.name}`, u.id);
+    const r = btnScene.getBoundingClientRect();
+    sceneMenu.style.top = `${r.bottom + 6}px`;
+    sceneMenu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
+    document.body.append(sceneMenu);
+    sceneMenu.querySelector('button').focus();
+    sceneMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeSceneMenu(); btnScene.focus(); } });
+    document.addEventListener('pointerdown', sceneMenuOutside, true);
+  });
+  socket.on('scene:live', (msg) => {
+    if (!me || !msg || typeof msg.owner !== 'string' || !SceneModel) return;
+    const layers = Array.isArray(msg.layers) ? msg.layers.map(SceneModel.cleanLayer).filter(Boolean) : [];
+    if (layers.length) liveScenes.set(msg.owner, { scene: msg.scene || null, layers });
+    else liveScenes.delete(msg.owner);
+    applyScenes();
+  });
+  socket.on('scene:access', (msg) => {
+    sceneAccess = new Set(Array.isArray(msg && msg.owners) ? msg.owners.filter((id) => typeof id === 'string') : []);
+    applyScenes();
+  });
+  function resetScenes() {
+    liveScenes.clear();
+    sceneAccess = new Set();
+    closeSceneMenu();
+    window.WssSceneEditor?.close();
   }
 
   // Ponto da imagem (de 0 a 1) debaixo do ponteiro; null nas faixas pretas. Com clamp,

@@ -1,0 +1,224 @@
+// Desenha a cena de uma transmissão (scene-model.js) por cima do vídeo, como no OBS: as
+// camadas ficam presas ao quadro do vídeo (sem as faixas pretas) e crescem junto com ele.
+// Usado em cada transmissão da sala e no editor de cenas.
+//
+// WssScene.mount(host, video, { editing, since }) -> { set(layers, sceneId), nodeOf(id),
+//   frame(), layout(), destroy() }
+//   host: o elemento onde o vídeo está (a camada vai dentro dele); video: o <video> (o tamanho
+//   do quadro); editing: no editor (sem animação de entrada, camadas clicáveis); since(): quando
+//   a transmissão começou (o tempo ao vivo).
+(() => {
+  if (window.WssScene) return;
+  const M = window.WssSceneModel;
+  const FONT_STACKS = {
+    sans: 'system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+    display: '"Arial Black", "Segoe UI Black", "Helvetica Neue", Arial, sans-serif',
+    impact: 'Impact, Haettenschweiler, "Arial Narrow Bold", "Arial Black", sans-serif',
+    serif: 'Georgia, "Times New Roman", Times, serif',
+    round: '"Trebuchet MS", "Segoe UI", Verdana, sans-serif',
+    mono: '"Cascadia Code", Consolas, "SFMono-Regular", Menlo, "Courier New", monospace',
+    hand: '"Segoe Print", "Comic Sans MS", "Bradley Hand", "Chalkboard SE", cursive',
+  };
+  const rgba = (hex, a) => {
+    const n = parseInt(String(hex).slice(1), 16) || 0;
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${Math.max(0, Math.min(1, a))})`;
+  };
+  const TEXTY = new Set(['text', 'clock', 'timer']);
+
+  // O estilo de uma camada (o que vai no elemento e no miolo). k: px da tela por px de 1080.
+  function paint(node, inner, layer, frame) {
+    const { width: W, height: H } = frame;
+    node.style.left = `${layer.x * 100}%`;
+    node.style.top = `${layer.y * 100}%`;
+    node.style.transform = `translate(-50%, -50%) rotate(${layer.rot}deg)`;
+    node.style.opacity = String(layer.opacity);
+    inner.style.setProperty('--spd', String(1 / layer.speed));
+    inner.className = `scn-in scn-o-${layer.loop}`;
+    if (TEXTY.has(layer.type)) {
+      const marquee = layer.loop === 'marquee';
+      const w = layer.w > 0 ? layer.w : marquee ? 0.5 : 0;
+      node.style.width = w ? `${w * 100}%` : '';
+      node.style.height = '';
+      node.classList.toggle('scn-wrap', Boolean(w) && !marquee);
+      const s = inner.style;
+      s.setProperty('--fs', String(layer.size));
+      s.setProperty('--sw', String(layer.strokeW));
+      s.setProperty('--pad', String(layer.bgA > 0 ? layer.pad : 0));
+      s.setProperty('--rad', String(layer.radius));
+      s.setProperty('--ls', String(layer.spacing));
+      s.fontFamily = FONT_STACKS[layer.font] || FONT_STACKS.sans;
+      s.fontWeight = layer.font === 'display' || layer.font === 'impact' ? '900' : layer.bold ? '800' : '500';
+      s.fontStyle = layer.italic ? 'italic' : 'normal';
+      s.color = layer.color;
+      s.textAlign = layer.align;
+      s.lineHeight = String(layer.lineH);
+      s.webkitTextStrokeColor = layer.stroke;
+      s.textShadow = layer.shadow > 0 ? `0 calc(var(--k) * 3px) calc(var(--k) * 10px) ${rgba('#000000', layer.shadow * 0.85)}` : 'none';
+      s.background = layer.bgA > 0 ? rgba(layer.bg, layer.bgA) : 'transparent';
+      inner.classList.toggle('scn-stroke', layer.strokeW > 0);
+    } else if (layer.type === 'image') {
+      node.style.width = `${layer.w * 100}%`;
+      node.style.height = `${((layer.w * W) / layer.ar / (H || 1)) * 100}%`;
+      const img = inner.firstChild;
+      if (img.getAttribute('src') !== layer.src) img.src = layer.src;
+      const side = Math.min(layer.w * W, (layer.w * W) / layer.ar);
+      img.style.borderRadius = `${(layer.radius / 100) * side}px`;
+      img.style.transform = layer.flipX ? 'scaleX(-1)' : '';
+      img.style.filter = layer.shadow > 0 ? `drop-shadow(0 calc(var(--k) * 6px) calc(var(--k) * 14px) ${rgba('#000000', layer.shadow * 0.8)})` : '';
+    } else if (layer.type === 'shape') {
+      node.style.width = `${layer.w * 100}%`;
+      node.style.height = `${layer.h * 100}%`;
+      const box = inner.firstChild;
+      const a = layer.fillA;
+      box.style.background = layer.fill2 ? `linear-gradient(${layer.angle}deg, ${rgba(layer.fill, a)}, ${rgba(layer.fill2, a)})` : rgba(layer.fill, a);
+      box.style.border = layer.borderW > 0 ? `calc(var(--k) * ${layer.borderW}px) solid ${layer.border}` : 'none';
+      box.style.borderRadius = layer.shape === 'circle' ? '50%' : `calc(var(--k) * ${layer.radius}px)`;
+      box.style.boxShadow = layer.shadow > 0 ? `0 calc(var(--k) * 8px) calc(var(--k) * 24px) ${rgba('#000000', layer.shadow * 0.75)}` : 'none';
+    }
+  }
+
+  function build(layer) {
+    const node = document.createElement('div');
+    node.className = `scn-l scn-t-${layer.type}`;
+    node.dataset.id = layer.id;
+    const inner = document.createElement('div');
+    inner.className = 'scn-in';
+    if (TEXTY.has(layer.type)) {
+      const text = document.createElement('span');
+      text.className = 'scn-text';
+      inner.append(text);
+    } else if (layer.type === 'image') {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.draggable = false;
+      img.decoding = 'async';
+      inner.append(img);
+    } else {
+      inner.append(document.createElement('div'));
+      inner.firstChild.className = 'scn-shape';
+    }
+    node.append(inner);
+    return { node, inner, layer: null };
+  }
+
+  function mount(host, video, opts = {}) {
+    const editing = Boolean(opts.editing);
+    const since = typeof opts.since === 'function' ? opts.since : () => 0;
+    const root = document.createElement('div');
+    root.className = `scn${editing ? ' scn-edit' : ''}`;
+    root.setAttribute('aria-hidden', 'true');
+    const fxLayer = host.querySelector('.tile-fx');
+    if (fxLayer) host.insertBefore(root, fxLayer);
+    else host.append(root);
+    const items = new Map(); // id -> { node, inner, layer }
+    let sceneId = null;
+    let frame = { left: 0, top: 0, width: 0, height: 0 };
+
+    // O quadro do vídeo dentro do host (centralizado, com as faixas pretas de fora).
+    function layout() {
+      const w = host.clientWidth;
+      const h = host.clientHeight;
+      const vw = (video && video.videoWidth) || opts.aspectW || 16;
+      const vh = (video && video.videoHeight) || opts.aspectH || 9;
+      const k = Math.min(w / vw, h / vh) || 0;
+      frame = { left: (w - vw * k) / 2, top: (h - vh * k) / 2, width: vw * k, height: vh * k };
+      root.style.left = `${frame.left}px`;
+      root.style.top = `${frame.top}px`;
+      root.style.width = `${frame.width}px`;
+      root.style.height = `${frame.height}px`;
+      root.style.setProperty('--k', String(frame.height / 1080));
+      for (const item of items.values()) if (item.layer && item.layer.type === 'image') paint(item.node, item.inner, item.layer, frame);
+    }
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(layout) : null;
+    if (observer) observer.observe(host);
+    const onVideo = () => layout();
+    if (video) {
+      video.addEventListener('loadedmetadata', onVideo);
+      video.addEventListener('resize', onVideo);
+    }
+
+    // Relógio e cronômetro: o texto muda sozinho.
+    let ticker = null;
+    function tick() {
+      const now = Date.now() + (opts.offset ? opts.offset() : 0);
+      let any = false;
+      for (const item of items.values()) {
+        if (!item.layer || !M.ticks(item.layer)) continue;
+        any = true;
+        const text = M.liveText(item.layer, now, since());
+        const span = item.inner.firstChild;
+        if (span.textContent !== text) span.textContent = text;
+      }
+      if (!any && ticker) { clearInterval(ticker); ticker = null; }
+    }
+
+    function exit(item) {
+      if (editing) { item.node.remove(); return; }
+      item.node.classList.add('scn-x');
+      item.node.addEventListener('animationend', () => item.node.remove(), { once: true });
+      setTimeout(() => item.node.remove(), 600);
+    }
+
+    function set(layers, nextScene = null) {
+      if (!frame.width) layout();
+      const switching = nextScene !== sceneId;
+      sceneId = nextScene;
+      const want = new Map((layers || []).filter((l) => l.visible).map((l) => [l.id, l]));
+      for (const [id, item] of [...items]) {
+        if (!want.has(id) || (switching && !editing)) { items.delete(id); exit(item); }
+      }
+      let prev = null;
+      let ticking = false;
+      for (const layer of want.values()) {
+        let item = items.get(layer.id);
+        const fresh = !item;
+        if (fresh) {
+          item = build(layer);
+          items.set(layer.id, item);
+          if (!editing && layer.enter !== 'none') {
+            item.node.classList.add(`scn-e-${layer.enter}`);
+            item.node.addEventListener('animationend', (e) => { if (e.target === item.node) item.node.classList.remove(`scn-e-${layer.enter}`); }, { once: true });
+          }
+        }
+        if (fresh || JSON.stringify(item.layer) !== JSON.stringify(layer)) {
+          if (item.layer && item.layer.type !== layer.type) {
+            item.node.remove();
+            item = build(layer);
+            items.set(layer.id, item);
+          }
+          item.layer = layer;
+          paint(item.node, item.inner, layer, frame);
+          if (layer.type === 'text') {
+            const span = item.inner.firstChild;
+            if (span.textContent !== layer.text) span.textContent = layer.text;
+          }
+        }
+        if (M.ticks(layer)) ticking = true;
+        // A ordem: a última camada fica por cima.
+        const before = prev ? prev.nextSibling : root.firstChild;
+        if (item.node !== before) root.insertBefore(item.node, before);
+        prev = item.node;
+      }
+      if (ticking) {
+        tick();
+        if (!ticker) ticker = setInterval(tick, 500);
+      }
+    }
+
+    function destroy() {
+      if (observer) observer.disconnect();
+      if (video) {
+        video.removeEventListener('loadedmetadata', onVideo);
+        video.removeEventListener('resize', onVideo);
+      }
+      clearInterval(ticker);
+      root.remove();
+      items.clear();
+    }
+
+    layout();
+    return { root, set, layout, destroy, nodeOf: (id) => items.get(id)?.node || null, frame: () => frame, scene: () => sceneId };
+  }
+
+  window.WssScene = Object.freeze({ mount, FONT_STACKS });
+})();

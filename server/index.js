@@ -608,6 +608,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     obsPublishers.close();
     server.close();
     io.disconnectSockets(true);
+    scenes.flush();
     const saved = (await Promise.all([chatStore.close(), diagnostics.close()])).every(Boolean);
     process.exit(saved ? 0 : 1);
   });
@@ -781,6 +782,7 @@ function moveUser(socket, to, how = 'switch') {
   toRoom(to).emit('user:joined', publicUser(user));
   socket.join(roomKey(to));
   socket.emit('room:moved', { ...snapshotOf(to), how });
+  scenes.onMove(socket, user, from);
   if (obs) for (const stream of obs.list()) if (stream.ownerId === user.id) placeStream(stream);
   rooms.vacated(from);
   logEvent(`${user.name} foi para a sala ${room.name}`);
@@ -907,6 +909,18 @@ createAdmin({ guided,checkServices,router: adminRouter, password: process.env.AD
 const revokeControlFor = remoteControl.revokeFor;
 const assetUploads = require('./asset-uploads').createAssetUploads({ getOwner: socket => users.get(socket.id) });
 app.post('/asset-upload', assetUploads.http);
+// Cenas das transmissões (estilo OBS): cenas e moderadores de cada pessoa, salvos em arquivo.
+const scenes = require('./scenes').createScenes({
+  file: process.env.SCENES_FILE || path.join(DATA_DIR, 'scenes.json'),
+  assetsDir: path.join(DATA_DIR, 'scene-assets'),
+  io, users, roomKey, allow, logEvent,
+  imageInfo: (buf) => {
+    const type = avatarType(buf);
+    const size = type && imageSize(buf, type);
+    return size ? { ext: { 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'image/jpeg': 'jpg' }[type], width: size[0], height: size[1] } : null;
+  },
+});
+app.get('/scene-asset/:file', scenes.serveAsset);
 
 // chat:send: o texto, ou { text, replyTo } (replyTo: o id da mensagem respondida).
 function sendChat(socket, raw, ack) {
@@ -1166,6 +1180,7 @@ function removeUser(socket, revokePublication = true) {
   socket.leave(MEMBERS);
   socket.leave(CHAT_WATCHERS);
   toRoom(user.room).emit('user:left', { id: socket.id });
+  scenes.onLeave(user);
   // Caiu a conexão (revokePublication falso): a temporária espera um pouco a volta.
   rooms.vacated(user.room, { grace: !revokePublication });
   if (obs && user && user.account) obs.refreshOwners();
@@ -1254,7 +1269,8 @@ io.on('connection', (socket) => {
     if (obs && user.account) obs.refreshOwners(); // o OBS dela (endereço antigo) já no ar: fica dela
     roomsChanged();
     ack({ me: { ...publicUser(user), admin: Boolean(user.admin) }, users: everyoneIn(room).map(publicUser), chat: chatOf(room), now: Date.now(), version: VERSION,
-      settings: { ...publicSettings(), obs: obsOn() }, assetUpload: 1, obsPublication: obs ? 1 : 0, room: rooms.get(room), rooms: roomsSummary() });
+      settings: { ...publicSettings(), obs: obsOn() }, assetUpload: 1, obsPublication: obs ? 1 : 0, scenes: 1, room: rooms.get(room), rooms: roomsSummary() });
+    scenes.onEnter(socket, user);
   });
 
   // Trocar de sala (ou criar uma temporária e já ir pra ela).
@@ -1397,6 +1413,12 @@ io.on('connection', (socket) => {
   socket.on('fx:image', (msg, ack) => updateFxImage(msg, ack));
   socket.on('asset:permit', (kind, ack) => {
     if (typeof ack !== 'function') return;
+    // Imagem de cena: só com o editor de uma cena aberto.
+    if (kind === 'scene') {
+      if (!users.has(socket.id) || !scenes.editing(socket)) return ack({ error: 'Abra a cena para mandar imagens.' });
+      if (!allow(socket, 'scene-image', 20, 60000)) return ack({ error: 'Aguarde um instante para mandar outra imagem.' });
+      return ack(assetUploads.issue(socket, 'scene', (data) => scenes.storeAsset(data)));
+    }
     if (!users.has(socket.id) || !['avatar', 'cursor', 'ping', 'frame'].includes(kind)) return ack({ error: 'Upload inválido.' });
     if (!allow(socket, kind === 'avatar' ? 'avatar' : 'fx-image', kind === 'avatar' ? 6 : 12, 60000)) return ack({ error: 'Aguarde um instante para trocar a imagem de novo.' });
     ack(assetUploads.issue(socket, kind, data => {
@@ -1409,6 +1431,7 @@ io.on('connection', (socket) => {
   });
 
   chatEvents(socket);
+  scenes.attach(socket);
 
   // Uma transmissão no ar na sala de quem mandou.
   const isLive = (id) => {

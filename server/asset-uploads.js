@@ -8,7 +8,7 @@ function createAssetUploads({ getOwner, now = () => performance.now(), ttlMs = 6
   const valid = item => !item.cancelled && item.socket.connected && getOwner(item.socket) === item.owner;
   function issue(socket, kind, apply) {
     const owner = getOwner(socket), at = now();
-    if (!owner || !socket.connected || !['avatar', 'cursor', 'ping', 'frame'].includes(kind) || !Number.isFinite(at)) return { error: 'Entre na sala primeiro.' };
+    if (!owner || !socket.connected || !['avatar', 'cursor', 'ping', 'frame', 'scene'].includes(kind) || !Number.isFinite(at)) return { error: 'Entre na sala primeiro.' };
     for (const [key, item] of permits) if (!valid(item) || at < item.at || at >= item.until || item.socket === socket && item.kind === kind) permits.delete(key);
     if (permits.size >= maxPending) return { error: 'Muitos uploads pendentes. Tente novamente.' };
     cancel(socket, kind);
@@ -24,7 +24,7 @@ function createAssetUploads({ getOwner, now = () => performance.now(), ttlMs = 6
   function read(req, item) {
     return new Promise((resolve, reject) => {
       let storage = null, size = 0, done = false;
-      const maximum = item.kind === 'avatar' ? 5 * 1024 * 1024 : 2 * 1024 * 1024;
+      const maximum = item.kind === 'scene' ? 8 * 1024 * 1024 : item.kind === 'avatar' ? 5 * 1024 * 1024 : 2 * 1024 * 1024;
       const length = req.headers['content-length'];
       const capacity = length !== undefined && /^\d+$/.test(length) && Number(length) <= maximum ? Number(length) : maximum;
       const finish = (error, value) => {
