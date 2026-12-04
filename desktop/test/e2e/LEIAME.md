@@ -36,6 +36,7 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     node chat-test.js                               # só navegador
     node room-chat-test.js                          # só navegador
     DISPLAY=:99 sh with-wm.sh node mic-settings-test.js
+    node image-editor-test.js                       # só navegador
     DISPLAY=:99 sh with-wm.sh node picker-settings-test.js
     DISPLAY=:99 sh with-wm.sh node mobile-test.js
     DISPLAY=:99 sh with-wm.sh node camera-test.js
@@ -154,6 +155,9 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   (o popup) e no app (a janela dele, pela ponte com a sala), com os microfones de mentira do
   Chromium: a lista com os nomes, a escolha salva na sala, a voz entrando com ele e a volta ao
   padrão do sistema.
+- `image-editor-test.js` (só navegador): o editor da foto de perfil (arrastar, aproximar, a foto
+  enquadrada chegando na sala, cancelar sem enviar) e o do ponto do clique da setinha própria
+  (abre sozinho com um PNG, clicar e a seta do teclado marcam, a miniatura abre de novo, Centro).
 - No Windows de verdade, a atualização pelo Velopack é testada no CI (velopack-check.yml):
   instalar pelo Setup, atualizar pela janela de início e ao fechar, e a passagem do
   instalador antigo para o Velopack.
