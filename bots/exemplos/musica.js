@@ -91,23 +91,27 @@ async function next() {
 }
 
 const commands = {
-  async tocar(arg) {
-    if (!arg) return bot.say('Use: !tocar <link ou arquivo>');
+  // msg: a mensagem do comando (o bot reage nela ou responde a ela).
+  async tocar(arg, msg) {
+    if (!arg) return bot.reply(msg, 'Use: !tocar <link ou arquivo>');
     const info = await describe(arg);
-    if (current) { queue.push(info); return bot.say(`Na fila (${queue.length}): ${info.title}`); }
+    if (current) { queue.push(info); return bot.reply(msg, `Na fila (${queue.length}): ${info.title}`); }
     await play(info);
+    bot.react(msg, '▶️');
   },
-  async pular() {
+  async pular(_arg, msg) {
     if (!current) return;
     const f = current.ffmpeg;
     current.ffmpeg = null;
     if (f) f.kill('SIGKILL');
+    bot.react(msg, '⏭️');
     await next();
   },
-  async parar() { queue.length = 0; if (current) { const f = current.ffmpeg; current = null; if (f) f.kill('SIGKILL'); } await next(); },
-  fila() { bot.say(queue.length ? queue.map((q, i) => `${i + 1}. ${q.title}`).join(' · ') : 'A fila está vazia.'); },
-  pausar() {
+  async parar(_arg, msg) { queue.length = 0; if (current) { const f = current.ffmpeg; current = null; if (f) f.kill('SIGKILL'); } bot.react(msg, '⏹️'); await next(); },
+  fila(_arg, msg) { bot.reply(msg, queue.length ? queue.map((q, i) => `${i + 1}. ${q.title}`).join(' · ') : 'A fila está vazia.'); },
+  pausar(_arg, msg) {
     if (!current || current.pausedAt) return;
+    bot.react(msg, '⏸️');
     const f = current.ffmpeg;
     current.ffmpeg = null;
     f.kill('SIGKILL');
@@ -115,8 +119,9 @@ const commands = {
     current.pausedAt = Date.now();
     publishNowPlaying();
   },
-  continuar() {
+  continuar(_arg, msg) {
     if (!current || !current.pausedAt) return;
+    bot.react(msg, '▶️');
     current.ffmpeg = spawnFfmpeg(current.info, current.offset);
     current.startedAt = Date.now();
     current.pausedAt = 0;
@@ -124,10 +129,10 @@ const commands = {
   },
 };
 
-bot.on('chat', async ({ text }) => {
-  const m = /^!(\w+)\s*(.*)$/.exec(String(text || '').trim());
+bot.on('chat', async (msg) => {
+  const m = /^!(\w+)\s*(.*)$/.exec(String(msg.text || '').trim());
   if (!m || !commands[m[1]]) return;
-  try { await commands[m[1]](m[2].trim()); } catch (e) { bot.say(`Erro: ${e.message}`); }
+  try { await commands[m[1]](m[2].trim(), msg); } catch (e) { bot.reply(msg, `Erro: ${e.message}`); }
 });
 // Caiu e voltou: o kit refaz a voz, a transmissão e o "tocando agora" sozinho.
 bot.on('media', ({ kind, state, error }) => { if (state !== 'connected') console.log(`${kind}: ${state}${error ? ` (${error.message})` : ''}`); });

@@ -31,6 +31,9 @@
     video: '<path d="m16 13 5.22 3.48a.5.5 0 0 0 .78-.42V7.87a.5.5 0 0 0-.75-.43L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
     chevronDown: '<path d="m6 9 6 6 6-6"/>',
     smile: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>',
+    smilePlus: '<path d="M22 11v1a10 10 0 1 1-9-10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01M16 5h6M19 2v6"/>',
+    reply: '<path d="m9 17-5-5 5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
+    edit: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
     pip: '<path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2"/>',
     bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
@@ -4510,16 +4513,54 @@
   }
 
   const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const foldName = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const replyExcerpt = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 140);
 
-  function mentionsMe(text) {
-    return Boolean(me) && new RegExp(`@${escapeRegExp(me.name)}(?![\\p{L}\\p{N}_])`, 'iu').test(text);
+  // Reações à mão no chat (o servidor aceita qualquer emoji: os bots usam outros).
+  const CHAT_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎉', '💀', '🤔', '👀', '✅'];
+  const chatById = new Map(); // id -> mensagem (a mesma do histórico do celular)
+  const chatLine = (id) => chatList.querySelector(`.chat-msg[data-id="${Number(id)}"]`);
+
+  // Te citaram: @seu nick no texto ou uma resposta a uma mensagem sua.
+  function mentionsMe(msg) {
+    if (!me || !msg || msg.name === me.name) return false;
+    if (msg.replyTo && msg.replyTo.name === me.name) return true;
+    return new RegExp(`@${escapeRegExp(me.name)}(?![\\p{L}\\p{N}_])`, 'iu').test(msg.text || '');
   }
 
-  function linkify(node, text) {
+  // @nick de quem está (ou passou) na sala ou falou no chat aparece destacado no texto.
+  const seenNames = new Set();
+  function mentionPattern() {
+    for (const u of users.values()) if (u.kind !== 'obs') seenNames.add(u.name);
+    const names = new Set(seenNames);
+    for (const m of chatById.values()) {
+      names.add(m.name);
+      if (m.replyTo) names.add(m.replyTo.name);
+    }
+    if (!names.size) return null;
+    const list = [...names].sort((a, b) => b.length - a.length).map(escapeRegExp);
+    return new RegExp(`@(?:${list.join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
+  }
+
+  function appendMentions(node, text, pattern) {
+    let last = 0;
+    if (pattern) {
+      for (const match of text.matchAll(pattern)) {
+        if (match.index > last) node.append(text.slice(last, match.index));
+        const chip = el('span', 'chat-mention', match[0]);
+        if (me && match[0].slice(1).toLowerCase() === me.name.toLowerCase()) chip.classList.add('is-me');
+        node.append(chip);
+        last = match.index + match[0].length;
+      }
+    }
+    if (last < text.length) node.append(text.slice(last));
+  }
+
+  function linkify(node, text, pattern = null) {
     let last = 0;
     for (const match of text.matchAll(URL_PATTERN)) {
       const url = match[0].replace(/[.,;:!?)\]]+$/, ''); // pontuação colada no fim fica de fora
-      if (match.index > last) node.append(text.slice(last, match.index));
+      if (match.index > last) appendMentions(node, text.slice(last, match.index), pattern);
       const link = el('a', null, url);
       link.href = url;
       link.target = '_blank';
@@ -4527,7 +4568,7 @@
       node.append(link);
       last = match.index + url.length;
     }
-    if (last < text.length) node.append(text.slice(last));
+    if (last < text.length) appendMentions(node, text.slice(last), pattern);
   }
 
   const chatTime = (at) => new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -4536,20 +4577,72 @@
     chatList.scrollTop = chatList.scrollHeight;
   }
 
+  const chatAtBottom = () => chatList.scrollHeight - chatList.scrollTop - chatList.clientHeight < 80;
+
   function pushChatLine(li, { stick = false } = {}) {
-    const atBottom = chatList.scrollHeight - chatList.scrollTop - chatList.clientHeight < 80;
+    const atBottom = chatAtBottom();
     chatList.append(li);
     while (chatList.childElementCount > 200) chatList.firstElementChild.remove();
     chatEmpty.hidden = true;
     if (atBottom || stick) scrollChat();
   }
 
+  // Mudou o tamanho de uma mensagem (reação, edição): quem estava no fim continua no fim.
+  function keepChatBottom(change) {
+    const atBottom = chatAtBottom();
+    change();
+    if (atBottom) scrollChat();
+  }
+
+  // A pessoa (ou a mensagem) com a cor do nome.
+  const lookOf = (name) => [...users.values()].find((u) => u.name === name) || { name };
+
+  function replyQuote(reply) {
+    const quote = el('button', 'chat-reply');
+    quote.type = 'button';
+    quote.dataset.replyTo = String(reply.id);
+    const name = el('span', 'chat-reply-name', reply.name);
+    paintName(name, chatById.get(reply.id) || lookOf(reply.name), '75% 72%');
+    quote.append(name, el('span', 'chat-reply-text', reply.text));
+    return quote;
+  }
+
+  function renderChatBody(li, msg) {
+    const body = li.querySelector('.chat-text');
+    body.replaceChildren();
+    linkify(body, msg.text, mentionPattern());
+    if (msg.edited) body.append(el('span', 'chat-edited', 'editado'));
+    li.classList.toggle('mention', mentionsMe(msg));
+  }
+
+  function renderReactions(li, msg) {
+    li.querySelector('.chat-reactions')?.remove();
+    const list = msg.reactions || [];
+    if (!list.length) return;
+    const row = el('div', 'chat-reactions');
+    for (const r of list) {
+      const mine = Boolean(me) && r.names.includes(me.name);
+      const chip = el('button', 'chat-reaction');
+      chip.type = 'button';
+      chip.dataset.emoji = r.emoji;
+      chip.classList.toggle('mine', mine);
+      chip.setAttribute('aria-pressed', String(mine));
+      chip.setAttribute('aria-label', `${r.emoji} ${r.names.join(', ')}`);
+      chip.append(el('span', 'chat-reaction-emoji', r.emoji), el('span', 'chat-reaction-count', String(r.names.length)));
+      row.append(chip);
+    }
+    li.querySelector('.chat-text').after(row);
+  }
+
   function appendChatMessage(msg) {
+    chatById.set(msg.id, msg);
+    while (chatById.size > 400) chatById.delete(chatById.keys().next().value);
     const mine = Boolean(me) && msg.name === me.name;
-    const grouped = chatLast && chatLast.name === msg.name && msg.at - chatLast.at < 300000;
+    const grouped = !msg.replyTo && chatLast && chatLast.name === msg.name && msg.at - chatLast.at < 300000;
     const li = el('li', 'chat-msg');
+    li.dataset.id = String(msg.id);
     li.classList.toggle('grouped', Boolean(grouped));
-    li.classList.toggle('mention', !mine && mentionsMe(msg.text));
+    if (msg.replyTo) li.append(replyQuote(msg.replyTo));
     if (!grouped) {
       const meta = el('div', 'chat-meta');
       const name = el('span', 'chat-name', msg.name);
@@ -4558,11 +4651,12 @@
       if (msg.bot) meta.append(el('span', 'tag tag-bot', 'BOT'));
       meta.append(el('time', 'chat-time', chatTime(msg.at)));
       li.append(meta);
+    } else {
+      li.append(el('time', 'chat-side-time', chatTime(msg.at)));
     }
-    const body = el('div', 'chat-text');
-    body.title = chatTime(msg.at);
-    linkify(body, msg.text);
-    li.append(body);
+    li.append(el('div', 'chat-text'));
+    renderChatBody(li, msg);
+    renderReactions(li, msg);
     pushChatLine(li, { stick: mine });
     chatLast = { name: msg.name, at: msg.at };
     chatLastId = Math.max(chatLastId, msg.id);
@@ -4583,6 +4677,9 @@
   function loadChat(history) {
     mobileChat = history.slice(-200);
     chatList.replaceChildren();
+    chatById.clear();
+    closeChatPicker();
+    setCompose(null);
     chatLast = null;
     for (const msg of history) appendChatMessage(msg);
     chatEmpty.hidden = history.length > 0;
@@ -4605,9 +4702,32 @@
       chatUnread += 1;
       renderUnread();
     }
-    if (mentionsMe(msg.text)) sounds.play('mention');
+    if (mentionsMe(msg)) sounds.play('mention');
     else if (!chatVisible()) sounds.play('message');
     if (desktop && (!chatVisible() || !document.hasFocus())) desktop.attention();
+  });
+
+  socket.on('chat:edited', (edit) => {
+    const msg = me && edit && chatById.get(edit.id);
+    if (!msg || typeof edit.text !== 'string') return;
+    msg.text = edit.text;
+    msg.edited = edit.edited;
+    const excerpt = replyExcerpt(edit.text);
+    for (const m of chatById.values()) if (m.replyTo && m.replyTo.id === msg.id) m.replyTo.text = excerpt;
+    keepChatBottom(() => {
+      const li = chatLine(msg.id);
+      if (li) renderChatBody(li, msg);
+      for (const quote of chatList.querySelectorAll(`.chat-reply[data-reply-to="${msg.id}"] .chat-reply-text`)) quote.textContent = excerpt;
+    });
+  });
+
+  socket.on('chat:reaction', (reaction) => {
+    const msg = me && reaction && chatById.get(reaction.id);
+    if (!msg || !Array.isArray(reaction.reactions)) return;
+    if (reaction.reactions.length) msg.reactions = reaction.reactions;
+    else delete msg.reactions;
+    const li = chatLine(msg.id);
+    if (li) keepChatBottom(() => renderReactions(li, msg));
   });
 
   document.addEventListener('visibilitychange', () => {
@@ -4621,11 +4741,236 @@
     chatErrorTimer = setTimeout(() => { chatError.hidden = true; }, 4000);
   }
 
+  // ---------- responder, editar e reagir ----------
+
+  const chatCompose = $('chat-compose');
+  const chatComposeText = $('chat-compose-text');
+  let compose = null; // { mode: 'reply' | 'edit', msg }
+
+  function setCompose(next) {
+    const wasEdit = compose && compose.mode === 'edit';
+    compose = next && next.msg ? next : null;
+    chatCompose.hidden = !compose;
+    chatForm.classList.toggle('editing', Boolean(compose && compose.mode === 'edit'));
+    if (!compose) {
+      if (wasEdit) chatInput.value = '';
+      return;
+    }
+    if (compose.mode === 'reply') {
+      chatComposeText.replaceChildren('Respondendo a ', el('b', null, compose.msg.name));
+    } else {
+      chatComposeText.textContent = 'Editando mensagem';
+      chatInput.value = compose.msg.text;
+    }
+    chatInput.focus();
+    chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length);
+  }
+  $('btn-chat-compose-close').addEventListener('click', () => { setCompose(null); chatInput.focus(); });
+
+  function reactTo(id, emoji) {
+    socket.emit('chat:react', { id, emoji }, (res) => { if (res && res.error) showChatError(res.error); });
+  }
+
+  function jumpToMessage(id) {
+    const li = chatLine(id);
+    if (!li) return;
+    li.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    li.classList.remove('flash');
+    void li.offsetWidth;
+    li.classList.add('flash');
+  }
+
+  // As ações aparecem em cima da mensagem com o mouse (no celular, tocando nela).
+  const chatActions = el('div', 'chat-actions');
+  const btnMsgReact = iconButton('smilePlus', 'Reagir');
+  const btnMsgReply = iconButton('reply', 'Responder');
+  const btnMsgEdit = iconButton('edit', 'Editar');
+  chatActions.append(btnMsgReact, btnMsgReply, btnMsgEdit);
+  let actionsFor = null;
+
+  function showChatActions(li) {
+    const msg = li && chatById.get(Number(li.dataset.id));
+    if (!msg) return;
+    actionsFor = msg;
+    btnMsgEdit.hidden = !(me && msg.name === me.name);
+    li.append(chatActions);
+  }
+  function hideChatActions() {
+    if (!chatPicker.hidden) return;
+    chatActions.remove();
+    actionsFor = null;
+  }
+
+  chatList.addEventListener('pointerover', (e) => {
+    if (e.pointerType === 'touch') return;
+    const li = e.target.closest('.chat-msg');
+    if (li && chatActions.parentElement !== li) showChatActions(li);
+  });
+  chatList.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') hideChatActions(); });
+  chatList.addEventListener('click', (e) => {
+    const chip = e.target.closest('.chat-reaction');
+    if (chip) { reactTo(Number(chip.closest('.chat-msg').dataset.id), chip.dataset.emoji); return; }
+    const quote = e.target.closest('.chat-reply');
+    if (quote) { jumpToMessage(quote.dataset.replyTo); return; }
+    if (!(isTouch || e.pointerType === 'touch') || e.target.closest('a, button, .chat-actions')) return;
+    const li = e.target.closest('.chat-msg');
+    if (li && chatActions.parentElement === li) hideChatActions();
+    else showChatActions(li);
+  });
+  btnMsgReply.addEventListener('click', () => { if (actionsFor) setCompose({ mode: 'reply', msg: actionsFor }); hideChatActions(); });
+  btnMsgEdit.addEventListener('click', () => { if (actionsFor) setCompose({ mode: 'edit', msg: actionsFor }); hideChatActions(); });
+
+  const chatPicker = el('div', 'chat-picker');
+  chatPicker.hidden = true;
+  chatPicker.setAttribute('role', 'menu');
+  let pickerFor = null;
+  for (const emoji of CHAT_EMOJIS) {
+    const pick = el('button', 'chat-picker-emoji', emoji);
+    pick.type = 'button';
+    pick.setAttribute('role', 'menuitem');
+    pick.addEventListener('click', () => {
+      const msg = pickerFor;
+      closeChatPicker();
+      if (msg) reactTo(msg.id, emoji);
+    });
+    chatPicker.append(pick);
+  }
+  document.body.append(chatPicker);
+
+  function openChatPicker(anchor) {
+    if (!actionsFor) return;
+    pickerFor = actionsFor;
+    chatPicker.hidden = false;
+    const a = anchor.getBoundingClientRect();
+    const p = chatPicker.getBoundingClientRect();
+    const left = Math.min(window.innerWidth - p.width - 8, Math.max(8, a.right - p.width));
+    const above = a.top - p.height - 6;
+    chatPicker.style.left = `${Math.round(left)}px`;
+    chatPicker.style.top = `${Math.round(above >= 8 ? above : a.bottom + 6)}px`;
+    chatPicker.querySelector('button').focus({ preventScroll: true });
+  }
+  function closeChatPicker() {
+    if (chatPicker.hidden) return;
+    chatPicker.hidden = true;
+    pickerFor = null;
+    if (!chatList.matches(':hover')) hideChatActions();
+  }
+  btnMsgReact.addEventListener('click', () => (chatPicker.hidden ? openChatPicker(btnMsgReact) : closeChatPicker()));
+  document.addEventListener('pointerdown', (e) => {
+    if (!chatPicker.hidden && !chatPicker.contains(e.target) && !btnMsgReact.contains(e.target)) closeChatPicker();
+  }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !chatPicker.hidden) { e.stopPropagation(); closeChatPicker(); } }, true);
+  chatList.addEventListener('scroll', closeChatPicker, { passive: true });
+  window.addEventListener('resize', closeChatPicker);
+
+  // ---------- @ no campo do chat ----------
+
+  // Digitou @: a lista de quem está na sala; clicar (ou Enter/Tab) completa o nick.
+  function attachMentions(input, host) {
+    const list = el('ul', 'mention-list');
+    list.setAttribute('role', 'listbox');
+    list.hidden = true;
+    host.append(list);
+    let found = [];
+    let active = 0;
+    let range = null; // do @ até o cursor
+    let lastQuery = null;
+
+    function close() {
+      list.hidden = true;
+      found = [];
+      range = null;
+      lastQuery = null;
+    }
+    function people(query) {
+      const q = foldName(query);
+      return [...users.values()]
+        .filter((u) => u.kind !== 'obs' && !(me && u.id === me.id))
+        .filter((u) => {
+          const name = foldName(u.name);
+          return name.startsWith(q) || (!q.includes(' ') && name.split(/[\s._-]+/).some((w) => w.startsWith(q)));
+        })
+        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+        .slice(0, 8);
+    }
+    function render() {
+      list.replaceChildren(...found.map((u, i) => {
+        const item = el('li', 'mention-item');
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', String(i === active));
+        item.classList.toggle('active', i === active);
+        const name = el('span', 'mention-name', u.name);
+        paintName(name, u, '75% 72%');
+        item.append(avatar(u.name), name);
+        if (u.bot) item.append(el('span', 'tag tag-bot', 'BOT'));
+        item.addEventListener('pointerdown', (e) => e.preventDefault()); // o campo continua com o foco
+        item.addEventListener('click', () => pick(u));
+        return item;
+      }));
+      list.hidden = false;
+      list.children[active]?.scrollIntoView({ block: 'nearest' });
+    }
+    function update() {
+      const caret = input.selectionStart ?? input.value.length;
+      if (input.selectionEnd !== caret) return close();
+      const m = /(?:^|\s)@([^@\n]{0,24})$/u.exec(input.value.slice(0, caret));
+      if (!m) return close();
+      const next = people(m[1]);
+      if (!next.length) return close();
+      if (m[1] !== lastQuery) active = 0;
+      lastQuery = m[1];
+      found = next;
+      active = Math.min(active, found.length - 1);
+      range = [caret - m[1].length - 1, caret];
+      render();
+    }
+    function pick(user) {
+      if (!range) return;
+      const [from, to] = range;
+      const rest = input.value.slice(to).replace(/^ /, '');
+      input.value = `${input.value.slice(0, from)}@${user.name} ${rest}`;
+      const at = from + user.name.length + 2;
+      input.focus();
+      input.setSelectionRange(at, at);
+      close();
+    }
+    input.addEventListener('input', update);
+    input.addEventListener('click', update);
+    input.addEventListener('keyup', (e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) update(); });
+    input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) close(); }, 120));
+    input.addEventListener('keydown', (e) => {
+      if (list.hidden || !found.length || e.isComposing) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        active = (active + (e.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length;
+        render();
+      } else if (e.key === 'Enter' || e.key === 'Tab') pick(found[active]);
+      else if (e.key === 'Escape') close();
+      else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    });
+  }
+  attachMentions(chatInput, chatForm);
+
   function sendChat(input) {
     const text = input.value.trim();
-    if (!text || !me) return;
+    if (!me) return;
+    const mode = input === chatInput ? compose : null;
+    if (mode && mode.mode === 'edit') {
+      if (!text) return;
+      setCompose(null);
+      socket.emit('chat:edit', { id: mode.msg.id, text }, (res) => {
+        if (!res || !res.error) return;
+        if (!chatInput.value && !compose) { setCompose(mode); chatInput.value = text; }
+        showChatError(res.error);
+      });
+      return;
+    }
+    if (!text) return;
     input.value = '';
-    socket.emit('chat:send', text, (res) => {
+    const replyTo = mode && mode.mode === 'reply' ? mode.msg.id : null;
+    if (replyTo) setCompose(null);
+    socket.emit('chat:send', replyTo ? { text, replyTo } : text, (res) => {
       if (!res || !res.error) return;
       if (!input.value) input.value = text;
       showChatError(res.error);
@@ -4638,7 +4983,13 @@
     if (chatShown && !chatDocked && !chatEl.matches(':hover')) scheduleChatHide(CHAT_PEEK_MS); // mandou: volta a contar
   });
   chatInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') chatInput.blur();
+    if (e.key === 'Escape') {
+      if (compose) { e.stopPropagation(); setCompose(null); } else chatInput.blur();
+    } else if (e.key === 'ArrowUp' && !chatInput.value && !compose && me) {
+      // Seta pra cima com o campo vazio: edita a sua última mensagem.
+      const last = [...chatById.values()].reverse().find((m) => m.name === me.name);
+      if (last) { e.preventDefault(); setCompose({ mode: 'edit', msg: last }); }
+    }
   });
   btnChat.addEventListener('click', () => setChat(!chatOpen, { focus: true }));
   $('btn-chat-close').addEventListener('click', () => setChat(false));
@@ -4692,6 +5043,7 @@
   fsForm.hidden = true;
   fsForm.append(fsInput);
   fsChat.append(fsFeed, fsForm);
+  attachMentions(fsInput, fsForm);
 
   function fsChatLine(msg) {
     if (!fullscreenTile()) return;

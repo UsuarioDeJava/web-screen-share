@@ -7,8 +7,8 @@
 (() => {
   const desktop = window.wssDesktop;
   const bridge = desktop && desktop.mobile;
-  const FORWARD = new Set(['chat:message', 'chat:cleared', 'react', 'draw', 'draw:undo', 'draw:clear', 'draw:release', 'ping']);
-  const EMITS = new Set(['chat:send', 'react', 'draw', 'draw:release', 'ping']);
+  const FORWARD = new Set(['chat:message', 'chat:edited', 'chat:reaction', 'chat:cleared', 'react', 'draw', 'draw:undo', 'draw:clear', 'draw:release', 'ping']);
+  const EMITS = new Set(['chat:send', 'chat:edit', 'chat:react', 'react', 'draw', 'draw:release', 'ping']);
   const clients = new Map(); // id -> { address, device, camera (o celular sabe abrir a câmera), peers: Map(chave -> peer), watching: Set }
   let host = null;
   let stateTimer = null;

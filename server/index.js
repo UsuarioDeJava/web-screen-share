@@ -487,6 +487,40 @@ const chatOf = (room) => {
 // Id da mensagem: cresce sempre, inclusive depois de o servidor reiniciar (é a hora em
 // ms), pra quem estava na sala saber o que ainda não leu.
 let lastChatId = 0;
+// Quem escreveu cada mensagem (a conta, o bot ou o nick): só o autor edita. Fica só aqui
+// no servidor (e no arquivo), fora do que vai pra sala.
+const chatAuthors = new WeakMap();
+const authorOf = (user) => (user.account ? `a:${user.account}` : user.botId ? `b:${user.botId}` : `n:${user.name.toLowerCase()}`);
+const CHAT_REACTIONS_MAX = 20; // emojis diferentes por mensagem
+const findChat = (room, id) => (Number.isFinite(id) ? chatOf(room).find((m) => m.id === id) : null) || null;
+// O trecho da mensagem respondida que aparece em cima da resposta.
+const replyExcerpt = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 140);
+const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });
+// Reação: um emoji só (com tom de pele, bandeira, sequência com ZWJ...).
+function cleanEmoji(raw) {
+  if (typeof raw !== 'string' || raw.length > 32) return '';
+  const text = raw.trim();
+  if (!text || [...graphemes.segment(text)].length !== 1) return '';
+  if (!/^[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u200d\ufe0f\u20e3#*0-9\u{e0020}-\u{e007f}]+$/u.test(text)) return '';
+  return /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(text) ? text : '';
+}
+// O que vem do arquivo: resposta, reações e edição, só se estiverem certos.
+function cleanStoredExtras(m, message) {
+  const reply = m.replyTo;
+  if (reply && Number.isFinite(reply.id) && cleanName(reply.name)) {
+    message.replyTo = { id: reply.id, name: cleanName(reply.name), text: replyExcerpt(cleanChatText(reply.text)) };
+  }
+  if (Number.isFinite(m.edited)) message.edited = m.edited;
+  if (Array.isArray(m.reactions)) {
+    const reactions = [];
+    for (const r of m.reactions.slice(0, CHAT_REACTIONS_MAX)) {
+      const emoji = cleanEmoji(r && r.emoji);
+      const names = [...new Set((Array.isArray(r && r.names) ? r.names : []).map(cleanName).filter(Boolean))].slice(0, 200);
+      if (emoji && names.length && !reactions.some((x) => x.emoji === emoji)) reactions.push({ emoji, names });
+    }
+    if (reactions.length) message.reactions = reactions;
+  }
+}
 
 // Limite por pessoa: no máximo `max` eventos de um tipo a cada `windowMs`.
 function allow(socket, kind, max, windowMs) {
@@ -513,7 +547,7 @@ function cleanChatText(raw) {
 const CHAT_FILE = process.env.CHAT_FILE || null;
 const chatStore = require('./snapshot-store').createSnapshotStore({
   file: CHAT_FILE,
-  snapshot: () => ({ v: 2, rooms: Object.fromEntries(rooms.fixed().map((r) => [r.id, chats.get(r.id) || []]).filter(([, list]) => list.length)) }),
+  snapshot: () => ({ v: 2, rooms: Object.fromEntries(rooms.fixed().map((r) => [r.id, (chats.get(r.id) || []).map((m) => ({ ...m, author: chatAuthors.get(m) }))]).filter(([, list]) => list.length)) }),
   onError: err => console.log(`AVISO: não deu pra salvar o histórico do chat (${err.message}).`),
 });
 
@@ -530,7 +564,14 @@ function loadChatHistory() {
         const name = cleanName(m.name);
         const text = cleanChatText(m.text);
         if (!name || !text) continue;
-        chatOf(room).push({ id: m.id, name, text, at: m.at });
+        const message = { id: m.id, name, text, at: m.at };
+        for (const key of ['hue', 'color', 'bot']) if (m[key] !== undefined) message[key] = m[key];
+        if (!Number.isInteger(message.hue)) delete message.hue;
+        if (!/^#[0-9a-f]{6}$/i.test(message.color || '')) delete message.color;
+        if (message.bot !== true) delete message.bot;
+        cleanStoredExtras(m, message);
+        chatAuthors.set(message, typeof m.author === 'string' && m.author.length <= 80 ? m.author : `n:${name.toLowerCase()}`);
+        chatOf(room).push(message);
         lastChatId = Math.max(lastChatId, m.id);
       }
     }
@@ -862,11 +903,12 @@ const revokeControlFor = remoteControl.revokeFor;
 const assetUploads = require('./asset-uploads').createAssetUploads({ getOwner: socket => users.get(socket.id) });
 app.post('/asset-upload', assetUploads.http);
 
+// chat:send: o texto, ou { text, replyTo } (replyTo: o id da mensagem respondida).
 function sendChat(socket, raw, ack) {
   const reply = typeof ack === 'function' ? ack : () => {};
   const user = users.get(socket.id);
   if (!user) return reply({ error: 'Você não está na sala.' });
-  const text = cleanChatText(raw);
+  const text = cleanChatText(raw && typeof raw === 'object' ? raw.text : raw);
   if (!text) return reply({ error: 'Mensagem vazia.' });
   if (!allow(socket, 'chat', 5, 5000)) return reply({ error: 'Aguarde um instante para mandar mais mensagens.' });
   lastChatId = Math.max(lastChatId + 1, Date.now());
@@ -874,12 +916,75 @@ function sendChat(socket, raw, ack) {
   if (Number.isInteger(user.hue)) message.hue = user.hue; // a cor fica no histórico
   if (user.color) message.color = user.color;
   if (user.bot) message.bot = true;
+  const original = raw && typeof raw === 'object' ? findChat(user.room, raw.replyTo) : null;
+  if (original) message.replyTo = { id: original.id, name: original.name, text: replyExcerpt(original.text) };
+  chatAuthors.set(message, authorOf(user));
   const history = chatOf(user.room);
   if (chatLimit()) history.push(message);
   while (history.length > chatLimit()) history.shift();
-  if (!user.room.startsWith('t_')) chatStore.changed();
+  chatChanged(user.room);
   toRoom(user.room).emit('chat:message', message);
+  reply({ ok: true, id: message.id });
+}
+
+const chatChanged = (room) => { if (!room.startsWith('t_')) chatStore.changed(); };
+
+// Editar a própria mensagem: { id, text }. A sala recebe chat:edited { id, text, edited }.
+function editChat(socket, raw, ack) {
+  const reply = typeof ack === 'function' ? ack : () => {};
+  const user = users.get(socket.id);
+  if (!user) return reply({ error: 'Você não está na sala.' });
+  const message = findChat(user.room, raw && raw.id);
+  if (!message) return reply({ error: 'Essa mensagem não está mais no chat.' });
+  if (chatAuthors.get(message) !== authorOf(user)) return reply({ error: 'Você só pode editar as suas mensagens.' });
+  const text = cleanChatText(raw.text);
+  if (!text) return reply({ error: 'Mensagem vazia.' });
+  if (text === message.text) return reply({ ok: true });
+  if (!allow(socket, 'chat-edit', 5, 5000)) return reply({ error: 'Aguarde um instante para editar de novo.' });
+  message.text = text;
+  message.edited = Date.now();
+  for (const m of chatOf(user.room)) if (m.replyTo && m.replyTo.id === message.id) m.replyTo.text = replyExcerpt(text);
+  chatChanged(user.room);
+  toRoom(user.room).emit('chat:edited', { id: message.id, text, edited: message.edited });
   reply({ ok: true });
+}
+
+// Reagir: { id, emoji } liga ou desliga a sua reação ({ on } força um dos dois). A sala
+// recebe chat:reaction { id, emoji, name, on, reactions } (reactions: a lista inteira).
+function reactChat(socket, raw, ack) {
+  const reply = typeof ack === 'function' ? ack : () => {};
+  const user = users.get(socket.id);
+  if (!user) return reply({ error: 'Você não está na sala.' });
+  const emoji = cleanEmoji(raw && raw.emoji);
+  if (!emoji) return reply({ error: 'Use um emoji.' });
+  const message = findChat(user.room, raw.id);
+  if (!message) return reply({ error: 'Essa mensagem não está mais no chat.' });
+  const reactions = message.reactions || [];
+  let entry = reactions.find((r) => r.emoji === emoji);
+  const had = Boolean(entry && entry.names.includes(user.name));
+  const on = typeof raw.on === 'boolean' ? raw.on : !had;
+  if (on === had) return reply({ ok: true, on });
+  if (!allow(socket, 'chat-react', 15, 5000)) return reply({ error: 'Aguarde um instante para reagir de novo.' });
+  if (on && !entry) {
+    if (reactions.length >= CHAT_REACTIONS_MAX) return reply({ error: 'Essa mensagem já tem reações demais.' });
+    reactions.push(entry = { emoji, names: [] });
+  }
+  if (on) entry.names.push(user.name);
+  else {
+    entry.names = entry.names.filter((n) => n !== user.name);
+    if (!entry.names.length) reactions.splice(reactions.indexOf(entry), 1);
+  }
+  if (reactions.length) message.reactions = reactions;
+  else delete message.reactions;
+  chatChanged(user.room);
+  toRoom(user.room).emit('chat:reaction', { id: message.id, emoji, name: user.name, on, reactions: message.reactions || [] });
+  reply({ ok: true, on });
+}
+
+function chatEvents(socket) {
+  socket.on('chat:send', (raw, ack) => sendChat(socket, raw, ack));
+  socket.on('chat:edit', (raw, ack) => editChat(socket, raw, ack));
+  socket.on('chat:react', (raw, ack) => reactChat(socket, raw, ack));
 }
 
 // ---------- bots (BOTS.md) ----------
@@ -990,7 +1095,7 @@ function connectBot(socket) {
   roomsChanged();
   const everyone = everyoneIn(room).filter((u) => u.id !== socket.id);
   socket.emit('bot:ready', { id: socket.id, name: user.name, users: everyone.map(publicUser), now: Date.now(), boot: BOOT_ID, room: rooms.get(room) });
-  socket.on('chat:send', (raw, ack) => sendChat(socket, raw, ack));
+  chatEvents(socket);
   // Resposta: { ok: true, nowPlaying } (o que a sala mostra) ou { error }.
   socket.on('bot:now-playing', (info, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
@@ -1269,7 +1374,7 @@ io.on('connection', (socket) => {
     }));
   });
 
-  socket.on('chat:send', (raw, ack) => sendChat(socket, raw, ack));
+  chatEvents(socket);
 
   // Uma transmissão no ar na sala de quem mandou.
   const isLive = (id) => {

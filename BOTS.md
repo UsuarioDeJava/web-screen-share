@@ -1,6 +1,6 @@
 # Bots
 
-Um bot é um programa que entra na sala com um token: fala no chat, entra na voz com áudio,
+Um bot é um programa que entra na sala com um token: fala, responde e reage no chat, entra na voz com áudio,
 transmite vídeo e mostra o que está tocando (capa, nome, artista e o tempo) pra todo mundo.
 O exemplo pronto é um bot de música (`bots/exemplos/musica.js`). A referência completa
 está no [API.md](API.md).
@@ -28,7 +28,7 @@ Tailscale). `WSS_VISUALIZER=0` desliga o vídeo (só a voz). `WSS_MUSICAS` é a 
 arquivos (padrão: `./musicas`); fora dela o bot não abre nada.
 
 No chat da sala: `!tocar <link ou arquivo>`, `!pular`, `!parar`, `!fila`, `!pausar`,
-`!continuar`. Quem está na voz ouve a música (com o volume de cada um, como as pessoas), o
+`!continuar`. O bot reage ao comando (▶️, ⏭️, ⏸️...) ou responde a ele. Quem está na voz ouve a música (com o volume de cada um, como as pessoas), o
 visualizador aparece como uma transmissão e a barra de cima mostra a música atual (o
 lugar muda em Configurações > Aplicativo > Tocando agora).
 
@@ -38,8 +38,12 @@ lugar muda em Configurações > Aplicativo > Tocando agora).
 const { WssBot } = require('./wss-bot');
 const bot = new WssBot({ server: 'https://sua-sala:3000', token: process.env.WSS_BOT_TOKEN });
 await bot.connect();                         // entra na sala (etiqueta BOT na lista)
-bot.on('chat', ({ name, text }) => {});      // mensagens do chat
+bot.on('chat', (msg) => {});                 // mensagens do chat: { id, name, text, replyTo... }
 await bot.say('Oi!');
+await bot.reply(msg, 'Oi!');                 // responde à mensagem
+await bot.react(msg, '👍');                  // reage (de novo: tira a reação)
+await bot.edit(id, 'Oi, gente!');            // edita uma mensagem do bot (id vem do say/reply)
+bot.on('reaction', ({ id, emoji, name, on }) => {}); // reações no chat
 
 const voice = await bot.joinVoice();         // { port, payloadType: 111 }
 // mande RTP Opus 48 kHz pra 127.0.0.1:voice.port, ex.:

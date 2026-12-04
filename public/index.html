@@ -201,6 +201,12 @@
         </div>
         <ol id="chat-list" class="chat-list"></ol>
         <p id="chat-empty" class="chat-empty">Nenhuma mensagem ainda.</p>
+        <div id="chat-compose" class="chat-compose" hidden>
+          <span id="chat-compose-text" class="chat-compose-text"></span>
+          <button id="btn-chat-compose-close" class="icon-btn" type="button" title="Cancelar" aria-label="Cancelar">
+            <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></span>
+          </button>
+        </div>
         <form id="chat-form" class="chat-form" autocomplete="off">
           <input id="chat-input" maxlength="500" placeholder="Mensagem" aria-label="Mensagem" enterkeyhint="send" />
           <button class="icon-btn chat-send" type="submit" title="Enviar" aria-label="Enviar">
@@ -294,6 +300,7 @@
         <dt class="desktop-only" hidden><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd></dt><dd class="desktop-only" hidden>Desenhar na sua tela durante a transmissão</dd>
         <dt><kbd>C</kbd></dt><dd>Abrir ou fechar o chat</dd>
         <dt><kbd>Enter</kbd></dt><dd>Escrever no chat em tela cheia</dd>
+        <dt><kbd>↑</kbd></dt><dd>Editar a sua última mensagem no chat</dd>
         <dt><kbd>?</kbd></dt><dd>Lista de atalhos</dd>
       </dl>
     </form>

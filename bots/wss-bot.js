@@ -1,6 +1,7 @@
 // Kit de bot do Web Screen Share (Node 18+). Com o token criado na administração (/admin >
 // Bots), o bot:
-// - entra na sala (aparece na lista com a etiqueta BOT), lê e manda mensagens no chat;
+// - entra na sala (aparece na lista com a etiqueta BOT), lê e manda mensagens no chat,
+//   responde, edita as suas e reage com emoji;
 // - entra na voz com áudio (todo mundo que está na voz ouve, com o volume de cada um);
 // - transmite vídeo (ex.: um visualizador de áudio), como uma transmissão da sala;
 // - mostra o que está tocando (capa, nome, artista e o tempo) pra todo mundo.
@@ -122,6 +123,8 @@ class WssBot extends EventEmitter {
         if (this.listenerCount('error')) this.emit('error', err);
       });
       socket.on('chat:message', (msg) => { if (msg && msg.name !== (this.me && this.me.name)) this.emit('chat', msg); });
+      socket.on('chat:edited', (edit) => { if (edit) this.emit('chat-edited', edit); });
+      socket.on('chat:reaction', (reaction) => { if (reaction) this.emit('reaction', reaction); });
       socket.on('user:joined', (u) => { if (u && u.id) { this.users.set(u.id, u); this.emit('user-joined', u); } });
       socket.on('user:updated', (u) => { if (u && u.id && this.users.has(u.id)) { this.users.set(u.id, u); this.emit('user-updated', u); } });
       socket.on('user:left', ({ id } = {}) => {
@@ -158,12 +161,33 @@ class WssBot extends EventEmitter {
     return [...this.users.values()].filter((u) => u.voice && !u.bot);
   }
 
-  // Manda no chat. Resolve { ok: true } ou { error } (nunca rejeita).
-  say(text) {
+  // Manda no chat. { replyTo: id } responde a uma mensagem. Resolve { ok: true, id } ou
+  // { error } (nunca rejeita).
+  say(text, { replyTo } = {}) {
     if (!this.socket || !this.socket.connected) return Promise.resolve({ error: 'Sem conexão com a sala.' });
     const clean = String(text ?? '').trim().slice(0, CHAT_MAX);
     if (!clean) return Promise.resolve({ error: 'Mensagem vazia.' });
-    return this.ack('chat:send', clean);
+    return this.ack('chat:send', Number.isFinite(replyTo) ? { text: clean, replyTo } : clean);
+  }
+
+  // Responde à mensagem (a do evento 'chat' ou o id dela).
+  reply(message, text) {
+    return this.say(text, { replyTo: message && typeof message === 'object' ? message.id : message });
+  }
+
+  // Reage com um emoji. Sem on: liga ou desliga; on true/false força. Resolve { ok, on } ou { error }.
+  react(message, emoji, on) {
+    if (!this.socket || !this.socket.connected) return Promise.resolve({ error: 'Sem conexão com a sala.' });
+    const id = message && typeof message === 'object' ? message.id : message;
+    return this.ack('chat:react', typeof on === 'boolean' ? { id, emoji, on } : { id, emoji });
+  }
+
+  // Edita uma mensagem do próprio bot. Resolve { ok: true } ou { error }.
+  edit(message, text) {
+    if (!this.socket || !this.socket.connected) return Promise.resolve({ error: 'Sem conexão com a sala.' });
+    const clean = String(text ?? '').trim().slice(0, CHAT_MAX);
+    if (!clean) return Promise.resolve({ error: 'Mensagem vazia.' });
+    return this.ack('chat:edit', { id: message && typeof message === 'object' ? message.id : message, text: clean });
   }
 
   // O que está tocando: { title, artist, album, cover (https://... ou data:image/...),

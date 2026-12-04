@@ -5,6 +5,13 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.2.3 — 2026-12-04
+
+- **Chat:** reações nas mensagens, respostas e edição das suas mensagens.
+- Digitando **@** aparece a lista de quem está na sala; clique ou **Enter** completa o nick.
+- Respostas a você contam como menção, e o seu **@** aparece destacado.
+- Bots também reagem, respondem e editam as próprias mensagens.
+
 ## 4.2.2 — 2026-12-04
 
 - **Atualizações:** o app abre na hora, sem esperar a versão nova. Ela baixa em segundo plano e entra no **Reiniciar**, ao fechar o app ou na próxima abertura, em segundos.

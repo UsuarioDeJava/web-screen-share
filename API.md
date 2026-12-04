@@ -35,8 +35,9 @@ const { WssBot } = require('./wss-bot');
 
 const bot = new WssBot({ server: 'https://sala.exemplo.ts.net:3000', token: process.env.WSS_BOT_TOKEN });
 
-bot.on('chat', async ({ name, text }) => {
-  if (text === '!oi') await bot.say(`Oi, ${name}!`);
+bot.on('chat', async (msg) => {
+  if (msg.text === '!oi') await bot.reply(msg, `Oi, ${msg.name}!`);
+  if (msg.text === '!ping') await bot.react(msg, '🏓');
 });
 bot.on('removed', (reason) => process.exit(1)); // token trocado, apagado ou entrou de outro lugar
 
@@ -63,7 +64,10 @@ Sem `server` ou `token`: lança `WssBotError`.
 | Método | Retorno | Detalhes |
 |---|---|---|
 | `connect()` | `Promise<{ id, name }>` | Entra na sala. Rejeita com `WssBotError` (`status: 401`) se o token não vale. Chame uma vez só. |
-| `say(texto)` | `Promise<{ ok: true } \| { error }>` | Manda no chat. Nunca rejeita. |
+| `say(texto, { replyTo })` | `Promise<{ ok: true, id } \| { error }>` | Manda no chat. `replyTo`: o `id` da mensagem respondida. `id`: o da mensagem nova. Nunca rejeita. |
+| `reply(mensagem, texto)` | `Promise<{ ok: true, id } \| { error }>` | Responde à mensagem (a do evento `chat` ou o `id` dela). Nunca rejeita. |
+| `react(mensagem, emoji, on?)` | `Promise<{ ok: true, on } \| { error }>` | Reage com um emoji (qualquer um, com tom de pele e bandeiras). Sem `on`, liga ou desliga; `true`/`false` força. Nunca rejeita. |
+| `edit(mensagem, texto)` | `Promise<{ ok: true } \| { error }>` | Edita uma mensagem do próprio bot. Nunca rejeita. |
 | `nowPlaying(info \| null)` | `Promise<{ ok: true, nowPlaying } \| { error }>` | Mostra o que está tocando (veja [Tocando agora](#tocando-agora)). `null` tira. Nunca rejeita. |
 | `joinVoice()` | `Promise<{ port, payloadType: 111 }>` | Entra na voz. Chamar de novo com a voz ligada devolve a mesma porta. |
 | `leaveVoice()` | `Promise<void>` | Sai da voz. |
@@ -90,6 +94,8 @@ Sem `server` ou `token`: lança `WssBotError`.
 |---|---|---|
 | `ready` | `{ id, name }` | Entrou na sala (e a cada volta depois de cair). |
 | `chat` | `Mensagem` | Mensagem nova no chat (as do próprio bot não chegam). |
+| `chat-edited` | `{ id, text, edited }` | Alguém editou uma mensagem (inclui as do bot). |
+| `reaction` | `{ id, emoji, name, on, reactions }` | Alguém reagiu (`on: true`) ou tirou a reação (`on: false`). `reactions`: a lista inteira da mensagem. Inclui as do bot. |
 | `user-joined` | `Pessoa` | Alguém entrou (inclui transmissões do OBS e de bots). |
 | `user-updated` | `Pessoa` | Alguém mudou (entrou/saiu da voz, mutou, começou a transmitir...). |
 | `user-left` | `Pessoa` | Alguém saiu. |
@@ -204,7 +210,10 @@ A transmissão de um bot aparece como uma entrada à parte (`kind: 'obs'`, `bot:
 **Mensagem** (evento `chat`):
 
 ```js
-{ id: 1764348000123, name: 'Ana', text: '!tocar musica.mp3', at: 1764348000123, color: '#7a5cff', bot: true /* só se for bot */ }
+{ id: 1764348000123, name: 'Ana', text: '!tocar musica.mp3', at: 1764348000123, color: '#7a5cff', bot: true /* só se for bot */,
+  replyTo: { id, name, text },          // só se for resposta (text: um trecho da respondida)
+  edited: 1764348060000,                // só se foi editada
+  reactions: [{ emoji: '👍', names: ['Ana', 'Bruno'] }] } // só se tiver reações
 ```
 
 `text` vem limpo: sem caracteres de controle, até 500 caracteres. Compare comandos com
@@ -215,7 +224,9 @@ A transmissão de um bot aparece como uma entrada à parte (`kind: 'obs'`, `bot:
 | O quê | Limite | Erro |
 |---|---|---|
 | Mensagem no chat | 500 caracteres (o resto é cortado) | `Mensagem vazia.` |
-| Mensagens no chat | 5 a cada 5 s | `Calma aí: muitas mensagens seguidas.` |
+| Mensagens no chat | 5 a cada 5 s | `Aguarde um instante para mandar mais mensagens.` |
+| Reações | 15 a cada 5 s; até 20 emojis diferentes por mensagem | `Aguarde um instante para reagir de novo.` / `Essa mensagem já tem reações demais.` |
+| Edições | 5 a cada 5 s; só as mensagens do próprio bot, enquanto estão no histórico | `Você só pode editar as suas mensagens.` / `Essa mensagem não está mais no chat.` |
 | "Tocando agora" | 20 a cada 10 s | `Muitas atualizações seguidas: no máximo 20 a cada 10 s.` |
 | Nome do bot | 24 caracteres | (no painel) |
 | Bots no servidor | 20 | (no painel) |
@@ -237,7 +248,7 @@ A transmissão de um bot aparece como uma entrada à parte (`kind: 'obs'`, `bot:
 | O tempo do banner pula | `position` desatualizada | Mande `position` certa só ao mudar (pausar, continuar, pular). |
 | O bot aparece como "DJ (2)" | Já havia alguém com o mesmo nome | Renomeie o bot ou a pessoa. |
 | O bot cai sozinho e não volta (`removed`) | Gerou outro token, apagou, ou o mesmo token entrou em outro programa | Um programa por token. |
-| `Calma aí: muitas mensagens seguidas.` | Mais de 5 mensagens em 5 s | Junte as respostas numa mensagem (até 500 caracteres). |
+| `Aguarde um instante para mandar mais mensagens.` | Mais de 5 mensagens em 5 s | Junte as respostas numa mensagem (até 500 caracteres). |
 
 ## Protocolo (outras linguagens)
 
@@ -254,13 +265,17 @@ Conecte no endereço da sala com `auth: { bot: '<token>' }` (WebSocket). Token e
 | `bot:ready` | `{ id, name, users: Pessoa[], now, boot, room }`. `now`: hora do servidor (ms). `boot` muda quando o servidor reinicia: refaça a voz e a transmissão. `room`: `{ id, name }`, a sala do bot (escolhida na administração; sem escolha, a primeira). `users` e os eventos abaixo são só dessa sala. |
 | `room:moved` | `{ room, users: Pessoa[], chat, how }`: a administração mudou o bot de sala (ou apagou a dele). Troque a lista de pessoas por `users`. |
 | `chat:message` | `Mensagem` (inclui as do próprio bot) |
+| `chat:edited` | `{ id, text, edited }` |
+| `chat:reaction` | `{ id, emoji, name, on, reactions }` |
 | `user:joined` / `user:updated` | `Pessoa` |
 | `user:left` | `{ id }` |
 | `bot:removed` | `{ reason: 'token' \| 'deleted' \| 'replaced' }`, logo antes de o servidor desconectar |
 
 | Manda | Dados | Resposta (ack) |
 |---|---|---|
-| `chat:send` | o texto (string) | `{ ok: true }` ou `{ error }` |
+| `chat:send` | o texto (string) ou `{ text, replyTo }` | `{ ok: true, id }` ou `{ error }` |
+| `chat:edit` | `{ id, text }` | `{ ok: true }` ou `{ error }` |
+| `chat:react` | `{ id, emoji, on? }` | `{ ok: true, on }` ou `{ error }` |
 | `bot:now-playing` | o objeto do "tocando agora" ou `null` | `{ ok: true, nowPlaying }` ou `{ error }` |
 
 Desconectado com o motivo `io server disconnect` **sem** `bot:removed` antes: o servidor

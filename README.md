@@ -444,7 +444,7 @@ e `ROOM_ACCOUNT_KEYS` deixam de controlar a entrada.
 
 ### Bots
 
-Bots entram na sala com um token criado no painel (aba **Bots**): falam no chat, tocam na
+Bots entram na sala com um token criado no painel (aba **Bots**): falam, respondem e reagem no chat, tocam na
 voz, transmitem e mostram o que está tocando. Tem um bot de música pronto em `bots/`. Veja o
 [BOTS.md](BOTS.md) (guia) e o [API.md](API.md) (referência).
 
@@ -672,9 +672,12 @@ da GPU. O padrão permanece Completo.
    OBS) e a conexão com uma transmissão do OBS que estiver no ar. O botão **Copiar
    resultado** copia tudo pra mandar pra quem cuida do servidor.
 9. **Chat** (botão no topo, ou tecla **C**): abre do lado das transmissões (embaixo
-   delas no celular). Links viram clicáveis, mensagens com `@seu-nick` ficam
-   destacadas pra você, e quem entra, sai ou começa a transmitir aparece numa linha
-   cinza. Com o chat fechado, o botão e o título da aba mostram quantas mensagens
+   delas no celular). Links viram clicáveis, mensagens com `@seu-nick` ou respostas a
+   você ficam destacadas, e quem entra, sai ou começa a transmitir aparece numa linha
+   cinza. Passando o mouse numa mensagem (no celular, tocando nela) dá pra **reagir**,
+   **responder** e, nas suas, **editar** (a **seta pra cima** no campo vazio edita a
+   última). Digitando **@**, aparece a lista de quem está na sala: clique ou **Enter**
+   completa o nick. Com o chat fechado, o botão e o título da aba mostram quantas mensagens
    você não leu. Quem entra depois vê as últimas 100 mensagens; na imagem Docker
    elas ficam salvas em `chat.json`, na pasta de dados, e continuam lá depois de
    atualizar o app. Em tela cheia, as mensagens novas aparecem por cima do vídeo e o
