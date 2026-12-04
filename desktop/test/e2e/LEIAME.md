@@ -33,6 +33,7 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     DISPLAY=:99 sh with-wm.sh node watch-log-test.js
     DISPLAY=:99 sh with-wm.sh node window-audio-test.js
     node self-preview-test.js                       # só navegador
+    node chat-test.js                               # só navegador
     DISPLAY=:99 sh with-wm.sh node picker-settings-test.js
     DISPLAY=:99 sh with-wm.sh node mobile-test.js
     DISPLAY=:99 sh with-wm.sh node camera-test.js
@@ -138,6 +139,10 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   camada cobre só a janela (de mentira: WSS_FAKE_WINDOW_RECT_FILE) e vai junto quando ela
   muda de lugar e de tamanho, some com ela minimizada e volta; o monitor do OBS guardado com outro id (o Windows renumera as telas) é achado pelo nome e
   pelo lugar.
+- `chat-test.js` (só navegador): responder pela ação da mensagem, o @ com a lista da sala
+  (teclado e clique), a menção destacada pra quem foi citado, editar (pela ação, pela seta pra
+  cima e Esc cancelando), reagir pelo seletor e pela reação dos outros, a citação levando à
+  mensagem e, no celular, tocar na mensagem mostrando as ações.
 - No Windows de verdade, a atualização pelo Velopack é testada no CI (velopack-check.yml):
   instalar pelo Setup, atualizar pela janela de início e ao fechar, e a passagem do
   instalador antigo para o Velopack.
