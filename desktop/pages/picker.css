@@ -2,7 +2,7 @@
    (o mesmo dos diálogos dela) e o cartão no meio. */
 html, body { background: transparent; }
 body { overflow: hidden; }
-.backdrop { position: fixed; inset: 0; background: rgba(12, 14, 23, 0.62); animation: fade 0.15s ease-out; }
+.backdrop { position: fixed; inset: 0; background: rgb(var(--surface-rgb) / 0.62); animation: fade 0.15s ease-out; }
 .picker {
   position: fixed;
   top: 50%;
@@ -14,12 +14,12 @@ body { overflow: hidden; }
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
+  border-radius: calc(16px * var(--radius-scale));
   background:
-    radial-gradient(900px 480px at 15% -15%, rgba(122, 92, 255, 0.16), transparent 62%),
-    radial-gradient(700px 420px at 110% 115%, rgba(47, 194, 255, 0.1), transparent 60%),
+    radial-gradient(900px 480px at 15% -15%, rgb(var(--violet-rgb) / 0.16), transparent 62%),
+    radial-gradient(700px 420px at 110% 115%, rgb(var(--accent-2-rgb) / 0.1), transparent 60%),
     var(--bg);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 24px 70px rgb(var(--shade-rgb) / 0.6);
   animation: pop 0.18s ease-out;
 }
 @keyframes fade { from { opacity: 0; } }
@@ -46,7 +46,7 @@ h1 { margin: 0; font-size: 17px; }
   padding: 0 10px;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
-  background: rgba(11, 13, 21, 0.85);
+  background: rgb(var(--surface-rgb) / 0.85);
   color: var(--text);
   font-size: 12px;
   font-weight: 600;
@@ -54,7 +54,7 @@ h1 { margin: 0; font-size: 17px; }
   transition: opacity 0.15s;
 }
 .item:hover .mark, .mark:focus-visible { opacity: 1; }
-.mark:hover { border-color: rgba(47, 194, 255, 0.7); }
+.mark:hover { border-color: rgb(var(--accent-2-rgb) / 0.7); }
 .source {
   display: flex;
   flex-direction: column;
@@ -62,15 +62,15 @@ h1 { margin: 0; font-size: 17px; }
   padding: 8px;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgb(var(--ink-rgb) / 0.03);
   text-align: left;
   transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
-.source:hover { border-color: var(--border-strong); background: rgba(255, 255, 255, 0.06); }
+.source:hover { border-color: var(--border-strong); background: rgb(var(--ink-rgb) / 0.06); }
 .source.selected {
-  border-color: rgba(47, 194, 255, 0.7);
-  background: rgba(47, 194, 255, 0.08);
-  box-shadow: 0 0 0 1px rgba(47, 194, 255, 0.35), 0 0 24px -6px rgba(47, 194, 255, 0.6);
+  border-color: rgb(var(--accent-2-rgb) / 0.7);
+  background: rgb(var(--accent-2-rgb) / 0.08);
+  box-shadow: 0 0 0 1px rgb(var(--accent-2-rgb) / 0.35), 0 0 24px -6px rgb(var(--accent-2-rgb) / 0.6);
 }
 .thumb { aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; border-radius: 9px; background: #000; }
 .thumb img { width: 100%; height: 100%; object-fit: contain; }
@@ -86,12 +86,12 @@ h1 { margin: 0; font-size: 17px; }
 .check small { color: var(--faint); }
 .check-sub { margin-left: 24px; }
 .hint { margin: 0; color: var(--muted); font-size: 12px; }
-.hint.on { color: #8ff0bd; }
+.hint.on { color: var(--ok-text); }
 .actions { flex: none; display: flex; gap: 8px; }
 
 /* A engrenagem do perfil e da qualidade, no canto do título. */
-.icon-btn { display: grid; place-items: center; width: 34px; height: 34px; flex: none; padding: 0; border: 1px solid var(--border-strong); border-radius: 9px; background: rgba(255, 255, 255, 0.04); color: var(--muted); }
-.icon-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+.icon-btn { display: grid; place-items: center; width: 34px; height: 34px; flex: none; padding: 0; border: 1px solid var(--border-strong); border-radius: 9px; background: rgb(var(--ink-rgb) / 0.04); color: var(--muted); }
+.icon-btn:hover { color: var(--text); background: rgb(var(--ink-rgb) / 0.08); }
 .icon-btn:disabled { opacity: 0.5; cursor: default; }
 .icon-btn svg { width: 18px; height: 18px; }
 .icon-close { border-color: transparent; background: transparent; }
@@ -123,4 +123,4 @@ h1 { margin: 0; font-size: 17px; }
   color: inherit;
   font: inherit;
 }
-.virtual-row select option { background: #1b1d29; color: #eef0f8; }
+.virtual-row select option { background: var(--panel); color: var(--text); }

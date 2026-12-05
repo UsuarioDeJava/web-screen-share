@@ -1,0 +1,255 @@
+/**
+ * @name Aurora (exemplo)
+ * @author Web Screen Share
+ *
+ * Tema de exemplo com TUDO o que um tema pode mudar (THEMES.md). Importe em
+ * Configurações › Aplicativo › Tema para ver como fica, ou copie e mude o que quiser.
+ *
+ * 1. As variáveis do :root valem em todo lugar: sala, tela de entrada, administração,
+ *    editor de cenas, Configurações, popup do ping, editor de imagem e seletor de tela.
+ *    Cada uma tem o valor deste tema e, no comentário, o padrão.
+ * 2. Depois vêm os seletores estáveis (só a sala, a administração e o editor de cenas).
+ *    Os exemplos estão comentados: tire o comentário do que quiser usar.
+ *
+ * Fontes de fora entram por @import, sempre antes de tudo (a primeira linha do arquivo):
+ *   @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap");
+ */
+
+:root {
+  /* ---------- Esquema ---------- */
+  color-scheme: dark; /* light num tema claro: barras de rolagem, campos e seletores nativos acompanham */
+
+  /* ---------- Canais de cor: "R G B", usados como rgb(var(--x) / 0.5) ---------- */
+  --ink-rgb: 255 255 255;      /* realces sobre o fundo: hover, bordas, a grade fina. Padrão: 255 255 255 (num tema claro, escuro) */
+  --shade-rgb: 0 0 0;          /* sombras e campos afundados. Padrão: 0 0 0 */
+  --surface-rgb: 8 22 26;      /* vidro: barras sobre o vídeo, painéis, fundo dos diálogos. Padrão: 12 14 23 */
+  --accent-rgb: 45 212 191;    /* o destaque. Padrão: 91 108 255 */
+  --accent-2-rgb: 167 139 250; /* o segundo destaque (foco, seleção). Padrão: 47 194 255 */
+  --accent-3-rgb: 94 234 212;  /* o brilho dos botões principais (--glow neon). Padrão: 79 123 255 */
+  --violet-rgb: 139 92 246;    /* o começo do degradê suave e as luzes do fundo. Padrão: 122 92 255 */
+  --live-rgb: 255 59 92;       /* AO VIVO e erro. Padrão: 255 59 92 */
+  --ok-rgb: 52 217 135;        /* sucesso. Padrão: 52 217 135 */
+  --warn-rgb: 245 176 65;      /* aviso. Padrão: 245 176 65 */
+
+  /* ---------- Superfícies ---------- */
+  --bg: #061214;                          /* fundo da página. Padrão: #07080d */
+  --main: #08171a;                        /* fundo das janelas (Configurações, editores). Padrão: #0b0d15 */
+  --sidebar: rgb(9 24 28 / 0.86);         /* lista de pessoas e de salas. Padrão: rgb(13 15 24 / 0.86) */
+  --panel: #0f2428;                       /* cartões e diálogos. Padrão: #161927 */
+  --panel-hover: #153238;                 /* cartão com o mouse em cima. Padrão: #1f2335 */
+  --glass: rgb(var(--surface-rgb) / 0.8);         /* vidro (barras por cima do vídeo). Padrão: o mesmo */
+  --glass-strong: rgb(var(--surface-rgb) / 0.88); /* vidro mais fechado (menus, diálogos). Padrão: o mesmo */
+  --tile-bg: linear-gradient(180deg, rgb(16 38 43 / 0.95), rgb(9 24 28 / 0.95)); /* cada transmissão. Padrão: linear-gradient(180deg, rgb(24 27 42 / 0.95), rgb(15 17 27 / 0.95)) */
+  --video-bg: #000;                       /* atrás do vídeo (as faixas). Padrão: #000 */
+  --border: rgb(var(--ink-rgb) / 0.07);   /* bordas. Padrão: o mesmo */
+  --border-strong: rgb(var(--ink-rgb) / 0.14); /* bordas mais marcadas. Padrão: o mesmo */
+
+  /* ---------- Texto (contraste: --text 7:1, --muted e --faint 4.5:1 sobre --bg e --panel) ---------- */
+  --text: #e6fffb;       /* Padrão: #eef0f8 */
+  --text-soft: #c8ece6;  /* Padrão: #d6d9e4 */
+  --muted: #8fb5ae;      /* Padrão: #9ba1b6 */
+  --faint: #739d95;      /* Padrão: #7d849a */
+  --on-accent: #fff;     /* texto em cima do degradê dos botões (4.5:1 sobre --grad-1/2/3). Padrão: #fff */
+
+  /* ---------- Destaque e estados ---------- */
+  --accent: #2dd4bf;        /* Padrão: #5b6cff */
+  --accent-2: #a78bfa;      /* Padrão: #2fc2ff */
+  --accent-hover: #5eead4;  /* Padrão: #6f7dff */
+  --accent-text: #99f6e4;   /* texto em etiquetas tingidas de --accent. Padrão: #c0c7ff */
+  --accent-2-text: #ddd6fe; /* Padrão: #8fdcff */
+  --violet-text: #c4b5fd;   /* Padrão: #c9bbff */
+  --live: #ff3b5c;          /* Padrão: #ff3b5c */
+  --live-2: #ff6a3d;        /* o fim do degradê de perigo. Padrão: #ff6a3d */
+  --live-hover: #ff5a76;    /* Padrão: #ff5a76 */
+  --live-text: #ff8aa0;     /* Padrão: #ff8aa0 */
+  --ok: #34d987;            /* Padrão: #34d987 */
+  --ok-text: #8ff0bd;       /* Padrão: #8ff0bd */
+  --warn: #f5b041;          /* Padrão: #f5b041 */
+  --warn-text: #ffcf85;     /* Padrão: #ffcf85 */
+  --grad-1: #0f766e;        /* as três cores do degradê dos botões principais. Padrão: #6b48f0 */
+  --grad-2: #0e7490;        /* Padrão: #3d5ee0 */
+  --grad-3: #4338ca;        /* Padrão: #1a7fbf */
+  --grad: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 48%, var(--grad-3) 100%); /* botões principais. Padrão: o mesmo */
+  --grad-soft: linear-gradient(135deg, rgb(var(--violet-rgb) / 0.55), rgb(var(--accent-2-rgb) / 0.35) 60%, rgb(var(--ink-rgb) / 0.06)); /* bordas dos cartões em destaque. Padrão: o mesmo */
+  --grad-danger: linear-gradient(135deg, var(--live), var(--live-2)); /* botão de perigo. Padrão: o mesmo */
+  --glow: 0 0 24px -6px rgb(var(--accent-3-rgb) / 0.6); /* sombra dos botões principais. Padrão: 0 6px 16px -8px rgb(var(--shade-rgb) / 0.9) */
+
+  /* ---------- Forma e letra ---------- */
+  --radius-scale: 1.2;  /* multiplica todos os cantos: 0 quadrado, 1.5 mais redondo. Padrão: 1 */
+  --radius: calc(14px * var(--radius-scale)); /* cartões e transmissões. Padrão: o mesmo */
+  --blur: blur(18px) saturate(160%); /* desfoque dos painéis de vidro. Padrão: blur(16px) saturate(150%) */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif; /* toda a interface. Padrão: o mesmo */
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;        /* números e endereços. Padrão: o mesmo */
+
+  /* ---------- Fundo, papel de parede e a grade fina ---------- */
+  --app-bg:
+    radial-gradient(1100px 560px at 12% -12%, rgb(var(--accent-rgb) / 0.16), transparent 62%),
+    radial-gradient(900px 520px at 108% 112%, rgb(var(--violet-rgb) / 0.14), transparent 60%),
+    var(--bg); /* o fundo inteiro. Padrão: as duas luzes em violeta e azul sobre --bg */
+  --wallpaper: none;             /* uma imagem: url("https://exemplo.com/fundo.jpg") ou um degradê. Padrão: none */
+  --wallpaper-size: cover;       /* como background-size. Padrão: cover */
+  --wallpaper-position: center;  /* como background-position. Padrão: center */
+  --wallpaper-opacity: 1;        /* de 0 a 1. Padrão: 1 */
+  --wallpaper-blur: 0px;         /* desfoque da imagem. Padrão: 0px */
+  --wallpaper-dim: 0;            /* escurece a imagem, de 0 a 1 (texto legível por cima). Padrão: 0 */
+  --bg-pattern:
+    linear-gradient(rgb(var(--ink-rgb) / 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--ink-rgb) / 0.03) 1px, transparent 1px); /* o desenho atrás da entrada e das transmissões (none tira). Padrão: a grade com 0.035 */
+  --bg-pattern-size: 40px 40px;  /* cada quadradinho. Padrão: 44px 44px */
+}
+
+/* ======================================================================
+   Seletores estáveis (só sala, administração e editor de cenas).
+   Tire o comentário do que quiser usar.
+   ====================================================================== */
+
+/* ---------- Página ---------- */
+body {
+  /* font-size: 15px; */
+}
+::selection {
+  /* background: rgb(var(--accent-rgb) / 0.35); */
+}
+
+/* ---------- Tela de entrada ---------- */
+.login {
+  /* background: var(--app-bg); */
+}
+.login-card {
+  /* border-color: rgb(var(--accent-rgb) / 0.3); */
+}
+.login-logo {
+  /* border-radius: 50%; */
+}
+
+/* ---------- A sala ---------- */
+.app {
+  /* gap: 0; */
+}
+
+/* ---------- Lista de pessoas e de salas ---------- */
+.sidebar {
+  /* border-right: 1px solid rgb(var(--accent-rgb) / 0.2); */
+}
+.sidebar-head {
+  /* letter-spacing: 0.02em; */
+}
+.user-list {
+  /* gap: 2px; */
+}
+.user {
+  /* border-radius: calc(10px * var(--radius-scale)); */
+}
+.me {
+  /* background: rgb(var(--accent-rgb) / 0.08); */
+}
+.avatar {
+  /* box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / 0.4); */
+}
+.room {
+  /* font-weight: 600; */
+}
+
+/* ---------- Barra de cima ---------- */
+.topbar {
+  /* border-bottom: 1px solid rgb(var(--accent-rgb) / 0.25); */
+}
+
+/* ---------- Transmissões ---------- */
+.stage {
+  /* padding: 16px; */
+}
+.grid {
+  /* gap: 12px; */
+}
+.empty {
+  /* opacity: 0.8; */
+}
+.tile {
+  /* box-shadow: 0 0 0 1px rgb(var(--accent-rgb) / 0.25); */
+}
+.tile-media {
+  /* border-radius: calc(12px * var(--radius-scale)); */
+}
+.tile-bar {
+  /* backdrop-filter: none; */
+}
+.tile-tools {
+  /* gap: 6px; */
+}
+.live-badge {
+  /* letter-spacing: 0.08em; */
+}
+
+/* ---------- Chat ---------- */
+.chat {
+  /* border-left: 1px solid rgb(var(--accent-rgb) / 0.2); */
+}
+.chat-list {
+  /* gap: 6px; */
+}
+.chat-msg {
+  /* border-radius: calc(10px * var(--radius-scale)); */
+}
+.chat-form {
+  /* background: var(--glass); */
+}
+
+/* ---------- Tocando agora (na barra de cima, faixas, flutuando ou na lista da sala) ---------- */
+.now-playing {
+  /* border-color: rgb(var(--accent-2-rgb) / 0.4); */
+}
+.now-playing.np-top {}
+.now-playing.np-strip {}
+.now-playing.np-bottom {}
+.now-playing.np-float {}
+.now-playing.np-side {}
+
+/* ---------- Diálogos (perfil, OBS, atalhos) ---------- */
+.dialog {
+  /* backdrop-filter: blur(4px); */
+}
+.dialog-card {
+  /* border: 1px solid rgb(var(--accent-rgb) / 0.3); */
+}
+
+/* ---------- Botões ---------- */
+.btn {
+  /* font-weight: 700; */
+}
+.btn-primary {
+  /* text-transform: uppercase; letter-spacing: 0.04em; */
+}
+.btn-danger {
+  /* filter: saturate(1.2); */
+}
+.icon-btn {
+  /* border-radius: 50%; */
+}
+
+/* ---------- Editor de cenas (janela própria) ---------- */
+.sce {
+  /* font-size: 14px; */
+}
+.sce-win {}
+.sce-head {
+  /* background: var(--glass); */
+}
+.sce-left,
+.sce-right {
+  /* background: rgb(var(--shade-rgb) / 0.2); */
+}
+.sce-stagewrap {
+  /* background: var(--bg); */
+}
+.sce-stage {
+  /* box-shadow: 0 0 40px -10px rgb(var(--accent-rgb) / 0.5); */
+}
+
+/* ---------- Administração ---------- */
+.admin {
+  /* max-width: 1200px; */
+}
+.admin-card {
+  /* border-color: rgb(var(--accent-rgb) / 0.25); */
+}

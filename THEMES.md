@@ -6,6 +6,10 @@ clicar num tema troca na hora, e **Padrão** volta ao visual original. Cada tema
 fica salvo neste navegador ou app (até 24 temas de até 512 KB cada); importar de novo um
 tema com o mesmo nome troca pela versão nova.
 
+O [themes/example.css](themes/example.css) é um tema completo com **tudo** o que dá pra
+mudar: todas as variáveis (com o padrão de cada uma no comentário) e todos os seletores
+estáveis com um exemplo. Importe pra ver ou copie e mude.
+
 ## Onde o tema vale
 
 | Parte | O que vale |
@@ -94,9 +98,9 @@ Regras pra o tema ficar bom em tudo:
 
 ### Pedir um tema pra uma IA
 
-Mande este arquivo junto com um pedido assim:
+Mande este arquivo e o `themes/example.css` junto com um pedido assim:
 
-> Crie um tema para o Web Screen Share seguindo o THEMES.md em anexo. Quero: *(descreva:
+> Crie um tema para o Web Screen Share seguindo o THEMES.md e o example.css em anexo. Quero: *(descreva:
 > cores, claro ou escuro, papel de parede, cantos mais ou menos redondos...)*. Comece pelo
 > cabeçalho com `@name`, mude as variáveis no `:root`, respeite as regras de contraste e
 > responda só com o conteúdo do arquivo `.css`.
@@ -174,19 +178,18 @@ aviso no CHANGELOG:
 
 | Parte | Seletor |
 | --- | --- |
-| Tela de entrada | `.login`, `.login-card` |
+| Tela de entrada | `.login`, `.login-card`, `.login-logo` |
 | A sala inteira | `.app` |
-| Lista de pessoas | `.sidebar`, `.sidebar-head`, `.user-list`, `.user`, `.me` |
+| Lista de pessoas e de salas | `.sidebar`, `.sidebar-head`, `.user-list`, `.user`, `.me`, `.room` |
 | Barra de cima | `.topbar` |
 | Área das transmissões | `.stage`, `.grid`, `.empty` (ninguém transmitindo) |
 | Uma transmissão | `.tile`, `.tile-media`, `.tile-bar`, `.tile-tools`, `.live-badge` |
-| Chat | `.chat`, `.chat-list`, `.chat-form` |
+| Chat | `.chat`, `.chat-list`, `.chat-msg`, `.chat-form` |
 | Diálogos (perfil, OBS, atalhos) | `.dialog`, `.dialog-card` |
-| Botões e avatares | `.btn`, `.btn-primary`, `.icon-btn`, `.avatar` |
+| Botões e avatares | `.btn`, `.btn-primary`, `.btn-danger`, `.icon-btn`, `.avatar` |
 | Painel de administração | `.admin`, `.admin-card` |
 | Tocando agora | `.now-playing`, com `.np-top`, `.np-strip`, `.np-bottom`, `.np-float` ou `.np-side` |
 | Editor de cenas | `.sce` (`.sce-win` na janela própria), `.sce-head`, `.sce-left`, `.sce-right`, `.sce-stagewrap`, `.sce-stage` |
-| Popup do ping e editor de imagem | `.wfx-pp`, `.wie` |
 
 Não mexa em `.scn` e `.scn-*`: são as camadas da cena que quem transmite montou.
 

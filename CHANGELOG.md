@@ -5,6 +5,12 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.3.0 — 2026-12-05
+
+- **Temas:** importe um arquivo `.css` em **Configurações › Aplicativo › Tema** e troque na hora entre o Padrão e os seus temas: cores, papel de parede, cantos e letra.
+- A sala, o editor de cenas, as Configurações e o seletor de tela seguem o tema escolhido.
+- Para criar um tema, ou pedir um a uma IA, use o guia `THEMES.md` e o exemplo `themes/example.css`, com tudo o que dá para mudar.
+
 ## 4.2.8 — 2026-12-05
 
 - **Cenas:** o editor abre numa janela própria, com o quadro bem maior. Em volta do quadro há uma margem: dá para deixar camadas ali, fora do ar, e trazer de volta quando quiser.
