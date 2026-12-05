@@ -1365,10 +1365,11 @@
 
   // ---- tocando agora (bot de música): capa, nome, artista e o tempo. Onde fica é escolha
   // de cada um (Configurações > Aplicativo): na barra de cima (o padrão), numa faixa
-  // embaixo dela, numa faixa embaixo das transmissões, flutuando no canto delas ou escondido.
+  // embaixo dela, numa faixa embaixo das transmissões, flutuando no canto delas, num cartão
+  // no fim da lista da sala ou escondido.
   const nowPlayingEl = $('now-playing');
   let nowPlayingTimer = null;
-  const NP_PLACES = ['top', 'strip', 'bottom', 'float', 'off'];
+  const NP_PLACES = ['top', 'strip', 'bottom', 'float', 'side', 'off'];
   let nowPlayingPlace = (() => {
     try { const saved = localStorage.getItem('wss-now-playing-place'); return NP_PLACES.includes(saved) ? saved : 'top'; } catch { return 'top'; }
   })();
@@ -1392,8 +1393,9 @@
     if (place === 'top') document.querySelector('.topbar-title').insertBefore(nowPlayingEl, $('topbar-conn'));
     else if (place === 'float') document.querySelector('.stage').append(nowPlayingEl);
     else if (place === 'bottom') document.querySelector('.stage').append(nowPlayingEl); // só embaixo das transmissões (o chat fica inteiro)
+    else if (place === 'side') document.querySelector('.sidebar').insertBefore(nowPlayingEl, document.querySelector('.sidebar-foot')); // cartão no fim da lista, em cima da versão
     else document.querySelector('.stage').insertBefore(nowPlayingEl, $('grid')); // faixa: no alto das transmissões, embaixo dos avisos (o chat fica inteiro)
-    for (const p of ['top', 'strip', 'bottom', 'float']) nowPlayingEl.classList.toggle(`np-${p}`, place === p);
+    for (const p of ['top', 'strip', 'bottom', 'float', 'side']) nowPlayingEl.classList.toggle(`np-${p}`, place === p);
     document.querySelector('.topbar').classList.toggle('np-in-top', place === 'top');
     renderNowPlaying();
   }

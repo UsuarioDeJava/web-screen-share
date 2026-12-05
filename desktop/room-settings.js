@@ -262,7 +262,7 @@ function validateRoomAction(value) {
   // A foto, a setinha ou o ping de agora (para o editor de imagem).
   if (value.type === 'image-get' && ['photo', 'cursor', 'ping'].includes(value.which)) return { type: value.type, which: value.which };
   if (value.type === 'mic' && typeof value.deviceId === 'string' && value.deviceId.length <= 512) return { type: value.type, deviceId: value.deviceId };
-  if (value.type === 'now-playing-place' && ['top', 'strip', 'bottom', 'float', 'off'].includes(value.place)) return { type: value.type, place: value.place };
+  if (value.type === 'now-playing-place' && ['top', 'strip', 'bottom', 'float', 'side', 'off'].includes(value.place)) return { type: value.type, place: value.place };
   if (value.type === 'experiment' && typeof value.key === 'string' && Object.hasOwn(require('./shared/experiments').DEFAULTS, value.key) && typeof value.enabled === 'boolean') return { type: value.type, key: value.key, enabled: value.enabled };
   if (value.type === 'obs-display' && typeof value.value === 'string' && (value.value === 'off' || /^-?\d{1,20}$/.test(value.value))) return { type: value.type, value: value.value };
   if (value.type === 'control' && typeof value.name === 'string' && value.name.length > 0 && value.name.length <= 80 && typeof value.grant === 'boolean') return { type: value.type, name: value.name, grant: value.grant, ...(value.devices ? { devices: require('./shared/gamepad').permissions(value.devices) } : {}) };

@@ -745,9 +745,9 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .chat-meta .tag-bot { padding: 0 5px; border-radius: 4px; font-size: 9.5px; line-height: 14px; }
 
 /* Tocando agora (bot de música): a capa de fundo, desfocada; o tempo na barrinha de baixo.
-   Quatro lugares (Configurações > Aplicativo): np-top (na barra de cima, compacto), np-strip
-   (faixa embaixo da barra, só em cima das transmissões), np-bottom (faixa embaixo das transmissões, sem passar embaixo do chat) e np-float (cartão
-   no canto das transmissões). */
+   Cinco lugares (Configurações > Aplicativo): np-top (na barra de cima, compacto), np-strip
+   (faixa embaixo da barra, só em cima das transmissões), np-bottom (faixa embaixo das transmissões, sem passar embaixo do chat), np-float (cartão
+   no canto das transmissões) e np-side (cartão no fim da lista da sala, com a capa grande). */
 .now-playing {
   position: relative;
   isolation: isolate;
@@ -835,6 +835,21 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) { .now-playing.np-float { transition: none; } }
 @container (max-width: 250px) { .np-time, .np-float .np-pin { display: none; } }
 @container (max-width: 130px) { .np-text, .np-bar { display: none; } }
+/* Na lista da sala: um cartão com a capa grande, o nome e o artista, as ondas e o tempo. */
+.now-playing.np-side {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto;
+  gap: 0 8px;
+  margin: 8px 12px 4px;
+  padding: 12px 12px 8px;
+  border-radius: calc(14px * var(--radius-scale));
+  box-shadow: 0 12px 28px -14px rgb(0 0 0 / 0.8);
+}
+.np-side .np-cover { grid-row: 1; grid-column: 1 / -1; justify-self: center; width: min(100%, 30vh); height: auto; aspect-ratio: 1; margin-bottom: 12px; border-radius: calc(10px * var(--radius-scale)); font-size: 44px; box-shadow: 0 10px 24px -8px rgb(0 0 0 / 0.7); }
+.np-side .np-text { grid-row: 2; grid-column: 1 / -1; }
+.np-side .np-text b { font-size: 14.5px; }
+.now-playing.np-side .np-time { display: block; grid-row: 3; grid-column: 2; align-self: center; font-size: 11.5px; }
+.np-side .np-bar { grid-row: 3; grid-column: 1; height: 26px; margin: 2px -4px 0 -6px; }
 .now-playing[hidden] { display: none; }
 /* A capa inteira esticada e bem desfocada: vira um degradê com as cores do álbum. */
 .np-bg { position: absolute; inset: -40px; z-index: -1; background: var(--np-cover) center / 100% 100% no-repeat; filter: blur(30px) saturate(1.5) brightness(0.5); }
