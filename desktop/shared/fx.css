@@ -350,7 +350,7 @@
 
 /* ---------- editor (perfil e Configurações) ---------- */
 
-.wfx-ed { display: grid; gap: 14px; }
+.wfx-ed { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 /* A prévia gruda no topo enquanto você rola pelas opções: dá pra ver na hora como fica. */
 .wfx-ed-preview {
   position: sticky;
@@ -393,211 +393,129 @@
   text-transform: uppercase;
 }
 
-.wfx-ed-sections { display: grid; gap: 12px; }
-.wfx-ed-row { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 10px; align-items: start; }
-.wfx-ed-row[hidden] { display: none; }
-.wfx-ed-label { padding-top: 7px; color: var(--muted, #9ba1b6); font: 600 12px/1.3 system-ui, sans-serif; }
-.wfx-ed-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.wfx-ed-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.12);
-  border-radius: 9px;
-  background: rgb(var(--ink-rgb, 255 255 255) / 0.04);
-  color: var(--text-soft, #dfe3f0);
-  font: 600 12px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background 0.12s, border-color 0.12s;
-}
-.wfx-ed-chip:hover { border-color: rgb(var(--ink-rgb, 255 255 255) / 0.28); background: rgb(var(--ink-rgb, 255 255 255) / 0.08); }
-.wfx-ed-chip.active { border-color: var(--accent-2, #2fc2ff); background: rgb(var(--accent-2-rgb, 47 194 255) / 0.16); color: var(--text, #fff); box-shadow: 0 0 0 1px rgb(var(--accent-2-rgb, 47 194 255) / 0.4); }
-.wfx-ed-pack { height: 30px; border-radius: 999px; }
-.wfx-ed-icon { width: 18px; height: 18px; display: inline-grid; place-items: center; color: var(--c); }
-.wfx-ed-icon svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 1px rgb(var(--shade-rgb, 0 0 0) / 0.5)); }
-.wfx-ed-trail { font: 13px/1 system-ui, sans-serif; }
-.wfx-ed-trail-rainbow::before, .wfx-ed-trail-bubbles::before, .wfx-ed-trail-fire::before, .wfx-ed-trail-smoke::before, .wfx-ed-trail-pixels::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
-.wfx-ed-trail-smoke::before { background: radial-gradient(circle, #e1e4ee, rgba(160, 166, 184, 0.4) 60%, transparent 75%); width: 12px; height: 12px; }
-.wfx-ed-trail-pixels::before { border-radius: 0; width: 7px; height: 7px; box-shadow: 4px -4px 0 -1px var(--c); }
-.wfx-ed-trail-snow { color: #cfeaff; }
-.wfx-ed-trail-notes { color: var(--c); font-size: 15px; }
-.wfx-ed-trail-rainbow::before { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
-.wfx-ed-trail-bubbles::before { background: transparent; border: 1.5px solid var(--c); }
-.wfx-ed-trail-fire::before { background: radial-gradient(circle, #fff6c2, #ffbf3d 45%, #ff5b24 75%); }
-.wfx-ed-trail-hearts { color: #ff5f8f; }
-/* Contorno: só a bolinha da cor (o nome fica no title). */
-.wfx-ed-dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 1px rgb(var(--ink-rgb, 255 255 255) / 0.35), inset 0 0 0 1px rgb(var(--shade-rgb, 0 0 0) / 0.25); }
-.wfx-ed-outlines .wfx-ed-chip[data-value]:not([data-value="w"]):not([data-value="k"]) { padding: 0 8px; }
-.wfx-ed-outlines .wfx-ed-chip[data-value]:not([data-value="w"]):not([data-value="k"]) .wfx-ed-text { display: none; }
-/* Imagem própria (setinha e ping). */
-.wfx-ed-thumb { border-radius: 4px; background: rgb(var(--ink-rgb, 255 255 255) / 0.08); color: var(--muted, #9ba1b6); font: 700 14px/1 system-ui, sans-serif; }
-.wfx-ed-thumb img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
-.wfx-ed-custom-body { display: flex; align-items: flex-start; gap: 12px; }
-.wfx-ed-custom-side { display: grid; gap: 6px; min-width: 0; }
+/* Tudo em blocos com um rótulo; cada tipo de escolha tem um controle só: quadradinhos
+   (ícone e nome), o seletor de poucas posições e as bolinhas de cor. */
+.wfx-ed-block { display: grid; gap: 8px; min-width: 0; }
+.wfx-ed-block[hidden] { display: none; }
+.wfx-ed-label { margin: 0; color: var(--muted, #9ba1b6); font: 700 11px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
 .wfx-ed-note { margin: 0; color: var(--muted, #9ba1b6); font: 12px/1.4 system-ui, sans-serif; }
 .wfx-ed-status:empty { display: none; }
 .wfx-ed-error { color: var(--live-text, #ff8a8a); }
-.wfx-ed-hot {
-  position: relative;
-  flex: none;
-  display: inline-block;
-  line-height: 0;
-  padding: 6px;
-  border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.14);
-  border-radius: 10px;
-  background: repeating-conic-gradient(#2a2e40 0 25%, #1c1f2c 0 50%) 0 0 / 12px 12px;
-  cursor: crosshair;
+
+/* Quadradinhos e pacotes. */
+.wfx-ed-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.wfx-ed-tile, .wfx-ed-pack, .wfx-ed-emoji {
+  min-width: 0;
+  border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.1);
+  border-radius: calc(11px * var(--radius-scale, 1));
+  background: rgb(var(--ink-rgb, 255 255 255) / 0.035);
+  color: var(--text-soft, #dfe3f0);
+  font: 600 12px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s, box-shadow 0.12s;
 }
-.wfx-ed-hot img { display: block; max-width: 96px; max-height: 96px; min-width: 32px; min-height: 32px; object-fit: contain; image-rendering: pixelated; }
-.wfx-ed-hotmark {
-  position: absolute;
-  width: 0;
-  height: 0;
-  margin: 6px 0 0 6px;
-  pointer-events: none;
-}
+.wfx-ed-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 76px; padding: 6px 4px; text-align: center; }
+.wfx-ed-tile:hover, .wfx-ed-pack:hover, .wfx-ed-emoji:hover { border-color: rgb(var(--ink-rgb, 255 255 255) / 0.24); background: rgb(var(--ink-rgb, 255 255 255) / 0.07); }
+.wfx-ed-tile.active, .wfx-ed-pack.active, .wfx-ed-emoji.active { border-color: var(--accent-2, #2fc2ff); background: rgb(var(--accent-2-rgb, 47 194 255) / 0.1); box-shadow: inset 0 0 0 1px var(--accent-2, #2fc2ff); color: var(--text, #fff); }
+.wfx-ed-tile:focus-visible, .wfx-ed-pack:focus-visible, .wfx-ed-emoji:focus-visible, .wfx-ed-segbtn:focus-visible, .wfx-ed-swatch:focus-visible, .wfx-ed-btn:focus-visible { outline: 2px solid var(--accent-2, #2fc2ff); outline-offset: 2px; }
+.wfx-ed-name { display: -webkit-box; max-width: 100%; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.wfx-ed-tiles-text { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.wfx-ed-tiles-text .wfx-ed-tile { height: 38px; }
+.wfx-ed-ic { display: grid; flex: none; place-items: center; width: 28px; height: 28px; color: var(--c, #5b6cff); --wfx-ic-ink: var(--main, #0b0d15); }
+.wfx-ed-ic svg { width: 24px; height: 24px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 1px rgb(var(--shade-rgb, 0 0 0) / 0.45)); }
+.wfx-ed-ic-brush svg { width: 26px; }
+.wfx-ed-ic.wfx-pp-glyph { font: 21px/1 "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+.wfx-ed-ic.wfx-pp-glyph svg { width: 22px; height: 22px; stroke-width: 2; }
+.wfx-ed-ic.wfx-pp-glyph img { width: 26px; height: 26px; object-fit: contain; }
+.wfx-ed-thumb img { display: block; max-width: 26px; max-height: 26px; object-fit: contain; image-rendering: pixelated; }
+/* O ícone de cada rastro. */
+.wfx-ed-trail { font: 15px/1 system-ui, sans-serif; }
+.wfx-ed-trail-rainbow::before, .wfx-ed-trail-bubbles::before, .wfx-ed-trail-fire::before, .wfx-ed-trail-smoke::before, .wfx-ed-trail-pixels::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
+.wfx-ed-trail-smoke::before { width: 16px; height: 16px; background: radial-gradient(circle, #e1e4ee, rgba(160, 166, 184, 0.4) 60%, transparent 75%); }
+.wfx-ed-trail-pixels::before { width: 9px; height: 9px; border-radius: 0; box-shadow: 5px -5px 0 -1px var(--c); }
+.wfx-ed-trail-snow { color: #7cc4f2; }
+.wfx-ed-trail-notes { color: var(--c); font-size: 18px; }
+.wfx-ed-trail-rainbow::before { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+.wfx-ed-trail-bubbles::before { border: 1.5px solid var(--c); background: transparent; }
+.wfx-ed-trail-fire::before { background: radial-gradient(circle, #fff6c2, #ffbf3d 45%, #ff5b24 75%); }
+.wfx-ed-trail-hearts { color: #ff5f8f; }
+
+/* Pacotes: uma fileira que rola para o lado. */
+.wfx-ed-packwrap { position: relative; min-width: 0; }
+.wfx-ed-packs { display: flex; gap: 8px; padding: 2px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; overscroll-behavior-x: contain; }
+.wfx-ed-packs::-webkit-scrollbar { display: none; }
+.wfx-ed-fade-r .wfx-ed-packs { mask-image: linear-gradient(to right, #000 calc(100% - 64px), transparent); }
+.wfx-ed-fade-l .wfx-ed-packs { mask-image: linear-gradient(to left, #000 calc(100% - 64px), transparent); }
+.wfx-ed-fade-l.wfx-ed-fade-r .wfx-ed-packs { mask-image: linear-gradient(to right, transparent, #000 64px, #000 calc(100% - 64px), transparent); }
+.wfx-ed-pack { display: grid; flex: none; justify-items: center; gap: 4px; width: 96px; padding: 10px 6px 9px; scroll-snap-align: start; }
+.wfx-ed-pack-art { font: 22px/1.2 "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+.wfx-ed-scroll { position: absolute; top: 50%; z-index: 1; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; translate: 0 -50%; border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.16); border-radius: 50%; background: var(--panel, #161927); color: var(--text, #eef0f8); box-shadow: 0 6px 16px -6px rgb(var(--shade-rgb, 0 0 0) / 0.8); cursor: pointer; }
+.wfx-ed-scroll[hidden] { display: none; }
+.wfx-ed-scroll:hover { background: var(--panel-hover, #1f2335); }
+.wfx-ed-scroll-prev { left: -4px; }
+.wfx-ed-scroll-next { right: -4px; }
+.wfx-ed-scroll svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* As abas. */
+.wfx-ed-tabs { display: flex; gap: 4px; padding: 4px; overflow-x: auto; border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.1); border-radius: calc(12px * var(--radius-scale, 1)); background: rgb(var(--shade-rgb, 0 0 0) / 0.22); scrollbar-width: none; }
+.wfx-ed-tabs::-webkit-scrollbar { display: none; }
+.wfx-ed-tab { flex: 1 0 auto; min-width: 68px; height: 36px; padding: 0 14px; border: 0; border-radius: calc(9px * var(--radius-scale, 1)); background: transparent; color: var(--muted, #9ba1b6); font: 650 13px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; cursor: pointer; transition: color 0.12s, background 0.12s; }
+.wfx-ed-tab:hover { background: rgb(var(--ink-rgb, 255 255 255) / 0.05); color: var(--text, #eef0f8); }
+.wfx-ed-tab.active { background: var(--grad, linear-gradient(135deg, #6b48f0, #1a7fbf)); color: var(--on-accent, #fff); box-shadow: 0 6px 16px -8px rgb(var(--accent-rgb, 91 108 255) / 0.9); }
+.wfx-ed-tab:focus-visible { outline: 2px solid var(--accent-2, #2fc2ff); outline-offset: 1px; }
+.wfx-ed-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.wfx-ed-panel[hidden] { display: none; }
+
+/* O seletor de poucas posições (tamanho, espessura). */
+.wfx-ed-seg { display: inline-flex; flex-wrap: wrap; justify-self: start; gap: 3px; padding: 3px; border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.1); border-radius: calc(11px * var(--radius-scale, 1)); background: rgb(var(--shade-rgb, 0 0 0) / 0.22); }
+.wfx-ed-segbtn { height: 32px; padding: 0 14px; border: 0; border-radius: calc(8px * var(--radius-scale, 1)); background: transparent; color: var(--muted, #9ba1b6); font: 600 13px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; cursor: pointer; }
+.wfx-ed-segbtn:hover { color: var(--text, #eef0f8); }
+.wfx-ed-segbtn.active { background: rgb(var(--ink-rgb, 255 255 255) / 0.12); box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb, 255 255 255) / 0.12); color: var(--text, #fff); }
+
+/* As bolinhas de cor (o nome fica no balão). */
+.wfx-ed-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; }
+.wfx-ed-swatch { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb, 255 255 255) / 0.25); cursor: pointer; transition: transform 0.1s; }
+.wfx-ed-swatch:hover { transform: scale(1.1); }
+.wfx-ed-swatch.active { box-shadow: 0 0 0 2px var(--main, #0b0d15), 0 0 0 4px var(--accent-2, #2fc2ff); }
+.wfx-ed-pair { display: flex; flex-wrap: wrap; gap: 18px 32px; }
+
+/* A imagem própria (setinha e ping): a miniatura, Editar, Trocar e Tirar. */
+.wfx-ed-imgcard { display: flex; align-items: center; gap: 14px; padding: 10px; border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.1); border-radius: calc(12px * var(--radius-scale, 1)); background: rgb(var(--shade-rgb, 0 0 0) / 0.2); }
+.wfx-ed-imgcard[hidden] { display: none; }
+.wfx-ed-imgbox { flex: none; display: grid; place-items: center; min-width: 76px; min-height: 76px; padding: 6px; border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.14); border-radius: 10px; background: repeating-conic-gradient(#2a2e40 0 25%, #1c1f2c 0 50%) 0 0 / 12px 12px; }
+.wfx-ed-imgwrap { position: relative; display: block; line-height: 0; }
+.wfx-ed-imgbox img { display: block; max-width: 96px; max-height: 96px; min-width: 32px; min-height: 32px; object-fit: contain; }
+.wfx-ed-hot img { image-rendering: pixelated; }
+.wfx-ed-hot { cursor: crosshair; }
+.wfx-ed-imgbox-ping img { max-width: 64px; max-height: 64px; }
+.wfx-ed-imgside { display: grid; gap: 6px; min-width: 0; }
+.wfx-ed-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.wfx-ed-btn { height: 32px; padding: 0 12px; border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.12); border-radius: calc(9px * var(--radius-scale, 1)); background: rgb(var(--ink-rgb, 255 255 255) / 0.05); color: var(--text, #e8ebf5); font: 600 12.5px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; cursor: pointer; }
+.wfx-ed-btn:hover { background: rgb(var(--ink-rgb, 255 255 255) / 0.1); }
+.wfx-ed-btn-main { border-color: transparent; background: var(--grad, linear-gradient(135deg, #6b48f0, #1a7fbf)); color: var(--on-accent, #fff); }
+.wfx-ed-btn-main:hover { background: var(--grad, linear-gradient(135deg, #6b48f0, #1a7fbf)); filter: brightness(1.08); }
+.wfx-ed-btn[hidden] { display: none; }
+.wfx-ed-hotmark { position: absolute; width: 0; height: 0; pointer-events: none; }
 .wfx-ed-hotmark::before, .wfx-ed-hotmark::after { content: ""; position: absolute; background: #ff4d5e; box-shadow: 0 0 0 1px #fff; }
 .wfx-ed-hotmark::before { left: -7px; top: -1px; width: 14px; height: 2px; }
 .wfx-ed-hotmark::after { left: -1px; top: -7px; width: 2px; height: 14px; }
-/* Ping: a linha com o de agora; o resto fica no popup. */
-.wfx-ed-pingrow > .wfx-ed-status { grid-column: 2; }
-.wfx-ed-pingcard {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-width: 0;
-  padding: 8px 10px 8px 8px;
-  border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.12);
-  border-radius: 12px;
-  background: linear-gradient(180deg, rgb(var(--ink-rgb, 255 255 255) / 0.05), rgb(var(--ink-rgb, 255 255 255) / 0.02));
-  color: var(--text-soft, #dfe3f0);
-  font: 12px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.12s, background 0.12s;
-}
-.wfx-ed-pingcard:hover, .wfx-ed-pingcard:focus-visible { border-color: rgb(var(--accent-rgb, 91 108 255) / 0.7); background: rgb(var(--accent-rgb, 91 108 255) / 0.1); outline: none; }
-.wfx-ed-pingcard-icon .wfx-pp-glyph { width: 38px; height: 38px; border-radius: 10px; background: rgb(var(--shade-rgb, 0 0 0) / 0.3); box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb, 255 255 255) / 0.08); }
-.wfx-ed-pingcard-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
-.wfx-ed-pingcard-text strong { overflow: hidden; color: var(--text, #fff); font-size: 13px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.wfx-ed-pingcard-text span { color: var(--muted, #9ba1b6); }
-.wfx-ed-pingcard-go { flex: none; padding: 7px 12px; border-radius: 9px; background: var(--grad, linear-gradient(135deg, #6b48f0, #2f8fff)); color: var(--on-accent, #fff); font-weight: 650; box-shadow: 0 6px 14px -8px rgb(var(--accent-rgb, 91 108 255) / 0.9); }
+/* A miniatura abre o editor de imagem. */
+.wfx-ed-editable { cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+.wfx-ed-editable:hover, .wfx-ed-editable:focus-visible { border-color: rgb(var(--accent-rgb, 91 108 255) / 0.75); box-shadow: 0 0 0 3px rgb(var(--accent-rgb, 91 108 255) / 0.22); outline: none; }
 
-/* O ícone de cada estilo de ping. */
+/* Os emojis do ping. */
+.wfx-ed-emojis { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 6px; }
+.wfx-ed-emoji { height: 40px; padding: 0; font: 20px/1 "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+
+/* O ícone de cada estilo de ping (também no editor de imagem). */
 .wfx-pp-glyph { display: inline-grid; flex: none; place-items: center; width: 30px; height: 30px; color: var(--c, #5b6cff); font: 19px/1 "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
 .wfx-pp-glyph svg { width: 22px; height: 22px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgb(var(--shade-rgb, 0 0 0) / 0.45)); }
 .wfx-pp-glyph img { width: 26px; height: 26px; object-fit: contain; }
 
-/* O popup do ping. */
-.wfx-pp {
-  width: min(920px, calc(100vw - 32px));
-  max-width: none;
-  height: min(660px, calc(100vh - 32px));
-  max-height: none;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text, #e8ebf5);
-  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  overflow: visible;
-}
-.wfx-pp::backdrop { background: rgb(var(--shade-rgb, 3 4 9) / 0.66); backdrop-filter: blur(6px); }
-.wfx-pp-shell {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: hidden;
-  border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.1);
-  border-radius: 18px;
-  background: linear-gradient(180deg, var(--panel, #171a28), color-mix(in srgb, var(--panel, #171a28) 62%, var(--bg, #11131d)));
-  box-shadow: 0 30px 80px -20px rgb(var(--shade-rgb, 0 0 0) / 0.85), inset 0 1px 0 rgb(var(--ink-rgb, 255 255 255) / 0.06);
-  animation: wfx-pp-in 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-}
-@keyframes wfx-pp-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } }
-.wfx-pp-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.08); }
-.wfx-pp-badge { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: var(--grad, linear-gradient(135deg, #6b48f0, #2f8fff)); color: var(--on-accent, #fff); box-shadow: 0 8px 18px -8px rgb(var(--accent-rgb, 91 108 255) / 0.9); }
-.wfx-pp-badge svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 1.6; }
-.wfx-pp-badge svg path { fill: rgb(var(--ink-rgb, 255 255 255) / 0.95); }
-.wfx-pp-title { flex: 1; margin: 0; font-size: 16px; font-weight: 700; }
-.wfx-pp-x { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted, #9ba1b6); cursor: pointer; }
-.wfx-pp-x:hover { background: rgb(var(--ink-rgb, 255 255 255) / 0.08); color: var(--text, #fff); }
-.wfx-pp-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.wfx-pp-main { display: grid; grid-template-columns: minmax(0, 1fr) 330px; flex: 1; min-height: 0; }
-.wfx-pp-stage {
-  position: relative;
-  overflow: hidden;
-  background:
-    radial-gradient(ellipse 80% 70% at 50% 45%, rgb(var(--accent-rgb, 91 108 255) / 0.14), transparent 70%),
-    radial-gradient(circle at 1px 1px, rgb(var(--ink-rgb, 255 255 255) / 0.06) 1px, transparent 0) 0 0 / 22px 22px,
-    var(--main, #0b0d15);
-  cursor: crosshair;
-  outline: none;
-}
-.wfx-pp-stage:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-2, #2fc2ff); }
-.wfx-pp-hint { position: absolute; left: 0; right: 0; bottom: 12px; color: rgb(var(--ink-rgb, 255 255 255) / 0.38); font-size: 12px; text-align: center; pointer-events: none; }
-.wfx-pp-side { display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 16px; overflow-y: auto; border-left: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.08); background: rgb(var(--shade-rgb, 0 0 0) / 0.14); }
-.wfx-pp-sec { display: grid; gap: 8px; }
-.wfx-pp-sec[hidden] { display: none; }
-.wfx-pp-label { margin: 0; color: var(--muted, #9ba1b6); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-.wfx-pp-styles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.wfx-pp-style {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 44px;
-  padding: 0 10px 0 6px;
-  border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.1);
-  border-radius: 11px;
-  background: rgb(var(--ink-rgb, 255 255 255) / 0.035);
-  color: var(--text-soft, #dfe3f0);
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.12s, background 0.12s;
-}
-.wfx-pp-style:hover { border-color: rgb(var(--ink-rgb, 255 255 255) / 0.24); background: rgb(var(--ink-rgb, 255 255 255) / 0.07); }
-.wfx-pp-style.active { border-color: rgb(var(--accent-rgb, 91 108 255) / 0.9); background: rgb(var(--accent-rgb, 91 108 255) / 0.16); color: var(--text, #fff); box-shadow: 0 0 0 1px rgb(var(--accent-rgb, 91 108 255) / 0.5); }
-.wfx-pp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wfx-pp-emojis { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
-.wfx-pp-emoji { height: 33px; padding: 0; border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.08); border-radius: 9px; background: rgb(var(--ink-rgb, 255 255 255) / 0.03); font: 19px/1 "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; cursor: pointer; }
-.wfx-pp-emoji:hover { background: rgb(var(--ink-rgb, 255 255 255) / 0.08); }
-.wfx-pp-emoji.active { border-color: rgb(var(--accent-rgb, 91 108 255) / 0.9); background: rgb(var(--accent-rgb, 91 108 255) / 0.2); }
-.wfx-pp-imgcard { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.1); border-radius: 12px; background: rgb(var(--shade-rgb, 0 0 0) / 0.2); }
-.wfx-pp-imgthumb { flex: none; width: 64px; height: 64px; object-fit: contain; border-radius: 10px; background: repeating-conic-gradient(#262a3a 0 25%, #1c1f2c 0 50%) 0 0 / 12px 12px; }
-.wfx-pp-imgbtns { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.wfx-pp-btn { height: 32px; padding: 0 11px; border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.12); border-radius: 9px; background: rgb(var(--ink-rgb, 255 255 255) / 0.05); color: var(--text, #e8ebf5); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
-.wfx-pp-btn:hover { background: rgb(var(--ink-rgb, 255 255 255) / 0.1); }
-.wfx-pp-btn-main { flex-basis: 100%; border-color: transparent; background: var(--grad, linear-gradient(135deg, #6b48f0, #2f8fff)); color: var(--on-accent, #fff); box-shadow: 0 6px 14px -8px rgb(var(--accent-rgb, 91 108 255) / 0.9); }
-.wfx-pp-btn-main:hover { background: linear-gradient(135deg, #7a5af5, #4a9dff); }
-.wfx-pp-btn[hidden] { display: none; }
-.wfx-pp-sounds { display: flex; flex-wrap: wrap; gap: 6px; }
-.wfx-pp-chip { height: 30px; padding: 0 11px; border: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.1); border-radius: 999px; background: rgb(var(--ink-rgb, 255 255 255) / 0.04); color: var(--text-soft, #dfe3f0); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
-.wfx-pp-chip:hover { background: rgb(var(--ink-rgb, 255 255 255) / 0.08); }
-.wfx-pp-chip.active { border-color: rgb(var(--accent-rgb, 91 108 255) / 0.9); background: rgb(var(--accent-rgb, 91 108 255) / 0.2); color: var(--text, #fff); }
-.wfx-pp-foot { display: flex; justify-content: flex-end; padding: 12px 16px; border-top: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.08); background: rgb(var(--shade-rgb, 0 0 0) / 0.16); }
-.wfx-pp-done { height: 38px; padding: 0 22px; border: 0; border-radius: 11px; background: var(--grad, linear-gradient(135deg, #6b48f0, #2f8fff)); color: var(--on-accent, #fff); font: inherit; font-size: 13.5px; font-weight: 650; cursor: pointer; box-shadow: 0 10px 22px -12px rgb(var(--accent-rgb, 91 108 255) / 0.95); }
-.wfx-pp-done:hover { filter: brightness(1.08); }
-@media (max-width: 760px) {
-  .wfx-pp { height: calc(100vh - 24px); }
-  .wfx-pp-main { grid-template-columns: 1fr; grid-template-rows: 200px minmax(0, 1fr); }
-  .wfx-pp-side { border-left: 0; border-top: 1px solid rgb(var(--ink-rgb, 255 255 255) / 0.08); }
-}
-/* A miniatura abre o editor (Configurações). */
-.wfx-ed-editable { cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
-.wfx-ed-editable:hover, .wfx-ed-editable:focus-visible { border-color: rgb(var(--accent-rgb, 91 108 255) / 0.75); box-shadow: 0 0 0 3px rgb(var(--accent-rgb, 91 108 255) / 0.22); outline: none; }
-.wfx-ed-emojis .wfx-ed-chip { padding: 0 8px; font-size: 17px; }
-.wfx-ed-emojis .wfx-ed-text { font: 17px/1 "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
-.wfx-ed-switch { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 0; color: var(--text-soft, #dfe3f0); font: 13px/1.3 system-ui, sans-serif; cursor: pointer; }
-.wfx-ed-switch input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent-2, #2fc2ff); }
 @media (max-width: 560px) {
-  .wfx-ed-row { grid-template-columns: 1fr; gap: 4px; }
-  .wfx-ed-label { padding-top: 0; }
+  .wfx-ed-tiles { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+  .wfx-ed-tile { padding: 6px 2px; font-size: 11.5px; letter-spacing: -0.01em; }
+  .wfx-ed-tab { min-width: 0; padding: 0 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

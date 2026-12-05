@@ -736,9 +736,12 @@ da GPU. O padrão permanece Completo.
 14. **Mouse e efeitos** (em **Configurações > Perfil**): deixe o seu
     mouse e as suas marcações do seu jeito, com uma **prévia ao vivo** pra testar do
     mesmo jeito que numa transmissão (mexer, clicar, rodinha, Alt + clique, Alt +
-    arrastar, com Shift a flecha) e **pacotes prontos** (Neon,
+    arrastar, com Shift a flecha) e **pacotes prontos** numa fileira que rola de lado (Neon,
     Fofura, Realeza, Retrô, Festa, Mago, Aventura, Pirata, Espacial, Natal, Anjinho,
-    Diabinho, Assombrado, Gatinho, Alienígena):
+    Diabinho, Assombrado, Gatinho, Alienígena). Embaixo, uma aba para cada parte
+    (**Setinha**, **Efeitos**, **Clique**, **Ping** e **Pincel**; a última aberta fica
+    lembrada), sempre com o mesmo jeito de escolher: quadradinhos com ícone e nome, o
+    seletor de tamanho e espessura e as bolinhas de cor do contorno:
     - **Setinha**: clássica, do PC, pixel, mãozinha, mira, lápis, espadinha, varinha,
       foguete, aviãozinho, patinha, fantasminha, coração ou estrela, em quatro
       **tamanhos**, com o **contorno** branco, preto ou colorido (a bolinha da foto
@@ -751,10 +754,12 @@ da GPU. O padrão permanece Completo.
       ponta se escolhe na imagem ampliada, pixel a pixel, com as setas do teclado,
       **Centro** e **Canto**, e a setinha no tamanho real ao lado. Uma imagem sem a ponta
       (PNG, GIF, WebP) chega com a aba **Clique** marcada; clicando na miniatura, a
-      setinha de agora abre no editor. A imagem do ping também passa pelo editor.
-    - **Efeito** na setinha (brilho, arco-íris, pulsando, pulinho, balançando,
-      estrelinhas) e **rastro** (brilhinhos, arco-íris, corações, bolhas, fogo, neve,
-      notas musicais, fumaça, pixels). A sua foto vai na bolinha do mouse pros outros;
+      setinha de agora abre no editor (ou em **Editar**, ao lado de **Trocar imagem** e
+      **Tirar**). A imagem do ping também passa pelo editor.
+    - **Efeitos**: o **efeito** na setinha (brilho, arco-íris, pulsando, pulinho,
+      balançando, estrelinhas), o **rastro** (brilhinhos, arco-íris, corações, bolhas,
+      fogo, neve, notas musicais, fumaça, pixels) e a **reação à voz** (crescer, pulsar,
+      gelatina, esticar, pular, inclinar, girar, tremer, brilhar, clarear, ondas). A sua foto vai na bolinha do mouse pros outros;
       no seu próprio mouse ela não aparece, e o ping não leva nome (a cor e a foto já
       dizem quem é).
     - **Clique e rodinha**: mini mouse, ondinha, estrelinhas, corações, confete, raios,
@@ -762,7 +767,7 @@ da GPU. O padrão permanece Completo.
     - **Ping** (Alt + clique): clássico, alvo, alerta, seta caindo, alfinete, bandeira,
       um **emoji** (👀 🎯 🔥 ⭐ 💥 ❤️ 😂 👉 🎉 💀 ❓ ✅ ❌ ⚠️ 💰 👻 😎 🤔 🚀 👏 🎁 🎄) ou uma
       **imagem sua** (PNG, JPG, WebP ou GIF), com o **som** que você escolher (ou sem
-      som). Tudo isso fica num popup só do ping, com a prévia tocando. A imagem abre no
+      som), tudo na aba **Ping**. A imagem abre no
       editor de imagem com a aba **Posição**: onde ela fica em volta do ponto (arrastar
       ou em cima, embaixo, dos lados e no ponto), o **tamanho**, a **rotação** (pelo
       botão de girar), a **animação** (pular, surgir, quicar, cair, girar, pulsar,

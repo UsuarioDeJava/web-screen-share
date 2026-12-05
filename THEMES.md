@@ -15,7 +15,7 @@ estáveis com um exemplo. Importe pra ver ou copie e mude.
 | Parte | O que vale |
 | --- | --- |
 | Sala, tela de entrada, administração e o editor de cenas (janela própria) | O tema inteiro: variáveis e seletores. |
-| Configurações, popup do ping, editor de imagem e o seletor de tela do app | As variáveis do `:root` (cores, cantos, letra). |
+| Configurações (com Ponteiro e marcações), editor de imagem e o seletor de tela do app | As variáveis do `:root` (cores, cantos, letra). |
 | Tela de novidades do app e as janelas de início e instalação | O visual padrão. |
 
 O tema muda só o que **você** vê. As camadas da cena de uma transmissão, as cores do mouse

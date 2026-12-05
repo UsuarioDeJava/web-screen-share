@@ -1010,6 +1010,75 @@
 
   // opts: get() -> estilo atual; look() -> { color, ink, letter, photo, name };
   // change(estilo) -> salvar. Devolve { refresh() } pra quando a cor/foto/estilo mudar fora.
+  // ---------- ícones do editor (24×24, traço na cor da pessoa) ----------
+  const ICONS = {
+    none: '<circle cx="12" cy="12" r="8" opacity=".55"/><path d="M6.4 17.6 17.6 6.4" opacity=".55"/>',
+    add: '<rect x="3.5" y="3.5" width="17" height="17" rx="4" stroke-dasharray="3 2.4"/><path d="M12 8v8M8 12h8"/>',
+  };
+  const ARROW = 'M8.5 4.5 17 10l-4 1.2L11 15.5z';
+  const AURA_ICONS = {
+    none: ICONS.none,
+    glow: `<circle cx="12" cy="11" r="8.5" opacity=".28" fill="currentColor" stroke="none"/><path d="${ARROW}" fill="currentColor"/>`,
+    rainbow: '<path d="M3 18a9 9 0 0 1 18 0" stroke="#ff5f6d"/><path d="M6 18a6 6 0 0 1 12 0" stroke="#ffd23f"/><path d="M9 18a3 3 0 0 1 6 0" stroke="#3ee07f"/>',
+    pulse: '<circle cx="12" cy="12" r="2.6" fill="currentColor"/><circle cx="12" cy="12" r="6" opacity=".6"/><circle cx="12" cy="12" r="9.5" opacity=".3"/>',
+    bounce: `<path d="M8.5 2.5 17 8l-4 1.2L11 13.5z" fill="currentColor"/><path d="M6 20.5h12"/><path d="M9 17h6" opacity=".45"/>`,
+    wiggle: `<path d="${ARROW}" fill="currentColor" transform="rotate(-12 12 10)"/><path d="M4.5 8.5c-1.2 2-1.2 4.5 0 6.5M19.5 9c1.2 2 1.2 4.5 0 6.5" opacity=".7"/>`,
+    twinkle: '<path d="M11 5.5 12.6 9.8 17 11.4l-4.4 1.6L11 17.4l-1.6-4.4L5 11.4l4.4-1.6z" fill="currentColor"/><path d="M18.5 3v3.5M16.8 4.8h3.5M5 17.5V21M3.3 19.3h3.5"/>',
+  };
+  const VOICE_ICONS = {
+    grow: '<rect x="8.5" y="8.5" width="7" height="7" rx="1.5" fill="currentColor"/><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+    pulse: '<circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M6.6 6.6a7.6 7.6 0 0 0 0 10.8M17.4 6.6a7.6 7.6 0 0 1 0 10.8"/>',
+    jelly: '<path d="M4.5 15.5C4.5 9.5 7.8 6 12 6s7.5 3.5 7.5 9.5c0 2.6-3 3.5-7.5 3.5s-7.5-.9-7.5-3.5z" fill="currentColor" stroke="none" opacity=".85"/><path d="M8 11.5c1-1.4 2.4-2 4-2" stroke="#fff" opacity=".7"/>',
+    stretch: '<path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/>',
+    bounce: '<circle cx="12" cy="7" r="3.2" fill="currentColor"/><path d="M5 20.5h14M12 12.5v3" opacity=".7"/>',
+    tilt: '<rect x="8" y="5" width="8" height="12" rx="2" fill="currentColor" transform="rotate(-16 12 11)"/><path d="M5 20.5h14"/>',
+    spin: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4v5h-5"/>',
+    shake: '<rect x="9" y="6" width="6" height="12" rx="1.6" fill="currentColor"/><path d="M5.5 8.5v7M3 10.5v3M18.5 8.5v7M21 10.5v3"/>',
+    glow: '<circle cx="12" cy="12" r="3.8" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+    light: '<path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/>',
+    waves: '<path d="M3.5 12h1M8 8.5v7M12 5v14M16 8.5v7M20 11v2"/>',
+    none: ICONS.none,
+  };
+  const CLICK_ICONS = {
+    mouse: '<rect x="7" y="3" width="10" height="17" rx="5"/><path d="M12 3v6"/>',
+    ripple: '<circle cx="12" cy="12" r="2.2" fill="currentColor"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="9.6" opacity=".45"/>',
+    stars: '<path d="m12 4 2.1 4.4 4.8.6-3.5 3.3.9 4.7L12 14.7 7.7 17l.9-4.7L5.1 9l4.8-.6z" fill="currentColor"/><path d="M4 19.5h.01M20 19.5h.01M20 3.5h.01" stroke-width="2.6"/>',
+    hearts: '<path d="M12 20s-7-4.4-7-9.5A4 4 0 0 1 12 8a4 4 0 0 1 7 2.5C19 15.6 12 20 12 20z" fill="#ff5f8f" stroke="none"/>',
+    confetti: '<path d="m4 20 4.5-11.5 7 7z" fill="currentColor"/><circle cx="15" cy="4.5" r="1.3" fill="#ffd23f" stroke="none"/><circle cx="19.5" cy="9" r="1.3" fill="#3ee07f" stroke="none"/><circle cx="18.5" cy="15" r="1.3" fill="#ff5f8f" stroke="none"/><path d="M12 5.5l.8 1.6M20 4l-1.8 1"/>',
+    rays: '<path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M5.3 5.3l3.4 3.4M15.3 15.3l3.4 3.4M5.3 18.7l3.4-3.4M15.3 8.7l3.4-3.4"/>',
+    boom: '<path d="m12 2.5 2 5.2 5-2.4-2.2 5 5 2-5 1.9 2.2 5.1-5-2.3-2 5.2-2-5.2-5 2.3 2.2-5.1-5-1.9 5-2-2.2-5 5 2.4z" fill="currentColor"/>',
+    pop: '<path d="M3.5 5.5h17v11h-9l-5 4v-4h-3z" fill="currentColor" stroke="none"/><path d="M8.5 9.2h7M8.5 12.6h4.5" stroke="var(--wfx-ic-ink, #fff)"/>',
+    none: ICONS.none,
+  };
+  const WAVE = 'M3 15.5c3-6.5 6-6.5 9-2s6 4.5 9-2';
+  const BRUSH_ICONS = {
+    normal: `<path d="${WAVE}" stroke-width="2.6"/>`,
+    neon: `<path d="${WAVE}" stroke-width="6.5" opacity=".3"/><path d="${WAVE}" stroke="#fff" stroke-width="1.6"/>`,
+    outline: `<path d="${WAVE}" stroke-width="5.5"/><path d="${WAVE}" stroke="var(--wfx-ic-ink, #0b0d15)" stroke-width="2"/>`,
+    dashed: `<path d="${WAVE}" stroke-width="2.6" stroke-dasharray="4 3.2" stroke-linecap="butt"/>`,
+    chalk: `<path d="${WAVE}" stroke-width="3" stroke-dasharray="0.1 4.4"/>`,
+    marker: `<path d="${WAVE}" stroke-width="7" opacity=".45" stroke-linecap="butt"/>`,
+    rainbow: `<defs><linearGradient id="wfx-ed-rainbow" x1="0" x2="1"><stop offset="0" stop-color="#ff5f6d"/><stop offset=".35" stop-color="#ffd23f"/><stop offset=".65" stop-color="#3ee07f"/><stop offset="1" stop-color="#4d8dff"/></linearGradient></defs><path d="${WAVE}" stroke="url(#wfx-ed-rainbow)" stroke-width="3"/>`,
+    glitter: `<path d="${WAVE}" stroke-width="2.2" stroke-dasharray="0.1 3.6"/><path d="M6 6.5v3M4.5 8h3M18 16v3M16.5 17.5h3" stroke-width="1.4"/>`,
+    fade: `<defs><linearGradient id="wfx-ed-fade" x1="0" x2="1"><stop offset="0" stop-color="currentColor" stop-opacity="0"/><stop offset="1" stop-color="currentColor"/></linearGradient></defs><path d="${WAVE}" stroke="url(#wfx-ed-fade)" stroke-width="2.8"/>`,
+  };
+  const PING_GLYPHS = {
+    classic: '<circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="6.5" opacity=".55"/><circle cx="12" cy="12" r="10" opacity=".3"/>',
+    target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5"/>',
+    alert: '<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="M12 6.5v7M12 17.2v.3" stroke="#fff" stroke-width="2.6"/>',
+    arrow: '<path d="M9 3h6v9h4.5L12 21 4.5 12H9z" fill="currentColor"/>',
+    pin: '<path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z" fill="currentColor"/><circle cx="12" cy="9" r="2.6" fill="#fff" stroke="none"/>',
+    flag: '<path d="M5 22V3"/><path d="M5.5 4c3.5-2 6 2 9.5 0s4.5 0 5.5 1v8c-1-1-2-3-5.5-1s-6-2-9.5 0z" fill="currentColor"/>',
+  };
+  // A cara de cada pacote.
+  const PACK_ART = {
+    classic: '🖱️', neon: '💡', cute: '💖', royal: '👑', retro: '👾', party: '🎉', wizard: '🧙', adventure: '🗡️',
+    pirate: '🏴‍☠️', space: '🚀', xmas: '🎄', angel: '😇', devil: '😈', spooky: '👻', kitty: '🐱', alien: '👽',
+  };
+  const OUTLINE_NAMES = { ffd23f: 'Amarelo', ff8a3d: 'Laranja', ff4d5e: 'Vermelho', ff5fa2: 'Rosa', b15cff: 'Roxo', '7c5cff': 'Violeta', '2fc2ff': 'Azul', '3ee07f': 'Verde' };
+  const TAB_KEY = 'wss-fx-tab';
+  let editorCount = 0;
+
   function editor(container, opts) {
     container.classList.add('wfx-ed');
     container.innerHTML = '';
@@ -1036,9 +1105,6 @@
     preview.append(hint, board, fake);
     container.append(preview);
 
-    const sections = el('div', 'wfx-ed-sections');
-    container.append(sections);
-
     const current = () => normalize(opts.get());
     const look = () => opts.look() || {};
     const set = (patch) => {
@@ -1048,59 +1114,181 @@
       return next;
     };
 
-    // Pacotes.
-    const packs = el('div', 'wfx-ed-row');
-    packs.append(el('div', 'wfx-ed-label', 'Pacotes prontos'));
-    const packList = el('div', 'wfx-ed-chips');
-    for (const [id, pack] of Object.entries(PACKS)) {
-      const btn = el('button', 'wfx-ed-chip wfx-ed-pack', pack.label);
-      btn.type = 'button';
-      btn.dataset.pack = id;
-      btn.addEventListener('click', () => {
-        set({ ...DEFAULTS, ...pack.style });
-        demo('all');
-      });
-      packList.append(btn);
+    // ---------- os controles: um jeito só para cada tipo de escolha ----------
+    // Quadradinhos (ícone e nome), o seletor de poucas posições e as bolinhas de cor. Cada
+    // botão leva data-key e data-value; render() marca o escolhido.
+    const controls = [];
+    const svgIcon = (markup, cls = '') => {
+      const span = el('span', `wfx-ed-ic${cls ? ` ${cls}` : ''}`);
+      span.innerHTML = markup.startsWith('<svg') ? markup : `<svg viewBox="0 0 24 24" aria-hidden="true">${markup}</svg>`;
+      return span;
+    };
+    function block(parent, label) {
+      const sec = el('section', 'wfx-ed-block');
+      if (label) sec.append(el('h4', 'wfx-ed-label', label));
+      parent.append(sec);
+      return sec;
     }
-    packs.append(packList);
-    sections.append(packs);
-
-    const groups = [];
-    function group(label, key, entries, { icon, onPick, wide, beforePick } = {}) {
-      const row = el('div', 'wfx-ed-row');
-      row.append(el('div', 'wfx-ed-label', label));
-      const list = el('div', `wfx-ed-chips${wide ? ' wfx-ed-wide' : ''}`);
-      for (const [id, text] of entries) {
-        const btn = el('button', 'wfx-ed-chip');
+    function tiles(parent, key, entries, { icon, onPick, beforePick, text = false } = {}) {
+      const list = el('div', `wfx-ed-tiles${text ? ' wfx-ed-tiles-text' : ''}`);
+      const buttons = [];
+      for (const [id, name] of entries) {
+        const btn = el('button', 'wfx-ed-tile');
         btn.type = 'button';
         btn.dataset.key = key;
         btn.dataset.value = id;
-        btn.title = text;
         if (icon) {
           const i = icon(id);
           if (i) btn.append(i);
         }
-        btn.append(el('span', 'wfx-ed-text', text));
+        btn.append(el('span', 'wfx-ed-name', name));
         btn.addEventListener('click', () => {
           if (beforePick && beforePick(id) === false) return;
           set({ [key]: id });
           if (onPick) onPick(id);
         });
         list.append(btn);
+        buttons.push(btn);
       }
-      row.append(list);
-      sections.append(row);
-      groups.push({ key, row, list });
-      return row;
+      parent.append(list);
+      controls.push({ key, buttons });
+      return list;
     }
-    const swatch = (markup) => {
-      const span = el('span', 'wfx-ed-icon');
-      span.innerHTML = markup;
-      return span;
+    function segmented(parent, key, entries, { onPick } = {}) {
+      const list = el('div', 'wfx-ed-seg');
+      const buttons = [];
+      for (const [id, name] of entries) {
+        const btn = el('button', 'wfx-ed-segbtn', name);
+        btn.type = 'button';
+        btn.dataset.key = key;
+        btn.dataset.value = id;
+        btn.addEventListener('click', () => { set({ [key]: id }); if (onPick) onPick(id); });
+        list.append(btn);
+        buttons.push(btn);
+      }
+      parent.append(list);
+      controls.push({ key, buttons });
+      return list;
+    }
+    function swatches(parent, key, entries, { onPick } = {}) {
+      const list = el('div', 'wfx-ed-swatches');
+      const buttons = [];
+      for (const [id, name, hex] of entries) {
+        const btn = el('button', 'wfx-ed-swatch');
+        btn.type = 'button';
+        btn.dataset.key = key;
+        btn.dataset.value = id;
+        btn.dataset.tip = name;
+        btn.setAttribute('aria-label', name);
+        btn.style.setProperty('--sw', hex);
+        btn.addEventListener('click', () => { set({ [key]: id }); if (onPick) onPick(id); });
+        list.append(btn);
+        buttons.push(btn);
+      }
+      parent.append(list);
+      controls.push({ key, buttons });
+      return list;
+    }
+    const smallBtn = (text, main = false) => {
+      const b = el('button', `wfx-ed-btn${main ? ' wfx-ed-btn-main' : ''}`, text);
+      b.type = 'button';
+      return b;
     };
+
+    // ---------- pacotes: tudo combinando, de uma vez ----------
+    const packsBlock = block(container, 'Pacotes');
+    const packWrap = el('div', 'wfx-ed-packwrap');
+    const packList = el('div', 'wfx-ed-packs');
+    for (const [id, pack] of Object.entries(PACKS)) {
+      const btn = el('button', 'wfx-ed-pack');
+      btn.type = 'button';
+      btn.dataset.pack = id;
+      btn.append(el('span', 'wfx-ed-pack-art', PACK_ART[id] || '✨'), el('span', 'wfx-ed-name', pack.label));
+      btn.addEventListener('click', () => {
+        set({ ...DEFAULTS, ...pack.style });
+        demo('all');
+      });
+      packList.append(btn);
+    }
+    const scroller = (dir) => {
+      const b = el('button', `wfx-ed-scroll wfx-ed-scroll-${dir < 0 ? 'prev' : 'next'}`);
+      b.type = 'button';
+      const label = dir < 0 ? 'Pacotes anteriores' : 'Mais pacotes';
+      b.dataset.tip = label;
+      b.setAttribute('aria-label', label);
+      b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${dir < 0 ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'}"/></svg>`;
+      b.addEventListener('click', () => packList.scrollBy({ left: dir * Math.max(160, packList.clientWidth * 0.8), behavior: 'smooth' }));
+      return b;
+    };
+    const packPrev = scroller(-1);
+    const packNext = scroller(1);
+    const packEdges = () => {
+      const max = packList.scrollWidth - packList.clientWidth;
+      packPrev.hidden = packList.scrollLeft <= 2;
+      packNext.hidden = packList.scrollLeft >= max - 2;
+      packWrap.classList.toggle('wfx-ed-fade-l', !packPrev.hidden);
+      packWrap.classList.toggle('wfx-ed-fade-r', !packNext.hidden);
+    };
+    packList.addEventListener('scroll', packEdges, { passive: true });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(packEdges).observe(packList);
+    packWrap.append(packList, packPrev, packNext);
+    packsBlock.append(packWrap);
+
+    // ---------- as abas ----------
+    const TABS = [['pointer', 'Setinha'], ['effects', 'Efeitos'], ['click', 'Clique'], ['ping', 'Ping'], ['brush', 'Pincel']];
+    const TAB_DEMO = { pointer: 'move', effects: 'trail', click: 'click', ping: 'ping', brush: 'draw' };
+    const uid = `wfx${(editorCount += 1)}`;
+    const tabBar = el('div', 'wfx-ed-tabs');
+    tabBar.setAttribute('role', 'tablist');
+    tabBar.setAttribute('aria-label', 'Partes do ponteiro');
+    const tabButtons = new Map();
+    const panels = new Map();
+    for (const [id, name] of TABS) {
+      const tab = el('button', 'wfx-ed-tab', name);
+      tab.type = 'button';
+      tab.id = `${uid}-tab-${id}`;
+      tab.dataset.tab = id;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', `${uid}-panel-${id}`);
+      tab.addEventListener('click', () => showTab(id, true));
+      tabButtons.set(id, tab);
+      tabBar.append(tab);
+      const panel = el('div', 'wfx-ed-panel');
+      panel.id = `${uid}-panel-${id}`;
+      panel.dataset.panel = id;
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', tab.id);
+      panels.set(id, panel);
+    }
+    tabBar.addEventListener('keydown', (e) => {
+      const ids = TABS.map(([id]) => id);
+      const at = ids.indexOf(activeTab);
+      const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1 : null;
+      if (to === null) return;
+      e.preventDefault();
+      const id = ids[(to + ids.length) % ids.length];
+      showTab(id, true);
+      tabButtons.get(id).focus();
+    });
+    container.append(tabBar, ...panels.values());
+    let activeTab = null;
+    function showTab(id, byUser = false) {
+      if (!panels.has(id)) id = 'pointer';
+      activeTab = id;
+      for (const [key, tab] of tabButtons) {
+        const on = key === id;
+        tab.setAttribute('aria-selected', String(on));
+        tab.tabIndex = on ? 0 : -1;
+        tab.classList.toggle('active', on);
+        panels.get(key).hidden = !on;
+      }
+      try { localStorage.setItem(TAB_KEY, id); } catch { /* sem armazenamento: começa na primeira */ }
+      if (byUser) demo(TAB_DEMO[id]);
+    }
 
     // Imagens próprias (setinha e ping): só aparecem se a página souber mandar (opts.images).
     const images = opts.images || null;
+    const canEdit = () => Boolean(images && images.get && window.WssImageEditor);
     const fileInput = el('input');
     fileInput.type = 'file';
     fileInput.hidden = true;
@@ -1136,8 +1324,9 @@
       if (edited && kind === 'ping' && edited.place) return { ...res, place: pingPlace(edited.place) };
       return res;
     }
+    const statusOf = (kind) => (kind === 'cursor' ? skinStatus : pingStatus);
     async function useImage(kind, file, existing = false) {
-      const status = kind === 'cursor' ? skinStatus : pingStatus;
+      const status = statusOf(kind);
       status.textContent = '';
       status.classList.remove('wfx-ed-error');
       let res;
@@ -1154,17 +1343,16 @@
       }
       if (kind === 'cursor') set({ skin: 'custom', hx: res.hx || 0, hy: res.hy || 0, keepCustom: true });
       else set({ ping: 'image', keepCustom: true, ...(res.place || {}) });
-      if (kind === 'ping' && pingPopup) pingPopup.fire();
-      else demo(kind === 'cursor' ? 'click' : 'ping');
+      demo(kind === 'cursor' ? 'click' : 'ping');
     }
     fileInput.addEventListener('change', () => {
       const file = fileInput.files && fileInput.files[0];
       if (file && fileKind) useImage(fileKind, file);
     });
-    // Editar a imagem de agora (clicando na miniatura): abre no editor.
+    // Editar a imagem de agora: abre no editor de imagem.
     async function editCurrent(kind) {
-      if (!images || !images.get || !window.WssImageEditor) return false;
-      const status = kind === 'cursor' ? skinStatus : pingStatus;
+      if (!canEdit()) return false;
+      const status = statusOf(kind);
       let file;
       try { file = await images.get(kind); } catch (err) {
         status.textContent = (err && err.message) || 'Não foi possível abrir a imagem.';
@@ -1175,20 +1363,52 @@
       return true;
     }
     const thumb = (url) => {
-      const span = el('span', 'wfx-ed-icon wfx-ed-thumb');
+      const span = el('span', 'wfx-ed-ic wfx-ed-thumb');
       if (url) {
         const img = el('img');
         img.alt = '';
         img.src = url;
         span.append(img);
-      } else span.textContent = '+';
+      } else span.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.add}</svg>`;
       return span;
     };
+    // O bloco da imagem própria (o mesmo na setinha e no ping): a miniatura, Editar, Trocar e
+    // Tirar, e a linha de erro.
+    function imageCard(parent, { note, edit, swap, drop }) {
+      const card = el('div', 'wfx-ed-imgcard');
+      const box = el('div', 'wfx-ed-imgbox');
+      // A imagem num invólucro do tamanho dela: a marca do clique vai em % dela.
+      const wrap = el('span', 'wfx-ed-imgwrap');
+      const img = el('img');
+      img.alt = '';
+      img.draggable = false;
+      wrap.append(img);
+      box.append(wrap);
+      const side = el('div', 'wfx-ed-imgside');
+      const btns = el('div', 'wfx-ed-btns');
+      const btnEdit = smallBtn(edit, true);
+      btnEdit.hidden = !canEdit();
+      const btnSwap = smallBtn(swap);
+      const btnDrop = smallBtn(drop);
+      btns.append(btnEdit, btnSwap, btnDrop);
+      const status = el('p', 'wfx-ed-note wfx-ed-status');
+      status.setAttribute('role', 'status');
+      side.append(btns);
+      if (note) side.append(el('p', 'wfx-ed-note', note));
+      side.append(status);
+      card.append(box, side);
+      parent.append(card);
+      return { card, box, wrap, img, btnEdit, btnSwap, btnDrop, status };
+    }
 
+    // ---------- Setinha: modelo, tamanho e contorno ----------
+    const pointer = panels.get('pointer');
     const skinEntries = Object.entries(SKINS).map(([id, sk]) => [id, sk.label]);
     if (images) skinEntries.push(['custom', 'Imagem própria']);
-    const skinRow = group('Setinha', 'skin', skinEntries, {
-      icon: (id) => (id === 'custom' ? thumb(null) : swatch(skinMarkup(id))),
+    const skinBlock = block(pointer, 'Modelo');
+    let skinOutline = null;
+    const skinList = tiles(skinBlock, 'skin', skinEntries, {
+      icon: (id) => (id === 'custom' ? thumb(null) : svgIcon(skinMarkup(id), 'wfx-ed-ic-skin')),
       beforePick: (id) => {
         if (id === 'custom' && !current().img) {
           pickFile('cursor');
@@ -1198,23 +1418,21 @@
       },
       onPick: () => demo('move'),
     });
-    // A sua imagem: trocar, tirar e marcar a ponta (onde o clique cai).
-    const customRow = el('div', 'wfx-ed-row wfx-ed-custom wfx-ed-custom-cursor');
-    customRow.append(el('div', 'wfx-ed-label', 'Sua setinha'));
-    const customBody = el('div', 'wfx-ed-custom-body');
-    const hotBox = el('div', 'wfx-ed-hot');
-    hotBox.dataset.tip = 'Editar a setinha e o ponto do clique';
+    // A sua imagem: clicar nela (ou em Editar) abre o editor, na aba do ponto do clique; sem o
+    // editor, o clique na miniatura marca a ponta aqui mesmo.
+    const skinCard = imageCard(skinBlock, { note: 'PNG, GIF, .cur ou .ani.', edit: 'Editar', swap: 'Trocar imagem', drop: 'Tirar' });
+    skinCard.card.classList.add('wfx-ed-imgcard-cursor');
+    const hotBox = skinCard.box;
+    const hotImg = skinCard.img;
+    hotImg.alt = 'A sua setinha';
+    const hotMark = el('span', 'wfx-ed-hotmark');
+    skinCard.wrap.append(hotMark);
+    hotBox.tabIndex = 0;
     hotBox.setAttribute('role', 'button');
     hotBox.setAttribute('aria-label', 'Editar a setinha e o ponto do clique');
-    hotBox.tabIndex = 0;
-    if (images && images.get && window.WssImageEditor) hotBox.classList.add('wfx-ed-editable');
-    const hotImg = el('img');
-    hotImg.alt = 'A sua setinha';
-    hotImg.draggable = false;
-    const hotMark = el('span', 'wfx-ed-hotmark');
-    hotBox.append(hotImg, hotMark);
-    // Clicar na miniatura: o editor (Configurações), na aba do ponto do clique; sem ele, o
-    // clique marca a ponta aqui mesmo.
+    hotBox.dataset.tip = 'Editar a setinha e o ponto do clique';
+    hotBox.classList.add('wfx-ed-hot');
+    if (canEdit()) hotBox.classList.add('wfx-ed-editable');
     hotBox.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault();
@@ -1229,69 +1447,38 @@
       set({ hx, hy });
       demo('click');
     });
-    const customSide = el('div', 'wfx-ed-custom-side');
-    customSide.append(el('p', 'wfx-ed-note', 'PNG, GIF, .cur ou .ani. Clique na imagem para recortar, ajustar e escolher onde fica o clique.'));
-    const customBtns = el('div', 'wfx-ed-chips');
-    const btnSkinFile = el('button', 'wfx-ed-chip', 'Enviar imagem…');
-    btnSkinFile.type = 'button';
-    btnSkinFile.addEventListener('click', () => pickFile('cursor'));
-    const btnSkinRemove = el('button', 'wfx-ed-chip', 'Tirar');
-    btnSkinRemove.type = 'button';
-    btnSkinRemove.addEventListener('click', async () => {
+    skinCard.btnEdit.addEventListener('click', () => editCurrent('cursor'));
+    skinCard.btnSwap.addEventListener('click', () => pickFile('cursor'));
+    skinCard.btnDrop.addEventListener('click', async () => {
       if (images && images.remove) await images.remove('cursor');
       set({ skin: 'classic', hx: 0, hy: 0 });
     });
-    customBtns.append(btnSkinFile, btnSkinRemove);
-    const skinStatus = el('p', 'wfx-ed-note wfx-ed-status');
-    skinStatus.setAttribute('role', 'status');
-    customSide.append(customBtns, skinStatus);
-    customBody.append(hotBox, customSide);
-    customRow.append(customBody);
-    if (images) sections.append(customRow);
+    const skinStatus = skinCard.status;
+    const pair = el('div', 'wfx-ed-pair');
+    pointer.append(pair);
+    segmented(block(pair, 'Tamanho'), 'size', Object.entries(SIZES).map(([id, sz]) => [id, sz.label]), { onPick: () => demo('move') });
+    swatches(block(pair, 'Contorno'), 'outline', [
+      ...Object.entries(OUTLINES).map(([id, o]) => [id, o.label, o.hex]),
+      ...OUTLINE_COLORS.map((hex) => [hex, OUTLINE_NAMES[hex] || `#${hex}`, `#${hex}`]),
+    ], { onPick: () => demo('move') });
 
-    group('Tamanho', 'size', Object.entries(SIZES).map(([id, sz]) => [id, sz.label]), { onPick: () => demo('move') });
-    const outlineEntries = [...Object.entries(OUTLINES).map(([id, o]) => [id, o.label]), ...OUTLINE_COLORS.map((hex) => [hex, `#${hex}`])];
-    const outlineRow = group('Contorno', 'outline', outlineEntries, {
-      icon: (id) => {
-        const dot = el('span', 'wfx-ed-icon wfx-ed-dot');
-        dot.style.background = outlineHex(id);
-        return dot;
-      },
-      onPick: () => demo('move'),
-    });
-    outlineRow.classList.add('wfx-ed-outlines');
-    group('Efeito na setinha', 'aura', Object.entries(AURAS), { onPick: () => demo('move') });
-    group('Reação à voz', 'voice', Object.entries(VOICES), { onPick: () => demo('voice') });
+    // ---------- Efeitos: efeito, rastro e reação à voz ----------
+    const effects = panels.get('effects');
+    tiles(block(effects, 'Efeito'), 'aura', Object.entries(AURAS), { icon: (id) => svgIcon(AURA_ICONS[id] || ICONS.none), onPick: () => demo('move') });
     const trailGlyph = { hearts: '♥', sparkles: '✦', snow: '❄', notes: '♪' };
-    group('Rastro', 'trail', Object.entries(TRAILS), { icon: (id) => (id === 'none' ? null : el('span', `wfx-ed-icon wfx-ed-trail wfx-ed-trail-${id}`, trailGlyph[id] || '')), onPick: () => demo('trail') });
-    group('Clique e rodinha', 'click', Object.entries(CLICKS), { onPick: () => demo('click') });
-    // ---- Ping: uma linha com o de agora e o popup só dele (estilo, emoji, imagem e som, com
-    // a prévia tocando o ping de verdade). A imagem abre no editor de imagem, na aba Posição.
-    const pingRow = el('div', 'wfx-ed-row wfx-ed-pingrow');
-    pingRow.append(el('div', 'wfx-ed-label', 'Ping'));
-    const pingCard = el('button', 'wfx-ed-pingcard');
-    pingCard.type = 'button';
-    const pingCardIcon = el('span', 'wfx-ed-pingcard-icon');
-    const pingCardText = el('span', 'wfx-ed-pingcard-text');
-    const pingCardName = el('strong', null);
-    const pingCardSub = el('span', null);
-    pingCardText.append(pingCardName, pingCardSub);
-    pingCard.append(pingCardIcon, pingCardText, el('span', 'wfx-ed-pingcard-go', 'Personalizar'));
-    pingCard.addEventListener('click', () => openPingPopup());
-    const pingStatus = el('p', 'wfx-ed-note wfx-ed-status');
-    pingStatus.setAttribute('role', 'status');
-    pingRow.append(pingCard, pingStatus);
-    sections.append(pingRow);
-    const PING_GLYPHS = {
-      classic: '<circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="6.5" opacity=".55"/><circle cx="12" cy="12" r="10" opacity=".3"/>',
-      target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5"/>',
-      alert: '<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="M12 6.5v7M12 17.2v.3" stroke="#fff" stroke-width="2.6"/>',
-      arrow: '<path d="M9 3h6v9h4.5L12 21 4.5 12H9z" fill="currentColor"/>',
-      pin: '<path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z" fill="currentColor"/><circle cx="12" cy="9" r="2.6" fill="#fff" stroke="none"/>',
-      flag: '<path d="M5 22V3"/><path d="M5.5 4c3.5-2 6 2 9.5 0s4.5 0 5.5 1v8c-1-1-2-3-5.5-1s-6-2-9.5 0z" fill="currentColor"/>',
-    };
+    tiles(block(effects, 'Rastro'), 'trail', Object.entries(TRAILS), {
+      icon: (id) => (id === 'none' ? svgIcon(ICONS.none) : el('span', `wfx-ed-ic wfx-ed-trail wfx-ed-trail-${id}`, trailGlyph[id] || '')),
+      onPick: () => demo('trail'),
+    });
+    tiles(block(effects, 'Reação à voz'), 'voice', Object.entries(VOICES), { icon: (id) => svgIcon(VOICE_ICONS[id] || ICONS.none), onPick: () => demo('voice') });
+
+    // ---------- Clique ----------
+    tiles(block(panels.get('click'), 'Clique e rodinha'), 'click', Object.entries(CLICKS), { icon: (id) => svgIcon(CLICK_ICONS[id] || ICONS.none), onPick: () => demo('click') });
+
+    // ---------- Ping: estilo, emoji ou imagem, e o som ----------
+    const pingPanel = panels.get('ping');
     const glyph = (id, style) => {
-      const span = el('span', 'wfx-pp-glyph');
+      const span = el('span', 'wfx-ed-ic wfx-pp-glyph');
       if (id === 'emoji') span.textContent = EMOJIS[style.emoji] || EMOJIS.eyes;
       else if (id === 'image') {
         if (style.pingImg) {
@@ -1299,198 +1486,99 @@
           img.alt = '';
           img.src = style.pingImg;
           span.append(img);
-        } else span.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 8v8M8 12h8"/></svg>';
+        } else span.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.add}</svg>`;
       } else span.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${PING_GLYPHS[id] || PING_GLYPHS.classic}</svg>`;
       return span;
     };
-    let pingPopup = null;
-    function openPingPopup() {
-      if (pingPopup) return;
-      const doc = container.ownerDocument;
-      const dialog = el('dialog', 'wfx-pp');
-      dialog.setAttribute('aria-labelledby', 'wfx-pp-title');
-      const shell = el('div', 'wfx-pp-shell');
-      const head = el('header', 'wfx-pp-head');
-      const badge = el('span', 'wfx-pp-badge');
-      badge.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${PING_GLYPHS.pin}</svg>`;
-      const title = el('h2', 'wfx-pp-title', 'Ping');
-      title.id = 'wfx-pp-title';
-      const btnX = el('button', 'wfx-pp-x');
-      btnX.type = 'button';
-      btnX.setAttribute('aria-label', 'Fechar');
-      btnX.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
-      head.append(badge, title, btnX);
-      const main = el('div', 'wfx-pp-main');
-      // A prévia: clique em qualquer lugar para dar um ping ali.
-      const stage = el('div', 'wfx-pp-stage');
-      stage.tabIndex = 0;
-      stage.setAttribute('role', 'button');
-      stage.setAttribute('aria-label', 'Dar um ping na prévia');
-      stage.append(el('span', 'wfx-pp-hint', 'Clique para testar'));
-      const side = el('div', 'wfx-pp-side');
-      const section = (label, body) => {
-        const sec = el('section', 'wfx-pp-sec');
-        sec.append(el('h3', 'wfx-pp-label', label), body);
-        side.append(sec);
-        return sec;
-      };
-      const styleList = el('div', 'wfx-pp-styles');
-      const styleButtons = new Map();
-      for (const [id, label] of Object.entries(PINGS)) {
-        if (id === 'image' && !images) continue;
-        const b = el('button', 'wfx-pp-style');
-        b.type = 'button';
-        b.dataset.ping = id;
-        b.append(glyph(id, current()), el('span', 'wfx-pp-name', id === 'image' ? 'Imagem' : label));
-        b.addEventListener('click', () => {
-          if (id === 'image' && !current().pingImg) { pickFile('ping'); return; }
-          set({ ping: id });
-          fire();
-        });
-        styleButtons.set(id, b);
-        styleList.append(b);
-      }
-      section('Estilo', styleList);
-      const emojiList = el('div', 'wfx-pp-emojis');
-      const emojiButtons = new Map();
-      for (const [id, e] of Object.entries(EMOJIS)) {
-        const b = el('button', 'wfx-pp-emoji', e);
-        b.type = 'button';
-        b.setAttribute('aria-label', `Emoji ${e}`);
-        b.addEventListener('click', () => { set({ emoji: id }); fire(); });
-        emojiButtons.set(id, b);
-        emojiList.append(b);
-      }
-      const emojiSec = section('Emoji', emojiList);
-      const imgCard = el('div', 'wfx-pp-imgcard');
-      const imgThumb = el('img', 'wfx-pp-imgthumb');
-      imgThumb.alt = 'A imagem do seu ping';
-      const imgBtns = el('div', 'wfx-pp-imgbtns');
-      const canEdit = Boolean(images && images.get && window.WssImageEditor);
-      const btnEdit = el('button', 'wfx-pp-btn wfx-pp-btn-main', 'Editar posição e imagem');
-      btnEdit.type = 'button';
-      btnEdit.hidden = !canEdit;
-      btnEdit.addEventListener('click', () => editCurrent('ping'));
-      const btnSwap = el('button', 'wfx-pp-btn', 'Trocar imagem');
-      btnSwap.type = 'button';
-      btnSwap.addEventListener('click', () => pickFile('ping'));
-      const btnDrop = el('button', 'wfx-pp-btn', 'Tirar');
-      btnDrop.type = 'button';
-      btnDrop.addEventListener('click', async () => {
-        if (images && images.remove) await images.remove('ping');
-        set({ ping: 'emoji' });
-        fire();
-      });
-      imgBtns.append(btnEdit, btnSwap, btnDrop);
-      imgCard.append(imgThumb, imgBtns);
-      const imageSec = section('Imagem', imgCard);
-      imageSec.append(pingStatus);
-      const soundList = el('div', 'wfx-pp-sounds');
-      const soundButtons = new Map();
-      for (const [id, label] of Object.entries(PING_SOUNDS)) {
-        const b = el('button', 'wfx-pp-chip', label);
-        b.type = 'button';
-        b.addEventListener('click', () => { set({ pingSound: id }); playPing(id); });
-        soundButtons.set(id, b);
-        soundList.append(b);
-      }
-      section('Som', soundList);
-      main.append(stage, side);
-      const foot = el('footer', 'wfx-pp-foot');
-      const btnDone = el('button', 'wfx-pp-done', 'Pronto');
-      btnDone.type = 'button';
-      foot.append(btnDone);
-      shell.append(head, main, foot);
-      dialog.append(shell, fileInput);
-
-      // A prévia toca sozinha a cada pouco e na hora de cada mudança.
-      let loop = null;
-      function pingAt(x, y, sound) {
-        const { color = '#4d8dff', name = '' } = look();
-        const style = current();
-        if (!ping(stage, `${x}px`, `${y}px`, style, color, name || 'Você')) classicPing(stage, x, y, color, name || 'Você');
-        if (sound) playPing(style.pingSound);
-      }
-      function fire(sound = false) {
-        clearTimeout(loop);
-        for (const old of stage.querySelectorAll('.wfx-ping')) old.remove();
-        pingAt(stage.clientWidth / 2, stage.clientHeight * 0.56, sound);
-        loop = setTimeout(() => fire(), 3400);
-      }
-      stage.addEventListener('click', (e) => {
-        const r = stage.getBoundingClientRect();
-        clearTimeout(loop);
-        pingAt(e.clientX - r.left, e.clientY - r.top, true);
-        loop = setTimeout(() => fire(), 3400);
-      });
-      stage.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fire(true); } });
-      function sync() {
-        const style = current();
-        const { color = '#4d8dff' } = look();
-        dialog.style.setProperty('--c', color);
-        for (const [id, b] of styleButtons) {
-          const on = style.ping === id;
-          b.classList.toggle('active', on);
-          b.setAttribute('aria-pressed', String(on));
-          if (id === 'emoji' || id === 'image') b.querySelector('.wfx-pp-glyph').replaceWith(glyph(id, style));
-        }
-        for (const [id, b] of emojiButtons) b.classList.toggle('active', style.emoji === id);
-        for (const [id, b] of soundButtons) b.classList.toggle('active', style.pingSound === id);
-        emojiSec.hidden = style.ping !== 'emoji';
-        imageSec.hidden = style.ping !== 'image';
-        if (style.pingImg && imgThumb.getAttribute('src') !== style.pingImg) imgThumb.src = style.pingImg;
-      }
-      const close = () => {
-        clearTimeout(loop);
-        container.append(fileInput);
-        pingRow.append(pingStatus);
-        dialog.close();
-        dialog.remove();
-        pingPopup = null;
-        pingCard.focus({ preventScroll: true });
-      };
-      btnX.addEventListener('click', close);
-      btnDone.addEventListener('click', close);
-      dialog.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
-      dialog.addEventListener('click', (e) => { if (e.target === dialog) close(); });
-      doc.body.append(dialog);
-      dialog.showModal();
-      pingPopup = { sync, fire };
-      sync();
-      requestAnimationFrame(() => fire());
+    const pingEntries = Object.entries(PINGS).filter(([id]) => id !== 'image' || images);
+    const pingStyleBlock = block(pingPanel, 'Estilo');
+    const pingList = tiles(pingStyleBlock, 'ping', pingEntries, {
+      icon: (id) => glyph(id, current()),
+      beforePick: (id) => {
+        if (id === 'image' && !current().pingImg) { pickFile('ping'); return false; }
+        return true;
+      },
+      onPick: () => demo('ping'),
+    });
+    const emojiBlock = block(pingPanel, 'Emoji');
+    const emojiList = el('div', 'wfx-ed-emojis');
+    const emojiButtons = [];
+    for (const [id, e] of Object.entries(EMOJIS)) {
+      const b = el('button', 'wfx-ed-emoji', e);
+      b.type = 'button';
+      b.dataset.key = 'emoji';
+      b.dataset.value = id;
+      b.setAttribute('aria-label', `Emoji ${e}`);
+      b.addEventListener('click', () => { set({ emoji: id }); demo('ping'); });
+      emojiButtons.push(b);
+      emojiList.append(b);
     }
+    controls.push({ key: 'emoji', buttons: emojiButtons });
+    emojiBlock.append(emojiList);
+    const pingImageBlock = block(pingPanel, 'Imagem');
+    const pingCard = imageCard(pingImageBlock, { edit: 'Editar posição e imagem', swap: 'Trocar imagem', drop: 'Tirar' });
+    pingCard.img.alt = 'A imagem do seu ping';
+    pingCard.box.classList.add('wfx-ed-imgbox-ping');
+    pingCard.btnEdit.addEventListener('click', () => editCurrent('ping'));
+    pingCard.btnSwap.addEventListener('click', () => pickFile('ping'));
+    pingCard.btnDrop.addEventListener('click', async () => {
+      if (images && images.remove) await images.remove('ping');
+      set({ ping: 'emoji' });
+      demo('ping');
+    });
+    const pingStatus = pingCard.status;
+    tiles(block(pingPanel, 'Som'), 'pingSound', Object.entries(PING_SOUNDS), { text: true, onPick: (id) => playPing(id) });
 
-    group('Pincel', 'brush', Object.entries(BRUSHES), { onPick: () => demo('draw') });
-    group('Espessura', 'width', Object.entries(WIDTHS).map(([id, w]) => [id, w.label]), { onPick: () => demo('draw') });
+    // ---------- Pincel: estilo e espessura ----------
+    const brushPanel = panels.get('brush');
+    tiles(block(brushPanel, 'Estilo'), 'brush', Object.entries(BRUSHES), { icon: (id) => svgIcon(BRUSH_ICONS[id] || BRUSH_ICONS.normal, 'wfx-ed-ic-brush'), onPick: () => demo('draw') });
+    segmented(block(brushPanel, 'Espessura'), 'width', Object.entries(WIDTHS).map(([id, w]) => [id, w.label]), { onPick: () => demo('draw') });
+
+    let savedTab = null;
+    try { savedTab = localStorage.getItem(TAB_KEY); } catch { /* sem armazenamento */ }
+    showTab(savedTab || 'pointer');
 
     function render() {
       const style = current();
-      const { color = '#4d8dff', ink = '#fff', letter = '?', photo = null, name = '' } = look();
+      const { color = '#4d8dff', ink = '#fff', letter = '?', photo = null } = look();
       container.style.setProperty('--c', color);
-      for (const { key, list } of groups) {
-        for (const btn of list.children) {
+      for (const { key, buttons } of controls) {
+        for (const btn of buttons) {
           const on = style[key] === btn.dataset.value;
           btn.classList.toggle('active', on);
           btn.setAttribute('aria-pressed', String(on));
         }
       }
-      // Setinha própria: a miniatura no botão e o quadro pra marcar a ponta.
-      const skinThumb = skinRow.querySelector('[data-value="custom"] .wfx-ed-thumb');
+      // Os modelos com o contorno escolhido.
+      const outline = outlineHex(style.outline);
+      if (skinOutline !== outline) {
+        skinOutline = outline;
+        for (const btn of skinList.children) {
+          if (btn.dataset.value === 'custom') continue;
+          btn.querySelector('.wfx-ed-ic').replaceWith(svgIcon(skinMarkup(btn.dataset.value, '', outline), 'wfx-ed-ic-skin'));
+        }
+      }
+      // Setinha própria: a miniatura no quadradinho e o bloco com a imagem.
+      const skinThumb = skinList.querySelector('[data-value="custom"] .wfx-ed-thumb');
       if (skinThumb) skinThumb.replaceWith(thumb(style.img || null));
-      customRow.hidden = style.skin !== 'custom';
+      skinCard.card.hidden = style.skin !== 'custom';
       if (style.img && hotImg.getAttribute('src') !== style.img) hotImg.src = style.img;
       hotMark.style.left = `${style.hx}%`;
       hotMark.style.top = `${style.hy}%`;
-      // O ping de agora na linha (o popup, se aberto, acompanha).
-      pingCardIcon.replaceChildren(glyph(style.ping, style));
-      pingCardName.textContent = style.ping === 'emoji' ? `${PINGS.emoji} ${EMOJIS[style.emoji] || ''}` : PINGS[style.ping];
-      pingCardSub.textContent = `Som: ${PING_SOUNDS[style.pingSound]}`;
-      if (pingPopup) pingPopup.sync();
+      // Ping: os ícones do emoji e da imagem acompanham; o emoji e a imagem só com eles.
+      for (const btn of pingList.children) {
+        if (btn.dataset.value === 'emoji' || btn.dataset.value === 'image') btn.querySelector('.wfx-ed-ic').replaceWith(glyph(btn.dataset.value, style));
+      }
+      emojiBlock.hidden = style.ping !== 'emoji';
+      pingImageBlock.hidden = style.ping !== 'image';
+      if (style.pingImg && pingCard.img.getAttribute('src') !== style.pingImg) pingCard.img.src = style.pingImg;
       for (const btn of packList.children) {
         const pack = normalize({ ...DEFAULTS, ...PACKS[btn.dataset.pack].style });
         const on = Object.keys(DEFAULTS).every((key) => pack[key] === style[key]);
         btn.classList.toggle('active', on);
+        btn.setAttribute('aria-pressed', String(on));
       }
+      packEdges();
       fake.style.setProperty('--c', color);
       fake.style.setProperty('--ink', ink);
       fakeBadge.textContent = photo ? '' : letter;
