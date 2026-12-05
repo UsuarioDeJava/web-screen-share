@@ -725,7 +725,8 @@ da GPU. O padrão permanece Completo.
     imagem**: em **Cortar**, o recorte pelas alças (arrastar dentro move), o zoom pela
     barra ou pela rodinha, girar 90°, espelhar e **Endireitar**; em **Ajustes**, brilho,
     contraste e saturação; ao lado, como fica nos tamanhos da sala. **Editar foto** abre
-    a foto de agora no editor. A cor pode ser **Automática** (a do nick),
+    a foto de agora no editor. Em qualquer barrinha deslizante (editores, volume,
+    sensibilidade), a rodinha do mouse em cima ajusta um passo por vez; com Shift, dez. A cor pode ser **Automática** (a do nick),
     uma das 20 prontas ou qualquer outra pelo lápis: quadrado de saturação e brilho,
     faixa do tom, código **HEX** ou **R G B**, **conta-gotas** (pega a cor de qualquer
     lugar da tela; Chrome, Edge e app), as cores **da sua foto** e as **recentes**. Numa

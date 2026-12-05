@@ -440,6 +440,7 @@
     zoomRange.min = '0';
     zoomRange.max = '1000';
     zoomRange.step = '1';
+    zoomRange.dataset.wheelStep = '25'; // a rodinha em cima: de 2,5% em 2,5% do caminho
     zoomRange.setAttribute('aria-label', 'Zoom');
     const btnZoomIn = iconButton('zoomIn', 'Aproximar', 'wie-zbtn');
     const zoomLabel = el('span', 'wie-zlabel', '100%');
