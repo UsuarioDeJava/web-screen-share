@@ -64,13 +64,29 @@ window.WssGamepadClient = {
     const diagnostic = make('section'); diagnostic.className = 'gamepad-diagnostic'; diagnostic.append(technical, vibrationStatus);
     presetHint.textContent = 'Escolha o modelo e teste os comandos. Os ajustes são salvos automaticamente.';
     view.mapping.append(extras, remap);
-    panel.append(select, presetRow, status, feedback, monitor, diagnostic);
+    // Sem controle: só um aviso curto no lugar do controle desenhado, do preset e dos detalhes.
+    const empty = make('div'); empty.className = 'gamepad-empty';
+    empty.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 4.9 6l-.8 3.7a2.6 2.6 0 0 1-4.6 1L15 16H9l-1.5 1.7a2.6 2.6 0 0 1-4.6-1L2.1 13A5 5 0 0 1 7 7z"/><path d="M7 10.5v3M5.5 12h3"/><circle cx="16" cy="11" r=".6" fill="currentColor"/><circle cx="17.5" cy="13" r=".6" fill="currentColor"/></svg>';
+    const emptyText = make('div'); emptyText.className = 'gamepad-empty-text';
+    emptyText.append(make('strong', 'Nenhum controle conectado'), make('span', 'Conecte um controle e aperte qualquer botão.'));
+    empty.append(emptyText);
+    select.hidden = true;
+    let shownConnected = null;
+    const showConnected = (on) => {
+      if (shownConnected === on) return;
+      shownConnected = on;
+      empty.hidden = on;
+      for (const node of [presetRow, status, monitor, diagnostic]) node.hidden = !on;
+      if (!on) select.hidden = pads.length <= 1;
+    };
+    panel.append(select, empty, presetRow, status, feedback, monitor, diagnostic);
     const pads = [];
     let knownDevices = [], selected = '', lastSent = null, sentAt = 0, wasSending = false, lastPaint = 0;
     const heldKeys = new Set(); // teclas que o controle está segurando do lado de lá
     const releaseKeys = () => { for (const code of heldKeys) sendKey?.(code, false); heldKeys.clear(); };
     let lastView = null;
     const current = () => pads.find((pad) => String(pad.index) === selected);
+    showConnected(false); // começa sem controle; aparece quando o navegador o mostrar
     remoteFeedback = window.WssGamepadFeedback?.create({ getPad: current, canPlay: () => canSend() && !activeActuator });
     let cachedProfile = null;
     const getProfile = () => {
@@ -130,7 +146,7 @@ window.WssGamepadClient = {
     function editor() {
       lastView = null;
       learning = null; stopVibration(); vibrationMessage = false;
-      mapping.replaceChildren(); const pad = current(); if (!pad) { presetSelect.disabled = true; extras.hidden = true; rawExtraNodes.length = 0; return; }
+      mapping.replaceChildren(); const pad = current(); showConnected(Boolean(pad)); if (!pad) { presetSelect.disabled = true; extras.hidden = true; rawExtraNodes.length = 0; return; }
       const p = getProfile();
       presetSelect.disabled = !pad; presetSelect.value = p.preset;
       function number(label, value, max, change, step = '1') {

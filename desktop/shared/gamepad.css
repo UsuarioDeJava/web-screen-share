@@ -129,3 +129,10 @@
 .gpad-key:hover:not(:disabled), .gpad-key:focus-visible { border-color:#7d6bd1; }
 .gpad-config-row.is-capturing .gpad-key { border-color:#af91ff; color:#d7cdff; font-weight:400; }
 .gpad-config-row.is-key strong { visibility:hidden; }
+/* Sem controle conectado: um aviso curto no lugar do controle desenhado. */
+.gamepad-empty { display:flex; align-items:center; gap:14px; padding:14px 16px; border:1px dashed rgb(var(--ink-rgb, 255 255 255) / 0.16); border-radius:calc(12px * var(--radius-scale, 1)); background:rgb(var(--ink-rgb, 255 255 255) / 0.025); }
+.gamepad-empty[hidden] { display:none; }
+.gamepad-empty svg { flex:none; width:34px; height:34px; color:var(--muted, #9ba1b6); }
+.gamepad-empty-text { display:grid; gap:2px; min-width:0; }
+.gamepad-empty-text strong { color:var(--text, #eef0f8); font-size:14px; }
+.gamepad-empty-text span { color:var(--muted, #9ba1b6); font-size:12.5px; }
