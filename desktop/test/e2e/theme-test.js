@@ -88,11 +88,24 @@ const tokens = (target) => target.evaluate(() => {
 
   // Importar o rosa: a sala e as Configurações mudam na hora.
   let frame = await webSettings(page, 'settings');
-  check(await frame.locator('.theme-option').count() === 1, 'começa só com o Padrão');
+  check(await frame.locator('.theme-option').count() === 2, 'começa com o Padrão e o Vidro, que vem com o app');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/theme-default-settings.png` });
+  // O Vidro vem com o app: está na lista, não tem como remover, e usar busca o CSS dele (com o
+  // papel de parede).
+  const vidro = frame.locator('.theme-item', { hasText: 'Vidro' });
+  check(await vidro.count() === 1 && await vidro.locator('.theme-remove').count() === 0, 'o Vidro está na lista, sem botão de remover');
+  await vidro.locator('.theme-option').click();
+  await frame.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() === '#2075f3', null, { timeout: 5000 });
+  const glass = await page.evaluate(() => ({ accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), wall: getComputedStyle(document.body, '::before').backgroundImage }));
+  check(glass.accent === '#2075f3' && /themes\/vidro\.jpg/.test(glass.wall), `usar o Vidro: o azul e o papel de parede (${glass.accent})`);
+  const wallOk = await page.evaluate(() => fetch('/themes/vidro.jpg').then((r) => r.ok && r.headers.get('content-type').startsWith('image/')));
+  check(wallOk, 'o papel de parede do Vidro vem do servidor');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/theme-vidro-settings.png` });
+  await frame.locator('.theme-option', { hasText: 'Padrão' }).click();
+  await frame.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() === '#5b6cff', null, { timeout: 5000 });
   check(await frame.locator('.theme-option[aria-checked="true"] .theme-name').textContent() === 'Padrão', 'o Padrão está marcado');
   await importTheme(frame, page, 'qualquer-nome.css', PINK);
-  await frame.waitForFunction(() => document.querySelectorAll('.theme-option').length === 2, null, { timeout: 5000 });
+  await frame.waitForFunction(() => document.querySelectorAll('.theme-option').length === 3, null, { timeout: 5000 });
   check(await frame.locator('#theme-status').textContent() === 'Tema Rosa neon aplicado.', `importar aplica e usa o nome do arquivo (${await frame.locator('#theme-status').textContent()})`);
   check(await frame.locator('.theme-option[aria-checked="true"] .theme-name').textContent() === 'Rosa neon', 'o tema novo fica marcado');
   check(await frame.locator('.theme-option[aria-checked="true"] .theme-author').textContent() === 'Teste', 'com o autor');
@@ -111,7 +124,7 @@ const tokens = (target) => target.evaluate(() => {
 
   // O claro: tudo legível (texto escuro) na sala, nas Configurações e nos editores.
   await importTheme(frame, page, 'claro.css', LIGHT);
-  await frame.waitForFunction(() => document.querySelectorAll('.theme-option').length === 3, null, { timeout: 5000 });
+  await frame.waitForFunction(() => document.querySelectorAll('.theme-option').length === 4, null, { timeout: 5000 });
   check((await tokens(page)).text === '#141828', 'o claro vale na sala');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/theme-light-settings.png` });
   await frame.click('#tab-profile');
@@ -165,12 +178,12 @@ const tokens = (target) => target.evaluate(() => {
   frame = await webSettings(page, 'settings');
   await frame.locator('.theme-item', { hasText: 'Rosa neon' }).hover();
   await frame.locator('.theme-item', { hasText: 'Rosa neon' }).locator('.theme-remove').click();
-  await frame.waitForFunction(() => document.querySelectorAll('.theme-option').length === 2, null, { timeout: 5000 });
+  await frame.waitForFunction(() => document.querySelectorAll('.theme-option').length === 3, null, { timeout: 5000 });
   check(await frame.locator('.theme-option[aria-checked="true"] .theme-name').textContent() === 'Padrão', 'remover o tema ativo volta para o Padrão');
   check((await tokens(page)).accent === '#5b6cff' && (await tokens(frame)).accent === '#5b6cff', 'a sala e as Configurações voltam ao padrão');
   // O exemplo do repositório (themes/example.css, com tudo): importa e vale inteiro.
   await importTheme(frame, page, 'example.css', fs.readFileSync(path.join(ROOT, '..', 'themes', 'example.css'), 'utf8'));
-  await frame.waitForFunction(() => document.querySelectorAll('.theme-option').length === 3, null, { timeout: 5000 });
+  await frame.waitForFunction(() => document.querySelectorAll('.theme-option').length === 4, null, { timeout: 5000 });
   check(await frame.locator('.theme-option[aria-checked="true"] .theme-name').textContent() === 'Aurora (exemplo)', 'o example.css importa com o nome do cabeçalho');
   const aurora = await tokens(page);
   check(aurora.accent === '#2dd4bf' && aurora.radius === '1.2' && (await tokens(frame)).accent === '#2dd4bf', `o example.css vale na sala e nas Configurações (${JSON.stringify(aurora)})`);
@@ -194,7 +207,7 @@ const tokens = (target) => target.evaluate(() => {
   panel.on('pageerror', (e) => errors.push(`app (Configurações): ${e.message}`));
   const [chooser] = await Promise.all([panel.waitForEvent('filechooser'), panel.click('#theme-import')]);
   await chooser.setFiles({ name: 'rosa.css', mimeType: 'text/css', buffer: Buffer.from(PINK) });
-  await panel.waitForFunction(() => document.querySelectorAll('.theme-option').length === 2, null, { timeout: 8000 });
+  await panel.waitForFunction(() => document.querySelectorAll('.theme-option').length === 3, null, { timeout: 8000 });
   check((await tokens(win)).accent === '#ec4899', 'app: a sala segue o tema importado');
   check((await tokens(panel)).accent === '#ec4899', 'app: a janela de Configurações também');
   if (SHOTS) await panel.screenshot({ path: `${SHOTS}/theme-app-settings.png` });
