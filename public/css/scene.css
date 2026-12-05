@@ -116,6 +116,11 @@
   animation: sce-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
 }
 @keyframes sce-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } }
+/* Na janela própria (scene-editor.html): o editor é a página toda. */
+.sce-page { overflow: hidden; }
+.sce.sce-win { position: fixed; inset: 0; width: auto; height: auto; }
+.sce-win .sce-shell { border: 0; border-radius: 0; box-shadow: none; animation: none; }
+.sce-alone { display: grid; place-items: center; height: 100%; margin: 0; color: var(--muted, #9ba1b6); font-size: 14px; }
 .sce-ico { display: inline-grid; place-items: center; }
 .sce-ico svg { width: 17px; height: 17px; }
 .sce-grow { flex: 1; }
@@ -222,8 +227,10 @@
     radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.05) 1px, transparent 0) 0 0 / 22px 22px,
     #090b12;
 }
-.sce-stage { position: relative; outline: none; background: #000; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 20px 50px -20px rgb(0 0 0 / 0.9); }
-.sce-stage:focus-visible { box-shadow: 0 0 0 2px var(--accent-2, #2fc2ff); }
+.sce-stage { position: relative; outline: none; background: #000; box-shadow: 0 20px 50px -20px rgb(0 0 0 / 0.9); }
+/* Fora do quadro fica mais escuro (a camada ali não aparece na transmissão); a borda é a dele. */
+.sce-shade { position: absolute; inset: 0; z-index: 3; pointer-events: none; outline: 1px solid rgb(255 255 255 / 0.2); box-shadow: 0 0 0 200vmax rgb(7 8 13 / 0.58); }
+.sce-stage:focus-visible .sce-shade { outline: 2px solid var(--accent-2, #2fc2ff); }
 .sce-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .sce-novideo {
   position: absolute;
@@ -279,6 +286,7 @@
   outline: none;
 }
 .sce-name { flex: 1; font-weight: 650; }
+.sce-sec > .sce-name { flex: none; }
 .sce-name:focus, .sce-text:focus, .sce-num:focus, .sce-select:focus, .sce-date:focus, .sce-textarea:focus { border-color: rgb(var(--accent-rgb, 91 108 255) / 0.8); box-shadow: 0 0 0 3px rgb(var(--accent-rgb, 91 108 255) / 0.2); }
 .sce-textarea { width: 100%; height: auto; padding: 8px 10px; resize: vertical; line-height: 1.4; }
 .sce-num { width: 76px; padding: 0 6px 0 10px; font-variant-numeric: tabular-nums; }

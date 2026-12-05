@@ -5,6 +5,13 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.2.8 — 2026-12-05
+
+- **Cenas:** o editor abre numa janela própria, com o quadro bem maior. Em volta do quadro há uma margem: dá para deixar camadas ali, fora do ar, e trazer de volta quando quiser.
+- **Tocando agora:** nova posição **Na lista da sala**, na barra lateral.
+- As camadas da cena ficam embaixo dos botões da transmissão.
+- **Lista da sala:** as etiquetas e o **Assistir** descem de linha em vez de ficar uns por cima dos outros.
+
 ## 4.2.7 — 2026-12-04
 
 - **Cena da transmissão:** um editor no estilo do OBS para o que aparece por cima da sua transmissão: texto, imagem, forma, relógio, cronômetro e o chat da sala na tela.

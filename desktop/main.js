@@ -284,6 +284,29 @@ function normalizeServer(raw) {
   }
 }
 
+// O editor de cenas (scene-editor.html do servidor): a única página que a sala abre numa janela.
+function isSceneEditorUrl(url) {
+  if (!isServerUrl(url)) return false;
+  try { return new URL(url).pathname === '/scene-editor.html'; } catch { return false; }
+}
+function sceneWindowOptions() {
+  return {
+    title: 'Cenas',
+    icon: ICON,
+    minWidth: 900,
+    minHeight: 560,
+    backgroundColor: '#0f121c',
+    autoHideMenuBar: true,
+    // Sem a ponte da sala: a página do editor usa a da janela principal (window.opener).
+    webPreferences: {
+      preload: path.join(__dirname, 'scene-window-preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+      spellcheck: false,
+      backgroundThrottling: false,
+    },
+  };
+}
 function isServerUrl(url) {
   if (!config.server || !url) return false;
   try {
@@ -371,10 +394,21 @@ function createMainWindow() {
     mainWindow.on('maximize', () => borderlessFullscreen.publish());
     mainWindow.on('unmaximize', () => borderlessFullscreen.publish());
   }
-  // Links (do chat, do README...) abrem no navegador; nada sai do servidor aqui dentro.
+  // Links (do chat, do README...) abrem no navegador; nada sai do servidor aqui dentro. A
+  // exceção é o editor de cenas, que abre numa janela própria do app.
   webContents.setWindowOpenHandler(({ url }) => {
+    if (isSceneEditorUrl(url)) return { action: 'allow', overrideBrowserWindowOptions: sceneWindowOptions() };
     if (/^https?:/i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
+  });
+  webContents.on('did-create-window', (win, { url }) => {
+    if (!isSceneEditorUrl(url)) { win.destroy(); return; }
+    win.setMenu(null);
+    win.webContents.setWindowOpenHandler(({ url: link }) => {
+      if (/^https?:/i.test(link) && !isServerUrl(link)) shell.openExternal(link);
+      return { action: 'deny' };
+    });
+    win.webContents.on('will-navigate', (event, link) => { if (!isSceneEditorUrl(link)) event.preventDefault(); });
   });
   webContents.on('will-navigate', (event, url) => {
     if (isServerUrl(url)) return;

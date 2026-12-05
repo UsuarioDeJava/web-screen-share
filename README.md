@@ -780,6 +780,8 @@ da GPU. O padrão permanece Completo.
 15. **Cena da transmissão** (botão **Cena** no topo; nas transmissões que você pode
     editar, o botão de camadas): um editor no estilo do OBS para o que aparece por
     cima da transmissão, preso ao quadro do vídeo (cresce junto, sem as faixas pretas).
+    O editor abre numa **janela própria** (no navegador, um pop-up; bloqueado, ele abre
+    por cima da sala), que lembra o tamanho e o lugar.
     - **Camadas**: **texto** (fonte, tamanho, cor, negrito, itálico, alinhamento,
       contorno, sombra e fundo), **imagem** (PNG, JPG, WebP ou GIF animado até 8 MB,
       com cantos arredondados, sombra e espelhar), **forma** (retângulo ou círculo,
@@ -788,7 +790,9 @@ da GPU. O padrão permanece Completo.
       pausar e zerar) e o **chat** da sala na tela (as últimas mensagens, com os nomes
       coloridos, sumindo depois de um tempo se quiser).
     - No quadro, cada camada **se move, cresce e gira** pelas alças, grudando no meio e
-      nas bordas (Alt solta); as setas do teclado movem (Shift: de 10 em 10). Cada uma
+      nas bordas (Alt solta); as setas do teclado movem (Shift: de 10 em 10). Em volta do
+      quadro há uma margem: uma camada levada para fora fica ali, escurecida e fora do ar,
+      pronta para entrar de novo. Esc tira a seleção. Cada uma
       tem **opacidade**, **animação de entrada** (aparecer, subir, descer, dos lados,
       zoom, saltar) e um **efeito** (pulsar, flutuar, girar, piscar, tremer, brilhar ou
       letreiro). Dá para esconder, travar, renomear, duplicar (Ctrl+D), copiar e colar

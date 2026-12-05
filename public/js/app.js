@@ -1027,7 +1027,7 @@
     for (const u of snap.users) users.set(u.id, u);
     liveScenes.clear();
     sceneAccess = new Set();
-    window.WssSceneEditor?.close();
+    closeSceneEditors();
     const self = users.get(me.id);
     if (self && localStream) self.sharing = true;
     applyRoom(snap.room, snap.rooms);
@@ -4018,6 +4018,7 @@
     for (const s of streams.values()) s.sceneView?.chat();
     selfTile?.sceneView?.chat();
     window.WssSceneEditor?.chat();
+    sceneWindowOpen()?.WssSceneEditor?.chat();
   }
   const canEditScene = (owner) => Boolean(scenesOn && me && owner && (owner === me.id || sceneAccess.has(owner)));
   // O botão Cena em cada transmissão que você pode editar.
@@ -4036,22 +4037,65 @@
   function renderSceneTop() {
     btnScene.hidden = !scenesOn || !me || !window.WssSceneEditor;
   }
+  // O editor abre numa janela própria (scene-editor.html), com o quadro grande e uma margem em
+  // volta. A janela usa a conexão e o vídeo daqui (window.wssSceneHost). Sem pop-up (bloqueado
+  // ou tela de toque), abre por cima da sala.
+  let sceneWin = null;
+  let sceneWinOpts = null;
+  window.wssSceneHost = Object.freeze({ options: () => sceneWinOpts });
+  const sceneWindowOpen = () => (sceneWin && !sceneWin.closed ? sceneWin : null);
+  function closeSceneEditors() {
+    window.WssSceneEditor?.close();
+    const win = sceneWindowOpen();
+    sceneWin = null;
+    sceneWinOpts = null;
+    if (win) win.close();
+  }
+  window.addEventListener('pagehide', () => { const win = sceneWindowOpen(); if (win) win.close(); });
+  function sceneWindowFeatures() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem('wss-scene-window') || 'null'); } catch { /* sem armazenamento */ }
+    const sw = screen.availWidth || 1600;
+    const sh = screen.availHeight || 900;
+    const ok = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi;
+    const w = saved && ok(saved.w, 900, sw + 40) ? saved.w : Math.round(Math.min(1680, sw * 0.92));
+    const h = saved && ok(saved.h, 560, sh + 40) ? saved.h : Math.round(Math.min(1020, sh * 0.92));
+    const left = saved && Number.isFinite(saved.x) ? saved.x : Math.round((screen.availLeft || 0) + (sw - w) / 2);
+    const top = saved && Number.isFinite(saved.y) ? saved.y : Math.round((screen.availTop || 0) + (sh - h) / 2);
+    return `popup,width=${w},height=${h},left=${left},top=${top}`;
+  }
   function openSceneEditor(ownerId = null) {
     if (!window.WssSceneEditor || !me) return;
     const owner = ownerId && ownerId !== me.id ? ownerId : null;
     const ownerKey = owner || me.id;
-    // O fundo do quadro: a transmissão dessa pessoa, se você está assistindo.
-    const target = [...streams.values()].find((s) => sceneOwnerOf(s) === ownerKey && s.video.srcObject)
+    // O fundo do quadro: a transmissão dessa pessoa, se você está assistindo (a de agora:
+    // ela pode começar ou voltar com o editor aberto).
+    const target = () => [...streams.values()].find((s) => sceneOwnerOf(s) === ownerKey && s.video.srcObject)
       || (!owner && selfTile && selfTile.video.srcObject ? selfTile : null);
-    window.WssSceneEditor.open({
+    const opts = {
       socket, owner, offset: () => serverOffset,
       since: () => users.get(ownerKey)?.since || 0,
-      video: () => (target ? target.video : null),
+      video: () => target()?.video || null,
       people: () => [...users.values()].filter((u) => u.kind !== 'obs' && !u.bot).map((u) => ({ id: u.id, name: u.name, self: u.id === me.id })),
       upload: (file) => sendImageAsset('scene', file),
       chat: sceneChat,
       toast: (text) => showToast(text),
-    });
+    };
+    const open = sceneWindowOpen();
+    if (open) {
+      const same = sceneWinOpts && sceneWinOpts.owner === owner;
+      sceneWinOpts = opts;
+      if (!same && open.wssSceneReopen) open.wssSceneReopen();
+      open.focus();
+      return;
+    }
+    if (window.WssSceneEditor.isOpen() || matchMedia('(hover: none) and (pointer: coarse)').matches) {
+      window.WssSceneEditor.open(opts);
+      return;
+    }
+    sceneWinOpts = opts;
+    sceneWin = window.open('/scene-editor.html', 'wss-scenes', sceneWindowFeatures());
+    if (!sceneWin) { sceneWinOpts = null; window.WssSceneEditor.open(opts); }
   }
   // O botão do topo: a sua cena; sendo moderador de alguém, escolhe de quem.
   let sceneMenu = null;
@@ -4100,7 +4144,7 @@
     liveScenes.clear();
     sceneAccess = new Set();
     closeSceneMenu();
-    window.WssSceneEditor?.close();
+    closeSceneEditors();
   }
 
   // Ponto da imagem (de 0 a 1) debaixo do ponteiro; null nas faixas pretas. Com clamp,

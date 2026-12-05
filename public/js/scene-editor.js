@@ -4,10 +4,11 @@
 // as propriedades da camada escolhida. Cada mudança vai na hora para o servidor (e para a
 // sala, se a cena está no ar); dá para desfazer e refazer.
 //
-// WssSceneEditor.open({ socket, owner, people, video, since, offset, upload, toast, onClose })
+// WssSceneEditor.open({ socket, owner, people, video, since, offset, upload, toast, onClose, windowed })
 //   owner: o id de quem transmite (null: você); people(): quem está na sala, para escolher os
 //   moderadores; video(): o <video> da transmissão (o fundo do quadro); upload(file): manda a
-//   imagem e devolve { url, width, height } ou { error }.
+//   imagem e devolve { url, width, height } ou { error }. windowed: o editor ocupa a página
+//   toda (a janela própria, scene-editor.html); sem ele, abre numa janela modal da sala.
 (() => {
   if (window.WssSceneEditor) return;
   const M = window.WssSceneModel;
@@ -116,7 +117,9 @@
     const layerOf = (id) => sceneOf().layers.find((l) => l.id === id) || null;
 
     // ---------- a janela ----------
-    const dialog = el('dialog', 'sce');
+    const windowed = Boolean(opts.windowed);
+    const dialog = el(windowed ? 'div' : 'dialog', windowed ? 'sce sce-win' : 'sce');
+    if (windowed) dialog.setAttribute('role', 'region');
     dialog.setAttribute('aria-labelledby', 'sce-title');
     const shell = el('div', 'sce-shell');
     const head = el('header', 'sce-head');
@@ -131,10 +134,12 @@
     const sync = el('span', 'sce-sync');
     sync.setAttribute('role', 'status');
     const btnMods = st.owner.self ? textBtn('Moderadores', 'sce-btn sce-btn-soft', 'users') : null;
-    const btnClose = iconBtn('close', 'Fechar', 'sce-ib sce-x');
+    // Na janela própria, quem fecha é a própria janela.
+    const btnClose = windowed ? null : iconBtn('close', 'Fechar', 'sce-ib sce-x');
     head.append(badge, headText, liveInfo, el('span', 'sce-grow'), sync);
     if (btnMods) head.append(btnMods);
-    head.append(btnClose);
+    if (btnClose) head.append(btnClose);
+    if (windowed) document.title = `Cenas · ${sub.textContent}`;
 
     const body = el('div', 'sce-body');
     // Esquerda: cenas e camadas.
@@ -179,6 +184,8 @@
     video.autoplay = true;
     video.playsInline = true;
     const empty = el('div', 'sce-novideo', 'Sem imagem da transmissão');
+    // Escurece o que fica fora do quadro: a camada ali continua à vista, mas fora do ar.
+    const shade = el('div', 'sce-shade');
     const guides = el('div', 'sce-guides');
     const selBox = el('div', 'sce-selbox');
     selBox.hidden = true;
@@ -190,7 +197,7 @@
     const knob = el('span', 'sce-knob');
     knob.dataset.h = 'rot';
     selBox.append(knob);
-    stage.append(video, empty);
+    stage.append(empty, video);
     stageWrap.append(stage);
     center.append(toolbar, stageWrap);
     const fileInput = el('input');
@@ -208,31 +215,41 @@
     dialog.append(shell, fileInput);
     document.body.append(dialog);
 
-    // O quadro: o vídeo da transmissão por trás (quando dá) e a cena por cima.
-    const source = opts.video ? opts.video() : null;
+    // O quadro: o vídeo da transmissão por trás (quando dá) e a cena por cima. A transmissão
+    // pode começar, cair ou voltar com o editor aberto: o fundo acompanha.
     let aspect = { w: 16, h: 9 };
-    if (source && source.srcObject) {
-      video.srcObject = source.srcObject;
-      video.play().catch(() => {});
-      if (source.videoWidth) aspect = { w: source.videoWidth, h: source.videoHeight };
+    function syncVideo() {
+      const source = opts.video ? opts.video() : null;
+      const stream = (source && source.srcObject) || null;
+      if (source && source.videoWidth) aspect = { w: source.videoWidth, h: source.videoHeight };
+      if (stream === video.srcObject) return;
+      video.srcObject = stream;
+      if (stream) video.play().catch(() => {});
+      empty.hidden = Boolean(stream);
+      fitStage();
     }
-    empty.hidden = Boolean(source && source.srcObject);
     const chatFeed = () => {
       const real = opts.chat ? opts.chat() : [];
       return real.length ? real : SAMPLE_CHAT.map((m) => ({ ...m, at: now() }));
     };
-    const renderer = R.mount(stage, video.srcObject ? video : null, { editing: true, since: () => (opts.since ? opts.since() : 0), offset, aspectW: aspect.w, aspectH: aspect.h, chat: chatFeed });
-    stage.append(guides, selBox);
-    const fitStage = () => {
-      const r = stageWrap.getBoundingClientRect();
+    const renderer = R.mount(stage, video, { editing: true, since: () => (opts.since ? opts.since() : 0), offset, aspectW: aspect.w, aspectH: aspect.h, chat: chatFeed });
+    stage.append(guides, selBox, shade);
+    // Uma margem em volta do quadro: dá para levar uma camada para fora e pegá-la de novo.
+    function fitStage() {
+      const W = stageWrap.clientWidth;
+      const H = stageWrap.clientHeight;
+      if (!W || !H) return;
       const vw = video.videoWidth || aspect.w;
       const vh = video.videoHeight || aspect.h;
-      const k = Math.min((r.width - 24) / vw, (r.height - 24) / vh);
+      const pad = Math.round(clamp(Math.min(W, H) * (windowed ? 0.14 : 0.08), 24, 170));
+      const k = Math.min((W - pad * 2) / vw, (H - pad * 2) / vh);
       stage.style.width = `${Math.max(100, vw * k)}px`;
       stage.style.height = `${Math.max(60, vh * k)}px`;
       renderer.layout();
       placeSel();
-    };
+    }
+    syncVideo();
+    const videoTimer = setInterval(syncVideo, 1000);
     const resizer = new ResizeObserver(fitStage);
     resizer.observe(stageWrap);
     video.addEventListener('loadedmetadata', fitStage);
@@ -574,6 +591,17 @@
       const r = renderer.root.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
     }
+    // Até onde vai o meio de uma camada arrastada: o que se vê do quadro e da margem.
+    function reach() {
+      const w = stageWrap.getBoundingClientRect();
+      const f = renderer.root.getBoundingClientRect();
+      const edge = 14;
+      if (!f.width || !f.height) return { x0: -1, x1: 2, y0: -1, y1: 2 };
+      return {
+        x0: Math.max(-1, (w.left + edge - f.left) / f.width), x1: Math.min(2, (w.right - edge - f.left) / f.width),
+        y0: Math.max(-1, (w.top + edge - f.top) / f.height), y1: Math.min(2, (w.bottom - edge - f.top) / f.height),
+      };
+    }
     function showGuides(lines) {
       guides.replaceChildren();
       const frame = renderer.frame();
@@ -583,7 +611,8 @@
         guides.append(g);
       }
     }
-    stage.addEventListener('pointerdown', (e) => {
+    // No quadro e na margem em volta (as camadas que saíram do quadro ficam ali).
+    stageWrap.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       stage.focus({ preventScroll: true });
       const handle = e.target.closest('.sce-h, .sce-knob');
@@ -595,17 +624,17 @@
       if (layer.id !== st.sel) select(layer.id);
       if (layer.locked) return;
       e.preventDefault();
-      stage.setPointerCapture(e.pointerId);
+      stageWrap.setPointerCapture(e.pointerId);
       const node = renderer.nodeOf(layer.id);
       const p = framePoint(e);
       beginEdit();
       drag = {
         id: layer.id, mode: handle ? (handle.dataset.h === 'rot' ? 'rot' : 'size') : 'move', h: handle ? handle.dataset.h : null,
-        p0: p, l0: { ...layer }, bw: node.offsetWidth, bh: node.offsetHeight,
+        p0: p, l0: { ...layer }, bw: node.offsetWidth, bh: node.offsetHeight, reach: reach(),
       };
       selBox.classList.add('dragging');
     });
-    stage.addEventListener('pointermove', (e) => {
+    stageWrap.addEventListener('pointermove', (e) => {
       if (!drag) return;
       const p = framePoint(e);
       const l0 = drag.l0;
@@ -623,7 +652,8 @@
           const hw = drag.bw / 2 / W;
           const hh = drag.bh / 2 / H;
           const snapAxis = (v, half, size, axis) => {
-            for (const [target, edge] of [[0.5, 0], [0, -1], [1, 1], [0.5, -1], [0.5, 1]]) {
+            // Também logo fora do quadro (a camada guardada ali, pronta para entrar).
+            for (const [target, edge] of [[0.5, 0], [0, -1], [1, 1], [0.5, -1], [0.5, 1], [0, 1], [1, -1]]) {
               const at = v + edge * half;
               if (Math.abs(at - target) * size < SNAP && (edge === 0 || target !== 0.5)) { lines.push([axis, target]); return target - edge * half; }
             }
@@ -637,6 +667,9 @@
             if (Math.abs(y - 0.5) * H < SNAP) { y = 0.5; lines.push(['y', 0.5]); }
           }
         }
+        const r = drag.reach;
+        x = clamp(x, Math.min(r.x0, l0.x), Math.max(r.x1, l0.x));
+        y = clamp(y, Math.min(r.y0, l0.y), Math.max(r.y1, l0.y));
         showGuides(lines);
         apply({ x: round(x), y: round(y) });
       } else if (drag.mode === 'rot') {
@@ -697,9 +730,9 @@
       endEdit();
       renderLayers();
     };
-    stage.addEventListener('pointerup', endDrag);
-    stage.addEventListener('pointercancel', endDrag);
-    stage.addEventListener('dblclick', (e) => {
+    stageWrap.addEventListener('pointerup', endDrag);
+    stageWrap.addEventListener('pointercancel', endDrag);
+    stageWrap.addEventListener('dblclick', (e) => {
       const nodeEl = e.target.closest('.scn-l');
       const layer = nodeEl && layerOf(nodeEl.dataset.id);
       if (layer && layer.type === 'text') focusText();
@@ -1159,12 +1192,16 @@
     socket.on('scene:closed', onClosed);
 
     // ---------- teclado ----------
-    dialog.addEventListener('keydown', (e) => {
-      const typing = e.target.closest('input, textarea, select');
+    // Na janela própria o foco pode ficar na página: o teclado vale nela toda.
+    const keys = windowed ? document : dialog;
+    const onKey = (e) => {
+      if (e.target.closest && e.target.closest('.sce-mods')) return;
+      const typing = e.target.closest && e.target.closest('input, textarea, select');
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (mod && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); redo(); return; }
       if (typing) return;
+      if (windowed && e.key === 'Escape' && st.sel) { select(null); return; }
       const layer = st.sel && layerOf(st.sel);
       if (mod && e.key.toLowerCase() === 'd' && layer) { e.preventDefault(); duplicate(); return; }
       if (mod && e.key.toLowerCase() === 'c' && layer) { clipboard = JSON.stringify(layer); return; }
@@ -1177,8 +1214,10 @@
         e.preventDefault();
         edit(layer.id, { x: layer.x + moves[e.key][0] / FRAME_W, y: layer.y + moves[e.key][1] / FRAME_H });
       }
-    });
-    dialog.addEventListener('keyup', (e) => { if (e.key.startsWith('Arrow')) endEdit(); });
+    };
+    const onKeyUp = (e) => { if (e.key.startsWith('Arrow')) endEdit(); };
+    keys.addEventListener('keydown', onKey);
+    keys.addEventListener('keyup', onKeyUp);
 
     // ---------- fechar ----------
     let alive = true;
@@ -1191,25 +1230,29 @@
       socket.off('scene:closed', onClosed);
       socket.emit('scene:close', { key: st.key });
       resizer.disconnect();
+      clearInterval(videoTimer);
+      keys.removeEventListener('keydown', onKey);
+      keys.removeEventListener('keyup', onKeyUp);
       renderer.destroy();
       video.srcObject = null;
-      dialog.close();
+      if (!windowed) dialog.close();
       dialog.remove();
       current = null;
       if (opts.onClose) opts.onClose();
     }
-    btnClose.addEventListener('click', close);
+    if (btnClose) btnClose.addEventListener('click', close);
     dialog.addEventListener('cancel', (e) => {
       e.preventDefault();
       if (st.sel) { select(null); return; }
       close();
     });
 
-    dialog.showModal();
+    if (windowed) stage.focus({ preventScroll: true });
+    else dialog.showModal();
     renderSync();
     renderAll();
     requestAnimationFrame(fitStage);
-    current = { close, focus: () => dialog.focus(), key: st.key, chat: () => renderer.chat() };
+    current = { close, focus: () => (windowed ? window.focus() : dialog.focus()), key: st.key, chat: () => renderer.chat() };
     return current;
   }
 
