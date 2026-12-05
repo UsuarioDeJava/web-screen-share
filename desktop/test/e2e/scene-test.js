@@ -116,6 +116,24 @@ const tileOf = (page, nick) => page.locator('.tile', { has: page.locator('.tile-
   check(true, 'a Ana vê a mudança do Bruno na hora');
   await caio.waitForFunction((nick) => { const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tile-name')?.textContent.includes(nick)); return t && [...t.querySelectorAll('.scn-text')].some((s) => s.textContent === 'Oi do Bruno'); }, ANA, { timeout: 5000 });
   check(true, 'e o Caio também (no ar)');
+  // Uma imagem na tela toda não cobre os botões da transmissão.
+  await ana.locator('.sce-layer', { hasText: 'logo' }).click();
+  await ana.locator('.sce-btn', { hasText: 'Tela toda' }).click();
+  await caio.waitForFunction((nick) => { const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tile-name')?.textContent.includes(nick)); const img = t && t.querySelector('.scn-t-image'); return img && img.getBoundingClientRect().width > t.getBoundingClientRect().width * 0.9; }, ANA, { timeout: 5000 });
+  await tileOf(caio, ANA).hover();
+  await sleep(300);
+  const covered = await caio.evaluate((nick) => {
+    const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tile-name')?.textContent.includes(nick));
+    return [...t.querySelectorAll('.tile-tools .icon-btn, .tile-tools select')].filter((b) => !b.hidden && b.offsetWidth).filter((b) => {
+      const r = b.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !(hit && (hit === b || b.contains(hit)));
+    }).map((b) => b.getAttribute('aria-label') || b.tagName);
+  }, ANA);
+  check(covered.length === 0, `a imagem da cena fica embaixo dos botões da transmissão ${JSON.stringify(covered)}`);
+  await ana.locator('.sce-stage').focus();
+  await ana.keyboard.press('Control+z');
+  await sleep(300);
   // Desfazer na Ana: apaga a forma e volta.
   await ana.locator('.sce-layer', { hasText: 'Retângulo' }).click();
   await sleep(200);
