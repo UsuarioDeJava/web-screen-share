@@ -38,7 +38,7 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     DISPLAY=:99 sh with-wm.sh node mic-settings-test.js
     DISPLAY=:99 sh with-wm.sh node image-editor-test.js
     node ping-popup-test.js                         # só navegador
-    node scene-test.js                              # só navegador
+    DISPLAY=:99 sh with-wm.sh node scene-test.js
     DISPLAY=:99 sh with-wm.sh node picker-settings-test.js
     DISPLAY=:99 sh with-wm.sh node mobile-test.js
     DISPLAY=:99 sh with-wm.sh node camera-test.js
@@ -168,11 +168,14 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   prévia tocando) e a aba Posição do editor da imagem (arrastar, girar pelo botão, tamanho,
   Direita, animação, sem anel), o lugar chegando na sala, Editar abrindo com o lugar salvo
   (só o lugar muda, sem mandar a imagem de novo) e a sala desenhando a imagem no lugar.
-- `scene-test.js` (só navegador): a cena da transmissão e os moderadores com três pessoas:
-  montar a cena (texto arrastado grudando no meio, forma, relógio, contagem regressiva,
-  imagem e chat), pôr no ar e quem assiste ver por cima do vídeo (com o chat da sala), o
-  moderador ganhando o botão e editando junto, apagar e Ctrl+Z, tirar o moderador fechando o
-  editor dele e a cena voltando ao transmitir de novo.
+- `scene-test.js`: a cena da transmissão e os moderadores com três pessoas no navegador:
+  o editor na janela própria (pop-up), montar a cena (texto arrastado grudando no meio,
+  forma, relógio, contagem regressiva, imagem e chat), guardar uma camada na margem fora do
+  quadro e pegá-la de novo, pôr no ar e quem assiste ver por cima do vídeo (com o chat da
+  sala, sem a camada guardada), o moderador ganhando o botão e editando junto, apagar e
+  Ctrl+Z, tirar o moderador fechando a janela dele, a janela fechando com a sala recarregando,
+  o editor por cima da sala sem pop-up e a cena voltando ao transmitir de novo. No app, o
+  editor abre numa janela própria do Electron, sem a ponte da sala.
 - No Windows de verdade, a atualização pelo Velopack é testada no CI (velopack-check.yml):
   instalar pelo Setup, atualizar pela janela de início e ao fechar, e a passagem do
   instalador antigo para o Velopack.
