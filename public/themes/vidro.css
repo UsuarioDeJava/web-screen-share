@@ -1,0 +1,102 @@
+/**
+ * @name Vidro
+ * @author Web Screen Share
+ *
+ * O vidro do CasaOS Plus: painéis cinza translúcidos com desfoque por cima do papel de
+ * parede, texto claro e o azul do CasaOS. Vem com o app (Configurações › Aplicativo › Tema).
+ */
+:root {
+  color-scheme: dark;
+
+  /* O vidro: o cinza do CasaOS a 40%, desfocado 20 px, sem saturação a mais. */
+  --ink-rgb: 255 255 255;
+  --shade-rgb: 0 0 0;
+  --surface-rgb: 53 54 58;
+  --glass: rgb(53 54 58 / 0.4);
+  --glass-strong: rgb(53 54 58 / 0.58);
+  --blur: blur(20px);
+  --sidebar: rgb(53 54 58 / 0.4);
+  --panel: rgb(53 54 58 / 0.55);
+  --panel-hover: rgb(255 255 255 / 0.08);
+  --tile-bg: rgb(53 54 58 / 0.4);
+  --video-bg: rgb(0 0 0 / 0.55);
+  --border: rgb(255 255 255 / 0.08);
+  --border-strong: rgb(255 255 255 / 0.15);
+
+  /* As janelas que não ficam em cima do papel de parede (Configurações, editores): o
+     cinza sólido do CasaOS. */
+  --bg: #26272b;
+  --main: #26272b;
+
+  /* Texto claro, como no CasaOS. */
+  --text: #ebebeb;
+  --text-soft: #dcdcdd;
+  --muted: #adaeb0;
+  --faint: #939496;
+  --on-accent: #fff;
+
+  /* O azul do CasaOS (os botões, um pouco mais fundo para o texto branco ler bem). */
+  --accent-rgb: 32 117 243;
+  --accent-2-rgb: 74 158 255;
+  --accent-3-rgb: 74 158 255;
+  --violet-rgb: 74 158 255;
+  --accent: #2075f3;
+  --accent-2: #4a9eff;
+  --accent-hover: #408af7;
+  --accent-text: #8ab8ff;
+  --accent-2-text: #9cc8ff;
+  --violet-text: #a9c8ff;
+  --grad-1: #1f6fe5;
+  --grad-2: #1d6ad9;
+  --grad-3: #1a66d9;
+  --grad-soft: linear-gradient(135deg, rgb(74 158 255 / 0.45), rgb(255 255 255 / 0.08));
+  --glow: 0 6px 18px -8px rgb(32 117 243 / 0.7);
+
+  /* Os cantos de 10 px do CasaOS. */
+  --radius-scale: 0.72;
+
+  /* O papel de parede padrão do CasaOS, nítido, e sem a grade fina. */
+  --app-bg: var(--bg);
+  --wallpaper: url("/themes/vidro.jpg");
+  --wallpaper-size: cover;
+  --wallpaper-position: center bottom;
+  --wallpaper-opacity: 1;
+  --wallpaper-blur: 0px;
+  --wallpaper-dim: 0.12;
+  --bg-pattern: none;
+}
+
+/* A barra de cima: o vidro, sem o degradê escuro. */
+.topbar {
+  background: var(--glass);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border-bottom: 1px solid var(--border);
+}
+.topbar::after { display: none; }
+
+/* Cada transmissão, a entrada e os diálogos: o vidro com o brilho fino de cima do CasaOS. */
+.tile,
+.login-card,
+.dialog-card,
+.chat {
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: inset 0.5px 1px 1px 0 rgb(255 255 255 / 0.125);
+}
+
+/* Os campos: escuros e translúcidos, como no CasaOS. */
+input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+select,
+textarea {
+  background-color: rgb(0 0 0 / 0.25);
+  border-color: rgb(255 255 255 / 0.15);
+}
+option { background: #35363a; color: #fff; }
+
+/* O editor de cenas na janela própria: o vidro em cima do papel de parede. */
+.sce-win .sce-shell {
+  background: var(--glass);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+}

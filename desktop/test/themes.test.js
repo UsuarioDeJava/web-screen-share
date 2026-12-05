@@ -62,3 +62,15 @@ test('pedidos de tema das Configurações', () => {
   assert.deepEqual(validateRoomAction({ type: 'theme-remove', id: 'tmabc123' }), { type: 'theme-remove', id: 'tmabc123' });
   assert.throws(() => validateRoomAction({ type: 'theme-remove', id: null }), /Configuração inválida/);
 });
+
+test('o Vidro, que vem com o app: só variáveis da sala, com o papel de parede no servidor', () => {
+  const css = read('public/themes/vidro.css');
+  const theme = tokensOf(rootBlock(css));
+  assert.ok(theme.size > 30);
+  for (const name of theme.keys()) assert.ok(room.has(name), `${name} não existe na sala`);
+  assert.match(css, /@name Vidro/);
+  assert.match(theme.get('--wallpaper'), /\/themes\/vidro\.jpg/);
+  assert.ok(fs.statSync(path.join(REPO, 'public/themes/vidro.jpg')).size > 50000);
+  // O theme.js aponta para o arquivo.
+  assert.match(read('public/js/theme.js'), /url: '\/themes\/vidro\.css'/);
+});

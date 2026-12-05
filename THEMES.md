@@ -6,6 +6,11 @@ clicar num tema troca na hora, e **Padrão** volta ao visual original. Cada tema
 fica salvo neste navegador ou app (até 24 temas de até 512 KB cada); importar de novo um
 tema com o mesmo nome troca pela versão nova.
 
+O app já vem com o **Vidro**, no estilo do CasaOS: painéis de vidro cinza desfocados por
+cima do papel de parede padrão do CasaOS, o azul dele e cantos de 10 px. O CSS dele fica em
+[public/themes/vidro.css](public/themes/vidro.css) e é um bom exemplo de tema com seletores.
+Os temas que vêm com o app não saem da lista e se atualizam sozinhos com o servidor.
+
 O [themes/example.css](themes/example.css) é um tema completo com **tudo** o que dá pra
 mudar: todas as variáveis (com o padrão de cada uma no comentário) e todos os seletores
 estáveis com um exemplo. Importe pra ver ou copie e mude.

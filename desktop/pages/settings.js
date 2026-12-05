@@ -579,7 +579,7 @@ function renderThemes(data) {
     }
     pick.addEventListener('click', () => themeAction({ type: 'theme-use', id: theme.id }));
     item.append(pick);
-    if (theme.id) {
+    if (theme.id && !theme.builtin) {
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'theme-remove room-control';

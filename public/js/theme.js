@@ -2,6 +2,8 @@
 // importados (Configurações › Aplicativo › Tema) ficam neste navegador/app; o ativo carrega
 // no <head>, antes de desenhar a página, pra não piscar o tema padrão. Veja THEMES.md.
 //   WssTheme.add({ name, css }) / use(id | null) / remove(id) / summary()
+//   Os temas que vêm com o app (public/themes) ficam sempre na lista; use() com um deles
+//   busca o CSS (devolve uma promessa).
 //   WssTheme.set(css) e WssTheme.clear(): o mesmo pelo console.
 (() => {
   const KEY = 'wss-theme-css'; // o CSS do tema ativo (é o que carrega logo no início)
@@ -10,6 +12,12 @@
   const MAX_BYTES = 512 * 1024;
   const MAX_THEMES = 24;
   const style = document.getElementById('wss-theme');
+  // Os temas que vêm com o app: o CSS fica em public/themes (o papel de parede também).
+  const BUILTIN = {
+    vidro: { name: 'Vidro', author: 'Web Screen Share', url: '/themes/vidro.css',
+      colors: { bg: '#5b4b49', panel: '#3a3b3f', text: '#ebebeb', accent: '#2075f3', accent2: '#4a9eff' } },
+  };
+  const builtin = (id) => (id && Object.hasOwn(BUILTIN, id) ? BUILTIN[id] : null);
   const read = (key) => {
     try { return localStorage.getItem(key); } catch { return null; }
   };
@@ -66,23 +74,35 @@
 
   const activeId = () => {
     const id = read(ACTIVE);
-    return id && load().some((t) => t.id === id) ? id : null;
+    return id && (builtin(id) || load().some((t) => t.id === id)) ? id : null;
   };
   function summary() {
     const active = activeId();
     return {
       active,
       css: read(KEY) || '',
-      themes: load().map((t) => ({ id: t.id, name: t.name, author: t.author || '', colors: colors(t.css), size: t.css.length })),
+      themes: [
+        ...Object.entries(BUILTIN).map(([id, t]) => ({ id, name: t.name, author: t.author, colors: t.colors, builtin: true })),
+        ...load().map((t) => ({ id: t.id, name: t.name, author: t.author || '', colors: colors(t.css), size: t.css.length })),
+      ],
     };
   }
+  function activate(id, css) {
+    write(KEY, css || null);
+    write(ACTIVE, id || null);
+    apply(css || '');
+    return summary();
+  }
+  async function fetchBuiltin(id) {
+    const res = await fetch(BUILTIN[id].url, { cache: 'no-cache' });
+    if (!res.ok) throw new Error('Não foi possível carregar o tema. Tente de novo.');
+    return res.text();
+  }
   function use(id) {
+    if (builtin(id)) return fetchBuiltin(id).then((css) => activate(id, css));
     const theme = id ? load().find((t) => t.id === id) : null;
     if (id && !theme) throw new Error('Esse tema não existe mais.');
-    write(KEY, theme ? theme.css : null);
-    write(ACTIVE, theme ? theme.id : null);
-    apply(theme ? theme.css : '');
-    return summary();
+    return activate(theme ? theme.id : null, theme ? theme.css : null);
   }
   // Importar: um tema com o mesmo nome é trocado pela versão nova.
   function add({ name, css, use: activate = true } = {}) {
@@ -102,6 +122,7 @@
     return { ...summary(), added: theme.id };
   }
   function remove(id) {
+    if (builtin(id)) return summary(); // os que vêm com o app ficam
     const list = load();
     if (!list.some((t) => t.id === id)) return summary();
     if (activeId() === id) use(null);
@@ -114,6 +135,14 @@
     const css = read(KEY);
     if (css && css.trim() && !activeId()) add({ name: 'Tema próprio', css });
   } catch { /* sem espaço: continua aplicado, só não entra na lista */ }
+
+  // Um tema do app que mudou numa versão nova: o ativo se atualiza sozinho.
+  const startId = read(ACTIVE);
+  if (builtin(startId)) {
+    fetchBuiltin(startId).then((css) => {
+      if (read(ACTIVE) === startId && css !== read(KEY)) { try { write(KEY, css); } catch { /* vale nesta aba */ } apply(css); }
+    }).catch(() => {});
+  }
 
   // Outra janela desta sala (o editor de cenas) segue a troca na hora.
   window.addEventListener('storage', (event) => {

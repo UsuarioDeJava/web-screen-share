@@ -8512,7 +8512,7 @@
       if (command.type === 'theme-add' || command.type === 'theme-use' || command.type === 'theme-remove') {
         if (!window.WssTheme) throw new Error('Atualize a página da sala para usar temas.');
         if (command.type === 'theme-add') return { ok: true, themes: window.WssTheme.add({ name: command.name, css: command.css }) };
-        if (command.type === 'theme-use') return { ok: true, themes: window.WssTheme.use(command.id) };
+        if (command.type === 'theme-use') return { ok: true, themes: await window.WssTheme.use(command.id) };
         return { ok: true, themes: window.WssTheme.remove(command.id) };
       }
       if (command.type === 'color') {
