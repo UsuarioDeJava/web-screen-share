@@ -39,6 +39,7 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     DISPLAY=:99 sh with-wm.sh node image-editor-test.js
     node ping-popup-test.js                         # só navegador
     DISPLAY=:99 sh with-wm.sh node scene-test.js
+    DISPLAY=:99 sh with-wm.sh node theme-test.js
     DISPLAY=:99 sh with-wm.sh node picker-settings-test.js
     DISPLAY=:99 sh with-wm.sh node mobile-test.js
     DISPLAY=:99 sh with-wm.sh node camera-test.js
@@ -176,6 +177,11 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   Ctrl+Z, tirar o moderador fechando a janela dele, a janela fechando com a sala recarregando,
   o editor por cima da sala sem pop-up e a cena voltando ao transmitir de novo. No app, o
   editor abre numa janela própria do Electron, sem a ponte da sala.
+- `theme-test.js`: temas no navegador e no app: importar um .css em Configurações › Aplicativo ›
+  Tema (o nome e o autor do cabeçalho), um arquivo que não é tema dando erro, um tema claro, a
+  sala, as Configurações, o popup do ping, o editor de imagem, o editor de cenas (trocando junto
+  com ele aberto) e o seletor de tela do app seguindo o tema, o tema ficando depois de recarregar,
+  remover o ativo voltando ao Padrão e o `themes/example.css` do repositório importando inteiro.
 - No Windows de verdade, a atualização pelo Velopack é testada no CI (velopack-check.yml):
   instalar pelo Setup, atualizar pela janela de início e ao fechar, e a passagem do
   instalador antigo para o Velopack.
