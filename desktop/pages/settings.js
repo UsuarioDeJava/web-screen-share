@@ -442,6 +442,7 @@ async function refreshRoom() {
   $('room-sounds').checked = roomState.sounds;
   renderMics(roomState.mics, roomState.mic);
   $('now-playing-place').value = roomState.nowPlayingPlace || 'top';
+  renderThemes(roomState.themes);
   $('show-cursors').disabled = !roomState.controlsAvailable;
   renderColor();
   const keys = document.createDocumentFragment();
@@ -521,6 +522,96 @@ $('mic-device').addEventListener('pointerdown', askMics);
 $('mic-device').addEventListener('focus', askMics);
 $('mic-device').addEventListener('change', () => roomAction({ type: 'mic', deviceId: $('mic-device').value }));
 $('now-playing-place').addEventListener('change', () => roomAction({ type: 'now-playing-place', place: $('now-playing-place').value }));
+
+// ---------- Tema ----------
+// Os temas ficam na sala (este navegador/app). Esta janela segue as variáveis do tema ativo
+// (shared/theme-tokens.js).
+const THEME_DEFAULT = { bg: '#07080d', panel: '#161927', text: '#eef0f8', accent: '#5b6cff', accent2: '#2fc2ff' };
+const cleanError = (error) => String(error && error.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+const applyTheme = (css) => { if (window.WssThemeTokens) window.WssThemeTokens.apply(css); };
+function themeStatus(text, error = false) {
+  $('theme-status').textContent = text;
+  $('theme-status').classList.toggle('error', error);
+}
+function themeSample(colors) {
+  const c = { ...THEME_DEFAULT, ...Object.fromEntries(Object.entries(colors || {}).filter(([, v]) => v)) };
+  const sample = document.createElement('span');
+  sample.className = 'theme-sample';
+  sample.setAttribute('aria-hidden', 'true');
+  sample.style.background = c.bg;
+  const side = document.createElement('span');
+  side.className = 'theme-sample-side';
+  side.style.background = c.panel;
+  const body = document.createElement('span');
+  body.className = 'theme-sample-body';
+  const line = document.createElement('span');
+  line.className = 'theme-sample-line';
+  line.style.background = c.text;
+  const bar = document.createElement('span');
+  bar.className = 'theme-sample-bar';
+  bar.style.background = `linear-gradient(90deg, ${c.accent}, ${c.accent2})`;
+  body.append(line, bar);
+  sample.append(side, body);
+  return sample;
+}
+function renderThemes(data) {
+  const list = $('theme-list');
+  if (!data) { list.replaceChildren(); applyTheme(''); return; }
+  applyTheme(data.css || '');
+  const options = [{ id: null, name: 'Padrão', colors: null }, ...(data.themes || [])];
+  list.replaceChildren(...options.map((theme) => {
+    const item = document.createElement('div');
+    item.className = 'theme-item';
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'theme-option room-control';
+    pick.setAttribute('role', 'radio');
+    pick.setAttribute('aria-checked', String((data.active || null) === theme.id));
+    const name = document.createElement('span');
+    name.className = 'theme-name';
+    name.textContent = theme.name;
+    pick.append(themeSample(theme.colors), name);
+    if (theme.author) {
+      const by = document.createElement('span');
+      by.className = 'theme-author';
+      by.textContent = theme.author;
+      pick.append(by);
+    }
+    pick.addEventListener('click', () => themeAction({ type: 'theme-use', id: theme.id }));
+    item.append(pick);
+    if (theme.id) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'theme-remove room-control';
+      del.dataset.tip = 'Remover tema';
+      del.setAttribute('aria-label', `Remover o tema ${theme.name}`);
+      del.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>';
+      del.addEventListener('click', () => themeAction({ type: 'theme-remove', id: theme.id }));
+      item.append(del);
+    }
+    return item;
+  }));
+  for (const node of list.querySelectorAll('.room-control')) node.disabled = !roomState.available;
+}
+async function themeAction(command) {
+  try {
+    const res = await api.roomAction(command);
+    if (res && res.themes) { roomState.themes = res.themes; renderThemes(res.themes); }
+    return res;
+  } catch (error) { themeStatus(cleanError(error), true); return null; }
+}
+$('theme-import').addEventListener('click', () => { $('theme-file').value = ''; $('theme-file').click(); });
+$('theme-file').addEventListener('change', async () => {
+  const file = $('theme-file').files && $('theme-file').files[0];
+  if (!file) return;
+  if (!/\.css$/i.test(file.name) && file.type !== 'text/css') { themeStatus('Escolha um arquivo .css.', true); return; }
+  if (file.size > 512 * 1024) { themeStatus('O tema pode ter até 512 KB.', true); return; }
+  themeStatus('');
+  const css = await file.text();
+  const res = await themeAction({ type: 'theme-add', name: file.name, css });
+  const added = res && res.themes && res.themes.themes.find((t) => t.id === res.themes.added);
+  if (added) themeStatus(`Tema ${added.name} aplicado.`);
+});
 function renderExperiments() {
   const experiments = roomState.available ? roomState.experiments || null : null;
   updateRestartButton();

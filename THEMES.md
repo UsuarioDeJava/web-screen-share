@@ -1,35 +1,107 @@
 # Temas
 
-A sala aceita um **CSS próprio** por cima do visual padrão, como os temas do Discord.
-Ainda não tem tela pra escolher tema; o que já existe é o esqueleto: todas as cores,
-fundos e cantos da sala saem de variáveis, tem uma camada de papel de parede e um
-ponto onde o CSS do tema entra por último (`<style id="wss-theme">`, carregado por
-`public/js/theme.js` antes de a página aparecer).
+Um tema é um arquivo **.css** que muda o visual da sala, como os temas do Discord. Em
+**Configurações › Aplicativo › Tema**, **Importar tema** adiciona o arquivo e já aplica;
+clicar num tema troca na hora, e **Padrão** volta ao visual original. Cada tema importado
+fica salvo neste navegador ou app (até 24 temas de até 512 KB cada); importar de novo um
+tema com o mesmo nome troca pela versão nova.
 
-## Testar um tema hoje
+## Onde o tema vale
 
-No navegador (ou no app, com Ctrl+Shift+I), no console da sala:
+| Parte | O que vale |
+| --- | --- |
+| Sala, tela de entrada, administração e o editor de cenas (janela própria) | O tema inteiro: variáveis e seletores. |
+| Configurações, popup do ping, editor de imagem e o seletor de tela do app | As variáveis do `:root` (cores, cantos, letra). |
+| Tela de novidades do app e as janelas de início e instalação | O visual padrão. |
 
-```js
-WssTheme.set(`
-  :root {
-    --accent-rgb: 236 72 153;
-    --accent-2-rgb: 251 146 60;
-    --accent-3-rgb: 244 114 182;
-    --violet-rgb: 168 85 247;
-    --accent: #ec4899;
-    --accent-2: #fb923c;
-    --wallpaper: url("https://exemplo.com/fundo.jpg");
-    --wallpaper-dim: 0.55;
-    --wallpaper-blur: 6px;
-    --bg-pattern: none;
-    --radius-scale: 0.6;
-  }
-`);
-WssTheme.clear(); // volta pro padrão
+O tema muda só o que **você** vê. As camadas da cena de uma transmissão, as cores do mouse
+e as molduras de cada pessoa continuam como quem escolheu.
+
+## Criar um tema
+
+Comece pelo cabeçalho (o nome e o autor aparecem na lista) e mude as variáveis no `:root`.
+É isso que vale em todo lugar; seletores além disso só valem na sala e no editor de cenas.
+
+```css
+/**
+ * @name Rosa neon
+ * @author Seu nome
+ */
+:root {
+  --accent-rgb: 236 72 153;
+  --accent-2-rgb: 251 146 60;
+  --accent-3-rgb: 244 114 182;
+  --violet-rgb: 168 85 247;
+  --accent: #ec4899;
+  --accent-2: #fb923c;
+  --accent-hover: #f472b6;
+  --accent-text: #fbcfe8;
+  --accent-2-text: #fed7aa;
+  --grad-1: #be185d;
+  --grad-2: #c2410c;
+  --grad-3: #9a3412;
+  --bg: #12060d;
+  --main: #1a0a14;
+  --panel: #2a1020;
+  --panel-hover: #3a1630;
+  --surface-rgb: 30 10 22;
+  --radius-scale: 0.5;
+}
 ```
 
-O tema fica salvo neste navegador/app (`localStorage`, chave `wss-theme-css`).
+Regras pra o tema ficar bom em tudo:
+
+1. **Defina tudo no `:root`.** Várias variáveis são montadas a partir de outras ali mesmo
+   (por exemplo, `--glass` usa `--surface-rgb`) e só recalculam se a mudança for no `:root`.
+2. **Contraste.** `--text` sobre `--bg` e `--panel` com pelo menos 7:1; `--muted` e
+   `--faint` com pelo menos 4.5:1; `--on-accent` sobre `--grad-1`, `--grad-2` e `--grad-3`
+   com pelo menos 4.5:1. Os tons `*-text` aparecem sobre fundos tingidos com a própria cor.
+3. **Tema claro.** Troque também `color-scheme: light`, `--ink-rgb` (os realces passam a
+   ser escuros), `--surface-rgb` (os vidros ficam claros), `--sidebar`, `--tile-bg`, os textos
+   e todos os tons `*-text` (escuros, pra ler sobre fundo claro). Deixe `--video-bg` escuro.
+4. **Imagens** entram por `url("https://...")` ou `data:`; **fontes** de fora, por `@import`
+   no começo do arquivo (na sala; nas Configurações vale a fonte do sistema).
+5. Só CSS: nada de HTML ou script. Até 512 KB.
+
+### Tema claro (exemplo)
+
+```css
+/** @name Claro */
+:root {
+  color-scheme: light;
+  --ink-rgb: 20 24 40;
+  --shade-rgb: 70 80 110;
+  --surface-rgb: 250 251 254;
+  --bg: #eef1f7;
+  --main: #f6f7fb;
+  --sidebar: rgb(255 255 255 / 0.92);
+  --panel: #ffffff;
+  --panel-hover: #f0f2f8;
+  --tile-bg: linear-gradient(180deg, #ffffff, #f2f4f9);
+  --video-bg: #1a1d29;
+  --text: #141828;
+  --text-soft: #2a3045;
+  --muted: #4c5370;
+  --faint: #5b627c;
+  --accent-text: #3340c0;
+  --accent-2-text: #0a6a94;
+  --violet-text: #5b3cc4;
+  --live-text: #b4122f;
+  --ok-text: #0f7a45;
+  --warn-text: #8a5a00;
+}
+```
+
+### Pedir um tema pra uma IA
+
+Mande este arquivo junto com um pedido assim:
+
+> Crie um tema para o Web Screen Share seguindo o THEMES.md em anexo. Quero: *(descreva:
+> cores, claro ou escuro, papel de parede, cantos mais ou menos redondos...)*. Comece pelo
+> cabeçalho com `@name`, mude as variáveis no `:root`, respeite as regras de contraste e
+> responda só com o conteúdo do arquivo `.css`.
+
+Salve a resposta num arquivo `.css` e importe nas Configurações.
 
 ## Variáveis
 
@@ -54,6 +126,7 @@ Valores `R G B` separados por espaço. Usados como `rgb(var(--ink-rgb) / 0.08)`.
 | Variável | Pra quê |
 | --- | --- |
 | `--bg` | Fundo da página. |
+| `--main` | Fundo das janelas: Configurações, editor de cenas, editor de imagem. |
 | `--app-bg` | O fundo inteiro (padrão: duas luzes em degradê sobre `--bg`). |
 | `--sidebar`, `--panel`, `--panel-hover`, `--glass`, `--glass-strong` | Lista de pessoas, cartões, diálogos. |
 | `--tile-bg` | Fundo de cada transmissão (a barra de baixo). |
@@ -111,11 +184,28 @@ aviso no CHANGELOG:
 | Diálogos (perfil, OBS, atalhos) | `.dialog`, `.dialog-card` |
 | Botões e avatares | `.btn`, `.btn-primary`, `.icon-btn`, `.avatar` |
 | Painel de administração | `.admin`, `.admin-card` |
+| Tocando agora | `.now-playing`, com `.np-top`, `.np-strip`, `.np-bottom`, `.np-float` ou `.np-side` |
+| Editor de cenas | `.sce` (`.sce-win` na janela própria), `.sce-head`, `.sce-left`, `.sce-right`, `.sce-stagewrap`, `.sce-stage` |
+| Popup do ping e editor de imagem | `.wfx-pp`, `.wie` |
+
+Não mexa em `.scn` e `.scn-*`: são as camadas da cena que quem transmite montou.
+
+## Pelo console
+
+Na sala (no app, Ctrl+Shift+I), `WssTheme` faz o mesmo que a tela:
+
+```js
+WssTheme.add({ name: 'Teste', css: ':root { --accent: #ec4899; }' }); // importa e aplica
+WssTheme.summary();   // os temas e qual está ativo
+WssTheme.use(null);   // volta ao Padrão
+```
+
+O CSS do tema ativo fica no `localStorage` (`wss-theme-css`, aplicado no `<head>` antes de a
+página aparecer) e a lista em `wss-themes`.
 
 ## Ainda fora do tema
 
-- A janela de Configurações do app e o seletor de tela (páginas do app, com CSS
-  próprio).
+- A tela de novidades do app e as janelas de início e instalação.
 - O visualizador de gamepad (`gamepad.css`).
 - As cores dos efeitos do mouse (setinha, rastro, ping, pincel): são escolha de cada
   pessoa no perfil e aparecem pros outros do jeito que ela escolheu.

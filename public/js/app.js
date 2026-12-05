@@ -8488,6 +8488,7 @@
         // shareCursor: o padrão das transmissões (o seu mouse agora liga em cada uma).
         shareCursor: cursorDefault, cursorPerStream: true, showCursors, sounds: sounds.enabled, nowPlayingPlace, presets: [...COLOR_PRESETS], controlsAvailable: true,
         experiments: transportExperiments.snapshot(),
+        themes: window.WssTheme ? window.WssTheme.summary() : null,
         mic: micDevice, mics: await micOptions(false),
         gamepad: desktopCaps?.gamepad, gamepadOnly:Boolean(myControlStream() && myControlStream()===myObsStreamId() && !obsOverlay), controlNote: problem, controlPeople: [...users.values()].filter((u) => u.kind !== 'obs' && u.id !== me.id)
           .map((u) => ({ name: u.name, active: controlGrants.has(u.id), devices: controlGrants.get(u.id)?.devices || { keyboard: false, mouse: false, gamepad: false }, disabled: Boolean(problem) })),
@@ -8507,6 +8508,13 @@
       if (command.type === 'report-consent') return reporting.setConsent(command.enabled);
       if (command.type === 'report-send') return reporting.submit(command.id, command.description);
       if (command.type === 'experiment') return { ok: true, experiments: transportExperiments.set(command.key, command.enabled) };
+      // Temas (THEMES.md): ficam neste navegador/app; a resposta traz a lista e o CSS do ativo.
+      if (command.type === 'theme-add' || command.type === 'theme-use' || command.type === 'theme-remove') {
+        if (!window.WssTheme) throw new Error('Atualize a página da sala para usar temas.');
+        if (command.type === 'theme-add') return { ok: true, themes: window.WssTheme.add({ name: command.name, css: command.css }) };
+        if (command.type === 'theme-use') return { ok: true, themes: window.WssTheme.use(command.id) };
+        return { ok: true, themes: window.WssTheme.remove(command.id) };
+      }
       if (command.type === 'color') {
         if (command.color) pickerFrom(command.color);
         setMyColor(command.color, command.commit ? 'now' : undefined);

@@ -1018,9 +1018,10 @@ install && npm start`.
 
 ## Observações
 
-- **Temas** (em preparação): a sala já aceita um CSS próprio por cima do visual
-  padrão, com papel de parede, como os temas do Discord. Ainda sem tela pra escolher;
-  veja [THEMES.md](THEMES.md) pra testar e pra lista do que dá pra mudar.
+- **Temas**: um arquivo `.css` muda o visual da sala, como os temas do Discord (cores,
+  papel de parede, cantos, letra). Importe em **Configurações › Aplicativo › Tema** e troque
+  na hora; a sala, o editor de cenas, as Configurações e o seletor de tela do app seguem.
+  Como criar (ou pedir pra uma IA): [THEMES.md](THEMES.md).
 - `getDisplayMedia` exige um "contexto seguro": HTTPS, ou `localhost`. Sem HTTPS
   (`start.sh`/`start.bat` sem Tailscale), só quem está no próprio PC do servidor
   consegue transmitir; os outros só assistem. Com HTTPS (certificado do Tailscale, ou

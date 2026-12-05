@@ -284,6 +284,14 @@ function normalizeServer(raw) {
   }
 }
 
+// O CSS do tema da sala (THEMES.md): as páginas do app seguem as variáveis dele.
+async function roomThemeCss() {
+  const wc = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null;
+  if (!wc || !isServerUrl(wc.getURL())) return '';
+  const read = wc.executeJavaScript("window.WssTheme ? window.WssTheme.get() : ''", true).catch(() => '');
+  const css = await Promise.race([read, new Promise((resolve) => setTimeout(() => resolve(''), 800))]);
+  return typeof css === 'string' ? css.slice(0, 600000) : '';
+}
 // O editor de cenas (scene-editor.html do servidor): a única página que a sala abre numa janela.
 function isSceneEditorUrl(url) {
   if (!isServerUrl(url)) return false;
@@ -945,7 +953,7 @@ const followOffered = () => nativeOffered() && !picker?.nativeWindow
   && (screen.getAllDisplays().length >= 2 || Boolean(process.env.WSS_FAKE_GAME_CAPTURE && process.env.WSS_FAKE_FOLLOW_RECTS));
 // O monitor virtual vai pela captura nativa e, sem ela, pela do navegador.
 const virtualOffered = () => Boolean(picker) && !picker.nativeWindow && virtualDisplay.available();
-ipcMain.handle('picker:info', () => ({ systemAudio: (SYSTEM_AUDIO || nativeOffered()) && !picker?.nativeWindow, windowAudio: windowAudio.supported && !picker?.nativeWindow,
+ipcMain.handle('picker:info', async () => ({ theme: await roomThemeCss(), systemAudio: (SYSTEM_AUDIO || nativeOffered()) && !picker?.nativeWindow, windowAudio: windowAudio.supported && !picker?.nativeWindow,
   overlay: OVERLAY_SUPPORTED, nativeWindow: !!picker?.nativeWindow, gameCapture: gameOffered(), nativeCapture: nativeOffered(),
   virtual: virtualOffered() ? { resolutions: VD_RESOLUTIONS, rates: VD_RATES, mode: cleanVirtualMode(config.virtualMode) || VD_DEFAULT } : null }));
 

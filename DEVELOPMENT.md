@@ -137,12 +137,15 @@ Coisa nova nas Configurações: se só funciona no app, marque com `data-app-onl
 
 ## Temas
 
-O CSS da sala (`public/css/style.css` e `admin.css`) não usa cor solta: tudo sai das
-variáveis do `:root` (transparências como `rgb(var(--ink-rgb) / 0.08)`, cantos como
+O CSS da sala (`public/css/style.css`, `admin.css`, `scene.css`) e o das páginas do app
+(`desktop/pages/common.css`, `settings.css`, `desktop/shared/fx.css`, `image-editor.css`)
+não usa cor solta: tudo sai das variáveis do `:root`, com os mesmos nomes nos dois lados
+(transparências como `rgb(var(--ink-rgb) / 0.08)`, cantos como
 `calc(10px * var(--radius-scale))`). Cor nova entra como variável, senão um tema não
-alcança. O tema do usuário fica em `<style id="wss-theme">` (o último do `<head>`),
-preenchido por `public/js/theme.js` a partir do `localStorage`. As variáveis, o papel de
-parede e os seletores estáveis estão em [THEMES.md](THEMES.md).
+alcança. Os temas importados ficam no `localStorage` da sala (`public/js/theme.js`); o ativo
+vai em `<style id="wss-theme">` (o último do `<head>`). As Configurações e o seletor de tela
+recebem o CSS do ativo e aplicam só as variáveis do `:root` (`desktop/shared/theme-tokens.js`).
+As variáveis, o papel de parede e os seletores estáveis estão em [THEMES.md](THEMES.md).
 
 ## Versões e novidades
 

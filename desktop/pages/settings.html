@@ -92,6 +92,7 @@
         <section class="card" id="capture-card" hidden><h2>Transmissão</h2><label for="capture-quality">Qualidade da transmissão</label><select id="capture-quality"><option value="1440p60">1440p · 60 fps · 14 Mb/s</option><option value="1080p60">1080p · 60 fps · 8 Mb/s</option><option value="1080p30">1080p · 30 fps · 5 Mb/s</option><option value="720p60">720p · 60 fps · 5 Mb/s</option><option value="720p30">720p · 30 fps · 2,5 Mb/s</option></select><p class="hint">Vale a partir da próxima transmissão.</p></section>
       </form>
       <p class="room-unavailable hint" hidden></p>
+      <section class="card theme-card"><h2>Tema</h2><div id="theme-list" class="theme-list" role="radiogroup" aria-label="Tema"></div><div class="actions"><button id="theme-import" type="button" class="btn btn-primary room-control">Importar tema</button><input id="theme-file" type="file" accept=".css,text/css" hidden></div><p class="hint">Arquivo .css. Use só temas de quem você confia.</p><p id="theme-status" class="theme-status" role="status"></p></section>
       <section class="card"><h2>Ponteiro compartilhado</h2><p class="hint">Seu ponteiro aparece depois que você clica na transmissão e some ao clicar fora.</p><label class="check"><input id="show-cursors" class="room-control" type="checkbox"> Mostrar o ponteiro de quem assiste</label></section>
       <section class="card"><h2>Voz</h2><label for="mic-device">Microfone</label><select id="mic-device" class="room-control"><option value="">Padrão do sistema</option></select></section>
       <section class="card"><h2>Sons da sala</h2><label class="check"><input id="room-sounds" class="room-control" type="checkbox"> Tocar sons de entrada, saída e outros eventos</label></section>
@@ -207,6 +208,7 @@
   </div>
   <!-- No navegador (sem o app), liga esta página na sala e esconde o que é só do app. -->
   <script src="../shared/tips.js"></script>
+  <script src="../shared/theme-tokens.js"></script>
   <script src="settings-web.js"></script>
   <script src="../shared/profile-look.js"></script>
   <script src="../shared/color.js"></script>
