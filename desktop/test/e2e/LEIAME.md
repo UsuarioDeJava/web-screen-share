@@ -186,6 +186,8 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   sala, as Configurações, o popup do ping, o editor de imagem, o editor de cenas (trocando junto
   com ele aberto) e o seletor de tela do app seguindo o tema, o tema ficando depois de recarregar,
   remover o ativo voltando ao Padrão e o `themes/example.css` do repositório importando inteiro.
+  Com o Vidro, o tema inteiro (não só as cores) nas Configurações, no seletor de tela, nas
+  novidades, na janela de início e na tela do servidor do app, com o papel de parede vindo da sala.
 - No Windows de verdade, a atualização pelo Velopack é testada no CI (velopack-check.yml):
   instalar pelo Setup, atualizar pela janela de início e ao fechar, e a passagem do
   instalador antigo para o Velopack.

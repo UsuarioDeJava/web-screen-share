@@ -1,7 +1,8 @@
 // Temas: importar um .css nas Configurações (Aplicativo › Tema), usar, trocar e remover. No
 // navegador e no app: a sala, as Configurações, o editor de cenas (janela própria), o popup do
-// ponteiro, o editor de imagem e o seletor de tela do app seguem as variáveis do tema; o tema fica depois de recarregar e
-// arquivos que não são tema dão erro. Com SHOTS=pasta, tira as capturas de cada parte.
+// ponteiro, o editor de imagem, o seletor de tela, as novidades, a janela de início e a tela do
+// servidor do app seguem o tema inteiro (as variáveis e as regras); o tema fica depois de
+// recarregar e arquivos que não são tema dão erro. Com SHOTS=pasta, tira as capturas de cada parte.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -70,6 +71,13 @@ async function importTheme(frame, page, name, css) {
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), frame.click('#theme-import')]);
   await chooser.setFiles({ name, mimeType: 'text/css', buffer: Buffer.from(css) });
 }
+// O cartão das janelas do app (Configurações, seletor, novidades): o fundo e o papel de parede
+// desenhado por baixo dele.
+const windowGlass = (target) => target.evaluate(() => {
+  const card = document.querySelector('.wss-window');
+  const wall = getComputedStyle(card, '::before').backgroundImage;
+  return { page: document.documentElement.dataset.wssPage, bg: getComputedStyle(card).backgroundColor, wall: /url\(/.test(wall) ? wall.match(/url\("?([^")]+)/)[1] : 'none' };
+});
 const tokens = (target) => target.evaluate(() => {
   const cs = getComputedStyle(document.documentElement);
   return { accent: cs.getPropertyValue('--accent').trim(), text: cs.getPropertyValue('--text').trim(), radius: cs.getPropertyValue('--radius-scale').trim() };
@@ -100,10 +108,17 @@ const tokens = (target) => target.evaluate(() => {
   check(glass.accent === '#2075f3' && /themes\/vidro\.jpg/.test(glass.wall), `usar o Vidro: o azul e o papel de parede (${glass.accent})`);
   const wallOk = await page.evaluate(() => fetch('/themes/vidro.jpg').then((r) => r.ok && r.headers.get('content-type').startsWith('image/')));
   check(wallOk, 'o papel de parede do Vidro vem do servidor');
+  // O tema vale inteiro nas Configurações também (as regras de seletor, não só as cores): o
+  // cartão de vidro com o papel de parede desfocado por baixo.
+  const webWin = await windowGlass(frame);
+  check(webWin.page === 'settings' && webWin.bg === 'rgba(38, 39, 43, 0.45)' && /themes\/vidro\.jpg/.test(webWin.wall), `as Configurações ficam de vidro (${JSON.stringify(webWin)})`);
+  check(await page.evaluate(() => getComputedStyle(document.querySelector('.topbar')).backgroundColor) === 'rgba(53, 54, 58, 0.4)', 'a barra de cima da sala também');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/theme-vidro-settings.png` });
   await frame.locator('.theme-option', { hasText: 'Padrão' }).click();
   await frame.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() === '#5b6cff', null, { timeout: 5000 });
   check(await frame.locator('.theme-option[aria-checked="true"] .theme-name').textContent() === 'Padrão', 'o Padrão está marcado');
+  const webPlain = await windowGlass(frame);
+  check(webPlain.bg !== 'rgba(38, 39, 43, 0.45)' && webPlain.wall === 'none', `voltar ao Padrão tira o vidro das Configurações (${JSON.stringify(webPlain)})`);
   await importTheme(frame, page, 'qualquer-nome.css', PINK);
   await frame.waitForFunction(() => document.querySelectorAll('.theme-option').length === 3, null, { timeout: 5000 });
   check(await frame.locator('#theme-status').textContent() === 'Tema Rosa neon aplicado.', `importar aplica e usa o nome do arquivo (${await frame.locator('#theme-status').textContent()})`);
@@ -224,7 +239,66 @@ const tokens = (target) => target.evaluate(() => {
   await panel.locator('.theme-option', { hasText: 'Padrão' }).click();
   await panel.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() === '#5b6cff', null, { timeout: 5000 });
   check((await tokens(win)).accent === '#5b6cff', 'app: voltar ao Padrão');
+  // O Vidro no app: as Configurações, o seletor de tela e as novidades ficam de vidro, com o
+  // papel de parede que vem da sala (estas páginas abrem do disco, não do servidor).
+  await panel.locator('.theme-item', { hasText: 'Vidro' }).locator('.theme-option').click();
+  await panel.waitForFunction(() => getComputedStyle(document.querySelector('.wss-window')).backgroundColor === 'rgba(38, 39, 43, 0.45)', null, { timeout: 5000 }).catch(() => {});
+  const appWin = await windowGlass(panel);
+  check(appWin.page === 'settings' && appWin.bg === 'rgba(38, 39, 43, 0.45)' && appWin.wall === `${BASE}/themes/vidro.jpg`, `app: as Configurações ficam de vidro (${JSON.stringify(appWin)})`);
+  if (SHOTS) await panel.screenshot({ path: `${SHOTS}/theme-app-vidro-settings.png` });
+  const pickerP2 = app.waitForEvent('window');
+  await win.click('#btn-share');
+  const picker2 = await pickerP2;
+  await picker2.waitForSelector('#settings', { timeout: 10000 });
+  await picker2.waitForFunction(() => getComputedStyle(document.querySelector('.wss-window')).backgroundColor === 'rgba(38, 39, 43, 0.45)', null, { timeout: 5000 }).catch(() => {});
+  const pickWin = await windowGlass(picker2);
+  check(pickWin.page === 'picker' && pickWin.bg === 'rgba(38, 39, 43, 0.45)' && pickWin.wall === `${BASE}/themes/vidro.jpg`, `app: o seletor de tela também (${JSON.stringify(pickWin)})`);
+  // Sem transform no cartão: o papel de parede "fixed" fica alinhado com o da sala.
+  await picker2.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'), null, { timeout: 3000 }).catch(() => {});
+  const pickTransform = await picker2.evaluate(() => getComputedStyle(document.querySelector('.picker')).transform);
+  check(pickTransform === 'none', `app: o cartão do seletor sem transform (${pickTransform})`);
+  await picker2.click('#backdrop', { position: { x: 5, y: 5 } });
+  await sleep(500);
+  await panel.evaluate(() => document.getElementById('open-changelog').click());
+  let newsWin = null;
+  for (let i = 0; i < 30 && !newsWin; i += 1) {
+    await sleep(300);
+    newsWin = await app.evaluate(async ({ webContents }) => {
+      const wc = webContents.getAllWebContents().find((w) => /changelog\.html/.test(w.getURL()));
+      return wc ? wc.executeJavaScript(`(() => { const c = document.querySelector('.wss-window'); const w = getComputedStyle(c, '::before').backgroundImage;
+        return c && document.querySelector('.release') ? { page: document.documentElement.dataset.wssPage, bg: getComputedStyle(c).backgroundColor, wall: (w.match(/url\\("?([^")]+)/) || [])[1] || 'none' } : null; })()`) : null;
+    });
+  }
+  check(newsWin && newsWin.page === 'changelog' && newsWin.bg === 'rgba(38, 39, 43, 0.45)' && newsWin.wall === `${BASE}/themes/vidro.jpg`, `app: as novidades também (${JSON.stringify(newsWin)})`);
+  await sleep(800);
   await app.close();
+
+  // A janela de início e a tela do servidor abrem antes da sala: usam o tema guardado.
+  const savedPath = path.join(userData, 'theme.json');
+  const saved = fs.existsSync(savedPath) ? JSON.parse(fs.readFileSync(savedPath, 'utf8')) : null;
+  check(saved && saved.base === `${BASE}/` && /@name Vidro/.test(saved.css), 'app: o tema fica guardado para abrir o app');
+  const config = JSON.parse(fs.readFileSync(path.join(userData, 'config.json'), 'utf8'));
+  config.lastVersion = '4.0.0'; // "Atualizado": a janela de início fica um pouco mais
+  fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify(config));
+  const relaunch = (extra) => electron.launch({ executablePath: `${ROOT}/node_modules/electron/dist/electron`, args: ['--no-sandbox', ROOT],
+    env: { ...process.env, WSS_USER_DATA: userData, WSS_SERVER: BASE, ...extra } });
+  const app2 = await relaunch({ WSS_SPLASH: '1' });
+  let splash = null;
+  for (let i = 0; i < 50 && !splash; i += 1) { splash = app2.windows().find((w) => /splash\.html/.test(w.url())); if (!splash) await sleep(100); }
+  const splashWin = splash ? await splash.waitForFunction(() => document.querySelector('.splash') && getComputedStyle(document.querySelector('.splash')).backgroundColor === 'rgba(38, 39, 43, 0.45)', null, { timeout: 1000 })
+    .then(() => windowGlass(splash), () => windowGlass(splash)).catch(() => null) : null;
+  check(splashWin && splashWin.page === 'splash' && splashWin.bg === 'rgba(38, 39, 43, 0.45)' && splashWin.wall === `${BASE}/themes/vidro.jpg`, `app: a janela de início também (${JSON.stringify(splashWin)})`);
+  if (SHOTS && splash) await splash.screenshot({ path: `${SHOTS}/theme-app-vidro-splash.png` }).catch(() => {});
+  await app2.close();
+  const app3 = await relaunch({ WSS_SERVER: 'http://localhost:1' });
+  const setup = await app3.firstWindow();
+  await setup.waitForSelector('#form', { timeout: 20000 });
+  await setup.waitForFunction(() => getComputedStyle(document.querySelector('.card')).backgroundColor === 'rgba(38, 39, 43, 0.45)', null, { timeout: 5000 }).catch(() => {});
+  const setupWin = await windowGlass(setup);
+  const setupWall = await setup.evaluate(() => (getComputedStyle(document.body, '::before').backgroundImage.match(/url\("?([^")]+)/) || [])[1] || 'none');
+  check(setupWin.page === 'setup' && setupWin.bg === 'rgba(38, 39, 43, 0.45)' && setupWall === `${BASE}/themes/vidro.jpg`, `app: a tela do servidor também (${JSON.stringify(setupWin)})`);
+  if (SHOTS) await setup.screenshot({ path: `${SHOTS}/theme-app-vidro-setup.png` });
+  await app3.close();
 
   check(errors.length === 0, `sem erros ${JSON.stringify(errors)}`);
   console.log(failures ? `${failures} falha(s)` : 'TUDO OK');
