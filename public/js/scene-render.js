@@ -123,9 +123,13 @@
     const root = document.createElement('div');
     root.className = `scn${editing ? ' scn-edit' : ''}`;
     root.setAttribute('aria-hidden', 'true');
-    const fxLayer = host.querySelector('.tile-fx');
-    if (fxLayer) host.insertBefore(root, fxLayer);
-    else host.append(root);
+    // Logo acima do vídeo: os botões, avisos, marcações e mouses da transmissão ficam por cima.
+    if (video && video.parentElement === host) host.insertBefore(root, video.nextSibling);
+    else {
+      const fxLayer = host.querySelector('.tile-fx');
+      if (fxLayer) host.insertBefore(root, fxLayer);
+      else host.append(root);
+    }
     const items = new Map(); // id -> { node, inner, layer }
     let sceneId = null;
     let frame = { left: 0, top: 0, width: 0, height: 0 };

@@ -2,7 +2,8 @@
    editor (scene-editor.js). Usa as cores do tema da sala (style.css). */
 
 /* ---------- as camadas por cima do vídeo ---------- */
-.scn { position: absolute; z-index: 2; overflow: hidden; pointer-events: none; --k: 1; }
+/* z-index 0: na ordem da página, logo depois do vídeo (tudo da transmissão fica por cima). */
+.scn { position: absolute; z-index: 0; overflow: hidden; pointer-events: none; --k: 1; }
 .scn-l { position: absolute; transform-origin: 50% 50%; }
 .scn-in { position: relative; box-sizing: border-box; width: 100%; height: 100%; }
 .scn-t-text, .scn-t-clock, .scn-t-timer { width: max-content; }
