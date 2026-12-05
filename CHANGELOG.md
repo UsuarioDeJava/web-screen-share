@@ -5,6 +5,12 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.3.1 — 2026-12-05
+
+- **Ponteiro e marcações** de cara nova: a prévia em cima, os pacotes numa fileira que rola de lado e uma aba para cada parte: **Setinha**, **Efeitos**, **Clique**, **Ping** e **Pincel**. A última aba aberta fica lembrada.
+- Todas as escolhas viraram quadradinhos com ícone e nome, os tamanhos e espessuras ganharam um seletor e o contorno virou bolinhas de cor.
+- A imagem própria da setinha e a do ping usam o mesmo bloco, com **Editar**, **Trocar imagem** e **Tirar**. O Ping saiu do popup e agora é uma aba.
+
 ## 4.3.0 — 2026-12-05
 
 - **Temas:** importe um arquivo `.css` em **Configurações › Aplicativo › Tema** e troque na hora entre o Padrão e os seus temas: cores, papel de parede, cantos e letra.
