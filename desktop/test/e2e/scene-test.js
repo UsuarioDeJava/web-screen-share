@@ -71,6 +71,21 @@ const tileOf = (page, nick) => page.locator('.tile', { has: page.locator('.tile-
   await anaEd.locator('.sce-textarea').blur();
   await sleep(300);
   check(await anaEd.locator('.sce-stage .scn-l .scn-text', { hasText: 'Bem-vindos!' }).count() === 1, 'o texto aparece no quadro');
+  // A rodinha nas barrinhas das propriedades: um passo por vez, e dá para desfazer de uma vez.
+  const sceRange = anaEd.locator('.sce-right .sce-range').first();
+  const sceBefore = Number(await sceRange.inputValue());
+  const sceStep = Number(await sceRange.getAttribute('step')) || 1;
+  const srb = await sceRange.boundingBox();
+  await anaEd.mouse.move(srb.x + srb.width / 2, srb.y + srb.height / 2);
+  await sleep(400);
+  await anaEd.mouse.wheel(0, -100); await sleep(60); await anaEd.mouse.wheel(0, -100);
+  await sleep(500);
+  const sceAfter = Number(await sceRange.inputValue());
+  check(Math.abs(sceAfter - (sceBefore + 2 * sceStep)) < 1e-9, `rodinha na barrinha da cena (${sceBefore} → ${sceAfter})`);
+  await anaEd.locator('.sce-stage').focus();
+  await anaEd.keyboard.press('Control+z');
+  await sleep(400);
+  check(Number(await sceRange.inputValue()) === sceBefore, 'Ctrl+Z desfaz a rodinha de uma vez');
   // Arrastar o texto pra cima (gruda no meio).
   const node = anaEd.locator('.sce-stage .scn-l').first();
   const nb = await node.boundingBox();

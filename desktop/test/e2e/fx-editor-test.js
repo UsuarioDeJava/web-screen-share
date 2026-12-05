@@ -107,7 +107,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const p2 = await place();
   check(p2[3] === 90, `girar pelo botão (${p2[3]}°)`);
   // Tamanho pelo controle, animação e sem anel.
-  await frame.locator('.wie-panel:not([hidden]) .wie-slider .wie-range').first().fill('72');
+  // A rodinha em cima da barrinha: de um em um (para cima aumenta); rolando a página por
+  // fora e passando por ela, a barrinha não muda.
+  const sizeRange = frame.locator('.wie-panel:not([hidden]) .wie-slider .wie-range').first();
+  const sizeBefore = Number(await sizeRange.inputValue());
+  const rb = await sizeRange.boundingBox();
+  await page.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2);
+  await sleep(400);
+  for (let i = 0; i < 3; i += 1) { await page.mouse.wheel(0, -100); await sleep(60); }
+  await page.mouse.wheel(0, 100);
+  await sleep(400);
+  const sizeWheel = Number(await sizeRange.inputValue());
+  check(sizeWheel === sizeBefore + 2, `rodinha: ajuste de um em um (${sizeBefore} → ${sizeWheel})`);
+  check((await frame.locator('.wie-panel:not([hidden]) .wie-slider-val').first().textContent()) === `${sizeWheel} px`, 'o número ao lado acompanha');
+  const side = await frame.locator('.wie-panels').boundingBox();
+  await page.mouse.move(side.x + side.width / 2, side.y + side.height - 10);
+  await page.mouse.wheel(0, 100);
+  await page.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2);
+  await page.mouse.wheel(0, 100);
+  await sleep(300);
+  check(Number(await sizeRange.inputValue()) === sizeWheel, 'rolando a página por cima dela, a barrinha não muda');
+  await sizeRange.fill('72');
   await frame.locator('.wie-chip[data-anim="spin"]').click();
   await frame.locator('.wie-panel:not([hidden]) .wie-segbtn', { hasText: 'Sem anel' }).click();
   await frame.locator('.wie-tool[data-place="right"]').click();
