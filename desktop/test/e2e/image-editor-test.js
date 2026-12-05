@@ -98,6 +98,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await frame.locator('.wie').waitFor({ state: 'detached' });
 
   // ---- Setinha PNG ----
+  await frame.locator('#fx-editor .wfx-ed-tab[data-tab="pointer"]').click();
   await frame.locator('#fx-editor [data-key="skin"][data-value="custom"]').click();
   await frame.locator('#fx-editor input[type="file"]').setInputFiles({ name: 'seta.png', mimeType: 'image/png', buffer: cursor });
   await frame.locator('.wie-stage').waitFor();
@@ -143,7 +144,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check(style.hx === 50 && style.hy === 50 && style.img === img1, `só o ponto mudou: a imagem não foi de novo (hx ${style.hx})`);
 
   // ---- Setinha animada (APNG) ----
-  await frame.locator('#fx-editor .wfx-ed-custom-cursor .wfx-ed-chip', { hasText: 'Enviar imagem' }).click().catch(() => {});
+  await frame.locator('#fx-editor .wfx-ed-imgcard-cursor .wfx-ed-btn', { hasText: 'Trocar imagem' }).click().catch(() => {});
   await frame.locator('#fx-editor input[type="file"]').setInputFiles({ name: 'anim.png', mimeType: 'image/png', buffer: apng });
   await frame.locator('.wie-stage').waitFor();
   check(/animada, 3 quadros/.test(await frame.locator('.wie-sub').textContent()), 'animada: o cabeçalho diz os quadros');
@@ -158,10 +159,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check(animated, 'animada: continua animada (APNG) depois de editar');
 
   // ---- Ping ----
-  // O popup do ping; a imagem abre o editor na aba Posição.
-  await frame.locator('.wfx-ed-pingcard').click();
-  await frame.locator('.wfx-pp[open]').waitFor();
-  const [pingChooser] = await Promise.all([page.waitForEvent('filechooser'), frame.locator('.wfx-pp-style[data-ping="image"]').click()]);
+  // A aba Ping; a imagem abre o editor na aba Posição.
+  await frame.locator('#fx-editor .wfx-ed-tab[data-tab="ping"]').click();
+  const [pingChooser] = await Promise.all([page.waitForEvent('filechooser'), frame.locator('.wfx-ed-tile[data-key="ping"][data-value="image"]').click()]);
   await pingChooser.setFiles({ name: 'ping.png', mimeType: 'image/png', buffer: photo });
   await frame.locator('.wie-stage').waitFor();
   check((await frame.locator('.wie-title').textContent()) === 'Editar imagem do ping' && JSON.stringify(await frame.locator('.wie-tab').allTextContents()) === '["Posição","Cortar","Ajustes"]', 'ping: o editor, com a aba Posição e sem a Clique');
@@ -174,7 +174,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(600);
   style = await page.evaluate(() => window.wssRoomSettings.read().then((r) => r.style));
   check(style.ping === 'image' && /\/avatar\//.test(style.pingImg || ''), 'ping: aplicado');
-  await frame.locator('.wfx-pp-done').click();
   await browser.close();
 
   // ---- App: a janela de Configurações (file://); a imagem de agora vem da sala pela ponte ----

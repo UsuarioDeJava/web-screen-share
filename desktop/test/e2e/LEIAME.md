@@ -37,7 +37,7 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     node room-chat-test.js                          # só navegador
     DISPLAY=:99 sh with-wm.sh node mic-settings-test.js
     DISPLAY=:99 sh with-wm.sh node image-editor-test.js
-    node ping-popup-test.js                         # só navegador
+    node fx-editor-test.js                          # só navegador
     DISPLAY=:99 sh with-wm.sh node scene-test.js
     DISPLAY=:99 sh with-wm.sh node theme-test.js
     DISPLAY=:99 sh with-wm.sh node picker-settings-test.js
@@ -165,10 +165,10 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   ponto), a animada continuando animada (APNG) e o ping sem a aba Clique. No app, o editor na
   janela de Configurações e a imagem de agora vindo da sala pela ponte (Editar foto e a
   miniatura da setinha).
-- `ping-popup-test.js` (só navegador): o popup do ping (estilos, emoji, imagem e som, com a
-  prévia tocando) e a aba Posição do editor da imagem (arrastar, girar pelo botão, tamanho,
-  Direita, animação, sem anel), o lugar chegando na sala, Editar abrindo com o lugar salvo
-  (só o lugar muda, sem mandar a imagem de novo) e a sala desenhando a imagem no lugar.
+- `fx-editor-test.js` (só navegador): Ponteiro e marcações em abas: as cinco abas e a aba lembrada,
+  os pacotes rolando pela seta, tamanho e contorno, efeitos, clique e pincel chegando na sala, e
+  a aba Ping (estilos, emoji, som e a imagem própria no editor na aba Posição, com o lugar salvo
+  e a sala desenhando a imagem no lugar).
 - `scene-test.js`: a cena da transmissão e os moderadores com três pessoas no navegador:
   o editor na janela própria (pop-up), montar a cena (texto arrastado grudando no meio,
   forma, relógio, contagem regressiva, imagem e chat), guardar uma camada na margem fora do

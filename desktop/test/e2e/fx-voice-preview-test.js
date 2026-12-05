@@ -22,6 +22,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const panel = await webSettings(page, 'profile');
   panel.on('pageerror', (e) => errors.push(e.message));
   await panel.evaluate(() => document.getElementById('fx-editor').scrollIntoView({ block: 'start' }));
+  await panel.click('#fx-editor .wfx-ed-tab[data-tab="effects"]'); // a reação à voz fica na aba Efeitos
   const voices = await panel.evaluate(() => [...document.querySelectorAll('#fx-editor [data-key="voice"]')].map((b) => [b.dataset.value, b.textContent.trim()]));
   check(voices.length >= 12 && voices.at(-1)[0] === 'none', `reações à voz: ${voices.length} (${voices.map((v) => v[1]).join(', ')})`);
   for (const [id, label] of voices) {

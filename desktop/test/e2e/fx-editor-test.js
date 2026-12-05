@@ -1,7 +1,9 @@
-// O ping: o popup só dele (estilos, emoji, imagem e som, com a prévia tocando) e o editor da
-// imagem na aba Posição (arrastar, girar pelo botão, tamanho, Direita, animação, sem anel), o
-// lugar chegando na sala, Editar abrindo com o lugar salvo (só o lugar muda, sem mandar a
-// imagem de novo) e a sala desenhando a imagem no lugar escolhido.
+// Ponteiro e marcações (Configurações › Perfil): as abas (Setinha, Efeitos, Clique, Ping,
+// Pincel) com a aba lembrada, os pacotes que rolam de lado, os quadradinhos, o seletor de
+// tamanho e as bolinhas de contorno chegando na sala. Na aba Ping: os estilos, o emoji, o som e
+// a imagem própria no editor de imagem na aba Posição (arrastar, girar pelo botão, tamanho,
+// Direita, animação, sem anel), o lugar chegando na sala, Editar abrindo com o lugar salvo (só o
+// lugar muda, sem mandar a imagem de novo) e a sala desenhando a imagem no lugar escolhido.
 const { chromium } = require('./playwright.cjs');
 const SHOTS = process.env.SHOTS || '';
 let failures = 0;
@@ -19,20 +21,68 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.waitForSelector('#app:not([hidden])');
   await page.keyboard.press('Control+Comma');
   const frame = page.frameLocator('.settings-layer iframe');
-  await frame.locator('.wfx-ed-pingcard').waitFor(); await sleep(500);
-  check((await frame.locator('.wfx-ed-pingcard strong').textContent()) === 'Clássico', 'a linha mostra o ping de agora');
-  await frame.locator('.wfx-ed-pingcard').click();
-  await frame.locator('.wfx-pp[open]').waitFor();
-  await sleep(700);
-  check(await frame.locator('.wfx-pp-style').count() === 8, 'popup: os 8 estilos');
-  await frame.locator('.wfx-pp-style[data-ping="emoji"]').click();
-  await sleep(400);
-  check(!(await frame.locator('.wfx-pp-sec:has(.wfx-pp-emojis)').isHidden()), 'emoji: aparece a escolha do emoji');
-  await frame.locator('.wfx-pp-emoji', { hasText: '🔥' }).click();
+  await frame.locator('#fx-editor .wfx-ed-tabs').waitFor(); await sleep(500);
+  const tab = (id) => frame.locator(`.wfx-ed-tab[data-tab="${id}"]`);
+  const panel = (id) => frame.locator(`.wfx-ed-panel[data-panel="${id}"]`);
+  // As abas: a primeira é a Setinha; só a aba escolhida aparece.
+  check(JSON.stringify(await frame.locator('.wfx-ed-tab').allTextContents()) === '["Setinha","Efeitos","Clique","Ping","Pincel"]', 'as cinco abas');
+  check(await tab('pointer').getAttribute('aria-selected') === 'true' && await panel('pointer').isVisible() && !(await panel('effects').isVisible()), 'começa na Setinha');
+  check(await panel('pointer').locator('.wfx-ed-tile').count() >= 15, 'Setinha: os modelos em quadradinhos');
+  // Tamanho e contorno: o seletor e as bolinhas (o nome no balão, sem texto).
+  await panel('pointer').locator('.wfx-ed-segbtn', { hasText: 'Grande' }).click();
+  await panel('pointer').locator('.wfx-ed-swatch[data-value="b15cff"]').click();
   await sleep(500);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/pp-emoji.png` });
+  let style = await page.evaluate(() => window.wssRoomSettings.read().then((r) => r.style));
+  check(style.size === 'l' && style.outline === 'b15cff', `tamanho e contorno chegam na sala (${style.size}, ${style.outline})`);
+  check(await panel('pointer').locator('.wfx-ed-swatch[data-value="b15cff"]').getAttribute('aria-label') === 'Roxo', 'a bolinha tem o nome da cor');
+  check(await panel('pointer').locator('.wfx-ed-swatch.active').count() === 1, 'uma bolinha marcada');
+  // Os pacotes: rolam para o lado pela seta.
+  const packs = frame.locator('.wfx-ed-packs');
+  check(await frame.locator('.wfx-ed-scroll-next').isVisible() && !(await frame.locator('.wfx-ed-scroll-prev').isVisible()), 'pacotes: a seta da direita');
+  await frame.locator('.wfx-ed-scroll-next').click();
+  await sleep(700);
+  check(await packs.evaluate((n) => n.scrollLeft) > 50 && await frame.locator('.wfx-ed-scroll-prev').isVisible(), 'a seta rola os pacotes e aparece a da esquerda');
+  await frame.locator('.wfx-ed-pack[data-pack="cute"]').click();
+  await sleep(500);
+  style = await page.evaluate(() => window.wssRoomSettings.read().then((r) => r.style));
+  check(style.skin === 'heart' && style.trail === 'hearts' && await frame.locator('.wfx-ed-pack[data-pack="cute"]').getAttribute('aria-pressed') === 'true', 'um pacote aplica tudo e fica marcado');
+  // Efeitos, Clique e Pincel.
+  await tab('effects').click();
+  check(await panel('effects').isVisible() && !(await panel('pointer').isVisible()), 'trocar de aba');
+  check(JSON.stringify(await panel('effects').locator('.wfx-ed-label').allTextContents()) === '["Efeito","Rastro","Reação à voz"]', 'Efeitos: efeito, rastro e reação à voz');
+  await panel('effects').locator('.wfx-ed-tile[data-key="trail"][data-value="snow"]').click();
+  await tab('click').click();
+  await panel('click').locator('.wfx-ed-tile[data-key="click"][data-value="rays"]').click();
+  await tab('brush').click();
+  await panel('brush').locator('.wfx-ed-tile[data-key="brush"][data-value="glitter"]').click();
+  await panel('brush').locator('.wfx-ed-segbtn', { hasText: 'Grossa' }).click();
+  await sleep(500);
+  style = await page.evaluate(() => window.wssRoomSettings.read().then((r) => r.style));
+  check(style.trail === 'snow' && style.click === 'rays' && style.brush === 'glitter' && style.width === 'l', `as escolhas das abas chegam na sala (${style.trail}, ${style.click}, ${style.brush}, ${style.width})`);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/fx-brush.png` });
+  // Ping: estilos, emoji e som.
+  await tab('ping').click();
+  await sleep(400);
+  check(await panel('ping').locator('.wfx-ed-tile[data-key="ping"]').count() === 8, 'Ping: os 8 estilos');
+  await panel('ping').locator('.wfx-ed-tile[data-key="ping"][data-value="emoji"]').click();
+  await sleep(300);
+  check(await panel('ping').locator('.wfx-ed-emojis').isVisible(), 'emoji: aparece a escolha do emoji');
+  await panel('ping').locator('.wfx-ed-emoji', { hasText: '🔥' }).click();
+  await panel('ping').locator('.wfx-ed-tile[data-key="pingSound"][data-value="bell"]').click();
+  await sleep(500);
+  style = await page.evaluate(() => window.wssRoomSettings.read().then((r) => r.style));
+  check(style.ping === 'emoji' && style.emoji === 'fire' && style.pingSound === 'bell', `ping, emoji e som chegam na sala (${style.ping}, ${style.emoji}, ${style.pingSound})`);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/fx-ping.png` });
+  // A aba fica lembrada: abrir as Configurações de novo volta no Ping.
+  await page.evaluate(() => window.WssSettings.close());
+  await page.reload();
+  await page.fill('#nick', 'Ping' + Date.now() % 1000); await page.click('#login-btn');
+  await page.waitForSelector('#app:not([hidden])');
+  await page.keyboard.press('Control+Comma');
+  await frame.locator('#fx-editor .wfx-ed-tabs').waitFor(); await sleep(500);
+  check(await tab('ping').getAttribute('aria-selected') === 'true', 'a aba escolhida fica lembrada');
   // Imagem própria: o seletor de arquivo e o editor na aba Posição.
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), frame.locator('.wfx-pp-style[data-ping="image"]').click()]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), frame.locator('.wfx-ed-tile[data-key="ping"][data-value="image"]').click()]);
   await chooser.setFiles({ name: 'seta.png', mimeType: 'image/png', buffer: arrow });
   await frame.locator('.wie-stage').waitFor();
   await sleep(600);
@@ -69,14 +119,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await frame.locator('.wie-primary').click();
   await frame.locator('.wie').waitFor({ state: 'detached', timeout: 8000 });
   await sleep(800);
-  const style = await page.evaluate(() => window.wssRoomSettings.read().then((r) => r.style));
+  style = await page.evaluate(() => window.wssRoomSettings.read().then((r) => r.style));
   check(style.ping === 'image' && style.pingSize === 72 && style.pingRot === 90 && style.pingAnim === 'spin' && style.pingRing === 'off' && style.pingY === 0, `chega na sala (${JSON.stringify({ x: style.pingX, y: style.pingY, s: style.pingSize, r: style.pingRot, a: style.pingAnim, ring: style.pingRing })})`);
-  check(!(await frame.locator('.wfx-pp-sec:has(.wfx-pp-imgcard)').isHidden()), 'popup: a imagem com Editar');
+  check(await frame.locator('.wfx-ed-panel[data-panel="ping"] .wfx-ed-imgcard').isVisible(), 'aba Ping: a imagem com Editar, Trocar e Tirar');
+  check(!(await frame.locator('.wfx-ed-panel[data-panel="ping"] .wfx-ed-emojis').isVisible()), 'com imagem, os emojis somem');
   await sleep(600);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/pp-image.png` });
   // Editar de novo: abre com o lugar salvo; mudar só a posição não manda a imagem.
   const before = style.pingImg;
-  await frame.locator('.wfx-pp-btn-main').click();
+  await frame.locator('.wfx-ed-panel[data-panel="ping"] .wfx-ed-btn-main').click();
   await frame.locator('.wie-stage').waitFor();
   await sleep(400);
   check(JSON.stringify((await place()).slice(1)) === '[0,72,90]', `Editar abre com o lugar salvo (${await place()})`);
@@ -95,9 +146,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return h && { cls: h.className, x: h.style.getPropertyValue('--x'), r: h.style.getPropertyValue('--r'), ring: layer.querySelectorAll('.wfx-ring-static').length };
   });
   check(drawn && /wfx-pa-swing/.test(drawn.cls) && drawn.x === '20px' && drawn.r === '30deg' && drawn.ring === 0, `a sala desenha no lugar ${JSON.stringify(drawn)}`);
-  await frame.locator('.wfx-pp-done').click();
-  await sleep(300);
-  check(await frame.locator('.wfx-pp').count() === 0, 'Pronto fecha o popup');
   // O 404 é a imagem de mentira do último teste.
   check(errors.filter((m) => !/404/.test(m)).length === 0, `sem erros ${JSON.stringify(errors)}`);
   await browser.close();

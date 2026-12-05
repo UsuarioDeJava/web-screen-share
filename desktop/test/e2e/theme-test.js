@@ -1,6 +1,6 @@
 // Temas: importar um .css nas Configurações (Aplicativo › Tema), usar, trocar e remover. No
 // navegador e no app: a sala, as Configurações, o editor de cenas (janela própria), o popup do
-// ping, o editor de imagem e o seletor de tela do app seguem as variáveis do tema; o tema fica depois de recarregar e
+// ponteiro, o editor de imagem e o seletor de tela do app seguem as variáveis do tema; o tema fica depois de recarregar e
 // arquivos que não são tema dão erro. Com SHOTS=pasta, tira as capturas de cada parte.
 const fs = require('fs');
 const os = require('os');
@@ -117,14 +117,12 @@ const tokens = (target) => target.evaluate(() => {
   await frame.click('#tab-profile');
   await sleep(500);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/theme-light-profile.png` });
-  // O popup do ping.
-  await frame.locator('.wfx-ed-pingcard').click();
-  await frame.waitForSelector('dialog.wfx-pp[open]');
+  // Ponteiro e marcações, na aba Ping.
+  await frame.locator('#fx-editor .wfx-ed-tab[data-tab="ping"]').click();
   await sleep(400);
-  const ppText = await frame.locator('.wfx-pp-label').first().evaluate((n) => getComputedStyle(n).color);
-  check(ppText === 'rgb(76, 83, 112)', `o popup do ping segue o tema (${ppText})`);
+  const ppText = await frame.locator('.wfx-ed-panel[data-panel="ping"] .wfx-ed-label').first().evaluate((n) => getComputedStyle(n).color);
+  check(ppText === 'rgb(76, 83, 112)', `o ponteiro e marcações segue o tema (${ppText})`);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/theme-light-ping.png` });
-  await frame.locator('.wfx-pp-done').click();
   // O editor de imagem (a foto).
   const art = await (await browser.newContext()).newPage();
   await art.setContent('<div id="p" style="width:300px;height:200px;background:linear-gradient(135deg,#3b82f6,#f59e0b)"></div>');
