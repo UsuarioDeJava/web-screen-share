@@ -5,6 +5,13 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.3.2 — 2026-12-05
+
+- **Tema Vidro:** já vem com o app, no estilo do CasaOS: painéis de vidro desfocados por cima do papel de parede, o azul dele e cantos mais retos. Escolha em **Configurações › Aplicativo › Tema**.
+- O tema agora vale no app inteiro: Configurações, seletor de tela, novidades, janela de início, tela do servidor, **Meu gamepad** e a barra de título.
+- **Barrinhas deslizantes:** com o mouse em cima, a rodinha ajusta de um em um. Com Shift, de dez em dez.
+- **Meu gamepad:** sem controle conectado, aparece só um aviso curto no lugar do controle desenhado.
+
 ## 4.3.1 — 2026-12-05
 
 - **Ponteiro e marcações** de cara nova: a prévia em cima, os pacotes numa fileira que rola de lado e uma aba para cada parte: **Setinha**, **Efeitos**, **Clique**, **Ping** e **Pincel**. A última aba aberta fica lembrada.
