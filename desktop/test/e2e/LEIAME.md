@@ -38,6 +38,7 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     DISPLAY=:99 sh with-wm.sh node mic-settings-test.js
     DISPLAY=:99 sh with-wm.sh node image-editor-test.js
     node fx-editor-test.js                          # só navegador
+    node gamepad-panel-test.js                      # só navegador
     DISPLAY=:99 sh with-wm.sh node scene-test.js
     DISPLAY=:99 sh with-wm.sh node theme-test.js
     DISPLAY=:99 sh with-wm.sh node picker-settings-test.js
@@ -165,6 +166,9 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   ponto), a animada continuando animada (APNG) e o ping sem a aba Clique. No app, o editor na
   janela de Configurações e a imagem de agora vindo da sala pela ponte (Editar foto e a
   miniatura da setinha).
+- `gamepad-panel-test.js` (só navegador): Meu gamepad sem controle mostra só um aviso curto; com um
+  controle de mentira (pelo getGamepads), aparece o controle desenhado e o preset; desconectou,
+  volta o aviso.
 - `fx-editor-test.js` (só navegador): Ponteiro e marcações em abas: as cinco abas e a aba lembrada,
   os pacotes rolando pela seta, tamanho e contorno, efeitos, clique e pincel chegando na sala, e
   a aba Ping (estilos, emoji, som e a imagem própria no editor na aba Posição, com o lugar salvo
