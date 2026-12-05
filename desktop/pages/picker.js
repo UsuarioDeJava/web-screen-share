@@ -236,7 +236,7 @@ document.addEventListener('keydown', (event) => {
 (async () => {
   info = await window.picker.info();
   // O tema da sala (as variáveis dele).
-  if (info && info.theme && window.WssThemeTokens) window.WssThemeTokens.apply(info.theme);
+  if (info && info.theme && window.WssThemeTokens) window.WssThemeTokens.apply(info.theme, info.themeBase);
   fillVirtual();
   renderHint();
   renderAudio();

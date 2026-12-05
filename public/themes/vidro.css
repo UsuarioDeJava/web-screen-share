@@ -3,7 +3,8 @@
  * @author Web Screen Share
  *
  * O vidro do CasaOS Plus: painéis cinza translúcidos com desfoque por cima do papel de
- * parede, texto claro e o azul do CasaOS. Vem com o app (Configurações › Aplicativo › Tema).
+ * parede, texto claro e o azul do CasaOS, em todo o app: a sala, as Configurações, o seletor
+ * de tela, as novidades e os editores. Vem com o app (Configurações › Aplicativo › Tema).
  */
 :root {
   color-scheme: dark;
@@ -23,10 +24,10 @@
   --border: rgb(255 255 255 / 0.08);
   --border-strong: rgb(255 255 255 / 0.15);
 
-  /* As janelas que não ficam em cima do papel de parede (Configurações, editores): o
-     cinza sólido do CasaOS. */
+  /* As janelas do app (Configurações, seletor de tela, novidades, editores): o cinza do
+     CasaOS translúcido; por baixo, o papel de parede desfocado. */
   --bg: #26272b;
-  --main: #26272b;
+  --main: rgb(38 39 43 / 0.45);
 
   /* Texto claro, como no CasaOS. */
   --text: #ebebeb;
@@ -75,6 +76,13 @@
 }
 .topbar::after { display: none; }
 
+/* A barra de título do app no Windows (janela sem bordas): o vidro também. */
+html #wss-window-bar {
+  background: var(--glass);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+}
+
 /* Cada transmissão, a entrada e os diálogos: o vidro com o brilho fino de cima do CasaOS. */
 .tile,
 .login-card,
@@ -100,3 +108,24 @@ option { background: #35363a; color: #fff; }
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
 }
+
+/* As janelas do app (Configurações, seletor de tela, novidades, a de início e o cartão da tela
+   do servidor): só o vidro, sem as luzes coloridas do padrão. */
+.wss-window {
+  background: var(--main);
+  border-color: rgb(255 255 255 / 0.12);
+  box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.6), inset 0.5px 1px 1px 0 rgb(255 255 255 / 0.125);
+}
+[data-wss-page="changelog"] .hero { background: transparent; }
+[data-wss-page="changelog"] .orb { display: none; }
+
+/* Os diálogos dentro delas e no editor de cenas (o editor de imagem, os moderadores): o vidro
+   em cima do que está atrás. */
+.wie-shell,
+.sce-mods-shell {
+  background: var(--glass-strong);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border-color: rgb(255 255 255 / 0.12);
+}
+

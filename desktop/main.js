@@ -284,13 +284,45 @@ function normalizeServer(raw) {
   }
 }
 
-// O CSS do tema da sala (THEMES.md): as páginas do app seguem as variáveis dele.
-async function roomThemeCss() {
+// O CSS do tema da sala (THEMES.md): as páginas do app seguem ele inteiro. null: não deu
+// para ler (a sala não abriu ou demorou).
+async function readRoomTheme() {
   const wc = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null;
-  if (!wc || !isServerUrl(wc.getURL())) return '';
-  const read = wc.executeJavaScript("window.WssTheme ? window.WssTheme.get() : ''", true).catch(() => '');
-  const css = await Promise.race([read, new Promise((resolve) => setTimeout(() => resolve(''), 800))]);
-  return typeof css === 'string' ? css.slice(0, 600000) : '';
+  if (!wc || !isServerUrl(wc.getURL())) return null;
+  const read = wc.executeJavaScript("window.WssTheme ? window.WssTheme.get() : ''", true).catch(() => null);
+  const css = await Promise.race([read, new Promise((resolve) => setTimeout(() => resolve(null), 800))]);
+  return typeof css === 'string' ? css.slice(0, 600000) : null;
+}
+async function roomThemeCss() { return (await readRoomTheme()) ?? ''; }
+const roomThemeBase = () => (config.server ? `${config.server}/` : '');
+
+// O tema guardado no disco: a janela de início e a tela do servidor abrem antes da sala, então
+// usam o da última vez. Atualiza quando a sala carrega e quando o tema muda nas Configurações.
+const themeCacheFile = () => path.join(app.getPath('userData'), 'theme.json');
+let themeCache;
+function cachedTheme() {
+  if (themeCache === undefined) {
+    try {
+      const value = JSON.parse(fs.readFileSync(themeCacheFile(), 'utf8'));
+      themeCache = value && typeof value.css === 'string' && value.css && typeof value.base === 'string'
+        ? { css: value.css.slice(0, 600000), base: value.base } : null;
+    } catch {
+      themeCache = null;
+    }
+  }
+  return themeCache;
+}
+async function rememberTheme() {
+  const css = await readRoomTheme();
+  if (css === null) return;
+  const next = css ? { css, base: roomThemeBase() } : null;
+  const current = cachedTheme();
+  if ((current?.css || '') === (next?.css || '') && (current?.base || '') === (next?.base || '')) return;
+  themeCache = next;
+  try {
+    if (next) await fs.promises.writeFile(themeCacheFile(), JSON.stringify(next));
+    else await fs.promises.rm(themeCacheFile(), { force: true });
+  } catch { /* fica para a próxima */ }
 }
 // O editor de cenas (scene-editor.html do servidor): a única página que a sala abre numa janela.
 function isSceneEditorUrl(url) {
@@ -457,6 +489,8 @@ function createMainWindow() {
     publishVisualMode();
     log('connection', isServerUrl(webContents.getURL()) ? 'Página da sala carregada.' : 'Tela de configuração carregada.');
     watchRoomForChangelog(webContents);
+    // Um tema que vem com o app se atualiza sozinho ao carregar: lê depois disso.
+    if (isServerUrl(webContents.getURL())) setTimeout(() => rememberTheme().catch(() => {}), 2500);
     if (SELF_TEST) {
       // Instalado pelo Velopack: o módulo dele tem que carregar (senão o app não se atualiza).
       const updater = process.platform === 'win32' ? velopack.selfTest({ version: app.getVersion() }) : 'skip';
@@ -953,7 +987,7 @@ const followOffered = () => nativeOffered() && !picker?.nativeWindow
   && (screen.getAllDisplays().length >= 2 || Boolean(process.env.WSS_FAKE_GAME_CAPTURE && process.env.WSS_FAKE_FOLLOW_RECTS));
 // O monitor virtual vai pela captura nativa e, sem ela, pela do navegador.
 const virtualOffered = () => Boolean(picker) && !picker.nativeWindow && virtualDisplay.available();
-ipcMain.handle('picker:info', async () => ({ theme: await roomThemeCss(), systemAudio: (SYSTEM_AUDIO || nativeOffered()) && !picker?.nativeWindow, windowAudio: windowAudio.supported && !picker?.nativeWindow,
+ipcMain.handle('picker:info', async () => ({ theme: await roomThemeCss(), themeBase: roomThemeBase(), systemAudio: (SYSTEM_AUDIO || nativeOffered()) && !picker?.nativeWindow, windowAudio: windowAudio.supported && !picker?.nativeWindow,
   overlay: OVERLAY_SUPPORTED, nativeWindow: !!picker?.nativeWindow, gameCapture: gameOffered(), nativeCapture: nativeOffered(),
   virtual: virtualOffered() ? { resolutions: VD_RESOLUTIONS, rates: VD_RATES, mode: cleanVirtualMode(config.virtualMode) || VD_DEFAULT } : null }));
 
@@ -2184,6 +2218,9 @@ ipcMain.on('setup:retry', (event) => {
   if (fromSetup(event)) openServer();
 });
 
+// O tema da sala guardado, para a tela do servidor seguir ele.
+ipcMain.handle('setup:theme', (event) => (fromSetup(event) ? cachedTheme() : null));
+
 // ---------- app ----------
 
 // Certificado autoassinado (o que a imagem Docker gera sem o do Tailscale): pergunta uma
@@ -2254,6 +2291,8 @@ if (!gotLock) {
       getParent: () => mainWindow,
       getInset: () => (BORDERLESS_FULLSCREEN && mainWindow && !borderlessFullscreen?.active ? 32 * mainWindow.webContents.getZoomFactor() : 0),
       getData: changelogData,
+      // O tema da sala, para as novidades seguirem ele também.
+      theme: async () => ({ css: await roomThemeCss(), base: roomThemeBase() }),
       visualMode: () => pendingPreferences.visualMode,
       // Viu as novidades desta versão: não abre de novo.
       onClose: () => {
@@ -2270,7 +2309,10 @@ if (!gotLock) {
       // A barra de título própria (janela sem bordas) fica de fora do popup.
       getInset: () => (BORDERLESS_FULLSCREEN && mainWindow && !borderlessFullscreen?.active
         ? 32 * mainWindow.webContents.getZoomFactor() : 0),
-      room: roomSettings,
+      // Trocou o tema nas Configurações: guarda para a janela de início.
+      room: { ...roomSettings, action: (value) => roomSettings.action(value).finally(() => {
+        if (/^theme-/.test(String(value?.type))) rememberTheme().catch(() => {});
+      }) },
       restart: () => {
         for (const name of ['WSS_SERVER', 'WSS_DISABLE_HARDWARE_ACCELERATION', 'WSS_WINDOWED_FULLSCREEN', 'WSS_BORDERLESS_FULLSCREEN']) delete process.env[name];
         setImmediate(() => { app.relaunch(); app.quit(); });
@@ -2439,7 +2481,7 @@ if (!gotLock) {
   async function startApp() {
     const useSplash = !SELF_TEST && (app.isPackaged || process.env.WSS_SPLASH === '1') && process.env.WSS_SPLASH !== '0';
     const version = app.getVersion();
-    const splash = useSplash ? createSplash({ icon: ICON, pages: PAGES, version }) : null;
+    const splash = useSplash ? createSplash({ icon: ICON, pages: PAGES, version, theme: cachedTheme() }) : null;
     if (splash) {
       const updated = config.lastVersion && config.lastVersion !== version;
       if (config.lastVersion !== version) { config.lastVersion = version; saveConfig(); }

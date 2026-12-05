@@ -136,6 +136,8 @@ function release(v, index, current) {
 
 function render(value) {
   data = value;
+  // O tema da sala (vem junto com as novidades).
+  if (value.theme && window.WssThemeTokens) window.WssThemeTokens.apply(value.theme.css, value.theme.base);
   const versions = value.versions || [];
   const total = value.total || 0;
   // O topo: o que é esta tela (atualizou ou está vendo tudo).

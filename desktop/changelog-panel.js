@@ -8,7 +8,7 @@ const changelog = require('./changelog');
 // atualizar, e pelo "Ver novidades" das Configurações. Também leva a sugestão de ideia pro
 // GitHub (abre a issue preenchida no navegador; a pessoa confirma com a conta dela).
 // getData(mode): { mode, current, from, versions, total }; onClose(mode): ao fechar.
-function createChangelogPanel({ getParent, getInset = () => 0, getData, onClose = () => {}, visualMode = () => 'normal' }) {
+function createChangelogPanel({ getParent, getInset = () => 0, getData, theme = null, onClose = () => {}, visualMode = () => 'normal' }) {
   let view = null;
   let parent = null;
   let mode = 'update';
@@ -43,7 +43,7 @@ function createChangelogPanel({ getParent, getInset = () => 0, getData, onClose 
   }
 
   for (const [channel, handler] of Object.entries({
-    'changelog:data': () => getData(mode),
+    'changelog:data': async () => ({ ...getData(mode), theme: theme ? await theme().catch(() => null) : null }),
     'changelog:all': () => getData('all'),
     'changelog:close': () => { setImmediate(close); return { ok: true }; },
     // Só links https (o GitHub do projeto, os PRs citados): abrem no navegador.

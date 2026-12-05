@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="pt-br">
+<html lang="pt-br" data-wss-page="setup">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: http: https:; font-src 'self' data: http: https:; style-src 'self'; script-src 'self'" />
   <title>Web Screen Share</title>
   <link rel="stylesheet" href="common.css" />
   <link rel="stylesheet" href="setup.css" />
   <link rel="stylesheet" href="../shared/tips.css" />
 </head>
-<body>
+<body class="wss-wall">
   <main class="setup">
-    <form id="form" class="card" autocomplete="off">
+    <form id="form" class="card wss-window" autocomplete="off">
       <img class="logo" src="icon.png" alt="" />
       <h1>Web Screen Share</h1>
       <p class="sub">Endereço do servidor da sala.</p>
@@ -24,6 +24,7 @@
     </form>
   </main>
   <script src="../shared/tips.js"></script>
+  <script src="../shared/theme-tokens.js"></script>
   <script src="setup.js"></script>
 </body>
 </html>

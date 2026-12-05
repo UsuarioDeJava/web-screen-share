@@ -17,11 +17,28 @@ estáveis com um exemplo. Importe pra ver ou copie e mude.
 
 ## Onde o tema vale
 
-| Parte | O que vale |
+O tema vale **inteiro** (variáveis e seletores) em todo o app:
+
+| Parte | `data-wss-page` |
 | --- | --- |
-| Sala, tela de entrada, administração e o editor de cenas (janela própria) | O tema inteiro: variáveis e seletores. |
-| Configurações (com Ponteiro e marcações), editor de imagem e o seletor de tela do app | As variáveis do `:root` (cores, cantos, letra). |
-| Tela de novidades do app e as janelas de início e instalação | O visual padrão. |
+| Sala e tela de entrada | `room` |
+| Editor de cenas (janela própria) | `scene-editor` |
+| Administração | `admin` |
+| Configurações (com Ponteiro e marcações, o editor de imagem e Meu gamepad) | `settings` |
+| Seletor de tela do app | `picker` |
+| Novidades do app | `changelog` |
+| Janela de início do app | `splash` |
+| Tela do servidor do app | `setup` |
+
+O `<html>` de cada tela tem o `data-wss-page` da tabela: um tema pode mexer numa tela só,
+por exemplo `[data-wss-page="settings"] .sheet { ... }`. A janela de início e a tela do
+servidor abrem antes da sala, então usam o tema da última vez que ela abriu.
+
+As janelas do app que ficam por cima da sala (Configurações, seletor de tela, novidades) não
+conseguem desfocar a sala que está atrás delas. Por isso, com um `--wallpaper` no tema, o
+cartão delas (`.wss-window`) desenha o mesmo papel de parede, alinhado com o da sala e
+desfocado com `--blur`: dê a ele um fundo translúcido (como o `--main` do Vidro) e ele vira
+vidro. Sem papel de parede, nada muda.
 
 O tema muda só o que **você** vê. As camadas da cena de uma transmissão, as cores do mouse
 e as molduras de cada pessoa continuam como quem escolheu.
@@ -29,7 +46,7 @@ e as molduras de cada pessoa continuam como quem escolheu.
 ## Criar um tema
 
 Comece pelo cabeçalho (o nome e o autor aparecem na lista) e mude as variáveis no `:root`.
-É isso que vale em todo lugar; seletores além disso só valem na sala e no editor de cenas.
+Só com elas o app inteiro já muda; os seletores (veja abaixo) vão além.
 
 ```css
 /**
@@ -68,8 +85,9 @@ Regras pra o tema ficar bom em tudo:
 3. **Tema claro.** Troque também `color-scheme: light`, `--ink-rgb` (os realces passam a
    ser escuros), `--surface-rgb` (os vidros ficam claros), `--sidebar`, `--tile-bg`, os textos
    e todos os tons `*-text` (escuros, pra ler sobre fundo claro). Deixe `--video-bg` escuro.
-4. **Imagens** entram por `url("https://...")` ou `data:`; **fontes** de fora, por `@import`
-   no começo do arquivo (na sala; nas Configurações vale a fonte do sistema).
+4. **Imagens** entram por `url("https://...")`, `data:` ou um caminho do servidor da sala
+   (`url("/themes/vidro.jpg")`); **fontes** de fora, por `@font-face` com o `url()` do arquivo
+   da fonte. O `@import` só vale na sala: nas outras telas do app ele é ignorado.
 5. Só CSS: nada de HTML ou script. Até 512 KB.
 
 ### Tema claro (exemplo)
@@ -135,7 +153,7 @@ Valores `R G B` separados por espaço. Usados como `rgb(var(--ink-rgb) / 0.08)`.
 | Variável | Pra quê |
 | --- | --- |
 | `--bg` | Fundo da página. |
-| `--main` | Fundo das janelas: Configurações, editor de cenas, editor de imagem. |
+| `--main` | Fundo das janelas: Configurações, seletor de tela, novidades, editor de cenas, editor de imagem. |
 | `--app-bg` | O fundo inteiro (padrão: duas luzes em degradê sobre `--bg`). |
 | `--sidebar`, `--panel`, `--panel-hover`, `--glass`, `--glass-strong` | Lista de pessoas, cartões, diálogos. |
 | `--tile-bg` | Fundo de cada transmissão (a barra de baixo). |
@@ -169,7 +187,7 @@ Valores `R G B` separados por espaço. Usados como `rgb(var(--ink-rgb) / 0.08)`.
 | --- | --- | --- |
 | `--radius-scale` | `1` | Multiplica todos os cantos arredondados: `0` deixa tudo quadrado, `1.5` mais redondo. Formato de pílula continua pílula. |
 | `--radius` | `14px × escala` | Cartões e transmissões. |
-| `--font` | fonte do sistema | Toda a interface. Pra uma fonte de fora, use `@import` no começo do tema. |
+| `--font` | fonte do sistema | Toda a interface. Pra uma fonte de fora, declare ela com `@font-face` no tema. |
 | `--mono` | monoespaçada do sistema | Estatísticas e endereços. |
 | `--blur` | `blur(16px) saturate(150%)` | O desfoque dos painéis de vidro. |
 
@@ -195,6 +213,9 @@ aviso no CHANGELOG:
 | Painel de administração | `.admin`, `.admin-card` |
 | Tocando agora | `.now-playing`, com `.np-top`, `.np-strip`, `.np-bottom`, `.np-float` ou `.np-side` |
 | Editor de cenas | `.sce` (`.sce-win` na janela própria), `.sce-head`, `.sce-left`, `.sce-right`, `.sce-stagewrap`, `.sce-stage` |
+| Janelas do app (Configurações, seletor de tela, novidades, início, cartão da tela do servidor) | `.wss-window` |
+| Meu gamepad | `.gpad-view`, `.gamepad-empty` |
+| Barra de título do app no Windows | `#wss-window-bar` (use `html #wss-window-bar` para passar na frente da regra do app) |
 
 Não mexa em `.scn` e `.scn-*`: são as camadas da cena que quem transmite montou.
 
@@ -213,8 +234,9 @@ página aparecer) e a lista em `wss-themes`.
 
 ## Ainda fora do tema
 
-- A tela de novidades do app e as janelas de início e instalação.
-- O visualizador de gamepad (`gamepad.css`).
+- A animação do instalador do Windows: é gravada junto com o app.
+- As cores dos botões desenhados do controle (A, B, X, Y e as formas do PlayStation): são as
+  do controle de verdade.
 - As cores dos efeitos do mouse (setinha, rastro, ping, pincel): são escolha de cada
   pessoa no perfil e aparecem pros outros do jeito que ela escolheu.
 

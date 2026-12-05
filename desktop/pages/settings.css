@@ -2,6 +2,7 @@
 html { background: transparent; }
 body { margin: 0; height: 100vh; display: grid; place-items: center; overflow: hidden; background: rgb(var(--shade-rgb) / 0.62); animation: settings-fade 0.16s ease-out; }
 .sheet {
+  position: relative;
   width: min(1050px, calc(100vw - 48px)); height: min(820px, calc(100vh - 48px));
   display: flex; flex-direction: column; overflow: hidden;
   border: 1px solid var(--line); border-radius: calc(16px * var(--radius-scale));

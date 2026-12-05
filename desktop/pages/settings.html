@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-wss-page="settings">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: http: https:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: http: https:; font-src 'self' data: http: https:">
   <title>Configurações — Web Screen Share</title>
   <link rel="stylesheet" href="common.css">
   <link rel="stylesheet" href="../shared/fx.css">
@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../shared/profile-look.css">
 </head>
 <body>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="wss-window sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
   <header><div><h1 id="settings-title">Configurações</h1><p id="settings-hint" class="hint">Perfil, sala e aplicativo.</p></div><div class="header-side"><span class="tag" id="version"></span><button id="close" class="close-btn" type="button" title="Fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div></header>
   <nav role="tablist" aria-label="Painel do aplicativo">
     <button id="tab-profile" type="button" role="tab" aria-selected="true" aria-controls="panel-profile">Perfil</button>

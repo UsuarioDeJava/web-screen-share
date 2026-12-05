@@ -1,3 +1,6 @@
+// O tema da sala (guardado pelo app da última vez que ela abriu).
+window.setupBridge.theme?.().then((theme) => { if (theme) window.WssThemeTokens.apply(theme.css, theme.base); }).catch(() => {});
+
 const params = new URLSearchParams(location.search);
 const form = document.getElementById('form');
 const input = document.getElementById('server');

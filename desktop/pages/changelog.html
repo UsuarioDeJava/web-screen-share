@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="pt-br">
+<html lang="pt-br" data-wss-page="changelog">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: http: https:; font-src 'self' data: http: https:; style-src 'self'; script-src 'self'" />
   <title>Novidades</title>
   <link rel="stylesheet" href="common.css" />
   <link rel="stylesheet" href="changelog.css" />
@@ -10,7 +10,7 @@
 </head>
 <body>
   <div id="backdrop" class="backdrop"></div>
-  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="title">
+  <section class="wss-window sheet" role="dialog" aria-modal="true" aria-labelledby="title">
     <header class="hero">
       <span class="orb orb-a" aria-hidden="true"></span>
       <span class="orb orb-b" aria-hidden="true"></span>
@@ -60,6 +60,7 @@
     </footer>
   </section>
   <script src="../shared/tips.js"></script>
+  <script src="../shared/theme-tokens.js"></script>
   <script src="changelog.js"></script>
 </body>
 </html>

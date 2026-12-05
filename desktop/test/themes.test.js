@@ -1,6 +1,6 @@
 // Temas: o exemplo (themes/example.css) e o guia (THEMES.md) cobrem todas as variáveis da sala,
-// os seletores do exemplo existem, as páginas do app usam os mesmos padrões da sala e os
-// pedidos de tema das Configurações são validados.
+// os seletores do exemplo existem, as páginas do app usam os mesmos padrões da sala e seguem o
+// tema inteiro, e os pedidos de tema das Configurações são validados.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -33,9 +33,10 @@ test('THEMES.md documenta todas as variáveis da sala', () => {
   for (const name of room.keys()) assert.ok(guide.includes(`\`${name}\``), `falta ${name} no THEMES.md`);
 });
 
-test('os seletores do example.css existem na sala, na administração ou no editor de cenas', () => {
+test('os seletores do example.css existem no app', () => {
   const example = read('themes/example.css');
-  const css = ['public/css/style.css', 'public/css/admin.css', 'public/css/scene.css'].map(read).join('\n');
+  const css = ['public/css/style.css', 'public/css/admin.css', 'public/css/scene.css', 'desktop/pages/common.css', 'desktop/pages/settings.css',
+    'desktop/pages/changelog.css', 'desktop/pages/picker.css', 'desktop/shared/gamepad.css'].map(read).join('\n');
   const body = example.slice(example.indexOf('Seletores estáveis'));
   const classes = new Set([...body.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]));
   assert.ok(classes.size > 30);
@@ -73,4 +74,47 @@ test('o Vidro, que vem com o app: só variáveis da sala, com o papel de parede 
   assert.ok(fs.statSync(path.join(REPO, 'public/themes/vidro.jpg')).size > 50000);
   // O theme.js aponta para o arquivo.
   assert.match(read('public/js/theme.js'), /url: '\/themes\/vidro\.css'/);
+});
+
+test('todas as telas do app seguem o tema inteiro', () => {
+  for (const name of ['settings', 'picker', 'changelog', 'splash', 'setup']) {
+    const html = read(`desktop/pages/${name}.html`);
+    assert.match(html, new RegExp(`data-wss-page="${name}"`), `${name}: data-wss-page`);
+    assert.match(html, /src="\.\.\/shared\/theme-tokens\.js"/, `${name}: theme-tokens.js`);
+    assert.match(html, /img-src 'self' data: http: https:; font-src 'self' data: http: https:/, `${name}: imagens e fontes do tema`);
+    assert.match(html, /class="[^"]*\bwss-window\b/, `${name}: o cartão de vidro`);
+  }
+  for (const [file, name] of [['public/index.html', 'room'], ['public/scene-editor.html', 'scene-editor'], ['public/admin.html', 'admin']]) {
+    assert.match(read(file), new RegExp(`data-wss-page="${name}"`), file);
+  }
+});
+
+test('o cartão do controle usa as cores do tema (fora as cores dos botões do controle)', () => {
+  const css = read('desktop/shared/gamepad.css')
+    .split('\n')
+    .filter((line) => !/data-glyph|\.ps-|\.xb-|\.gpad-icon text/.test(line))
+    .join('\n')
+    .replace(/var\(--[\w-]+,\s*(#[0-9a-f]{3,8}|[\d\s.]+)\)/gi, 'var()');
+  const left = css.match(/#[0-9a-f]{3,8}\b|rgba?\(\s*\d[^)]*\)/gi) || [];
+  assert.deepEqual(left, []);
+});
+
+test('o tema nas páginas do app: url() relativo vira o endereço da sala', () => {
+  const src = read('desktop/shared/theme-tokens.js');
+  const sheets = [];
+  const window = {};
+  class CSSStyleSheet { replaceSync(text) { this.text = text; } }
+  const document = { adoptedStyleSheets: [] };
+  Object.defineProperty(document, 'adoptedStyleSheets', { get: () => sheets.slice(), set: (v) => { sheets.length = 0; sheets.push(...v); } });
+  new Function('window', 'document', 'CSSStyleSheet', src)(window, document, CSSStyleSheet);
+  window.WssThemeTokens.apply(':root { --wallpaper: url("/themes/a.jpg"); --b: url(c.png); --c: url(data:image/png;base64,AA); --d: url(https://x.example/y.png); }', 'http://sala:3100/');
+  const text = sheets.at(-1).text;
+  assert.match(text, /url\("http:\/\/sala:3100\/themes\/a\.jpg"\)/);
+  assert.match(text, /url\("http:\/\/sala:3100\/c\.png"\)/);
+  assert.match(text, /url\(data:image\/png;base64,AA\)/);
+  assert.match(text, /url\("https:\/\/x\.example\/y\.png"\)/);
+  // Trocar de tema troca a folha (não acumula).
+  window.WssThemeTokens.apply('', 'http://sala:3100/');
+  assert.equal(sheets.length, 1);
+  assert.equal(sheets[0].text, '');
 });

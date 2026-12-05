@@ -81,6 +81,8 @@
     return {
       active,
       css: read(KEY) || '',
+      // As páginas do app aplicam o mesmo CSS; os url() dele são da sala.
+      base: `${location.origin}/`,
       themes: [
         ...Object.entries(BUILTIN).map(([id, t]) => ({ id, name: t.name, author: t.author, colors: t.colors, builtin: true })),
         ...load().map((t) => ({ id: t.id, name: t.name, author: t.author || '', colors: colors(t.css), size: t.css.length })),

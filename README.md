@@ -1024,10 +1024,11 @@ install && npm start`.
 
 ## Observações
 
-- **Temas**: um arquivo `.css` muda o visual da sala, como os temas do Discord (cores,
+- **Temas**: um arquivo `.css` muda o visual do app inteiro, como os temas do Discord (cores,
   papel de parede, cantos, letra). Importe em **Configurações › Aplicativo › Tema** e troque
-  na hora; a sala, o editor de cenas, as Configurações e o seletor de tela do app seguem. Já
-  vem com o **Vidro**, no estilo do CasaOS (vidro desfocado por cima do papel de parede dele).
+  na hora; a sala, o editor de cenas, as Configurações, o seletor de tela, as novidades, a
+  janela de início e a tela do servidor seguem. Já vem com o **Vidro**, no estilo do CasaOS
+  (vidro desfocado por cima do papel de parede dele).
   Como criar (ou pedir pra uma IA): [THEMES.md](THEMES.md).
 - `getDisplayMedia` exige um "contexto seguro": HTTPS, ou `localhost`. Sem HTTPS
   (`start.sh`/`start.bat` sem Tailscale), só quem está no próprio PC do servidor

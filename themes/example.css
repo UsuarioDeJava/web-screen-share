@@ -5,14 +5,15 @@
  * Tema de exemplo com TUDO o que um tema pode mudar (THEMES.md). Importe em
  * Configurações › Aplicativo › Tema para ver como fica, ou copie e mude o que quiser.
  *
- * 1. As variáveis do :root valem em todo lugar: sala, tela de entrada, administração,
- *    editor de cenas, Configurações, popup do ping, editor de imagem e seletor de tela.
- *    Cada uma tem o valor deste tema e, no comentário, o padrão.
- * 2. Depois vêm os seletores estáveis (só a sala, a administração e o editor de cenas).
- *    Os exemplos estão comentados: tire o comentário do que quiser usar.
+ * 1. As variáveis do :root valem em todo o app: sala, tela de entrada, administração,
+ *    editor de cenas, Configurações, seletor de tela, novidades, janela de início e tela do
+ *    servidor. Cada uma tem o valor deste tema e, no comentário, o padrão.
+ * 2. Depois vêm os seletores estáveis, que também valem em todas as telas. Os exemplos estão
+ *    comentados: tire o comentário do que quiser usar.
  *
- * Fontes de fora entram por @import, sempre antes de tudo (a primeira linha do arquivo):
- *   @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap");
+ * Fontes de fora entram por @font-face, com o url() do arquivo da fonte:
+ *   @font-face { font-family: "Inter"; src: url("https://exemplo.com/inter.woff2") format("woff2"); }
+ * (o @import só vale na sala; nas outras telas do app ele é ignorado.)
  */
 
 :root {
@@ -99,7 +100,7 @@
 }
 
 /* ======================================================================
-   Seletores estáveis (só sala, administração e editor de cenas).
+   Seletores estáveis (em todas as telas; [data-wss-page="..."] separa uma tela só).
    Tire o comentário do que quiser usar.
    ====================================================================== */
 
@@ -252,4 +253,21 @@ body {
 }
 .admin-card {
   /* border-color: rgb(var(--accent-rgb) / 0.25); */
+}
+
+/* ---------- Janelas do app (Configurações, seletor de tela, novidades, início) ---------- */
+.wss-window {
+  /* background: rgb(var(--surface-rgb) / 0.55); com um --wallpaper no tema, vira vidro */
+}
+[data-wss-page="settings"] .sheet {
+  /* border-color: rgb(var(--accent-rgb) / 0.3); */
+}
+[data-wss-page="changelog"] .hero {
+  /* background: transparent; */
+}
+.gpad-view {
+  /* border-color: rgb(var(--accent-rgb) / 0.3); */
+}
+html #wss-window-bar {
+  /* background: var(--glass); a barra de título do app no Windows */
 }

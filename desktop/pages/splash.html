@@ -1,20 +1,21 @@
 <!doctype html>
-<html lang="pt-br">
+<html lang="pt-br" data-wss-page="splash">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: http: https:; font-src 'self' data: http: https:; style-src 'self'; script-src 'self'" />
   <title>Web Screen Share</title>
   <link rel="stylesheet" href="common.css" />
   <link rel="stylesheet" href="splash.css" />
 </head>
 <body>
-  <main class="splash">
+  <main class="splash wss-window">
     <img class="logo" src="icon.png" alt="" />
     <h1>Web Screen Share</h1>
     <p id="text" class="text" role="status">Abrindo…</p>
     <div id="bar" class="bar" hidden><span id="fill"></span></div>
     <p id="version" class="version"></p>
   </main>
+  <script src="../shared/theme-tokens.js"></script>
   <script src="splash.js"></script>
 </body>
 </html>

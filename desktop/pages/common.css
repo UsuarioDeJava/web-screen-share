@@ -49,6 +49,45 @@
   --field-bg: color-mix(in srgb, var(--bg) 72%, transparent);
   --field-line: rgb(var(--ink-rgb) / 0.16);
   --hover-bg: rgb(var(--ink-rgb) / 0.08);
+  /* O papel de parede e o desfoque do tema (os mesmos nomes da sala). */
+  --wallpaper: none;
+  --wallpaper-size: cover;
+  --wallpaper-position: center;
+  --wallpaper-opacity: 1;
+  --wallpaper-dim: 0;
+  --wallpaper-blur: 0px;
+  --blur: blur(16px) saturate(150%);
+}
+
+/* As janelas do app (Configurações, seletor de tela, novidades, a de início e o cartão da tela
+   do servidor): com um papel de parede no tema, o fundo delas mostra ele desfocado e alinhado
+   com o da sala, como um vidro. Sem papel de parede, nada muda. */
+.wss-window { isolation: isolate; }
+.wss-window::before {
+  content: "";
+  position: absolute;
+  inset: -40px;
+  z-index: -1;
+  background:
+    linear-gradient(rgb(var(--shade-rgb) / var(--wallpaper-dim)), rgb(var(--shade-rgb) / var(--wallpaper-dim))) fixed,
+    var(--wallpaper) var(--wallpaper-position) / var(--wallpaper-size) no-repeat fixed;
+  opacity: var(--wallpaper-opacity);
+  filter: var(--blur);
+  pointer-events: none;
+}
+/* As telas inteiras do app (a do servidor): o papel de parede do tema atrás de tudo, como na
+   sala. */
+.wss-wall::before {
+  content: "";
+  position: fixed;
+  inset: calc(var(--wallpaper-blur) * -2);
+  z-index: -1;
+  background:
+    linear-gradient(rgb(var(--shade-rgb) / var(--wallpaper-dim)), rgb(var(--shade-rgb) / var(--wallpaper-dim))),
+    var(--wallpaper) var(--wallpaper-position) / var(--wallpaper-size) no-repeat;
+  opacity: var(--wallpaper-opacity);
+  filter: blur(var(--wallpaper-blur));
+  pointer-events: none;
 }
 
 * { box-sizing: border-box; }

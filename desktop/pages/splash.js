@@ -19,3 +19,8 @@ function render(state) {
 }
 
 window.wssSplash.onState(render);
+// O tema da sala (guardado pelo app da última vez que ela abriu); a janela aparece depois dele.
+window.wssSplash.theme()
+  .then((theme) => { if (theme) window.WssThemeTokens.apply(theme.css, theme.base); })
+  .catch(() => {})
+  .finally(() => requestAnimationFrame(() => window.wssSplash.ready()));

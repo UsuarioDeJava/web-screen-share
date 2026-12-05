@@ -242,6 +242,7 @@ if (receiverPage) {
   contextBridge.exposeInMainWorld('setupBridge', {
     connect: (address) => ipcRenderer.invoke('setup:connect', String(address || '')),
     retry: () => ipcRenderer.send('setup:retry'),
+    theme: () => ipcRenderer.invoke('setup:theme'),
   });
 }
 

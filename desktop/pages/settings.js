@@ -524,11 +524,11 @@ $('mic-device').addEventListener('change', () => roomAction({ type: 'mic', devic
 $('now-playing-place').addEventListener('change', () => roomAction({ type: 'now-playing-place', place: $('now-playing-place').value }));
 
 // ---------- Tema ----------
-// Os temas ficam na sala (este navegador/app). Esta janela segue as variáveis do tema ativo
+// Os temas ficam na sala (este navegador/app). Esta janela segue o tema ativo inteiro
 // (shared/theme-tokens.js).
 const THEME_DEFAULT = { bg: '#07080d', panel: '#161927', text: '#eef0f8', accent: '#5b6cff', accent2: '#2fc2ff' };
 const cleanError = (error) => String(error && error.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-const applyTheme = (css) => { if (window.WssThemeTokens) window.WssThemeTokens.apply(css); };
+const applyTheme = (css, base) => { if (window.WssThemeTokens) window.WssThemeTokens.apply(css, base); };
 function themeStatus(text, error = false) {
   $('theme-status').textContent = text;
   $('theme-status').classList.toggle('error', error);
@@ -557,7 +557,7 @@ function themeSample(colors) {
 function renderThemes(data) {
   const list = $('theme-list');
   if (!data) { list.replaceChildren(); applyTheme(''); return; }
-  applyTheme(data.css || '');
+  applyTheme(data.css || '', data.base);
   const options = [{ id: null, name: 'Padrão', colors: null }, ...(data.themes || [])];
   list.replaceChildren(...options.map((theme) => {
     const item = document.createElement('div');
