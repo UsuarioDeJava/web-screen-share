@@ -206,6 +206,13 @@
         </div>
         <ol id="chat-list" class="chat-list"></ol>
         <p id="chat-empty" class="chat-empty">Nenhuma mensagem ainda.</p>
+        <div id="chat-attach" class="chat-attach" hidden>
+          <img id="chat-attach-img" alt="" />
+          <span id="chat-attach-name" class="chat-attach-name"></span>
+          <button id="chat-attach-remove" class="icon-btn" type="button" data-tip="Tirar a imagem" aria-label="Tirar a imagem">
+            <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></span>
+          </button>
+        </div>
         <div id="chat-compose" class="chat-compose" hidden>
           <span id="chat-compose-text" class="chat-compose-text"></span>
           <button id="btn-chat-compose-close" class="icon-btn" type="button" title="Cancelar" aria-label="Cancelar">
@@ -213,6 +220,10 @@
           </button>
         </div>
         <form id="chat-form" class="chat-form" autocomplete="off">
+          <button id="chat-image-btn" class="icon-btn chat-image-btn" type="button" data-tip="Mandar imagem" aria-label="Mandar imagem">
+            <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m21 16-5-5-8 8"/></svg></span>
+          </button>
+          <input id="chat-image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
           <input id="chat-input" maxlength="500" placeholder="Mensagem" aria-label="Mensagem" enterkeyhint="send" />
           <button class="icon-btn chat-send" type="submit" title="Enviar" aria-label="Enviar">
             <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg></span>
@@ -246,6 +257,10 @@
   <!-- Primeira vez neste servidor (com o painel /admin ligado): pergunta, com destaque, se
        a pessoa quer compartilhar os dados de diagnóstico. Começa desligado; só os botões
        decidem (Esc fecha e a sala pergunta de novo da próxima vez). -->
+  <dialog id="image-view" class="image-view" aria-label="Imagem do chat">
+    <img id="image-view-img" alt="" />
+    <a id="image-view-open" class="btn" href="#" target="_blank" rel="noopener" download>Salvar imagem</a>
+  </dialog>
   <dialog id="consent-dialog" class="dialog consent-dialog" aria-labelledby="consent-title" aria-describedby="consent-lead">
     <div class="dialog-card consent-card">
       <div class="consent-badge" aria-hidden="true">

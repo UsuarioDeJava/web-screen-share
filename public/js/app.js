@@ -4908,7 +4908,9 @@
   function renderChatBody(li, msg) {
     const body = li.querySelector('.chat-text');
     body.replaceChildren();
-    linkify(body, msg.text, mentionPattern());
+    if (msg.text) linkify(body, msg.text, mentionPattern());
+    li.querySelector('.chat-image')?.remove();
+    if (msg.image) body.after(chatImageNode(msg.image));
     if (msg.edited) body.append(el('span', 'chat-edited', 'editado'));
     li.classList.toggle('mention', mentionsMe(msg));
   }
@@ -5338,6 +5340,7 @@
   function sendChat(input) {
     const text = input.value.trim();
     if (!me) return;
+    if (input === chatInput && chatAttachment) { sendChatImage(text); return; }
     const mode = input === chatInput ? compose : null;
     if (mode && mode.mode === 'edit') {
       if (!text) return;
@@ -5360,6 +5363,121 @@
       showChatError(res.error);
     });
   }
+
+  // ---------- imagens no chat: colar, arrastar ou escolher; vai junto da próxima mensagem ----------
+  const chatAttachEl = $('chat-attach');
+  let chatAttachment = null; // { blob, url, name }
+  const CHAT_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+  const CHAT_IMAGE_MAX = 8 * 1024 * 1024;
+  function attachChatImage(file) {
+    if (!file || !me) return;
+    if (!CHAT_IMAGE_TYPES.includes(file.type)) { showChatError('Use PNG, JPG, WebP ou GIF.'); return; }
+    clearChatAttachment();
+    chatAttachment = { blob: file, url: URL.createObjectURL(file), name: file.name || 'Imagem colada' };
+    $('chat-attach-img').src = chatAttachment.url;
+    $('chat-attach-name').textContent = chatAttachment.name;
+    chatAttachEl.hidden = false;
+    chatInput.focus();
+  }
+  function clearChatAttachment() {
+    if (chatAttachment) URL.revokeObjectURL(chatAttachment.url);
+    chatAttachment = null;
+    chatAttachEl.hidden = true;
+    $('chat-attach-img').removeAttribute('src');
+  }
+  // Grande demais: diminui (o maior lado até 2560 px) em WebP. O GIF vai como está (animado).
+  async function prepareChatImage(blob) {
+    if (blob.type === 'image/gif') {
+      if (blob.size > CHAT_IMAGE_MAX) throw new Error('O GIF pode ter até 8 MB.');
+      return blob;
+    }
+    const bitmap = await createImageBitmap(blob);
+    const side = Math.max(bitmap.width, bitmap.height);
+    if (blob.size <= 3 * 1024 * 1024 && side <= 4096) { bitmap.close?.(); return blob; }
+    const scale = Math.min(1, 2560 / side);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    const out = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9));
+    if (!out || out.size > CHAT_IMAGE_MAX) throw new Error('A imagem é grande demais.');
+    return out;
+  }
+  let chatImageSending = false;
+  async function sendChatImage(text) {
+    if (chatImageSending) return;
+    const attachment = chatAttachment;
+    const mode = compose && compose.mode === 'reply' ? compose : null;
+    const other = chatRoom;
+    chatImageSending = true;
+    chatForm.classList.add('sending');
+    try {
+      const blob = await prepareChatImage(attachment.blob);
+      const image = await sendImageAsset('chat', blob);
+      if (image.error) throw new Error(image.error);
+      const res = await new Promise((resolve) => socket.emit('chat:send', { text, image: { url: image.url, width: image.width, height: image.height },
+        ...(mode ? { replyTo: mode.msg.id } : {}), ...(other ? { room: other } : {}) }, resolve));
+      if (res && res.error) throw new Error(res.error);
+      if (chatAttachment === attachment) clearChatAttachment();
+      if (chatInput.value.trim() === text) chatInput.value = '';
+      if (mode) setCompose(null);
+    } catch (error) {
+      showChatError(error.message || 'Não foi possível mandar a imagem.');
+    } finally {
+      chatImageSending = false;
+      chatForm.classList.remove('sending');
+    }
+  }
+  $('chat-image-btn').addEventListener('click', () => { $('chat-image-file').value = ''; $('chat-image-file').click(); });
+  $('chat-image-file').addEventListener('change', () => attachChatImage($('chat-image-file').files[0]));
+  $('chat-attach-remove').addEventListener('click', () => { clearChatAttachment(); chatInput.focus(); });
+  chatInput.addEventListener('paste', (e) => {
+    const file = [...(e.clipboardData?.items || [])].find((item) => item.kind === 'file' && CHAT_IMAGE_TYPES.includes(item.type))?.getAsFile();
+    if (!file) return;
+    e.preventDefault();
+    attachChatImage(file);
+  });
+  chatEl.addEventListener('dragover', (e) => {
+    if (![...(e.dataTransfer?.items || [])].some((item) => item.kind === 'file')) return;
+    e.preventDefault();
+    chatEl.classList.add('drop-target');
+  });
+  chatEl.addEventListener('dragleave', (e) => { if (!chatEl.contains(e.relatedTarget)) chatEl.classList.remove('drop-target'); });
+  chatEl.addEventListener('drop', (e) => {
+    chatEl.classList.remove('drop-target');
+    const file = [...(e.dataTransfer?.files || [])].find((f) => CHAT_IMAGE_TYPES.includes(f.type));
+    if (!file) return;
+    e.preventDefault();
+    attachChatImage(file);
+  });
+  // A imagem na mensagem: miniatura no tamanho certo desde o começo (a lista não pula) e,
+  // clicando, ela inteira por cima da sala.
+  function chatImageNode(image) {
+    const button = el('button', 'chat-image');
+    button.type = 'button';
+    button.setAttribute('aria-label', 'Ver a imagem');
+    const ratio = image.width / image.height;
+    const width = Math.round(Math.min(260, image.width, 200 * ratio));
+    button.style.width = `${width}px`;
+    button.style.aspectRatio = `${image.width} / ${image.height}`;
+    const img = el('img');
+    img.src = image.url;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    button.append(img);
+    button.addEventListener('click', () => openChatImage(image));
+    return button;
+  }
+  const imageView = $('image-view');
+  function openChatImage(image) {
+    $('image-view-img').src = image.url;
+    $('image-view-open').href = image.url;
+    imageView.showModal();
+  }
+  imageView.addEventListener('click', (e) => { if (e.target === imageView || e.target.id === 'image-view-img') imageView.close(); });
+  imageView.addEventListener('close', () => $('image-view-img').removeAttribute('src'));
 
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -5441,7 +5559,7 @@
     const li = el('li', 'fs-chat-line');
     const who = el('b', null, msg.name);
     paintName(who, msg, '80% 72%');
-    li.append(who, msg.text);
+    li.append(who, msg.text || (msg.image ? '🖼 Imagem' : ''));
     fsFeed.append(li);
     while (fsFeed.childElementCount > 5) fsFeed.firstElementChild.remove();
     setTimeout(() => li.classList.add('fade'), 8000);

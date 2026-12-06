@@ -213,11 +213,13 @@ A transmissão de um bot aparece como uma entrada à parte (`kind: 'obs'`, `bot:
 { id: 1764348000123, name: 'Ana', text: '!tocar musica.mp3', at: 1764348000123, color: '#7a5cff', bot: true /* só se for bot */,
   replyTo: { id, name, text },          // só se for resposta (text: um trecho da respondida)
   edited: 1764348060000,                // só se foi editada
+  image: { url: '/chat-image/<hash>.png', width: 1280, height: 720 }, // só se tiver imagem
   reactions: [{ emoji: '👍', names: ['Ana', 'Bruno'] }] } // só se tiver reações
 ```
 
 `text` vem limpo: sem caracteres de controle, até 500 caracteres. Compare comandos com
-`text.trim()`.
+`text.trim()`. Uma mensagem com imagem pode vir com `text` vazio; a imagem fica no servidor
+(`url` é o caminho dela).
 
 ## Limites
 

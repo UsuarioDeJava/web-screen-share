@@ -501,6 +501,13 @@ const chatOf = (room) => {
   if (!list) chats.set(room, list = []);
   return list;
 };
+// Imagens do chat (coladas ou arrastadas): em arquivo, pelo hash; saem quando nenhuma mensagem
+// usa mais.
+const chatImages = require('./chat-images').createChatImages({
+  dir: path.join(DATA_DIR, 'chat-images'),
+  imageInfo: (buf) => { const type = avatarType(buf); const size = type && imageSize(buf, type); return size ? { type, width: size[0], height: size[1] } : null; },
+  inUse: () => [...chats.values()].flatMap((list) => list.map((m) => m.image?.url)).filter(Boolean),
+});
 // Id da mensagem: cresce sempre, inclusive depois de o servidor reiniciar (é a hora em
 // ms), pra quem estava na sala saber o que ainda não leu.
 let lastChatId = 0;
@@ -580,8 +587,10 @@ function loadChatHistory() {
         if (!m || !Number.isFinite(m.id) || !Number.isFinite(m.at)) continue;
         const name = cleanName(m.name);
         const text = cleanChatText(m.text);
-        if (!name || !text) continue;
+        const image = m.image ? chatImages.clean(m.image) : null;
+        if (!name || (!text && !image)) continue;
         const message = { id: m.id, name, text, at: m.at };
+        if (image) message.image = image;
         for (const key of ['hue', 'color', 'bot']) if (m[key] !== undefined) message[key] = m[key];
         if (!Number.isInteger(message.hue)) delete message.hue;
         if (!/^#[0-9a-f]{6}$/i.test(message.color || '')) delete message.color;
@@ -933,6 +942,9 @@ const scenes = require('./scenes').createScenes({
   },
 });
 app.get('/scene-asset/:file', scenes.serveAsset);
+app.get('/chat-image/:file', chatImages.serve);
+setTimeout(() => chatImages.collect(), 60000).unref();
+setInterval(() => chatImages.collect(), 6 * 3600000).unref();
 
 // chat:send: o texto, ou { text, replyTo } (replyTo: o id da mensagem respondida).
 function sendChat(socket, raw, ack) {
@@ -940,17 +952,21 @@ function sendChat(socket, raw, ack) {
   const user = users.get(socket.id);
   if (!user) return reply({ error: 'Você não está na sala.' });
   const text = cleanChatText(raw && typeof raw === 'object' ? raw.text : raw);
-  if (!text) return reply({ error: 'Mensagem vazia.' });
+  // Uma imagem já enviada (asset:permit 'chat'); com ela, o texto é opcional.
+  const image = raw && typeof raw === 'object' && raw.image !== undefined ? chatImages.clean(raw.image) : null;
+  if (raw && typeof raw === 'object' && raw.image !== undefined && !image) return reply({ error: 'A imagem não chegou ao servidor. Mande de novo.' });
+  if (!text && !image) return reply({ error: 'Mensagem vazia.' });
   const room = chatRoomFor(user, raw);
   if (!room) return reply({ error: 'Essa sala não existe mais.' });
   if (!allow(socket, 'chat', 5, 5000)) return reply({ error: 'Aguarde um instante para mandar mais mensagens.' });
   lastChatId = Math.max(lastChatId + 1, Date.now());
   const message = { id: lastChatId, name: user.name, text, at: Date.now() };
+  if (image) message.image = image;
   if (Number.isInteger(user.hue)) message.hue = user.hue; // a cor fica no histórico
   if (user.color) message.color = user.color;
   if (user.bot) message.bot = true;
   const original = raw && typeof raw === 'object' ? findChat(room, raw.replyTo) : null;
-  if (original) message.replyTo = { id: original.id, name: original.name, text: replyExcerpt(original.text) };
+  if (original) message.replyTo = { id: original.id, name: original.name, text: replyExcerpt(original.text || (original.image ? 'Imagem' : '')) };
   chatAuthors.set(message, authorOf(user));
   const history = chatOf(room);
   if (chatLimit()) history.push(message);
@@ -986,7 +1002,7 @@ function editChat(socket, raw, ack) {
   if (!message) return reply({ error: 'Essa mensagem não está mais no chat.' });
   if (chatAuthors.get(message) !== authorOf(user)) return reply({ error: 'Você só pode editar as suas mensagens.' });
   const text = cleanChatText(raw.text);
-  if (!text) return reply({ error: 'Mensagem vazia.' });
+  if (!text && !message.image) return reply({ error: 'Mensagem vazia.' });
   if (text === message.text) return reply({ ok: true });
   if (!allow(socket, 'chat-edit', 5, 5000)) return reply({ error: 'Aguarde um instante para editar de novo.' });
   message.text = text;
@@ -1431,6 +1447,12 @@ io.on('connection', (socket) => {
       if (!users.has(socket.id) || !scenes.editing(socket)) return ack({ error: 'Abra a cena para mandar imagens.' });
       if (!allow(socket, 'scene-image', 20, 60000)) return ack({ error: 'Aguarde um instante para mandar outra imagem.' });
       return ack(assetUploads.issue(socket, 'scene', (data) => scenes.storeAsset(data)));
+    }
+    // Imagem do chat: guarda e devolve { url, width, height } para mandar no chat:send.
+    if (kind === 'chat') {
+      if (!users.has(socket.id)) return ack({ error: 'Entre na sala primeiro.' });
+      if (!allow(socket, 'chat-image', 10, 60000)) return ack({ error: 'Aguarde um instante para mandar outra imagem.' });
+      return ack(assetUploads.issue(socket, 'chat', (data) => chatImages.store(data)));
     }
     if (!users.has(socket.id) || !['avatar', 'cursor', 'ping', 'frame'].includes(kind)) return ack({ error: 'Upload inválido.' });
     if (!allow(socket, kind === 'avatar' ? 'avatar' : 'fx-image', kind === 'avatar' ? 6 : 12, 60000)) return ack({ error: 'Aguarde um instante para trocar a imagem de novo.' });
