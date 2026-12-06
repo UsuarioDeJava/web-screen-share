@@ -1339,7 +1339,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 }
 @container (max-width: 290px) {
   .tile-bar { padding: 0 4px 0 8px; }
-  .volume, .tile-bar .tag-obs, .tile-uptime, .shot-btn { display: none; }
+  .volume, .tile-bar .tag-obs, .tile-uptime, .shot-btn, .clip-btn { display: none; }
   .tile-stats { padding: 6px 8px; font-size: 10px; }
   .react-choice { width: 30px; height: 30px; font-size: 17px; }
 }

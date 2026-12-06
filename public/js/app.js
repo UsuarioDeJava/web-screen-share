@@ -36,6 +36,7 @@
     reply: '<path d="m9 17-5-5 5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
     edit: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+    clip: '<rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3"/><path d="M7 9.5v5l4-2.5z"/>',
     layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
     pip: '<path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2"/>',
     bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
@@ -3232,7 +3233,11 @@
     btnReact.classList.add('react-btn');
     const btnShot = iconButton('camera', 'Capturar imagem');
     btnShot.classList.add('shot-btn');
-    actions.append(btnReact, btnShot);
+    const btnClip = iconButton('clip', 'Salvar clipe dos últimos 30 s');
+    btnClip.classList.add('clip-btn');
+    btnClip.hidden = isMine || !window.WssClip?.supported;
+    btnClip.addEventListener('click', () => saveClip(s));
+    actions.append(btnReact, btnShot, btnClip);
     const btnHudShow = btnControl ? iconButton('eye', 'Mostrar botões') : null;
     if (btnHudShow) {
       btnHudShow.classList.add('hud-show-btn');
@@ -4584,6 +4589,63 @@
     s.fx.append(flash);
   }
 
+  // ---------- clipes: os últimos 30 s da transmissão em destaque ----------
+  // Grava a transmissão principal que você assiste (a em tela cheia, a fixada ou a de quadro
+  // maior); o clipe sai na hora, sem gravar de novo (clip-buffer.js). Uma só, porque gravar é
+  // codificar o vídeo de novo. Dá para desligar em Configurações › Aplicativo (wss-clips).
+  let clipsOn = true;
+  try { clipsOn = localStorage.getItem('wss-clips') !== '0'; } catch {}
+  const clipRecorders = new Map(); // id da transmissão -> gravação
+  function clipTargets() {
+    if (!clipsOn || !window.WssClip?.supported) return [];
+    const visible = [...streams.values()].filter((s) => s.watching && !s.mine && !s.tile.hidden && s.video.srcObject instanceof MediaStream
+      && s.video.srcObject.getVideoTracks().some((t) => t.readyState === 'live'));
+    const area = (s) => { const r = s.tile.getBoundingClientRect(); return r.width * r.height; };
+    const rank = (s) => (s.key === pinnedKey ? 2 : 0) + (document.fullscreenElement === s.tile ? 4 : 0);
+    return visible.sort((a, b) => rank(b) - rank(a) || area(b) - area(a)).slice(0, 1);
+  }
+  function syncClips() {
+    const want = new Set(clipTargets().map((s) => s.id));
+    for (const [id, rec] of clipRecorders) {
+      const s = streams.get(id);
+      if (want.has(id) && s && s.video.srcObject === rec.stream) continue;
+      rec.stop();
+      clipRecorders.delete(id);
+    }
+    for (const id of want) {
+      if (clipRecorders.has(id)) continue;
+      const rec = window.WssClip.start(streams.get(id).video.srcObject, { seconds: 30 });
+      if (rec) clipRecorders.set(id, rec);
+    }
+  }
+  setInterval(syncClips, 2000);
+  function setClips(on) {
+    clipsOn = Boolean(on);
+    try { localStorage.setItem('wss-clips', clipsOn ? '1' : '0'); } catch {}
+    syncClips();
+    return clipsOn;
+  }
+  function saveClip(s) {
+    if (!clipsOn) { showToast('Os clipes estão desligados em Configurações › Aplicativo.'); return; }
+    syncClips();
+    const rec = clipRecorders.get(s.id);
+    const result = rec && rec.clip();
+    if (!rec) { showToast('Fixe esta transmissão para guardar clipes dela.'); return; }
+    if (!result || result.seconds < 2) { showToast('Ainda não há o bastante para um clipe. Tente daqui a pouco.'); return; }
+    const url = URL.createObjectURL(result.blob);
+    const link = el('a');
+    link.href = url;
+    link.download = `${s.name.replace(/[\\/:*?"<>|]+/g, '_')} clipe ${fileStamp(new Date())}.mp4`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    showToast(`Clipe de ${result.seconds} s salvo.`);
+    const flash = el('span', 'fx-flash');
+    flash.addEventListener('animationend', () => flash.remove());
+    s.fx.append(flash);
+  }
+
   function togglePip(s) {
     if (document.pictureInPictureElement === s.video) {
       document.exitPictureInPicture().catch(() => {});
@@ -5652,6 +5714,7 @@
     { id: 'fullscreen', label: 'Tela cheia', def: 'KeyF' },
     { id: 'pin', label: 'Fixar em destaque', def: 'KeyP' },
     { id: 'capture', label: 'Capturar imagem da transmissão', def: 'KeyS' },
+    { id: 'clip', label: 'Salvar clipe dos últimos 30 s', def: 'KeyR' },
   ];
   const FIXED_KEYS = { Digit1: 'Reagir', Digit2: 'Reagir', Digit3: 'Reagir', Digit4: 'Reagir', Digit5: 'Reagir', Digit6: 'Reagir',
     Enter: 'Escrever no chat em tela cheia', 'Shift+Slash': 'Lista de atalhos', 'Shift+IntlRo': 'Lista de atalhos' };
@@ -5740,6 +5803,7 @@
     else if (action === 'fullscreen') toggleFullscreen(s);
     else if (action === 'pin') togglePin(s);
     else if (action === 'capture') capture(s);
+    else if (action === 'clip') saveClip(s);
     else if (reaction) sendReaction(s.id, REACTIONS[Number(key) - 1]);
     else return;
     e.preventDefault();
@@ -8883,6 +8947,7 @@
         keys: keysSnapshot(),
         notify: window.wssDesktop?.notify ? { ...notifyPrefs } : null,
         presence: window.wssDesktop?.gamePresence ? presenceOn : null,
+        clips: window.WssClip?.supported ? clipsOn : null,
         mic: micDevice, mics: await micOptions(false),
         gamepad: desktopCaps?.gamepad, gamepadOnly:Boolean(myControlStream() && myControlStream()===myObsStreamId() && !obsOverlay), controlNote: problem, controlPeople: [...users.values()].filter((u) => u.kind !== 'obs' && u.id !== me.id)
           .map((u) => ({ name: u.name, active: controlGrants.has(u.id), devices: controlGrants.get(u.id)?.devices || { keyboard: false, mouse: false, gamepad: false }, disabled: Boolean(problem) })),
@@ -8908,6 +8973,7 @@
       if (command.type === 'keys-reset') return { ok: true, keys: resetKeys() };
       if (command.type === 'notify-set') return { ok: true, notify: setNotify(command.key, command.on) };
       if (command.type === 'presence-set') return { ok: true, presence: setPresence(command.on) };
+      if (command.type === 'clips-set') return { ok: true, clips: setClips(command.on) };
       // Temas (THEMES.md): ficam neste navegador/app; a resposta traz a lista e o CSS do ativo.
       if (command.type === 'theme-add' || command.type === 'theme-use' || command.type === 'theme-remove') {
         if (!window.WssTheme) throw new Error('Atualize a página da sala para usar temas.');

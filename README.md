@@ -715,8 +715,12 @@ da GPU. O padrão permanece Completo.
 12. **Atalhos** (lista completa em **Configurações > Atalhos**: pelo link no rodapé da
     lista de pessoas ou a tecla **?**): valem
     pro quadro debaixo do mouse (ou o em tela cheia, o fixado ou o único na tela):
-    **M** som, **F** tela cheia, **P** fixar, **S** print, **1** a **6** reações,
-    **C** chat, **V** voz/microfone.
+    **M** som, **F** tela cheia, **P** fixar, **S** print, **R** clipe, **1** a **6** reações,
+    **C** chat, **V** voz/microfone. As teclas da sala e as globais do app dá para trocar
+    na mesma aba.
+    **Clipe**: a sala guarda os últimos 30 s da transmissão principal que você assiste
+    (a em tela cheia, a fixada ou a de quadro maior); o botão de filme no quadro ou a
+    tecla **R** salva um MP4 na hora. Desliga em **Configurações > Aplicativo > Clipes**.
 13. **Configurações** (a engrenagem ao lado do seu nome, a sua fotinha, o link **Perfil**
     ou **Ctrl+,**): são as **mesmas do app**, num popup por cima da sala (fecha no ×, no
     **Esc** ou clicando fora); no navegador só não aparecem as partes que existem só no
