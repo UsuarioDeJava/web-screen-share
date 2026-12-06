@@ -1539,7 +1539,23 @@
   document.addEventListener('pointerdown', (e) => {
     if (!nowPlayingEl.contains(e.target)) nowPlayingEl.classList.remove('np-open');
   });
+  // O controle de mídia do Windows (só no app): a música do bot com você na voz junto com ele,
+  // ouvindo. Sem você na voz, ou com a voz silenciada, não tem som: some de lá.
+  function syncMediaSession() {
+    if (!window.wssDesktop || !window.WssMediaSession) return;
+    let bot = null;
+    if (me && voice.joined && !voice.deafened) {
+      for (const u of users.values()) if (u.bot && u.voice && u.nowPlaying) { bot = u; break; }
+    }
+    const np = bot && bot.nowPlaying;
+    if (!np) { window.WssMediaSession.update(null); return; }
+    const elapsed = np.paused ? np.position : np.position + Math.max(0, (Date.now() + serverOffset - np.at) / 1000);
+    window.WssMediaSession.update({ title: np.title, artist: np.artist || bot.name, album: np.album || '', cover: safeCover(np.cover),
+      duration: np.duration || 0, position: elapsed, paused: Boolean(np.paused) });
+  }
+
   function renderNowPlaying() {
+    syncMediaSession();
     let bot = null;
     for (const u of users.values()) if (u.bot && u.nowPlaying && (!bot || u.voice)) bot = u;
     const np = me && bot && nowPlayingPlace !== 'off' ? bot.nowPlaying : null;

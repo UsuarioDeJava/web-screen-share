@@ -447,6 +447,8 @@ e `ROOM_ACCOUNT_KEYS` deixam de controlar a entrada.
 Bots entram na sala com um token criado no painel (aba **Bots**): falam, respondem e reagem no chat, tocam na
 voz, transmitem e mostram o que está tocando. Tem um bot de música pronto em `bots/`. Veja o
 [BOTS.md](BOTS.md) (guia) e o [API.md](API.md) (referência).
+No app do PC, com você na voz junto com o bot, o que ele está tocando aparece no controle de
+mídia do Windows (painel de volume, tela de bloqueio, Wallpaper Engine), com a capa e o tempo.
 
 ### Câmera e microfone (app do PC)
 

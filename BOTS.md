@@ -31,6 +31,9 @@ No chat da sala: `!tocar <link ou arquivo>`, `!pular`, `!parar`, `!fila`, `!paus
 `!continuar`. O bot reage ao comando (▶️, ⏭️, ⏸️...) ou responde a ele. Quem está na voz ouve a música (com o volume de cada um, como as pessoas), o
 visualizador aparece como uma transmissão e a barra de cima mostra a música atual (o
 lugar muda em Configurações > Aplicativo > Tocando agora).
+No app do PC, com você na voz junto com o bot, a música também vai para o controle de mídia do
+Windows: nome, artista, capa e o tempo aparecem no painel de volume, na tela de bloqueio e em
+programas como o Wallpaper Engine. Os botões de lá não controlam o bot.
 
 ## Usar no seu bot (Node)
 
