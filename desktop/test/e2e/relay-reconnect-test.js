@@ -2,6 +2,7 @@
 // sessão do repasse: o app publica de novo sozinho, avisa no log, e quem assiste volta a ver;
 // (2) o servidor da sala reinicia (o socket cai e a credencial muda): o OBS continua ligado no
 // app e a transmissão volta, agora no caminho novo. Em nenhum dos dois o OBS desconecta.
+// (3) com a câmera do PC no ar, o servidor reinicia de novo: a câmera continua ligada e volta.
 // Precisa do obs-env.sh (MediaMTX e o servidor na porta 3002).
 const { _electron: electron, chromium } = require('./playwright.cjs');
 const fs = require('fs'); const os = require('os'); const path = require('path');
@@ -43,7 +44,7 @@ const biaPlaying = (bia, timeout) => bia.waitForFunction(() => [...document.quer
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-relay-'));
   const version = require(path.join(ROOT, 'package.json')).version;
   fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ server: 'http://localhost:3002', desktop: {}, lastVersion: version, changelogSeen: version }));
-  const app = await electron.launch({ executablePath: `${ROOT}/node_modules/electron/dist/electron`, args: ['--no-sandbox', ROOT],
+  const app = await electron.launch({ executablePath: `${ROOT}/node_modules/electron/dist/electron`, args: ['--no-sandbox', '--use-fake-device-for-media-stream', ROOT],
     env: { ...process.env, WSS_USER_DATA: userData, WSS_SERVER: 'http://localhost:3002' } });
   const win = await app.firstWindow();
   const errors = [];
@@ -117,6 +118,31 @@ const biaPlaying = (bia, timeout) => bia.waitForFunction(() => [...document.quer
   if (process.env.DEBUG) console.log(rows.slice(-25).join('\n'));
   check(rows.some((m) => /^Socket desconectado: /.test(m)), 'o log registra a queda da sala');
   check(await win.evaluate(() => [...document.querySelectorAll('.toast')].some((t) => /Transmissão reconectada/.test(t.textContent))) || rows.some((m) => /reconectada/.test(m)), 'a Ana fica sabendo que reconectou');
+
+  // (3) A câmera do PC no ar e o servidor reinicia de novo: a câmera continua, no caminho novo.
+  await win.click('#btn-camera');
+  await win.waitForFunction(() => document.querySelectorAll('#camera-select option').length > 0 && document.getElementById('camera-select').value, null, { timeout: 10000 });
+  await win.click('#camera-toggle');
+  await win.waitForFunction(() => !document.getElementById('media-dialog').open, null, { timeout: 15000 }).catch(() => {});
+  let cameraPath = null;
+  const before = new Set(await livePaths());
+  for (let i = 0; i < 40 && !cameraPath; i += 1) { await sleep(500); cameraPath = (await livePaths()).find((p) => p.startsWith('pub_') && !before.has(p)) || null; }
+  check(Boolean(cameraPath), `a câmera da Ana no ar (${cameraPath})`);
+  const camTile = () => bia.waitForFunction(() => [...document.querySelectorAll('.tile')].some((t) => /Câmera/.test(t.textContent) && t.querySelector('video')?.videoWidth > 0), null, { timeout: 30000 }).then(() => true, () => false);
+  check(await camTile(), 'a Bia vê a câmera da Ana');
+  const onAir = new Set(await livePaths());
+  restartRoomServer();
+  let cameraMoved = null;
+  for (let i = 0; i < 80 && !cameraMoved; i += 1) {
+    await sleep(500);
+    const now = (await livePaths()).filter((p) => p.startsWith('pub_') && !onAir.has(p));
+    if (now.length >= 2) cameraMoved = now;
+  }
+  check(Boolean(cameraMoved), `depois de reiniciar, a tela e a câmera continuam em caminhos novos (${cameraMoved})`);
+  check(await win.evaluate(() => document.getElementById('btn-camera').classList.contains('active')), 'a câmera continua ligada no app');
+  check(await camTile(), 'e a Bia vê a câmera de novo');
+  rows = readLog(userData);
+  check(rows.some((m) => /^Câmera: a conexão com o servidor caiu \(a sala renovou a publicação\)\. Reconectando\.$/.test(m)) && rows.some((m) => /^Câmera: reconectada em \d+ s\.$/.test(m)), 'o log registra a câmera voltando');
 
   clearInterval(timer);
   check(errors.length === 0, `sem erros na página ${JSON.stringify(errors)}`);

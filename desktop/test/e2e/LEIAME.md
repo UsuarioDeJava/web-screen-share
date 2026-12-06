@@ -127,7 +127,31 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
 - `relay-reconnect-test.js`: o repasse do app aguenta quedas. O servidor de mídia derruba a
   sessão do repasse e o app publica de novo sozinho, com a queda e a volta no log; o servidor
   da sala reinicia e a transmissão continua num caminho novo. Quem assiste volta a ver e o
-  OBS não desconecta do app em nenhum dos dois.
+  OBS não desconecta do app em nenhum dos dois. A câmera do app também volta sozinha depois
+  do reinício da sala.
+- `keys-test.js`: atalhos remapeáveis e apertar para falar. No navegador: trocar a tecla da
+  voz em Configurações › Atalhos, a sala usa a nova e a lista mostra ela, conflitos dão erro,
+  tirar a tecla e restaurar os padrões; apertar para falar com a tecla na página. No app: os
+  atalhos globais (Ctrl ou Alt, ou uma F), os da voz valendo só na voz, o de revogar
+  aparecendo na sala com a tecla nova, e o microfone ligado e desligado pelo atalho global.
+- `notify-test.js`: notificações com o app em segundo plano. Alguém marca você no chat (na sua
+  sala ou em outra) e alguém começa a transmitir; com o app em foco, nada; cada aviso
+  desliga em Configurações › Aplicativo › Notificações; clicar numa menção abre o chat
+  daquela sala.
+- `chat-image-test.js`: imagens no chat. Escolher pelo botão, colar e arrastar; a imagem vai
+  junto da próxima mensagem, com ou sem texto; a Bia vê a miniatura no tamanho certo e abre
+  ela inteira; imagem grande demais diminui antes de enviar; arquivo que não é imagem dá erro.
+- `presence-test.js`: "Jogando X" na lista. O app avisa o jogo na frente (de mentira: a
+  detecção é do Windows) e a Bia vê embaixo do nick; saiu do jogo, some; Configurações ›
+  Aplicativo › Jogo na lista desliga e liga de novo.
+- `soundboard-test.js`: mesa de sons. A Ana, de microfone desligado, toca a Buzina e a Bia
+  ouve pela voz; som próprio (WAV) adicionado, tocado e removido; som longo demais e
+  arquivo que não é som dão erro; fora da voz, sem o botão.
+- `clip-test.js` (com `with-wm.sh`): clipe dos últimos 30 s. O gravador num canvas com som:
+  o clipe de 3 s é MP4, começa do zero num quadro-chave e toca. Na sala, a Ana transmite
+  pelo app (captura de jogo de mentira) e a Bia, no navegador, salva o clipe pelo botão e
+  pela tecla R; cedo demais avisa; na transmissão da própria Ana, sem botão; Configurações ›
+  Aplicativo › Clipes desliga.
 - `virtual-follow-test.js`: os cartões Ativa e Monitor virtual, os avisos de troca de tela do
   worker (WSS_FAKE_FOLLOW_RECTS), a instalação e o ligar/desligar do monitor de mentira
   (WSS_FAKE_VDISPLAY=1) e a prévia sem "Parar de assistir".
