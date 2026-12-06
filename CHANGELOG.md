@@ -5,6 +5,10 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.3.4 — 2026-12-06
+
+- **Tocando agora no Windows:** com você na voz junto com o bot, a música que ele toca aparece no controle de mídia do Windows, com capa e tempo, e também na tela de bloqueio e no Wallpaper Engine.
+
 ## 4.3.3 — 2026-12-06
 
 - **Transmissão pelo OBS e captura nativa:** se a conexão com o servidor cair, o app reconecta a transmissão sozinho, sem desligar o OBS.
