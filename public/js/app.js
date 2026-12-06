@@ -808,6 +808,7 @@
       reporting.joined();
       maybeAskConsent();
       if(obsIdentitySupported && desktop?.obsLocal) configureLocalObs().catch(e=>showToast('Entrada OBS local indisponível: '+e.message));
+      renewCamera();
       loadRoomChat(res.chat || []);
       window.WssMobileHost?.room(true); // WSS Mobile: a porta do celular abre com o app na sala
       renderCamera();
@@ -860,8 +861,11 @@
   // keepPublishing: a conexão com a sala caiu (rede, servidor reiniciando). O OBS e a captura
   // nativa continuam no ar pelo repasse do app; ao voltar, a sala renova a publicação.
   function leaveRoomLocally({ keepPublishing = false } = {}) {
-    window.WssMobileHost?.room(false);
-    stopCamera?.();
+    // Numa queda curta, a câmera e o celular também continuam (a sala renova ao voltar).
+    if (!keepPublishing) {
+      window.WssMobileHost?.room(false);
+      stopCamera?.();
+    }
     reporting.left();
     if (!keepPublishing) { localObsEndpoint = null; desktop?.obsLocal?.(null).catch(() => {}); }
     stopRelayProbe?.(); stopRelayProbe = null;
@@ -8880,6 +8884,19 @@
         showToast('A câmera perdeu a conexão.');
       }
     };
+  }
+
+  // Voltou para a sala com a câmera no ar: a credencial dela de novo (a mesma, se o servidor
+  // ainda lembra; senão, uma nova, e o app publica a câmera no caminho novo).
+  async function renewCamera() {
+    const state = localCamera;
+    if (!state || state.starting || !state.path || !desktop?.camera?.renew) return;
+    const creds = await new Promise((resolve) => socket.emit('obs:camera-credentials', cameraCredentials, resolve));
+    if (localCamera !== state) return;
+    if (!creds || creds.error) { stopCamera(); showToast('A câmera desligou ao voltar para a sala. Ligue de novo.'); return; }
+    cameraCredentials = creds;
+    state.path = creds.path;
+    await desktop.camera.renew({ path: creds.path, token: creds.token, expiresAt: creds.expiresAt - serverOffset }).catch(() => {});
   }
 
   async function stopCamera() {

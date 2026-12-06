@@ -123,6 +123,7 @@ if (receiverPage) {
     // publicação só dela (a tela continua na outra).
     camera: {
       publish: (value) => ipcRenderer.invoke('desktop:camera-publish', value),
+      renew: (value) => ipcRenderer.invoke('desktop:camera-renew', value),
       stop: () => ipcRenderer.invoke('desktop:camera-stop'),
     },
     // WSS Mobile: a sala abre a porta do celular, manda pra ele e recebe dele (mobile-host.js).

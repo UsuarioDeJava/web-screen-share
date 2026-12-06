@@ -854,12 +854,17 @@ ipcMain.handle('desktop:obs-local',async(event,value)=>{
 // Câmera (a do PC ou a do celular, pelo WSS Mobile): um repasse só dela, numa publicação
 // separada da tela (as duas ficam no ar juntas). A sala manda a oferta WebRTC com a câmera;
 // o repasse responde e publica na sala com a etiqueta "Câmera".
+let cameraLocalToken=null;
 const cameraRelay=require('./obs-local').createObsLocal({
   fetch:(url,options)=>mainWindow.webContents.session.fetch(url,options),
   port:0,
   onWarning:(value)=>{
     if(value.type==='ingress'){log('stream',`Câmera até o app: ${value.lost} pacotes perdidos e ${value.gapMs} ms sem chegar nada nos últimos ${value.seconds} s.`,'warn');return;}
     if(value.type==='loss')log('stream',`Câmera: ${value.percent}% do vídeo se perde até o servidor. Falta banda nesse caminho.`,'warn');
+    // A conexão até o servidor caiu e o repasse publica de novo (obs-local.js), como no OBS.
+    if(value.type==='server-lost')log('stream',`Câmera: a conexão com o servidor caiu (${value.state==='closed'?'o servidor fechou':value.state==='timeout'?'não conectou':value.state==='moved'?'a sala renovou a publicação':'a rede falhou'}). Reconectando.`,'warn');
+    else if(value.type==='server-back')log('stream',`Câmera: reconectada em ${value.seconds} s.`,'info');
+    else if(value.type==='server-gave-up')log('stream',`Câmera: não foi possível reconectar em ${value.seconds} s. Câmera desligada.`,'error');
     toPage('desktop:obs-warning',{...value,source:'camera'});
   },
 });
@@ -880,11 +885,20 @@ ipcMain.handle('desktop:camera-publish',async(event,value)=>{
   const publication=obsPublication(value);
   logNow('stream','Câmera: publicando no servidor.','info');
   cameraRelay.stop();
-  await cameraRelay.configure({...publication,localToken:require('node:crypto').randomBytes(32).toString('hex')});
+  cameraLocalToken=require('node:crypto').randomBytes(32).toString('hex');
+  await cameraRelay.configure({...publication,localToken:cameraLocalToken});
   const started=await cameraRelay.start(value.sdp,{});
   if(!started)throw Error('A câmera já está no ar.');
   logNow('stream','Câmera no ar.','info');
   return started.answer;
+});
+// A sala voltou (queda curta ou o servidor reiniciou) com a câmera no ar: a credencial nova
+// (ou a mesma, renovada). Com outro caminho, o repasse publica de novo nele.
+ipcMain.handle('desktop:camera-renew',async(event,value)=>{
+  if(!fromServer(event))throw Error('Origem não autorizada.');
+  if(!cameraRelay.session() || !cameraLocalToken)return false;
+  await cameraRelay.configure({...obsPublication(value),localToken:cameraLocalToken});
+  return true;
 });
 ipcMain.handle('desktop:camera-stop',(event)=>{
   if(!fromServer(event))throw Error('Origem não autorizada.');
