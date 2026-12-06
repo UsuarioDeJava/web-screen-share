@@ -256,3 +256,4 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .key-fixed-title { margin: 18px 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
 @keyframes key-rec { 50% { box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.2); } }
 @media (prefers-reduced-motion: reduce) { .key-bind.is-recording { animation: none; } }
+.switch-list { display: grid; gap: 10px; }

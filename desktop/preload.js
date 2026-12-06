@@ -158,6 +158,9 @@ if (receiverPage) {
     overlay: (event) => ipcRenderer.send('desktop:overlay', event),
     // Mensagem nova com a janela sem foco: pisca na barra de tarefas.
     attention: () => ipcRenderer.send('desktop:attention'),
+    // Notificação do Windows e o clique nela (menção: abre o chat daquela sala).
+    notify: (value) => ipcRenderer.send('desktop:notify', value),
+    onNotificationClick: (callback) => ipcRenderer.on('desktop:notification-click', (_event, value) => callback(value)),
     changeServer: () => ipcRenderer.send('desktop:change-server'),
     diagnosticFault: enabled => ipcRenderer.invoke('desktop:diagnostic-fault', enabled === true),
     // As Configurações do app, numa aba (perfil, OBS, atalhos...): a sala abre elas no

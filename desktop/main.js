@@ -2277,6 +2277,23 @@ ipcMain.on('desktop:overlay', (event, data) => {
   }
 });
 
+// Notificação do Windows (a sala manda com o app em segundo plano: uma menção no chat, alguém
+// começando a transmitir). Clicar traz o app; numa menção, abre o chat daquela sala. Sem som:
+// a sala já toca o dela. Fica guardada até fechar (senão o Windows perde o clique).
+const notifications = new Set();
+ipcMain.on('desktop:notify', (event, value) => {
+  if (!fromServer(event) || !Notification.isSupported() || !value || typeof value.title !== 'string') return;
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()) return;
+  const kind = value.kind === 'mention' ? 'mention' : 'live';
+  const room = typeof value.room === 'string' ? value.room.slice(0, 80) : null;
+  const note = new Notification({ title: value.title.slice(0, 120), body: String(value.body || '').slice(0, 300), icon: ICON, silent: true });
+  notifications.add(note);
+  const forget = () => notifications.delete(note);
+  note.on('click', () => { forget(); showMainWindow(); toPage('desktop:notification-click', { kind, room }); });
+  note.on('close', forget);
+  setTimeout(forget, 120000).unref();
+  note.show();
+});
 ipcMain.on('desktop:attention', (event) => {
   if (fromServer(event) && !mainWindow.isFocused()) mainWindow.flashFrame(true);
 });

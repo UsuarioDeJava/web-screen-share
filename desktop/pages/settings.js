@@ -536,6 +536,23 @@ async function refreshRoom() {
   }
   $('room-shortcuts').replaceChildren(keys);
   renderRoomKeys();
+  renderNotify();
+}
+// Notificações do Windows (só no app): ficam na sala, como os atalhos.
+function renderNotify() {
+  const prefs = roomState.notify;
+  $('notify-card').hidden = !prefs;
+  if (!prefs) return;
+  $('notify-mentions').checked = prefs.mentions !== false;
+  $('notify-live').checked = prefs.live !== false;
+}
+for (const [id, key] of [['notify-mentions', 'mentions'], ['notify-live', 'live']]) {
+  $(id).addEventListener('change', async () => {
+    try {
+      const res = await api.roomAction({ type: 'notify-set', key, on: $(id).checked });
+      if (res && res.notify) { roomState.notify = res.notify; renderNotify(); }
+    } catch (error) { status(cleanError(error), true); renderNotify(); }
+  });
 }
 
 

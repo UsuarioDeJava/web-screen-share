@@ -5037,6 +5037,30 @@
     if (mention) sounds.play('mention');
     else if (!visible && mine) sounds.play('message');
     if (desktop && (mine || mention) && (!visible || !document.hasFocus())) desktop.attention();
+    if (mention) notify('mentions', { title: `${msg.name} marcou você${mine ? '' : ` em ${roomList.find((r) => r.id === room)?.name || 'outra sala'}`}`,
+      body: String(msg.text || '').slice(0, 200), kind: 'mention', room });
+  });
+
+  // ---------- notificações do Windows (app em segundo plano) ----------
+  // Quais avisar ficam neste app (wss-notify); cada pessoa avisa de novo que está ao vivo só
+  // depois de 2 minutos.
+  const NOTIFY_DEFAULTS = { mentions: true, live: true };
+  let notifyPrefs = { ...NOTIFY_DEFAULTS };
+  try { notifyPrefs = { ...NOTIFY_DEFAULTS, ...JSON.parse(localStorage.getItem('wss-notify') || '{}') }; } catch {}
+  const liveNotified = new Map();
+  function notify(kind, value) {
+    const desktop = window.wssDesktop;
+    if (!desktop?.notify || !notifyPrefs[kind] || (!document.hidden && document.hasFocus())) return;
+    desktop.notify(value);
+  }
+  function setNotify(key, on) {
+    if (!Object.hasOwn(NOTIFY_DEFAULTS, key)) throw new Error('Aviso inválido.');
+    notifyPrefs = { ...notifyPrefs, [key]: Boolean(on) };
+    try { localStorage.setItem('wss-notify', JSON.stringify(notifyPrefs)); } catch {}
+    return { ...notifyPrefs };
+  }
+  window.wssDesktop?.onNotificationClick?.((value) => {
+    if (value?.kind === 'mention' && value.room && me) { setChat(true, { focus: true }); showRoomChat(value.room); }
   });
 
   socket.on('chat:edited', (edit) => {
@@ -5389,6 +5413,10 @@
     if (Date.now() < quietUntil || Date.now() - (rejoinedAt.get(name) || 0) < 15000) return;
     chatNote(`${name} começou a transmitir${how}`);
     if (!(me && name === me.name)) sounds.play('live');
+    if (me && name !== me.name && Date.now() - (liveNotified.get(name) || 0) > 120000) {
+      liveNotified.set(name, Date.now());
+      notify('live', { title: `${name} começou a transmitir`, body: currentRoom?.name || '', kind: 'live' });
+    }
   }
 
   // ---------- chat em tela cheia ----------
@@ -8641,6 +8669,7 @@
         experiments: transportExperiments.snapshot(),
         themes: window.WssTheme ? window.WssTheme.summary() : null,
         keys: keysSnapshot(),
+        notify: window.wssDesktop?.notify ? { ...notifyPrefs } : null,
         mic: micDevice, mics: await micOptions(false),
         gamepad: desktopCaps?.gamepad, gamepadOnly:Boolean(myControlStream() && myControlStream()===myObsStreamId() && !obsOverlay), controlNote: problem, controlPeople: [...users.values()].filter((u) => u.kind !== 'obs' && u.id !== me.id)
           .map((u) => ({ name: u.name, active: controlGrants.has(u.id), devices: controlGrants.get(u.id)?.devices || { keyboard: false, mouse: false, gamepad: false }, disabled: Boolean(problem) })),
@@ -8664,6 +8693,7 @@
       // Atalhos da sala (Configurações › Atalhos): ficam neste navegador ou app.
       if (command.type === 'key-set') return { ok: true, keys: setKey(command.id, command.binding) };
       if (command.type === 'keys-reset') return { ok: true, keys: resetKeys() };
+      if (command.type === 'notify-set') return { ok: true, notify: setNotify(command.key, command.on) };
       // Temas (THEMES.md): ficam neste navegador/app; a resposta traz a lista e o CSS do ativo.
       if (command.type === 'theme-add' || command.type === 'theme-use' || command.type === 'theme-remove') {
         if (!window.WssTheme) throw new Error('Atualize a página da sala para usar temas.');
