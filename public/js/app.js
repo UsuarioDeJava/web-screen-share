@@ -5770,6 +5770,64 @@
   const voiceState = () => ({ muted: voice.muted, deafened: voice.deafened });
   const shouldOffer = (peerId) => Boolean(me) && me.id < peerId;
   const micTrack = () => (voice.stream ? voice.stream.getAudioTracks()[0] || null : null);
+  // A voz que sai: o microfone direto; depois do primeiro som da mesa, a mistura dos dois
+  // (um AudioContext com o microfone e os sons), até sair da voz.
+  const mixer = { ctx: null, dest: null, mic: null, monitor: null, current: null, lastAt: 0 };
+  const outTrack = () => (mixer.dest ? mixer.dest.stream.getAudioTracks()[0] : micTrack());
+  const outStream = () => (mixer.dest ? mixer.dest.stream : voice.stream);
+  function mixerMic() {
+    if (!mixer.ctx) return;
+    try { mixer.mic?.disconnect(); } catch {}
+    mixer.mic = null;
+    if (voice.stream && voice.stream.getAudioTracks().length) {
+      mixer.mic = mixer.ctx.createMediaStreamSource(voice.stream);
+      mixer.mic.connect(mixer.dest);
+    }
+  }
+  function sendTrackToPeers(track) {
+    for (const peer of voicePeers.values()) {
+      const sender = peer.pc.getSenders().find((x) => !x.track || x.track.kind === 'audio');
+      if (sender) sender.replaceTrack(track).catch(() => {});
+    }
+  }
+  function startMixer() {
+    if (mixer.ctx) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    mixer.ctx = new AudioCtx();
+    mixer.dest = mixer.ctx.createMediaStreamDestination();
+    mixer.monitor = mixer.ctx.createGain();
+    mixer.monitor.gain.value = 0.6;
+    mixer.monitor.connect(mixer.ctx.destination);
+    mixerMic();
+    sendTrackToPeers(outTrack());
+  }
+  function stopMixer() {
+    if (!mixer.ctx) return;
+    try { mixer.current?.stop(); } catch {}
+    mixer.ctx.close().catch(() => {});
+    Object.assign(mixer, { ctx: null, dest: null, mic: null, monitor: null, current: null });
+  }
+  // Um som da mesa: vai para a voz (e você ouve, a não ser com a voz silenciada). Um por vez,
+  // até 10 s, e um novo a cada 1,5 s no máximo. Devolve uma promessa de quando acabar.
+  function playSound(buffer) {
+    if (!voice.joined || voice.phone) return null;
+    const now = performance.now();
+    if (now - mixer.lastAt < 1500) return null;
+    mixer.lastAt = now;
+    startMixer();
+    mixer.ctx.resume().catch(() => {});
+    try { mixer.current?.stop(); } catch {}
+    const src = mixer.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(mixer.dest);
+    if (!voice.deafened) src.connect(mixer.monitor);
+    src.start();
+    src.stop(mixer.ctx.currentTime + 10);
+    mixer.current = src;
+    return new Promise((resolve) => { src.onended = () => { if (mixer.current === src) mixer.current = null; resolve(); }; });
+  }
+  const soundboard = window.WssSoundboard?.create({ button: $('btn-soundboard'), play: (buffer) => playSound(buffer),
+    canPlay: () => voice.joined && !voice.phone }) || null;
   // micEnabled: o que a pessoa escolheu (o botão do microfone); micOn: o que vai na voz agora
   // (com apertar para falar, só com a tecla apertada).
   const micEnabled = () => !voice.muted && !voice.deafened;
@@ -5892,6 +5950,8 @@
     }
     for (const id of [...voicePeers.keys()]) closeVoicePeer(id);
     stopMeter();
+    stopMixer();
+    soundboard?.close();
     if (voice.stream) voice.stream.getTracks().forEach((t) => t.stop());
     if (voice.ownStream) voice.ownStream.getTracks().forEach((t) => t.stop()); // o microfone do PC, guardado com a voz no celular
     voice.stream = null;
@@ -6014,8 +6074,8 @@
     const iceServers = await getIceServers();
     if (!voice.joined || !me || !users.has(id) || voicePeers.has(id)) return;
     const peer = createVoicePeer(id, ++sidCounter, iceServers);
-    const track = micTrack();
-    if (track) peer.pc.addTransceiver(track, { direction: 'sendrecv', streams: [voice.stream] });
+    const track = outTrack();
+    if (track) peer.pc.addTransceiver(track, { direction: 'sendrecv', streams: [outStream()] });
     else peer.pc.addTransceiver('audio', { direction: 'sendrecv' });
     const offer = await peer.pc.createOffer();
     if (voicePeers.get(id) !== peer) return;
@@ -6033,8 +6093,8 @@
       const peer = createVoicePeer(from, data.sid, iceServers);
       await peer.pc.setRemoteDescription(data.sdp);
       if (voicePeers.get(from) !== peer || !voice.joined) return;
-      const track = micTrack();
-      if (track) peer.pc.addTrack(track, voice.stream);
+      const track = outTrack();
+      if (track) peer.pc.addTrack(track, outStream());
       await flushPending(peer);
       if (voicePeers.get(from) !== peer || !voice.joined) return;
       const answer = await peer.pc.createAnswer();
@@ -6260,6 +6320,7 @@
 
   function renderVoice() {
     syncVoiceKeys();
+    $('btn-soundboard').hidden = voice.phone || !window.WssSoundboard;
     const members = me ? voiceMembers() : [];
     btnVoice.hidden = voice.joined;
     voiceControls.hidden = !voice.joined;
@@ -9051,11 +9112,8 @@
     const old = voice.stream;
     voice.stream = stream;
     if (voice.noMic) { voice.noMic = false; voice.muted = false; }
-    const input = micTrack();
-    for (const peer of voicePeers.values()) {
-      const sender = peer.pc.getSenders().find((x) => !x.track || x.track.kind === 'audio');
-      if (sender) sender.replaceTrack(input).catch(() => {});
-    }
+    if (mixer.ctx) mixerMic();
+    else sendTrackToPeers(micTrack());
     applyMic(); startMeter(); sendVoiceState();
     if (old) old.getTracks().forEach((t) => t.stop());
     renderUsers();
@@ -9283,11 +9341,8 @@
         if (!track) voice.ownStream = null;
         voice.stream = next && next.getAudioTracks().length ? next : null;
         if (track && voice.noMic) { voice.noMic = false; voice.muted = false; }
-        const input = micTrack();
-        for (const peer of voicePeers.values()) {
-          const sender = peer.pc.getSenders().find((x) => !x.track || x.track.kind === 'audio');
-          if (sender) sender.replaceTrack(input).catch(() => {});
-        }
+        if (mixer.ctx) mixerMic();
+        else sendTrackToPeers(micTrack());
         applyMic(); startMeter(); sendVoiceState();
       },
     },
