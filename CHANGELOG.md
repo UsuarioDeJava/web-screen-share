@@ -5,6 +5,18 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.4.0 — 2026-12-06
+
+- **Clipes:** o botão de filme na transmissão, ou a tecla **R**, salva na hora um MP4 com os últimos 30 segundos do que você está assistindo. Desliga em **Configurações › Aplicativo › Clipes**.
+- **Atalhos do seu jeito:** troque qualquer tecla da sala e os atalhos globais do app em **Configurações › Atalhos**.
+- **Apertar para falar:** escolha uma tecla ou um botão lateral do mouse; o microfone só abre enquanto você segura, mesmo com o app em segundo plano.
+- **Imagens no chat:** cole, arraste ou escolha uma imagem; clique nela para ver grande. GIFs ficam animados.
+- **Mesa de sons:** na voz, seis sons prontos e até 12 seus, que todo mundo na voz ouve.
+- **Jogando agora:** o jogo que você está jogando aparece embaixo do seu nome na lista. Desliga em **Configurações › Aplicativo › Jogo na lista**.
+- **Notificações:** o Windows avisa quando alguém marca você no chat ou começa a transmitir, com o app minimizado ou atrás de outra janela.
+- A câmera do app volta sozinha depois de uma queda da conexão com a sala.
+- O servidor da sala ficou mais resistente a erros.
+
 ## 4.3.4 — 2026-12-06
 
 - **Tocando agora no Windows:** com você na voz junto com o bot, a música que ele toca aparece no controle de mídia do Windows, com capa e tempo, e também na tela de bloqueio e no Wallpaper Engine.
