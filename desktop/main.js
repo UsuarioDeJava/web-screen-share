@@ -684,6 +684,10 @@ const obsLocal=require('./obs-local').createObsLocal({
   onWarning:(value)=>{
     // Entre a origem e o app: só no log (é o que explica uma travada que passa sozinha).
     if(value.type==='ingress'){log('stream',`${relaySourceLabel(value.source)} até o app: ${value.lost} pacotes perdidos e ${value.gapMs} ms sem chegar nada nos últimos ${value.seconds} s.`,'warn');return;}
+    // A conexão do repasse até o servidor caiu e o app publica de novo (obs-local.js).
+    if(value.type==='server-lost'){log('stream',`${relaySourceLabel(value.source)}: a conexão com o servidor caiu (${value.state==='closed'?'o servidor fechou':value.state==='timeout'?'não conectou':value.state==='moved'?'a sala renovou a publicação':'a rede falhou'}). Reconectando a transmissão.`,'warn');toPage('desktop:obs-warning',value);return;}
+    if(value.type==='server-back'){log('stream',`${relaySourceLabel(value.source)}: transmissão reconectada em ${value.seconds} s.`,'info');toPage('desktop:obs-warning',value);return;}
+    if(value.type==='server-gave-up'){log('stream',value.refused?`${relaySourceLabel(value.source)}: o servidor recusou a reconexão (${value.refused}). Transmissão encerrada.`:`${relaySourceLabel(value.source)}: não foi possível reconectar em ${value.seconds} s. Transmissão encerrada.`,'error');toPage('desktop:obs-warning',value);return;}
     if(value.type==='x264'){const o=value.options||{};log('stream',`OBS: o x264 segura uns ${value.frames} quadros antes de soltar o vídeo: bframes=${o.bframes}, rc_lookahead=${o.rc_lookahead}, threads=${o.threads}, sliced_threads=${o.sliced_threads}. No OBS, use Tune zerolatency.`,'warn');}
     else if(value.type==='bframes')log('stream',`${relaySourceLabel(value.source)}: o vídeo vem com B-frames, que atrasam a imagem.`,'warn');
     else if(value.type==='av1')log('stream',`OBS mandando AV1 perfil ${value.profile}, ${value.bitDepth} bits: o navegador não decodifica (só 8 bits).`,'warn');

@@ -5,6 +5,12 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.3.3 — 2026-12-06
+
+- **Transmissão pelo OBS e captura nativa:** se a conexão com o servidor cair, o app reconecta a transmissão sozinho, sem desligar o OBS.
+- Uma queda rápida da conexão com a sala, ou o servidor reiniciando, não encerra mais a transmissão.
+- As quedas e as reconexões da transmissão aparecem no log do app.
+
 ## 4.3.2 — 2026-12-05
 
 - **Tema Vidro:** já vem com o app, no estilo do CasaOS: painéis de vidro desfocados por cima do papel de parede, o azul dele e cantos mais retos. Escolha em **Configurações › Aplicativo › Tema**.

@@ -6,12 +6,16 @@ const LOSS_WARN=0.03; // perda média até o servidor, já no ritmo mais suave: 
 // Reenvio: o MediaMTX só espera uns 64 pacotes por um que faltou. Mais velho que isso não
 // adianta, e reenviar num caminho que já está no limite só aumenta a perda.
 const RESEND_KEEP=1024,RESEND_AGE=150;
+// A conexão até o servidor caiu (rede oscilou, o servidor reiniciou): publica de novo, com o
+// OBS ou a captura ainda ligados no app. Desiste depois de RECONNECT_GIVE_UP sem conseguir.
+const RECONNECT_DELAYS=[500,1000,2000,3000,5000,5000,10000];
+const RECONNECT_GIVE_UP=180000,RECONNECT_CONNECT=15000;
 const {cleanIce}=require('./ice-servers');
 const {createSequenceHeaderRepeater}=require('./av1-info');
 const {createPacer}=require('./pacer');
 
 // onWarning: o vídeo que chega não vai aparecer pra quem assiste (ex.: AV1 de 10 bits).
-function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) {
+function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},reconnectDelays=RECONNECT_DELAYS,giveUpMs=RECONNECT_GIVE_UP}) {
   let listener,opening,current,settings;
   const rtc=()=>injected || require('node-datachannel');
   function drop(row,key) {
@@ -21,6 +25,7 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
   function end(row) {
     if(!row || current!==row)return;
     current=null;
+    clearTimeout(row.retryTimer);
     for(const key of row.outputs.keys())drop(row,key);
     row.pc.close();
     for(const track of row.inputs)release(track);
@@ -39,8 +44,10 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
     pc.onStateChange(state=>{
       if(row.outputs.get(key)!==dest)return;
       if(state==='connected' && row.videoSeen && row.video?.isOpen()) row.video.requestKeyframe();
-      // Fecha fora do callback do WebRTC nativo (fechar a conexão de dentro dele é frágil).
-      if(state==='failed' || state==='closed')setImmediate(()=>{if(row.outputs.get(key)!==dest)return;if(key==='server') end(row);else drop(row,key);});
+      if(key==='server' && state==='connected'){row.serverSeen=true;if(row.reconnecting)reconnected(row);}
+      // Fecha fora do callback do WebRTC nativo (fechar a conexão de dentro dele é frágil). A do
+      // servidor publica de novo; as outras (prévia, rota direta) só fecham.
+      if(state==='failed' || state==='closed')setImmediate(()=>{if(row.outputs.get(key)!==dest)return;if(key==='server') lost(row,state);else drop(row,key);});
     });
     for(const f of row.formats){
       const out=media(rtc(),pc,f,true,local && f.kind==='video'?{lines:[PLAYOUT_DELAY_LINE]}:undefined);dest.tracks.set(f.mid,out);
@@ -80,6 +87,60 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
     }
     return dest;
   }
+  // A conexão até o servidor caiu: a publicação antiga sai e o app tenta de novo, com espera
+  // crescente. O OBS (ou a captura) continua ligado no app enquanto isso.
+  function lost(row,state){
+    if(current!==row)return;
+    // Nunca chegou a conectar (UDP do TURN bloqueado, por exemplo): não adianta insistir.
+    if(!row.serverSeen && !row.reconnecting){end(row);return;}
+    if(!row.reconnecting){
+      row.reconnecting={since:Date.now(),tries:0};
+      onWarning({type:'server-lost',source:row.source,state});
+    }
+    const old=row.outputs.get('server');
+    if(old){drop(row,'server');}
+    if(row.location){removeRemote(row);row.location=null;}
+    schedule(row);
+  }
+  function schedule(row){
+    if(current!==row || !row.reconnecting)return;
+    clearTimeout(row.retryTimer);
+    if(Date.now()-row.reconnecting.since>=giveUpMs){
+      onWarning({type:'server-gave-up',source:row.source,seconds:Math.round((Date.now()-row.reconnecting.since)/1000)});
+      end(row);
+      return;
+    }
+    const wait=reconnectDelays[Math.min(row.reconnecting.tries,reconnectDelays.length-1)];
+    row.retryTimer=setTimeout(()=>attempt(row),wait);
+    row.retryTimer.unref?.();
+  }
+  async function attempt(row){
+    if(current!==row || !row.reconnecting)return;
+    row.reconnecting.tries+=1;
+    try{
+      await publish(row);
+      if(current!==row)return;
+      // Publicou: espera conectar; se não conectar, tenta de novo.
+      const dest=row.outputs.get('server');
+      row.retryTimer=setTimeout(()=>{if(current===row && row.reconnecting && row.outputs.get('server')===dest)lost(row,'timeout');},RECONNECT_CONNECT);
+      row.retryTimer.unref?.();
+    }catch(e){
+      if(current!==row)return;
+      row.reconnecting.error=e.message;
+      if(row.outputs.get('server'))drop(row,'server');
+      // Credencial recusada (o servidor reiniciou): a sala pede uma nova ao voltar e o
+      // configure() troca; até lá (ou até desistir), continua tentando.
+      schedule(row);
+    }
+  }
+  function reconnected(row){
+    const info=row.reconnecting;
+    row.reconnecting=null;
+    clearTimeout(row.retryTimer);
+    onWarning({type:'server-back',source:row.source,seconds:Math.round((Date.now()-info.since)/1000),tries:info.tries});
+    // Quem assiste começa do zero: pede logo um quadro-chave na origem.
+    if(row.video?.isOpen()){row.keyAskedAt=Date.now();row.keyPending=row.keyPending||Date.now();row.video.requestKeyframe();}
+  }
   async function publish(row){
     const {url,token}=row.info;
     const iceResponse=await fetch(new URL('/ice-servers',url).href,{redirect:'error',signal:AbortSignal.timeout(6000)});
@@ -93,7 +154,7 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
     const headers={Authorization:'Bearer '+token,'Content-Type':'application/sdp'};
     if(row.source!=='obs')headers['X-WSS-Source']=row.source;
     const res=await fetch(url,{method:'POST',headers,body:sdp,redirect:'error',signal:AbortSignal.timeout(15000)});
-    if(res.status!==201)throw Error('Servidor recusou a publicação OBS ('+res.status+').');
+    if(res.status!==201)throw Object.assign(Error('Servidor recusou a publicação OBS ('+res.status+').'),{status:res.status});
     const location=new URL(res.headers.get('location'),url);
     if(location.origin!==new URL(url).origin || !location.pathname.startsWith('/mtx/'+row.info.path+'/whip/'))throw Error('Sessão WHIP inválida.');
     row.location=location.href;
@@ -204,7 +265,15 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{}}) 
     }catch(e){end(row);throw e;}
   }
   async function configure(info){
-    if(settings && settings.path!==info.path)end(current);
+    // Credencial nova com a transmissão no ar (o servidor reiniciou, ou a sala ficou fora por
+    // mais de 2 min): a transmissão continua, publicada no caminho novo.
+    if(settings && settings.path!==info.path && current && current.serverSeen){
+      const row=current;
+      if(row.location){removeRemote(row);row.location=null;}
+      settings=info;row.info=info;
+      if(row.reconnecting)row.reconnecting.tries=0;
+      lost(row,'moved');
+    }else if(settings && settings.path!==info.path)end(current);
     if(settings?.path===info.path && settings.localToken===info.localToken) Object.assign(settings,info);
     else settings=info;
     if(!listener){

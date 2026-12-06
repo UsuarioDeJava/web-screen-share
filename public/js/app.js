@@ -857,10 +857,13 @@
     return prefs;
   }
 
-  function leaveRoomLocally() {
+  // keepPublishing: a conexão com a sala caiu (rede, servidor reiniciando). O OBS e a captura
+  // nativa continuam no ar pelo repasse do app; ao voltar, a sala renova a publicação.
+  function leaveRoomLocally({ keepPublishing = false } = {}) {
     window.WssMobileHost?.room(false);
     stopCamera?.();
-    reporting.left();localObsEndpoint=null;desktop?.obsLocal?.(null).catch(()=>{});
+    reporting.left();
+    if (!keepPublishing) { localObsEndpoint = null; desktop?.obsLocal?.(null).catch(() => {}); }
     stopRelayProbe?.(); stopRelayProbe = null;
     obsCredentialGeneration++; obsCredentialOwner = null;
     signalQueue.reset();
@@ -915,7 +918,7 @@
 
   socket.on('disconnect', (reason) => {
     setConnection(false);
-    if (me) leaveRoomLocally();
+    if (me) leaveRoomLocally({ keepPublishing: ['transport close', 'transport error', 'ping timeout', 'io server disconnect'].includes(reason) });
     if (reason !== 'io server disconnect') return; // queda: o Socket.IO reconecta sozinho
     // O servidor fechou a conexão ao parar (reiniciando ou atualizando o container): nesse
     // caso o Socket.IO não tenta de novo sozinho. Tenta, como numa queda.
@@ -7824,6 +7827,10 @@
   if (desktop && typeof desktop.onControlRevoke === 'function') desktop.onControlRevoke(revokeControl);
   // O app repassando o OBS viu AV1 de 10 bits (ou 4:4:4): ninguém vai ver a imagem.
   desktop?.onObsWarning?.((value) => {
+    // A conexão da sua transmissão até o servidor caiu: o app reconecta sozinho.
+    if (value?.type === 'server-lost') { showToast('A conexão com o servidor caiu. Reconectando a transmissão…', 8000); return; }
+    if (value?.type === 'server-back') { showToast('Transmissão reconectada.'); return; }
+    if (value?.type === 'server-gave-up') { showToast('A transmissão caiu e não foi possível reconectar. Transmita de novo.', 15000); return; }
     if (value?.type === 'av1') showToast(`O OBS está enviando AV1 de ${value.bitDepth} bits${value.profile ? ' 4:4:4' : ''}, que não é exibido. No OBS, use Avançado › Formato de cor: NV12.`, 20000);
     else if (value?.type === 'loss') showToast(value.source === 'camera' ? `${value.percent}% do vídeo da câmera está se perdendo. A conexão não suporta essa qualidade.`
       : value.source === 'app' || value.source === 'game' ? `${value.percent}% do vídeo está se perdendo. Reduza a qualidade em Configurações › Aplicativo.`
