@@ -120,6 +120,10 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
 - `obs-whip-test.js`: um publicador WHIP que faz como o OBS (cada quadro de uma vez) no
   repasse do app, com o vídeo de teste do x264: a prévia toca, a sala avisa do Tune
   zerolatency, e perda e pausa entre o OBS e o app vão pro log.
+- `relay-reconnect-test.js`: o repasse do app aguenta quedas. O servidor de mídia derruba a
+  sessão do repasse e o app publica de novo sozinho, com a queda e a volta no log; o servidor
+  da sala reinicia e a transmissão continua num caminho novo. Quem assiste volta a ver e o
+  OBS não desconecta do app em nenhum dos dois.
 - `virtual-follow-test.js`: os cartões Ativa e Monitor virtual, os avisos de troca de tela do
   worker (WSS_FAKE_FOLLOW_RECTS), a instalação e o ligar/desligar do monitor de mentira
   (WSS_FAKE_VDISPLAY=1) e a prévia sem "Parar de assistir".
