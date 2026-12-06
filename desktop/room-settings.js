@@ -39,7 +39,8 @@ async function readRoomSettings(section) {
       const url = new URL(photoSource, location.href);
       if (url.origin === location.origin && url.pathname.startsWith('/avatar/')) photo = url.href;
     }
-    const shortcuts = [...document.querySelectorAll('#keys-dialog dt')].filter((node) => !node.hidden && !node.nextElementSibling?.hidden)
+    // Os que dá para trocar (e os globais do app) vêm à parte; aqui, só os fixos da sala.
+    const shortcuts = [...document.querySelectorAll('#keys-dialog dt')].filter((node) => !node.hidden && !node.nextElementSibling?.hidden && !node.dataset.keyId && !('keyGlobal' in node.dataset))
       .map((node) => ({ keys: node.textContent.trim(), action: node.nextElementSibling?.textContent.trim() || '' }));
     const controls = $('control-dialog');
     const controlWasOpen = Boolean(controls?.open);
@@ -270,6 +271,10 @@ function validateRoomAction(value) {
   if (value.type === 'theme-add') throw new Error('O tema pode ter até 512 KB.');
   if (value.type === 'theme-use' && (value.id === null || (typeof value.id === 'string' && /^[a-z0-9]{1,40}$/i.test(value.id)))) return { type: value.type, id: value.id };
   if (value.type === 'theme-remove' && typeof value.id === 'string' && /^[a-z0-9]{1,40}$/i.test(value.id)) return { type: value.type, id: value.id };
+  // Atalhos da sala: a tecla nova (KeyboardEvent.code com Ctrl, Alt e Shift) ou null (desligado).
+  if (value.type === 'key-set' && ['voice', 'ptt', 'chat', 'mute', 'fullscreen', 'pin', 'capture'].includes(value.id)
+    && (value.binding === null || require('./shared/keys').valid(value.binding))) return { type: value.type, id: value.id, binding: value.binding };
+  if (value.type === 'keys-reset') return { type: value.type };
   if (value.type === 'experiment' && typeof value.key === 'string' && Object.hasOwn(require('./shared/experiments').DEFAULTS, value.key) && typeof value.enabled === 'boolean') return { type: value.type, key: value.key, enabled: value.enabled };
   if (value.type === 'obs-display' && typeof value.value === 'string' && (value.value === 'off' || /^-?\d{1,20}$/.test(value.value))) return { type: value.type, value: value.value };
   if (value.type === 'control' && typeof value.name === 'string' && value.name.length > 0 && value.name.length <= 80 && typeof value.grant === 'boolean') return { type: value.type, name: value.name, grant: value.grant, ...(value.devices ? { devices: require('./shared/gamepad').permissions(value.devices) } : {}) };

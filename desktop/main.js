@@ -48,6 +48,7 @@ const { createActivityLog } = require('./activity-log');
 const { createHealthLog } = require('./health-log');
 const { createSettingsPanel } = require('./settings-panel');
 const { createShortcuts } = require('./shortcuts');
+const { keyState } = require('./key-state');
 const { createRoomSettings } = require('./room-settings');
 const { readConfig, writeConfig } = require('./config-store');
 const { normalize: normalizeStyle } = require('./shared/fx');
@@ -88,8 +89,22 @@ const BORDERLESS_FULLSCREEN = process.platform === 'win32' && activePreferences.
 const OVERLAY_SUPPORTED = process.platform === 'win32' || process.platform === 'darwin' || process.env.WSS_FORCE_OVERLAY === '1';
 // Som do PC junto com a tela: o Chromium só sabe capturar no Windows.
 const SYSTEM_AUDIO = process.platform === 'win32';
-const DRAW_SHORTCUT = 'CommandOrControl+Shift+D';
-const REVOKE_SHORTCUT = 'CommandOrControl+Shift+X';
+// Atalhos globais (Configurações › Atalhos): cada um dá para trocar; ficam em config.shortcuts
+// como "Ctrl+Shift+KeyD" (shared/keys.js), null desligado. Os da voz começam sem tecla.
+const Keys = require('./shared/keys');
+const GLOBAL_KEYS = {
+  draw: { def: 'Ctrl+Shift+KeyD', label: 'Alternar desenho na tela' },
+  revoke: { def: 'Ctrl+Shift+KeyX', label: 'Revogar controle remoto' },
+  mic: { def: null, label: 'Ligar ou desligar o microfone' },
+  deafen: { def: null, label: 'Silenciar a voz' },
+};
+function globalBinding(id) {
+  const saved = config.shortcuts && Object.hasOwn(config.shortcuts, id) ? config.shortcuts[id] : GLOBAL_KEYS[id].def;
+  return saved && Keys.globalSafe(saved) ? saved : null;
+}
+const globalKeyText = (binding) => (binding ? Keys.label(binding).replace(/^Ctrl\b/, process.platform === 'darwin' ? '⌘' : 'Ctrl') : '');
+const globalShortcut_ = (id) => ({ binding: globalBinding(id), def: GLOBAL_KEYS[id].def, editable: true,
+  accelerator: Keys.accelerator(globalBinding(id)), keys: globalKeyText(globalBinding(id)) });
 // pointerLock: o mouse por movimento do controle remoto prende o mouse na transmissão.
 const PERMISSIONS = new Set(['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write', 'notifications', 'pointerLock']);
 
@@ -487,6 +502,7 @@ function createMainWindow() {
     if (borderlessFullscreen) borderlessFullscreen.publish();
     publishOverlayState();
     publishVisualMode();
+    publishShortcutState(true);
     log('connection', isServerUrl(webContents.getURL()) ? 'Página da sala carregada.' : 'Tela de configuração carregada.');
     watchRoomForChangelog(webContents);
     // Um tema que vem com o app se atualiza sozinho ao carregar: lê depois disso.
@@ -841,6 +857,28 @@ const gameCapture=require('./game-capture').createGameCapture({
 // A sala (re)carregou: uma transmissão pela captura do navegador que estava no ar acabou junto.
 ipcMain.on('desktop:game-capture-ready',(event)=>{if(!fromServer(event))return;gamePage=true;if(virtualToken==='browser')stopVirtualDisplay();});
 ipcMain.on('desktop:game-capture-stop',(event,token)=>{if(fromServer(event))gameCapture.stop(String(token||''));});
+// Voz (a sala avisa ao entrar e sair): os atalhos globais da voz valem e, com apertar para
+// falar, o app lê a tecla direto do Windows (vale com o jogo na frente) e manda subir/descer.
+// Devolve true quando lê pelo Windows (aí a sala não precisa olhar a tecla na página).
+let pttTimer=null,pttDown=false;
+function stopPtt(){clearInterval(pttTimer);pttTimer=null;if(pttDown){pttDown=false;toPage('desktop:voice-key',{type:'ptt',down:false});}}
+ipcMain.handle('desktop:voice-keys',(event,value)=>{
+  if(!fromServer(event))throw Error('Origem não autorizada.');
+  const inVoice=value?.voice===true;
+  shortcuts.setActive(['mic','deafen'],inVoice);
+  stopPtt();
+  const binding=inVoice && typeof value.ptt==='string' && Keys.valid(value.ptt)?value.ptt:null;
+  const state=binding && keyState();
+  if(!state)return false;
+  const vks=Keys.virtualKeys(binding).slice(-1); // só a tecla: Ctrl ou Shift apertados no jogo não atrapalham
+  pttTimer=setInterval(()=>{
+    const down=state.down(vks);
+    if(down===pttDown)return;
+    pttDown=down;
+    toPage('desktop:voice-key',{type:'ptt',down});
+  },20);
+  return true;
+});
 ipcMain.handle('desktop:obs-local',async(event,value)=>{
   if(!fromServer(event))throw Error('Origem não autorizada.');
   if(!value){gameCapture.stop();obsLocal.stop();mobileLocal.close();cameraRelay.stop();return null;}
@@ -1394,8 +1432,11 @@ const DRAW_KEYS = [
 const shortcutStatuses = new Map();
 let shortcutRevision = 0, shortcutSerialized = '', shortcutPublished = 0;
 const shortcuts = createShortcuts({ api: globalShortcut, definitions: [
-  { id: 'draw', accelerator: DRAW_SHORTCUT, keys: process.platform === 'darwin' ? '⌘+Shift+D' : 'Ctrl+Shift+D', label: 'Alternar desenho na tela', context: 'share', action: toggleDrawMode },
-  { id: 'revoke', accelerator: REVOKE_SHORTCUT, keys: process.platform === 'darwin' ? '⌘+Shift+X' : 'Ctrl+Shift+X', label: 'Revogar controle remoto', context: 'control', action: revokeByShortcut },
+  { id: 'draw', ...globalShortcut_('draw'), label: GLOBAL_KEYS.draw.label, context: 'share', action: toggleDrawMode },
+  { id: 'revoke', ...globalShortcut_('revoke'), label: GLOBAL_KEYS.revoke.label, context: 'control', action: revokeByShortcut },
+  // Os da voz valem só com você na voz (a sala avisa: desktop:voice-keys).
+  { id: 'mic', ...globalShortcut_('mic'), label: GLOBAL_KEYS.mic.label, context: 'voice', action: () => toPage('desktop:voice-key', { type: 'mic' }) },
+  { id: 'deafen', ...globalShortcut_('deafen'), label: GLOBAL_KEYS.deafen.label, context: 'voice', action: () => toPage('desktop:voice-key', { type: 'deafen' }) },
   ...DRAW_KEYS,
 ], onChange(rows) {
   for (const row of rows) {
@@ -1407,7 +1448,7 @@ const shortcuts = createShortcuts({ api: globalShortcut, definitions: [
 } });
 function shortcutState() {
   const value = { entries: shortcuts.snapshot(), drawing: drawMode, drawAvailable: Boolean(overlay && !overlay.isDestroyed()),
-    controlling: Boolean(controller), emergencyPolling: Boolean(controller && input?.revokeKeysDown), overlaySupported: OVERLAY_SUPPORTED };
+    controlling: Boolean(controller), emergencyPolling: Boolean(controller && keyState() && globalBinding('revoke')), overlaySupported: OVERLAY_SUPPORTED };
   const serialized = JSON.stringify(value);
   if (serialized !== shortcutSerialized) { shortcutSerialized = serialized; shortcutRevision++; }
   return { ...value, revision: shortcutRevision };
@@ -1417,9 +1458,33 @@ function publishShortcutState(force = false) {
   if (!force && state.revision === shortcutPublished) return;
   shortcutPublished = state.revision;
   settingsPanel?.shortcutsChanged(state);
+  // A sala mostra as teclas escolhidas (a lista de atalhos e o aviso do controle remoto).
+  toPage('desktop:shortcut-keys', { revoke: globalKeyText(globalBinding('revoke')), draw: globalKeyText(globalBinding('draw')) });
   toOverlay({ type: 'draw-shortcuts', availability: Object.fromEntries(state.entries.map(row => [row.id, row.status === 'registered'])) });
 }
 function shortcutAction(action) {
+  // Trocar a tecla de um atalho global: { type: 'set', id, binding } ou { type: 'reset' }.
+  if (action && typeof action === 'object') {
+    const ids = action.type === 'reset' ? Object.keys(GLOBAL_KEYS) : [action.id];
+    if (action.type === 'set') {
+      if (!Object.hasOwn(GLOBAL_KEYS, action.id)) throw new Error('Atalho inválido.');
+      const binding = action.binding === null ? null : String(action.binding || '');
+      if (binding !== null && !Keys.globalSafe(binding)) throw new Error('Use Ctrl ou Alt junto com a tecla, ou uma tecla F.');
+      if (binding) {
+        const other = Object.keys(GLOBAL_KEYS).find((id) => id !== action.id && globalBinding(id) === binding);
+        if (other) throw new Error(`Esse atalho já é de ${GLOBAL_KEYS[other].label}.`);
+        const drawKey = DRAW_KEYS.find((k) => Keys.accelerator(binding) === k.accelerator);
+        if (drawKey) throw new Error(`Esse atalho já é de ${drawKey.label}.`);
+      }
+      config.shortcuts = { ...(config.shortcuts || {}), [action.id]: binding };
+    } else if (action.type === 'reset') {
+      delete config.shortcuts;
+    } else throw new Error('Ação de atalho inválida.');
+    saveConfig();
+    for (const id of ids) shortcuts.rebind(id, globalShortcut_(id));
+    renderControlBanner();
+    publishShortcutState(); return shortcutState();
+  }
   if (action === 'retry') { shortcuts.retry(); renderControlBanner(); }
   else if (action === 'draw-toggle') {
     if (!overlay || overlay.isDestroyed()) throw new Error('Inicie uma transmissão com marcações para desenhar.');
@@ -1585,8 +1650,9 @@ function controlTick() {
     localPaused = false;
     renderControlBanner();
   }
-  // Ctrl+Shift+X lido direto do teclado (Windows), além do atalho registrado.
-  const down = Boolean(input && input.revokeKeysDown && input.revokeKeysDown());
+  // O atalho de revogar lido direto do teclado (Windows), além do registrado.
+  const revokeKey = globalBinding('revoke');
+  const down = Boolean(revokeKey && keyState()?.down(Keys.virtualKeys(revokeKey)));
   if (down && !revokeKeysWereDown) revokeByShortcut();
   revokeKeysWereDown = down;
 }
@@ -1605,7 +1671,8 @@ function renderControlBanner() {
     name: controller && controller.name,
     hue: controller && controller.hue,
     paused: localPaused,
-    shortcut: shortcuts.registered('revoke') || Boolean(input && input.revokeKeysDown),
+    shortcut: shortcuts.registered('revoke') || Boolean(keyState() && globalBinding('revoke')),
+    shortcutKeys: globalKeyText(globalBinding('revoke')),
   });
 }
 

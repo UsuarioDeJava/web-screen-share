@@ -291,19 +291,20 @@
       </div>
       <p class="dialog-sub">Valem para a transmissão sob o mouse.</p>
       <dl class="keys">
-        <dt><kbd>M</kbd></dt><dd>Ativar ou desativar o som</dd>
-        <dt><kbd>F</kbd></dt><dd>Tela cheia</dd>
-        <dt><kbd>P</kbd></dt><dd>Fixar em destaque</dd>
-        <dt><kbd>S</kbd></dt><dd>Capturar imagem da transmissão</dd>
+        <dt data-key-id="mute"><kbd>M</kbd></dt><dd>Ativar ou desativar o som</dd>
+        <dt data-key-id="fullscreen"><kbd>F</kbd></dt><dd>Tela cheia</dd>
+        <dt data-key-id="pin"><kbd>P</kbd></dt><dd>Fixar em destaque</dd>
+        <dt data-key-id="capture"><kbd>S</kbd></dt><dd>Capturar imagem da transmissão</dd>
         <dt><kbd>1</kbd> … <kbd>6</kbd></dt><dd>Reagir: 🔥 😂 😮 👏 ❤️ 💀</dd>
         <dt><kbd>Alt</kbd> + clique</dt><dd>Apontar na tela</dd>
         <dt><kbd>Alt</kbd> + arrastar</dt><dd>Desenhar na tela</dd>
         <dt><kbd>Alt</kbd>+<kbd>Shift</kbd> + arrastar</dt><dd>Desenhar uma seta</dd>
-        <dt><kbd>V</kbd></dt><dd>Entrar na voz ou alternar o microfone</dd>
+        <dt data-key-id="voice"><kbd>V</kbd></dt><dd>Entrar na voz ou alternar o microfone</dd>
+        <dt data-key-id="ptt" hidden></dt><dd hidden>Apertar para falar</dd>
         <dt><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd></dt><dd>Ocultar os botões durante o controle remoto</dd>
-        <dt class="desktop-only" hidden><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd></dt><dd class="desktop-only" hidden>Revogar o controle remoto</dd>
-        <dt class="desktop-only" hidden><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd></dt><dd class="desktop-only" hidden>Desenhar na sua tela durante a transmissão</dd>
-        <dt><kbd>C</kbd></dt><dd>Abrir ou fechar o chat</dd>
+        <dt class="desktop-only" data-key-global="revoke" hidden><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd></dt><dd class="desktop-only" hidden>Revogar o controle remoto</dd>
+        <dt class="desktop-only" data-key-global="draw" hidden><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd></dt><dd class="desktop-only" hidden>Desenhar na sua tela durante a transmissão</dd>
+        <dt data-key-id="chat"><kbd>C</kbd></dt><dd>Abrir ou fechar o chat</dd>
         <dt><kbd>Enter</kbd></dt><dd>Escrever no chat em tela cheia</dd>
         <dt><kbd>↑</kbd></dt><dd>Editar a sua última mensagem no chat</dd>
         <dt><kbd>?</kbd></dt><dd>Lista de atalhos</dd>
@@ -337,7 +338,7 @@
       </label>
       <section id="gamepad-config"><h4>Meu gamepad</h4></section>
       <div id="control-section" class="control-section desktop-only" hidden>
-        <p class="dialog-sub">Escolha o que cada participante pode controlar. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> revoga tudo na hora.</p>
+        <p class="dialog-sub">Escolha o que cada participante pode controlar.<span id="revoke-keys-hint"> <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> revoga tudo na hora.</span></p>
         <p id="control-note" class="obs-check" hidden></p>
         <ul id="control-list" class="control-list"></ul>
       </div>
@@ -469,6 +470,7 @@
 
   <script src="/shared/tips.js"></script>
   <script src="/shared/range-wheel.js"></script>
+  <script src="/shared/keys.js"></script>
   <script src="/socket.io/socket.io.js"></script>
   <script src="js/quality.js"></script>
   <script src="js/video-policy.js"></script>

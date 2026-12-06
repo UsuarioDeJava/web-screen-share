@@ -5462,41 +5462,105 @@
       || visible.find((s) => s.key === pinnedKey) || (visible.length === 1 ? visible[0] : null);
   }
 
+  // ---------- atalhos da sala: cada um dá para trocar (Configurações › Atalhos) ----------
+  // Ficam neste navegador ou app (wss-keys): { id: "Ctrl+KeyV" | null (desligado) }; sem a
+  // chave, vale o padrão. Os fixos (reagir com 1 a 6, Enter, ?, Alt + clique) não mudam.
+  const ROOM_KEYS = [
+    { id: 'voice', label: 'Entrar na voz ou alternar o microfone', def: 'KeyV' },
+    { id: 'ptt', label: 'Apertar para falar', def: null },
+    { id: 'chat', label: 'Abrir ou fechar o chat', def: 'KeyC' },
+    { id: 'mute', label: 'Ativar ou desativar o som', def: 'KeyM' },
+    { id: 'fullscreen', label: 'Tela cheia', def: 'KeyF' },
+    { id: 'pin', label: 'Fixar em destaque', def: 'KeyP' },
+    { id: 'capture', label: 'Capturar imagem da transmissão', def: 'KeyS' },
+  ];
+  const FIXED_KEYS = { Digit1: 'Reagir', Digit2: 'Reagir', Digit3: 'Reagir', Digit4: 'Reagir', Digit5: 'Reagir', Digit6: 'Reagir',
+    Enter: 'Escrever no chat em tela cheia', 'Shift+Slash': 'Lista de atalhos', 'Shift+IntlRo': 'Lista de atalhos' };
+  const Keys = window.WssKeys;
+  let keyBindings = {};
+  try { keyBindings = JSON.parse(localStorage.getItem('wss-keys') || '{}') || {}; } catch {}
+  let keyLayout = null;
+  navigator.keyboard?.getLayoutMap?.().then((map) => { keyLayout = map; renderKeysList(); }).catch(() => {});
+  const bindingOf = (id) => {
+    const value = Object.hasOwn(keyBindings, id) ? keyBindings[id] : ROOM_KEYS.find((k) => k.id === id)?.def;
+    return value && Keys?.valid(value) ? value : null;
+  };
+  const keysSnapshot = () => ROOM_KEYS.map((k) => ({ id: k.id, label: k.label, binding: bindingOf(k.id), def: k.def,
+    text: Keys?.label(bindingOf(k.id), keyLayout) || '' }));
+  function saveKeys() {
+    try { localStorage.setItem('wss-keys', JSON.stringify(keyBindings)); } catch {}
+    renderKeysList();
+    syncVoiceKeys();
+  }
+  // binding null: desligado. Erro (sem salvar) se a tecla já for de outro atalho.
+  function setKey(id, binding) {
+    const entry = ROOM_KEYS.find((k) => k.id === id);
+    if (!entry) throw new Error('Atalho inválido.');
+    if (binding !== null && !Keys?.valid(binding)) throw new Error('Tecla inválida.');
+    if (binding && Keys.parse(binding).mouse && id !== 'ptt') throw new Error('Botão do mouse só serve para apertar para falar.');
+    if (binding) {
+      const fixed = FIXED_KEYS[binding];
+      if (fixed) throw new Error(`Essa tecla já é de ${fixed}.`);
+      const other = ROOM_KEYS.find((k) => k.id !== id && bindingOf(k.id) === binding);
+      if (other) throw new Error(`Essa tecla já é de ${other.label}.`);
+    }
+    keyBindings[id] = binding;
+    saveKeys();
+    return keysSnapshot();
+  }
+  function resetKeys() {
+    keyBindings = {};
+    saveKeys();
+    return keysSnapshot();
+  }
+  // A lista de atalhos da sala (e o que as Configurações leem) mostra as teclas escolhidas.
+  function renderKeysList() {
+    for (const dt of document.querySelectorAll('#keys-dialog dt[data-key-id]')) {
+      const binding = bindingOf(dt.dataset.keyId);
+      dt.hidden = !binding;
+      if (dt.nextElementSibling) dt.nextElementSibling.hidden = !binding;
+      dt.replaceChildren(...(binding ? Keys.label(binding, keyLayout).split('+').flatMap((part, i) => (i ? ['+', el('kbd', '', part)] : [el('kbd', '', part)])) : []));
+    }
+  }
+  renderKeysList();
+
   document.addEventListener('keydown', (e) => {
-    if (appEl.hidden || !me || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (appEl.hidden || !me || e.defaultPrevented || e.metaKey) return;
     if (document.querySelector('dialog[open]')) return;
     if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
     const key = e.key;
-    const reaction = /^[1-6]$/.test(key);
+    const plain = !e.ctrlKey && !e.altKey;
+    const reaction = plain && /^[1-6]$/.test(key);
     if (e.repeat && !reaction) return;
-    if (key === 'Enter' && fullscreenTile()) {
+    if (plain && key === 'Enter' && fullscreenTile()) {
       e.preventDefault();
       openFsChat();
       return;
     }
-    if (key === '?') {
+    if (plain && key === '?') {
       e.preventDefault();
       openSettings('shortcuts');
       return;
     }
-    const lower = key.toLowerCase();
-    if (lower === 'v') {
+    const binding = Keys?.fromEvent(e);
+    const action = binding ? ROOM_KEYS.find((k) => k.id !== 'ptt' && bindingOf(k.id) === binding)?.id : null;
+    if (action === 'voice') {
       e.preventDefault();
       if (voice.joined) toggleMic();
       else joinVoice();
       return;
     }
-    if (lower === 'c' && !fullscreenTile()) {
+    if (action === 'chat' && !fullscreenTile()) {
       e.preventDefault();
       setChat(!chatOpen, { focus: true });
       return;
     }
     const s = targetStream();
     if (!s) return;
-    if (lower === 'm') s.btnMute.click();
-    else if (lower === 'f') toggleFullscreen(s);
-    else if (lower === 'p') togglePin(s);
-    else if (lower === 's') capture(s);
+    if (action === 'mute') s.btnMute.click();
+    else if (action === 'fullscreen') toggleFullscreen(s);
+    else if (action === 'pin') togglePin(s);
+    else if (action === 'capture') capture(s);
     else if (reaction) sendReaction(s.id, REACTIONS[Number(key) - 1]);
     else return;
     e.preventDefault();
@@ -5527,7 +5591,51 @@
   const voiceState = () => ({ muted: voice.muted, deafened: voice.deafened });
   const shouldOffer = (peerId) => Boolean(me) && me.id < peerId;
   const micTrack = () => (voice.stream ? voice.stream.getAudioTracks()[0] || null : null);
-  const micOn = () => !voice.muted && !voice.deafened;
+  // micEnabled: o que a pessoa escolheu (o botão do microfone); micOn: o que vai na voz agora
+  // (com apertar para falar, só com a tecla apertada).
+  const micEnabled = () => !voice.muted && !voice.deafened;
+  const micOn = () => micEnabled() && (!pttKey() || pttHeld);
+  let pttHeld = false;
+  let pttGlobal = false; // o app lê a tecla direto do Windows (vale com o jogo na frente)
+  const pttKey = () => bindingOf('ptt');
+  function setPttHeld(on) {
+    if (pttHeld === Boolean(on)) return;
+    pttHeld = Boolean(on);
+    applyMic();
+  }
+  // Na página (sem o app, ou fora do Windows): a tecla com a sala em foco.
+  const pttMatch = (code) => Boolean(pttKey()) && Keys.sameKey(pttKey(), code);
+  document.addEventListener('keydown', (e) => {
+    if (pttGlobal || !voice.joined || e.repeat || !pttMatch(e.code)) return;
+    if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+    setPttHeld(true);
+  });
+  document.addEventListener('keyup', (e) => { if (!pttGlobal && pttMatch(e.code)) setPttHeld(false); });
+  const mouseCode = (e) => Keys?.fromMouse({ button: e.button });
+  document.addEventListener('mousedown', (e) => { if (!pttGlobal && voice.joined && mouseCode(e) && pttMatch(mouseCode(e))) setPttHeld(true); });
+  document.addEventListener('mouseup', (e) => { if (!pttGlobal && mouseCode(e) && pttMatch(mouseCode(e))) setPttHeld(false); });
+  window.addEventListener('blur', () => { if (!pttGlobal) setPttHeld(false); });
+  // No app: a tecla de apertar para falar e os atalhos globais da voz (microfone, silenciar)
+  // valem só com você na voz.
+  let voiceKeysSent = '';
+  function syncVoiceKeys() {
+    const desktop = window.wssDesktop;
+    if (!desktop?.voiceKeys) return;
+    const value = { voice: Boolean(voice.joined), ptt: voice.joined ? pttKey() : null };
+    const key = JSON.stringify(value);
+    if (key === voiceKeysSent) return;
+    voiceKeysSent = key;
+    Promise.resolve(desktop.voiceKeys(value)).then((global) => {
+      pttGlobal = Boolean(global && value.ptt);
+      if (!value.ptt) setPttHeld(false);
+    }).catch(() => { pttGlobal = false; });
+  }
+  window.wssDesktop?.onVoiceKey?.((value) => {
+    if (value?.type === 'ptt') { if (pttGlobal) setPttHeld(value.down === true); return; }
+    if (!voice.joined) return;
+    if (value?.type === 'mic') toggleMic();
+    else if (value?.type === 'deafen') toggleDeafen();
+  });
 
   function applyMic() {
     if (voice.stream) voice.stream.getAudioTracks().forEach((t) => { t.enabled = micOn(); });
@@ -5628,13 +5736,13 @@
   // Ligar o microfone também volta a ouvir (como no Discord).
   function toggleMic() {
     if (!voice.joined || voice.noMic) return;
-    if (micOn()) {
+    if (micEnabled()) {
       voice.muted = true;
     } else {
       voice.muted = false;
       voice.deafened = false;
     }
-    sounds.play(micOn() ? 'unmute' : 'mute');
+    sounds.play(micEnabled() ? 'unmute' : 'mute');
     sendVoiceState();
   }
 
@@ -5972,13 +6080,14 @@
   });
 
   function renderVoice() {
+    syncVoiceKeys();
     const members = me ? voiceMembers() : [];
     btnVoice.hidden = voice.joined;
     voiceControls.hidden = !voice.joined;
     btnVoice.disabled = voice.joining || !me;
     btnVoice.replaceChildren(icon('headphones'), el('span', 'btn-label', voice.joining ? 'Entrando…' : 'Voz'));
     btnVoice.setAttribute('aria-label', 'Entrar no chat de voz');
-    const on = micOn();
+    const on = micEnabled();
     setIcon(btnMic, on ? 'mic' : 'micOff', voice.noMic ? 'Sem microfone' : on ? 'Desligar microfone' : 'Ligar microfone');
     btnMic.classList.toggle('is-off', !on);
     btnMic.disabled = voice.noMic;
@@ -6174,6 +6283,21 @@
   if (desktop) {
     if (typeof desktop.onLocalDraw === 'function') desktop.onLocalDraw(onLocalDraw);
     for (const node of document.querySelectorAll('.desktop-only')) node.hidden = false;
+    // As teclas dos atalhos globais que a pessoa escolheu (sem tecla: some da lista).
+    const kbds = (text) => text.split('+').flatMap((part, i) => (i ? ['+', el('kbd', '', part)] : [el('kbd', '', part)]));
+    desktop.onShortcutKeys?.((keys) => {
+      for (const dt of document.querySelectorAll('#keys-dialog dt[data-key-global]')) {
+        const text = keys?.[dt.dataset.keyGlobal] || '';
+        dt.replaceChildren(...(text ? kbds(text) : []));
+        dt.hidden = !text;
+        if (dt.nextElementSibling) dt.nextElementSibling.hidden = !text;
+      }
+      const hint = $('revoke-keys-hint');
+      if (hint) {
+        hint.hidden = !keys?.revoke;
+        if (keys?.revoke) hint.replaceChildren(' ', ...kbds(keys.revoke), ' revoga tudo na hora.');
+      }
+    });
     $('btn-server').hidden = false;
     $('btn-server').addEventListener('click', () => {
       leaveVoice();
@@ -8516,13 +8640,15 @@
         shareCursor: cursorDefault, cursorPerStream: true, showCursors, sounds: sounds.enabled, nowPlayingPlace, presets: [...COLOR_PRESETS], controlsAvailable: true,
         experiments: transportExperiments.snapshot(),
         themes: window.WssTheme ? window.WssTheme.summary() : null,
+        keys: keysSnapshot(),
         mic: micDevice, mics: await micOptions(false),
         gamepad: desktopCaps?.gamepad, gamepadOnly:Boolean(myControlStream() && myControlStream()===myObsStreamId() && !obsOverlay), controlNote: problem, controlPeople: [...users.values()].filter((u) => u.kind !== 'obs' && u.id !== me.id)
           .map((u) => ({ name: u.name, active: controlGrants.has(u.id), devices: controlGrants.get(u.id)?.devices || { keyboard: false, mouse: false, gamepad: false }, disabled: Boolean(problem) })),
         // Com contas: o nick e se ela abre a administração.
         account: accountsMode && account ? { nick: account.nick, admin: Boolean(account.admin) } : null,
         diagnostics: diagOutput.textContent, serverVersion: sidebarVersionEl.textContent,
-        shortcuts: [...keysDialog.querySelectorAll('dt')].filter((node) => !node.hidden && !node.nextElementSibling?.hidden)
+        // Só os fixos: os que dá para trocar vêm em keys; os globais do app, do próprio app.
+        shortcuts: [...keysDialog.querySelectorAll('dt')].filter((node) => !node.hidden && !node.nextElementSibling?.hidden && !node.dataset.keyId && !('keyGlobal' in node.dataset))
           .map((node) => ({ keys: node.textContent.trim(), action: node.nextElementSibling?.textContent.trim() || '' })) };
     },
     async action(command) {
@@ -8535,6 +8661,9 @@
       if (command.type === 'report-consent') return reporting.setConsent(command.enabled);
       if (command.type === 'report-send') return reporting.submit(command.id, command.description);
       if (command.type === 'experiment') return { ok: true, experiments: transportExperiments.set(command.key, command.enabled) };
+      // Atalhos da sala (Configurações › Atalhos): ficam neste navegador ou app.
+      if (command.type === 'key-set') return { ok: true, keys: setKey(command.id, command.binding) };
+      if (command.type === 'keys-reset') return { ok: true, keys: resetKeys() };
       // Temas (THEMES.md): ficam neste navegador/app; a resposta traz a lista e o CSS do ativo.
       if (command.type === 'theme-add' || command.type === 'theme-use' || command.type === 'theme-remove') {
         if (!window.WssTheme) throw new Error('Atualize a página da sala para usar temas.');

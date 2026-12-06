@@ -196,32 +196,115 @@ async function load() {
   if (activeTab === 'log') renderLog(true);
   initialized = true;
 }
-let shortcutRevision = -1;
-function renderShortcuts(value) {
-  if (!value || !Number.isFinite(value.revision) || value.revision < shortcutRevision) return;
-  shortcutRevision = value.revision;
-  const fragment = document.createDocumentFragment();
-  let conflicts = 0;
-  for (const entry of value.entries || []) {
-    const key = document.createElement('dt'); key.textContent = entry.keys;
-    const description = document.createElement('dd'); description.dataset.shortcutId = entry.id; description.dataset.status = entry.status;
-    const state = entry.status === 'registered' ? 'Ativo'
-      : entry.status === 'release-failed' ? 'Não foi possível liberar; tente novamente'
-        : entry.status === 'unavailable' ? 'Indisponível; verifique conflitos com outros programas'
-          : entry.context === 'draw' ? 'Ativado somente durante o desenho'
-            : entry.context === 'control' ? 'Ativado somente durante o controle remoto'
-              : value.overlaySupported ? 'Ativado durante transmissão com marcações' : 'Marcações indisponíveis nesta plataforma';
-    description.textContent = `${entry.label} — ${state}${entry.id === 'revoke' && entry.status === 'unavailable' && value.emergencyPolling ? '. Verificação local de emergência disponível no Windows' : ''}.`;
-    if (['unavailable', 'release-failed'].includes(entry.status)) { conflicts++; description.classList.add('error'); }
-    fragment.append(key, description);
+// ---------- atalhos: cada linha mostra a tecla; clicar grava a próxima ----------
+let keyLayout = null;
+navigator.keyboard?.getLayoutMap?.().then((map) => { keyLayout = map; renderRoomKeys(); if (lastShortcuts) renderShortcuts(lastShortcuts, true); }).catch(() => {});
+const keyText = (binding, fallback = '') => (binding ? WssKeys.label(binding, keyLayout) : fallback);
+let recording = null; // { button, stop }
+function stopRecording() { if (recording) recording.stop(); }
+// Uma linha: o nome, a tecla (botão que grava) e tirar a tecla. mouse: aceita os botões do mouse.
+function keyRow({ id, label, binding, note = '', error = false, mouse = false, onSet, editable = true, text = '' }) {
+  const row = document.createElement('div'); row.className = 'key-row'; row.dataset.keyId = id;
+  const name = document.createElement('span'); name.className = 'key-name'; name.textContent = label;
+  if (note) { const small = document.createElement('small'); small.className = error ? 'key-note error' : 'key-note'; small.textContent = note; name.append(small); }
+  const key = document.createElement('button'); key.type = 'button'; key.className = 'key-bind'; key.disabled = !editable;
+  key.textContent = keyText(binding, text) || 'Nenhuma'; key.classList.toggle('is-empty', !binding && !text);
+  row.append(name, key);
+  if (!editable) return row;
+  const clear = document.createElement('button'); clear.type = 'button'; clear.className = 'key-clear'; clear.hidden = !binding;
+  clear.dataset.tip = 'Remover'; clear.setAttribute('aria-label', `Remover a tecla de ${label}`);
+  clear.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  clear.addEventListener('click', () => onSet(null));
+  row.append(clear);
+  key.addEventListener('click', () => {
+    if (recording?.button === key) { stopRecording(); return; }
+    stopRecording();
+    key.classList.add('is-recording'); key.textContent = mouse ? 'Aperte uma tecla ou um botão do mouse…' : 'Aperte a combinação…';
+    const done = (value) => { stop(); if (value !== undefined) onSet(value); };
+    const onKey = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey) { done(undefined); return; }
+      const value = WssKeys.fromEvent(e);
+      if (value) done(value);
+    };
+    const onMouse = (e) => {
+      const value = mouse ? WssKeys.fromMouse(e) : null;
+      if (!value) return;
+      e.preventDefault(); e.stopPropagation(); done(value);
+    };
+    const onBlur = () => done(undefined);
+    function stop() {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('mousedown', onMouse, true);
+      window.removeEventListener('auxclick', onMouse, true);
+      window.removeEventListener('blur', onBlur);
+      key.classList.remove('is-recording'); key.textContent = keyText(binding, text) || 'Nenhuma';
+      if (recording?.button === key) recording = null;
+    }
+    recording = { button: key, stop };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('mousedown', onMouse, true);
+    window.addEventListener('auxclick', onMouse, true);
+    window.addEventListener('blur', onBlur);
+  });
+  return row;
+}
+
+// Os da sala (ficam neste navegador ou app): a sala valida e guarda.
+function renderRoomKeys() {
+  const keys = roomState.keys || [];
+  $('room-keys').replaceChildren(...keys.map((k) => keyRow({ id: k.id, label: k.label, binding: k.binding, mouse: k.id === 'ptt',
+    note: k.id === 'ptt' && k.binding ? 'O microfone só abre com a tecla apertada.' : '',
+    onSet: (binding) => roomKeyAction({ type: 'key-set', id: k.id, binding }) })));
+  $('room-keys-reset').disabled = !roomState.available || !keys.some((k) => k.binding !== k.def);
+}
+async function roomKeyAction(command) {
+  $('room-keys-status').textContent = ''; $('room-keys-status').classList.remove('error');
+  try {
+    const res = await api.roomAction(command);
+    if (res && res.keys) { roomState.keys = res.keys; renderRoomKeys(); }
+  } catch (error) {
+    $('room-keys-status').textContent = cleanError(error); $('room-keys-status').classList.add('error');
   }
-  $('global-shortcuts').replaceChildren(fragment);
-  $('shortcut-status').textContent = conflicts ? `${conflicts === 1 ? 'Um atalho precisa' : `${conflicts} atalhos precisam`} de atenção.` : 'Todos os atalhos estão ativos.';
+}
+$('room-keys-reset').addEventListener('click', () => roomKeyAction({ type: 'keys-reset' }));
+
+let shortcutRevision = -1;
+let lastShortcuts = null;
+const GLOBAL_NOTES = { share: 'Com transmissão com marcações', control: 'Durante o controle remoto', voice: 'Com você na voz', draw: 'Durante o desenho' };
+function renderShortcuts(value, force = false) {
+  if (!value || !Number.isFinite(value.revision) || (!force && value.revision < shortcutRevision)) return;
+  shortcutRevision = value.revision;
+  lastShortcuts = value;
+  let conflicts = 0;
+  const rows = [];
+  for (const entry of value.entries || []) {
+    const problem = ['unavailable', 'release-failed'].includes(entry.status);
+    if (problem) conflicts++;
+    const note = entry.status === 'unavailable' ? 'Outro programa já usa essa tecla. Escolha outra.'
+      : entry.status === 'release-failed' ? 'Não foi possível liberar. Tente registrar novamente.'
+        : entry.context === 'share' && !value.overlaySupported ? 'Marcações indisponíveis nesta plataforma'
+          : GLOBAL_NOTES[entry.context] || '';
+    rows.push(keyRow({ id: entry.id, label: entry.label, binding: entry.editable ? entry.binding : null, text: entry.editable ? '' : entry.keys,
+      editable: entry.editable, note, error: problem,
+      onSet: async (binding) => {
+        try { renderShortcuts(await api.shortcutAction({ type: 'set', id: entry.id, binding }), true); status(''); }
+        catch (error) { $('shortcut-status').textContent = cleanError(error); $('shortcut-status').classList.add('error'); }
+      } }));
+  }
+  $('global-shortcuts').replaceChildren(...rows);
+  $('shortcut-status').classList.remove('error');
+  $('shortcut-status').textContent = conflicts ? `${conflicts === 1 ? 'Um atalho precisa' : `${conflicts} atalhos precisam`} de atenção.` : '';
+  $('global-keys-reset').disabled = !(value.entries || []).some((e) => e.editable && e.binding !== e.def);
   $('shortcut-draw').disabled = !value.drawAvailable;
   $('shortcut-draw').textContent = value.drawing ? 'Encerrar desenho' : 'Ativar desenho';
   $('shortcut-revoke').disabled = !value.controlling;
 }
 api.onShortcuts(renderShortcuts);
+$('global-keys-reset').addEventListener('click', async () => {
+  try { renderShortcuts(await api.shortcutAction({ type: 'reset' }), true); }
+  catch (error) { status(cleanError(error), true); }
+});
 for (const [id, action] of [['shortcut-retry', 'retry'], ['shortcut-draw', 'draw-toggle'], ['shortcut-revoke', 'revoke']]) {
   $(id).addEventListener('click', async () => {
     $(id).disabled = true;
@@ -452,6 +535,7 @@ async function refreshRoom() {
     keys.append(dt, dd);
   }
   $('room-shortcuts').replaceChildren(keys);
+  renderRoomKeys();
 }
 
 

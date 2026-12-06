@@ -195,13 +195,19 @@
       </section>
     </section>
     <section id="panel-shortcuts" role="tabpanel" aria-labelledby="tab-shortcuts" hidden>
-      <section class="card" data-app-only><h2>Atalhos do aplicativo</h2><dl class="shortcut-list"><dt>Ctrl+,</dt><dd>Configurações</dd><dt>F11 / Esc</dt><dd>Tela cheia</dd><dt>F12</dt><dd>Ferramentas de desenvolvedor</dd></dl></section>
-      <section class="card" data-app-only><h2>Atalhos globais</h2><p class="hint">Funcionam com o app em segundo plano.</p>
-        <dl id="global-shortcuts" class="shortcut-list"></dl>
-        <p id="shortcut-status" class="hint" role="status" aria-live="polite"></p>
-        <div class="actions"><button id="shortcut-retry" class="btn" type="button">Tentar registrar novamente</button><button id="shortcut-draw" class="btn" type="button" disabled>Ativar desenho</button><button id="shortcut-revoke" class="btn" type="button" disabled>Revogar controle remoto</button></div>
+      <section class="card"><h2>Atalhos da sala</h2>
+        <div id="room-keys" class="key-rows"></div>
+        <p id="room-keys-status" class="hint" role="status" aria-live="polite"></p>
+        <div class="actions"><button id="room-keys-reset" class="btn room-control" type="button">Restaurar padrões</button></div>
+        <h3 class="key-fixed-title">Fixos</h3>
+        <dl id="room-shortcuts" class="shortcut-list"></dl>
       </section>
-      <section class="card"><h2>Atalhos da sala</h2><dl id="room-shortcuts" class="shortcut-list"></dl></section>
+      <section class="card" data-app-only><h2>Atalhos globais</h2><p class="hint">Funcionam com o app em segundo plano, inclusive dentro do jogo.</p>
+        <div id="global-shortcuts" class="key-rows"></div>
+        <p id="shortcut-status" class="hint" role="status" aria-live="polite"></p>
+        <div class="actions"><button id="global-keys-reset" class="btn" type="button">Restaurar padrões</button><button id="shortcut-retry" class="btn" type="button">Tentar registrar novamente</button><button id="shortcut-draw" class="btn" type="button" disabled>Ativar desenho</button><button id="shortcut-revoke" class="btn" type="button" disabled>Revogar controle remoto</button></div>
+      </section>
+      <section class="card" data-app-only><h2>Atalhos do aplicativo</h2><dl class="shortcut-list"><dt>Ctrl+,</dt><dd>Configurações</dd><dt>F11 / Esc</dt><dd>Tela cheia</dd><dt>F12</dt><dd>Ferramentas de desenvolvedor</dd></dl></section>
     </section>
     <button class="btn btn-primary" id="restart" type="button" hidden>Reiniciar e aplicar</button><p id="status" role="status" aria-live="polite"></p>
   </main>
@@ -209,6 +215,7 @@
   <!-- No navegador (sem o app), liga esta página na sala e esconde o que é só do app. -->
   <script src="../shared/tips.js"></script>
   <script src="../shared/range-wheel.js"></script>
+  <script src="../shared/keys.js"></script>
   <script src="../shared/theme-tokens.js"></script>
   <script src="settings-web.js"></script>
   <script src="../shared/profile-look.js"></script>

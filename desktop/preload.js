@@ -137,6 +137,11 @@ if (receiverPage) {
     // Prévia direta da captura nativa (tela ou janela): o id da fonte para a sala capturar.
     previewSource: () => ipcRenderer.invoke('desktop:preview-source'),
     onObsWarning: (callback) => ipcRenderer.on('desktop:obs-warning', (_event, value) => callback(value)),
+    // Voz: os atalhos globais dela e o apertar para falar (a tecla lida pelo Windows).
+    voiceKeys: (value) => ipcRenderer.invoke('desktop:voice-keys', value),
+    onVoiceKey: (callback) => ipcRenderer.on('desktop:voice-key', (_event, value) => callback(value)),
+    // As teclas dos atalhos globais que a pessoa escolheu.
+    onShortcutKeys: (callback) => ipcRenderer.on('desktop:shortcut-keys', (_event, value) => callback(value)),
     // Captura de jogo: { type: started|live|restarting|fallback|ended|error|stopped, token, ... }.
     onGameCapture: (callback) => { ipcRenderer.on('desktop:game-capture', (_event, value) => callback(value)); ipcRenderer.send('desktop:game-capture-ready'); },
     gameCaptureStop: (token) => ipcRenderer.send('desktop:game-capture-stop', String(token || '')),

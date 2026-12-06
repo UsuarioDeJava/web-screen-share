@@ -1,12 +1,13 @@
 // Registra somente os atalhos do contexto ativo e libera somente os que obteve.
 function createShortcuts({ api, definitions, onChange = () => {} }) {
   const entries = new Map(definitions.map(definition => [definition.id, { ...definition, active: false, owned: false, failure: null }]));
-  const snapshot = () => [...entries.values()].map(({ id, keys, label, context, active, owned, failure }) => ({
-    id, keys, label, context, active, registered: owned && active && !failure,
-    status: failure === 'release' ? 'release-failed' : !active ? 'inactive' : owned && !failure ? 'registered' : 'unavailable',
+  // binding/def/editable: os que dá para trocar (accelerator null: sem tecla, desligado).
+  const snapshot = () => [...entries.values()].map(({ id, keys, label, context, active, owned, failure, binding, def, editable, accelerator }) => ({
+    id, keys, label, context, active, registered: owned && active && !failure, binding: binding ?? null, def: def ?? null, editable: Boolean(editable),
+    status: !accelerator ? 'off' : failure === 'release' ? 'release-failed' : !active ? 'inactive' : owned && !failure ? 'registered' : 'unavailable',
   }));
   function update(entry) {
-    if (!entry.active) {
+    if (!entry.active || !entry.accelerator) {
       if (entry.owned) {
         try { api.unregister(entry.accelerator); entry.owned = false; entry.failure = null; }
         catch { entry.failure = 'release'; }
@@ -38,6 +39,18 @@ function createShortcuts({ api, definitions, onChange = () => {} }) {
       } });
     },
     retry() { return change(() => { for (const entry of entries.values()) update(entry); }); },
+    // Outra tecla para o atalho: solta a antiga (se era nossa) e registra a nova, se estiver valendo.
+    rebind(id, { accelerator, keys, binding }) {
+      return change(() => {
+        const entry = entries.get(id);
+        if (!entry) return;
+        if (entry.owned) {
+          try { api.unregister(entry.accelerator); entry.owned = false; entry.failure = null; } catch { entry.failure = 'release'; return; }
+        }
+        Object.assign(entry, { accelerator, keys, binding });
+        update(entry);
+      });
+    },
     dispose() { return change(() => { for (const entry of entries.values()) { entry.active = false; update(entry); } }); },
   };
 }

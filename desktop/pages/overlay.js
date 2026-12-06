@@ -419,14 +419,16 @@ function cursor({ id, x, y, gone, letter, hue, avatar, click, color: exact, styl
 // ---------- alguém controlando o seu mouse e teclado ----------
 
 const controlBanner = document.getElementById('control');
-function control({ on, name, paused, shortcut }) {
+function control({ on, name, paused, shortcut, shortcutKeys }) {
   controlBanner.hidden = !on;
+  // A tecla de revogar que a pessoa escolheu (Configurações › Atalhos).
+  if (shortcutKeys) document.querySelector('#control-keys kbd').textContent = shortcutKeys;
   controlBanner.classList.toggle('paused', Boolean(paused));
   document.getElementById('control-text').textContent = !on ? ''
     : paused ? `Você está no mouse: ${text(name)} espera você parar ·`
       : `${text(name)} está controlando o seu mouse e teclado ·`;
-  document.getElementById('control-keys').hidden = shortcut === false;
-  document.getElementById('control-list').hidden = shortcut !== false;
+  document.getElementById('control-keys').hidden = shortcut === false || !shortcutKeys;
+  document.getElementById('control-list').hidden = shortcut !== false && Boolean(shortcutKeys);
 }
 
 // Um mouse só: enquanto alguém controla o seu mouse, o do Windows fica transparente (pra

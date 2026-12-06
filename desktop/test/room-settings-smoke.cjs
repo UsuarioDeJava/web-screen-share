@@ -148,7 +148,8 @@ async function until(check, label, timeout = 12000) {
     assert.equal(await inPanel('document.querySelectorAll(".gpad-control.is-pressed").length>=2'), true);
     assert.equal(await inPanel('document.querySelector(".gpad-output-0 strong").textContent'), '100%');
     assert.equal(await inPanel('document.querySelectorAll(".gpad-test-button,.gpad-circularity-score").length'), 0);
-    assert.equal(await inPanel('getComputedStyle(document.querySelector(".gpad-view")).backgroundColor'), 'rgb(17, 21, 33)');
+    // O cartão do controle segue o tema: o fundo é o --panel (o padrão, #161927).
+    assert.equal(await inPanel('getComputedStyle(document.querySelector(".gpad-view")).backgroundColor'), 'rgb(22, 25, 39)');
     await inPanel('document.querySelector(".gamepad-preset").value="playstation";document.querySelector(".gamepad-preset").dispatchEvent(new Event("change"))');
     await until(() => inPanel('document.querySelector(".gpad-view").dataset.layout==="playstation" && [...document.querySelectorAll("[data-glyph]")].find(e=>e.dataset.glyph==="0").textContent==="✕"'), 'preset PlayStation');
     assert.equal((await inPanel('window.desktopSettings.readGamepadProfiles()'))['Controle de teste'].preset, 'playstation');

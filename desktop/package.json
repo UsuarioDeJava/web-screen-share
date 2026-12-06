@@ -51,6 +51,7 @@
       "window-audio-worker.js",
       "xdotool-input.js",
       "keyhook.js",
+      "key-state.js",
       "updates.js",
       "velopack.js",
       "splash.js",
