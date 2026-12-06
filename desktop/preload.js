@@ -142,6 +142,9 @@ if (receiverPage) {
     onVoiceKey: (callback) => ipcRenderer.on('desktop:voice-key', (_event, value) => callback(value)),
     // As teclas dos atalhos globais que a pessoa escolheu.
     onShortcutKeys: (callback) => ipcRenderer.on('desktop:shortcut-keys', (_event, value) => callback(value)),
+    // "Jogando X": o jogo na frente (Windows) e quando ele muda.
+    gamePresence: () => ipcRenderer.invoke('desktop:game-presence'),
+    onGamePresence: (callback) => ipcRenderer.on('desktop:game-presence', (_event, value) => callback(value)),
     // Captura de jogo: { type: started|live|restarting|fallback|ended|error|stopped, token, ... }.
     onGameCapture: (callback) => { ipcRenderer.on('desktop:game-capture', (_event, value) => callback(value)); ipcRenderer.send('desktop:game-capture-ready'); },
     gameCaptureStop: (token) => ipcRenderer.send('desktop:game-capture-stop', String(token || '')),

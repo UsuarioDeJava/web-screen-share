@@ -539,7 +539,18 @@ async function refreshRoom() {
   renderNotify();
 }
 // Notificações do Windows (só no app): ficam na sala, como os atalhos.
+function renderPresence() {
+  $('presence-card').hidden = typeof roomState.presence !== 'boolean';
+  $('presence-on').checked = roomState.presence !== false;
+}
+$('presence-on').addEventListener('change', async () => {
+  try {
+    const res = await api.roomAction({ type: 'presence-set', on: $('presence-on').checked });
+    if (res && typeof res.presence === 'boolean') { roomState.presence = res.presence; renderPresence(); }
+  } catch (error) { status(cleanError(error), true); renderPresence(); }
+});
 function renderNotify() {
+  renderPresence();
   const prefs = roomState.notify;
   $('notify-card').hidden = !prefs;
   if (!prefs) return;

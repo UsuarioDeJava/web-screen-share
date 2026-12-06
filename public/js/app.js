@@ -809,6 +809,7 @@
       maybeAskConsent();
       if(obsIdentitySupported && desktop?.obsLocal) configureLocalObs().catch(e=>showToast('Entrada OBS local indisponível: '+e.message));
       renewCamera();
+      presenceSent = ''; syncPresence(true);
       loadRoomChat(res.chat || []);
       window.WssMobileHost?.room(true); // WSS Mobile: a porta do celular abre com o app na sala
       renderCamera();
@@ -1311,6 +1312,11 @@
       paintNick(nick, u.name);
       const label = el('span', 'user-text');
       label.append(nick);
+      if (u.playing) {
+        const playing = el('span', 'user-playing');
+        playing.append(icon('gamepad'), el('span', null, `Jogando ${u.playing}`));
+        label.append(playing);
+      }
       const tags = [];
       if (u.id === myId) tags.push(el('span', 'user-you', 'você'));
       if (u.bot || entry.botStream) tags.push(el('span', 'tag tag-bot', 'BOT'));
@@ -1932,6 +1938,7 @@
   function stopGameCapture() {
     const game = localGame;
     localGame = null;
+    syncPresence();
     if (game) window.wssDesktop?.gameCaptureStop?.(game.token);
     if (game?.live) stopDesktopOverlay();
     renderShareButton();
@@ -1957,6 +1964,7 @@
     if (value.type === 'fallback' && (!value.token || localGame?.token === value.token)) {
       const kind = value.kind || localGame?.kind || 'game';
       localGame = null;
+      syncPresence();
       renderShareButton();
       showToast(kind === 'game'
         ? (value.stage === 'encoder' ? 'A placa de vídeo não aceitou a captura de jogo. Usando a captura da janela.'
@@ -1968,11 +1976,13 @@
     if (!localGame || value.token !== localGame.token) return;
     if (value.type === 'live') {
       localGame.live = true;
+      syncPresence();
       if (localGame.kind === 'game') showToast('Captura de jogo ao vivo.');
       startDesktopOverlay();
     } else if (['ended', 'error', 'stopped'].includes(value.type)) {
       const { kind, live } = localGame;
       localGame = null;
+      syncPresence();
       if (live) stopDesktopOverlay();
       renderShareButton();
       if (value.type === 'ended') showToast(kind === 'game' ? 'O jogo foi fechado. Transmissão encerrada.' : kind === 'window' ? 'A janela foi fechada. Transmissão encerrada.' : 'Transmissão encerrada.');
@@ -5042,6 +5052,29 @@
     if (mention) notify('mentions', { title: `${msg.name} marcou você${mine ? '' : ` em ${roomList.find((r) => r.id === room)?.name || 'outra sala'}`}`,
       body: String(msg.text || '').slice(0, 200), kind: 'mention', room });
   });
+
+  // ---------- "Jogando X": o jogo na frente (o app vê no Windows) vai para a lista ----------
+  // Dá para esconder (Configurações › Aplicativo); fica neste app (wss-presence).
+  let presenceOn = true;
+  try { presenceOn = localStorage.getItem('wss-presence') !== '0'; } catch {}
+  let gameInFront = null; // { name } do app
+  let presenceSent = '';
+  function syncPresence(force = false) {
+    if (!me) return;
+    const live = localGame && localGame.kind === 'game' && localGame.live ? localGame.name : '';
+    const playing = presenceOn ? (live || gameInFront?.name || '') : '';
+    if (!force && playing === presenceSent) return;
+    presenceSent = playing;
+    socket.emit('presence', { playing: playing || null });
+  }
+  window.wssDesktop?.onGamePresence?.((value) => { gameInFront = value && typeof value.name === 'string' ? value : null; syncPresence(); });
+  window.wssDesktop?.gamePresence?.().then((value) => { gameInFront = value && typeof value.name === 'string' ? value : null; syncPresence(); }).catch(() => {});
+  function setPresence(on) {
+    presenceOn = Boolean(on);
+    try { localStorage.setItem('wss-presence', presenceOn ? '1' : '0'); } catch {}
+    syncPresence();
+    return presenceOn;
+  }
 
   // ---------- notificações do Windows (app em segundo plano) ----------
   // Quais avisar ficam neste app (wss-notify); cada pessoa avisa de novo que está ao vivo só
@@ -8788,6 +8821,7 @@
         themes: window.WssTheme ? window.WssTheme.summary() : null,
         keys: keysSnapshot(),
         notify: window.wssDesktop?.notify ? { ...notifyPrefs } : null,
+        presence: window.wssDesktop?.gamePresence ? presenceOn : null,
         mic: micDevice, mics: await micOptions(false),
         gamepad: desktopCaps?.gamepad, gamepadOnly:Boolean(myControlStream() && myControlStream()===myObsStreamId() && !obsOverlay), controlNote: problem, controlPeople: [...users.values()].filter((u) => u.kind !== 'obs' && u.id !== me.id)
           .map((u) => ({ name: u.name, active: controlGrants.has(u.id), devices: controlGrants.get(u.id)?.devices || { keyboard: false, mouse: false, gamepad: false }, disabled: Boolean(problem) })),
@@ -8812,6 +8846,7 @@
       if (command.type === 'key-set') return { ok: true, keys: setKey(command.id, command.binding) };
       if (command.type === 'keys-reset') return { ok: true, keys: resetKeys() };
       if (command.type === 'notify-set') return { ok: true, notify: setNotify(command.key, command.on) };
+      if (command.type === 'presence-set') return { ok: true, presence: setPresence(command.on) };
       // Temas (THEMES.md): ficam neste navegador/app; a resposta traz a lista e o CSS do ativo.
       if (command.type === 'theme-add' || command.type === 'theme-use' || command.type === 'theme-remove') {
         if (!window.WssTheme) throw new Error('Atualize a página da sala para usar temas.');

@@ -52,6 +52,7 @@
       "xdotool-input.js",
       "keyhook.js",
       "key-state.js",
+      "game-presence.js",
       "updates.js",
       "velopack.js",
       "splash.js",

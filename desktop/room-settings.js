@@ -276,6 +276,7 @@ function validateRoomAction(value) {
     && (value.binding === null || require('./shared/keys').valid(value.binding))) return { type: value.type, id: value.id, binding: value.binding };
   if (value.type === 'keys-reset') return { type: value.type };
   if (value.type === 'notify-set' && ['mentions', 'live'].includes(value.key) && typeof value.on === 'boolean') return { type: value.type, key: value.key, on: value.on };
+  if (value.type === 'presence-set' && typeof value.on === 'boolean') return { type: value.type, on: value.on };
   if (value.type === 'experiment' && typeof value.key === 'string' && Object.hasOwn(require('./shared/experiments').DEFAULTS, value.key) && typeof value.enabled === 'boolean') return { type: value.type, key: value.key, enabled: value.enabled };
   if (value.type === 'obs-display' && typeof value.value === 'string' && (value.value === 'off' || /^-?\d{1,20}$/.test(value.value))) return { type: value.type, value: value.value };
   if (value.type === 'control' && typeof value.name === 'string' && value.name.length > 0 && value.name.length <= 80 && typeof value.grant === 'boolean') return { type: value.type, name: value.name, grant: value.grant, ...(value.devices ? { devices: require('./shared/gamepad').permissions(value.devices) } : {}) };

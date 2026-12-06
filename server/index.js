@@ -440,13 +440,14 @@ function uniqueName(name) {
 // cursorImg/pingImg/frameImg: as imagens próprias da setinha, do ping e da moldura (no mesmo
 // lugar das fotos).
 const profileLook = require('../desktop/shared/profile-look');
-const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, since, startedAt, voice, hue, color, avatar, style, look, cursorImg, pingImg, frameImg, bot, nowPlaying }) => {
+const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, since, startedAt, voice, hue, color, avatar, style, look, cursorImg, pingImg, frameImg, bot, nowPlaying, playing }) => {
   const user = kind ? { id, name, sharing, kind, stream } : { id, name, sharing };
   if (kind === 'obs') user.ownerId = ownerId || null;
   // Publicação pelo repasse do app: captura nativa (app), jogo ou câmera, no lugar de "OBS".
   if (kind === 'obs' && ['app', 'game', 'camera'].includes(source)) user.source = source;
   if (bot) user.bot = true;
   if (nowPlaying) user.nowPlaying = nowPlaying;
+  if (playing) user.playing = playing;
   if (sharing) user.since = since || startedAt || null;
   if (voice) user.voice = voice;
   if (Number.isInteger(hue)) user.hue = hue;
@@ -1440,6 +1441,16 @@ io.on('connection', (socket) => {
     reply({ ok: true, url: hash ? `/avatar/${hash}` : null });
   };
   socket.on('fx:image', (msg, ack) => updateFxImage(msg, ack));
+  // "Jogando X" (o app manda o jogo na frente; null: parou): aparece na lista da sala.
+  socket.on('presence', (raw) => {
+    const user = users.get(socket.id);
+    if (!user || !allow(socket, 'presence', 10, 60000)) return;
+    const name = raw && typeof raw.playing === 'string' ? raw.playing.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+    if ((user.playing || '') === name) return;
+    if (name) user.playing = name; else delete user.playing;
+    toRoom(user.room).emit('user:updated', publicUser(user));
+    roomsChanged();
+  });
   socket.on('asset:permit', (kind, ack) => {
     if (typeof ack !== 'function') return;
     // Imagem de cena: só com o editor de uma cena aberto.

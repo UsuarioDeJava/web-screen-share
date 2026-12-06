@@ -857,6 +857,31 @@ const gameCapture=require('./game-capture').createGameCapture({
 // A sala (re)carregou: uma transmissão pela captura do navegador que estava no ar acabou junto.
 ipcMain.on('desktop:game-capture-ready',(event)=>{if(!fromServer(event))return;gamePage=true;if(virtualToken==='browser')stopVirtualDisplay();});
 ipcMain.on('desktop:game-capture-stop',(event,token)=>{if(fromServer(event))gameCapture.stop(String(token||''));});
+// "Jogando X" (Windows): o jogo na frente, se for um que o app conhece ou reconhece (o mesmo
+// exame do seletor, uma vez por programa). A sala mostra na lista, se a pessoa deixar.
+const gameKindCache = new Map(); // caminho -> é jogo
+let gamePresenceNow = null;
+const gamePresence = require('./game-presence').createGamePresence({
+  async isGame(exePath, hwnd) {
+    const key = exePath.toLowerCase();
+    if (gameList('notGameExes').includes(key)) return false;
+    if (gameList('gameExes').includes(key)) return true;
+    if (gameKindCache.has(key)) return gameKindCache.get(key);
+    let game = false;
+    if (gameCapture.available()) {
+      const found = await gameCapture.classify([{ hwnd: String(hwnd), name: '' }]).catch(() => new Map());
+      const info = found.get(String(hwnd));
+      game = Boolean(info) && windowKind({ ...info, path: info.path || exePath }) === 'game';
+    }
+    gameKindCache.set(key, game);
+    return game;
+  },
+  onChange(value) {
+    gamePresenceNow = value;
+    toPage('desktop:game-presence', value);
+  },
+});
+ipcMain.handle('desktop:game-presence', (event) => (fromServer(event) ? gamePresenceNow : null));
 // Voz (a sala avisa ao entrar e sair): os atalhos globais da voz valem e, com apertar para
 // falar, o app lê a tecla direto do Windows (vale com o jogo na frente) e manda subir/descer.
 // Devolve true quando lê pelo Windows (aí a sala não precisa olhar a tecla na página).
