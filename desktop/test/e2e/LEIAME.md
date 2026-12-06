@@ -120,6 +120,10 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
 - `obs-whip-test.js`: um publicador WHIP que faz como o OBS (cada quadro de uma vez) no
   repasse do app, com o vídeo de teste do x264: a prévia toca, a sala avisa do Tune
   zerolatency, e perda e pausa entre o OBS e o app vão pro log.
+- `media-session-test.js` (com `ADMIN_PASSWORD=teste sh obs-env.sh`): um bot de verdade na voz,
+  tocando. No app, na voz com ele, a música vai para a sessão de mídia (título, artista, álbum,
+  capa e o tempo), pausa junto, troca de música, e some com a voz silenciada, com o bot fora da
+  voz e fora da voz; no navegador, nada.
 - `relay-reconnect-test.js`: o repasse do app aguenta quedas. O servidor de mídia derruba a
   sessão do repasse e o app publica de novo sozinho, com a queda e a volta no log; o servidor
   da sala reinicia e a transmissão continua num caminho novo. Quem assiste volta a ver e o

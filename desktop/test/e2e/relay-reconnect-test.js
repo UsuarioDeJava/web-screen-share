@@ -105,8 +105,11 @@ const biaPlaying = (bia, timeout) => bia.waitForFunction(() => [...document.quer
     moved = paths.find((p) => p !== firstPath) || null;
   }
   check(Boolean(moved), `depois de o servidor reiniciar, a transmissão continua num caminho novo (${moved})`);
+  // Aqui só o servidor da sala reiniciou (no container, o MediaMTX reinicia junto): o servidor
+  // novo não reconhece a credencial antiga, e a sessão antiga sai quando o MediaMTX percebe
+  // que a conexão fechou (até uns 30 s).
   let oldGone = false;
-  for (let i = 0; i < 30 && !oldGone; i += 1) { oldGone = !(await livePaths()).includes(firstPath); if (!oldGone) await sleep(500); }
+  for (let i = 0; i < 90 && !oldGone; i += 1) { oldGone = !(await livePaths()).includes(firstPath); if (!oldGone) await sleep(500); }
   check(oldGone, 'e o caminho antigo sai do ar');
   check(await biaPlaying(bia, 30000), 'e a Bia vê de novo');
   check(!obsStates.includes('failed') && !obsStates.includes('closed'), `o OBS continua ligado no app (${obsStates.join(' > ')})`);
