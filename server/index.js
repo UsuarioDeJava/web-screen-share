@@ -14,6 +14,7 @@ const { createAccountAuth } = require('./account-auth');
 const { createRoomConfig } = require('./room-config');
 const { createAdmin } = require('./admin');
 const { createTurnCredentials } = require('./turn-credentials');
+const { guardSocket } = require('./socket-guard');
 const { createCredentialLimiter } = require('./credential-limiter');
 const { createObsAuth } = require('./obs-auth');
 const { createObsPublishers } = require('./obs-publishers');
@@ -74,6 +75,17 @@ function formatDuration(ms) {
 process.on('unhandledRejection', (err) => {
   logEvent(`ERRO inesperado (o servidor continua rodando): ${err && err.stack ? err.stack : err}`);
 });
+// O mesmo para um erro fora de uma promessa (um timer, um evento). Uma enxurrada deles (mais
+// de 20 num minuto) é sinal de estado quebrado: aí o processo sai e o container reinicia.
+const crashTimes = [];
+process.on('uncaughtException', (err) => {
+  logEvent(`ERRO inesperado (o servidor continua rodando): ${err && err.stack ? err.stack : err}`);
+  const now = Date.now();
+  crashTimes.push(now);
+  while (crashTimes.length && now - crashTimes[0] > 60000) crashTimes.shift();
+  if (crashTimes.length > 20) { logEvent('Erros demais seguidos: reiniciando o servidor.'); process.exit(1); }
+});
+
 
 const app = express();
 const adminRouter = express.Router();
@@ -1201,6 +1213,7 @@ function listLanAddresses() {
 }
 
 io.on('connection', (socket) => {
+  guardSocket(socket, logEvent);
   if (socket.data.bot) { connectBot(socket); return; }
   diagnostics.attach(socket);
   guided.attach(socket);
