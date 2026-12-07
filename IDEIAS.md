@@ -20,6 +20,22 @@ Coisas pedidas que ainda não foram feitas.
   Electron tiver isso pronto (electron/electron#54628), trocar a captura própria pela
   dele.
 
+## Planejado
+
+- **Galeria** (clipes e prints de quem está online na sala), em três etapas:
+  1. **A sua galeria, no app:** o app guarda uma lista do que ele mesmo salvou (arquivo,
+     tipo, data, jogo, quem aparece, duração e uma miniatura feita na hora de salvar) e
+     mostra numa janela própria: abas Clipes e Prints, os momentos do **Salvar todos**
+     juntos, filtros de data, jogo e pessoa, player, abrir na pasta e apagar. Dá para
+     importar o que já está nas pastas pelo nome dos arquivos e das pastas.
+  2. **A galeria dos outros:** uma opção para mostrar a sua galeria à sala. Quem abre a
+     galeria de alguém online recebe a lista e as miniaturas pelo servidor da sala; o
+     arquivo só sai do PC da pessoa quando alguém abre ele, sobe uma vez para um cache
+     temporário do servidor (apagado depois de um tempo) e toca com avanço e volta, no
+     app e no navegador. Botão **Baixar** para guardar no seu PC.
+  3. **Depois:** mandar um clipe da galeria no chat, salvar o de outra pessoa na sua
+     galeria e começar a tocar antes de terminar de subir.
+
 ## Talvez depois
 
 - Som no clique, além do ping.
