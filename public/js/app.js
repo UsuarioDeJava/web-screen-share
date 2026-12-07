@@ -1790,7 +1790,7 @@
       btnClose.addEventListener('click', () => setSelfPreview(false));
       tools.append(btnClose);
       base.media.append(tools);
-      const replayTag = el('span', 'tag tag-replay', 'Replay');
+      const replayTag = el('span', 'tag-replay', 'Replay');
       replayTag.hidden = !clipRecorders.has('own:web');
       base.bar.querySelector('.tile-who').append(replayTag);
       selfTile = { ...base, viewers, overlayTag, btnClose, replayTag };
@@ -3247,7 +3247,7 @@
     btnClip.addEventListener('click', () => saveClip(s));
     if (btnReplay) btnReplay.addEventListener('click', () => toggleStreamReplay(s));
     // Gravando replay: na barra de baixo, fora do vídeo.
-    const replayTag = el('span', 'tag tag-replay', 'Replay');
+    const replayTag = el('span', 'tag-replay', 'Replay');
     replayTag.hidden = true;
     base.bar.querySelector('.tile-who').append(replayTag);
     actions.append(btnReact, btnShot, btnClip);
