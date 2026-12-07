@@ -15,7 +15,7 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 - **Controle remoto:** mandar ou não Win, Alt+Tab e outros atalhos do sistema, quantas pessoas usam gamepad ao mesmo tempo na sua transmissão, e o modo e a sensibilidade padrão do mouse.
 - **Aparência:** tamanho da interface e, no chat, tamanho do texto, imagens só ao clicar e GIFs animando só com o mouse em cima.
 - **Transmitir:** as opções de captura do botão Transmissão também ficam nas Configurações.
-- **Clipes e prints:** prints em PNG ou JPG e o aviso do Windows ao salvar um clipe.
+- **Clipes e prints:** prints em PNG ou JPG, o aviso do Windows ao salvar um clipe e, no **Salvar todos**, uma pasta com o nome do jogo e a hora quando todo mundo está no mesmo jogo.
 - **Aplicativo:** abrir com o Windows, começar minimizado na bandeja e entrar na sala sozinho.
 - **Perfil › Atividade:** a lista dos programas reconhecidos como jogo, para corrigir ou esquecer.
 

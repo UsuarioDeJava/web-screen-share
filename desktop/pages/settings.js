@@ -850,13 +850,13 @@ const PREF_FIELDS = [
   ['pref-auto-watch', 'autoWatch', 'check', 'watch-prefs-status'], ['pref-start-muted', 'startMuted', 'check', 'watch-prefs-status'], ['pref-watch-quality', 'watchQuality', 'text', 'watch-prefs-status'],
   ['pref-system-keys', 'systemKeys', 'check', 'control-prefs-status'], ['pref-gamepad-limit', 'gamepadLimit', 'number', 'control-prefs-status'],
   ['pref-chat-text', 'chatText', 'text', 'chat-prefs-status'], ['pref-chat-images', 'chatImages', 'text', 'chat-prefs-status'], ['pref-chat-gifs', 'chatGifs', 'text', 'chat-prefs-status'],
-  ['pref-print-format', 'printFormat', 'text', 'capture-prefs-status'], ['pref-save-notify', 'saveNotify', 'check', 'capture-prefs-status'],
+  ['pref-print-format', 'printFormat', 'text', 'capture-prefs-status'], ['pref-save-notify', 'saveNotify', 'check', 'capture-prefs-status'], ['pref-clip-game-folder', 'clipGameFolder', 'check', 'dir-status'],
 ];
 function renderPrefs() {
   const prefs = roomState.prefs;
   for (const id of ['pref-auto-watch', 'pref-system-keys', 'pref-gamepad-limit', 'pref-chat-text', 'pref-print-format']) $(id).closest('.card').hidden = !prefs;
   for (const node of [$('voice-filters'), $('pref-camera'), document.querySelector('label[for="pref-camera"]')]) node.hidden = !prefs;
-  if (!api.web) $('save-notify-field').hidden = !prefs;
+  if (!api.web) $('save-notify-field').hidden = $('clip-game-folder-field').hidden = !prefs || !('clipGameFolder' in prefs);
   $('audio-output-field').hidden = !prefs || !Array.isArray(roomState.outputs);
   $('board-field').hidden = !prefs || !roomState.soundboard;
   if (!prefs) return;

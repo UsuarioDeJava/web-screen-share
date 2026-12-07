@@ -4839,11 +4839,12 @@
   const clipFileName = (name) => `${String(name || 'Clipe').replace(/[\\/:*?"<>|]+/g, '_')} clipe ${fileStamp(new Date())}.mp4`;
   // No app: a pasta das Configurações › Clipes (sem pasta, pergunta onde salvar). No navegador,
   // o download dele.
-  async function storeCaptures(kind, files) {
+  // folder: no app, uma pasta nova dentro da escolhida para juntar os arquivos (o jogo e a hora).
+  async function storeCaptures(kind, files, folder = null) {
     const desktopApi = window.wssDesktop;
     if (desktopApi?.saveCaptures) {
       const packed = await Promise.all(files.map(async (f) => ({ name: f.name, data: await f.blob.arrayBuffer() })));
-      return desktopApi.saveCaptures({ kind, files: packed, notify: userPrefs.saveNotify });
+      return desktopApi.saveCaptures({ kind, files: packed, notify: userPrefs.saveNotify, ...(folder ? { folder } : {}) });
     }
     for (const f of files) {
       const url = URL.createObjectURL(f.blob);
@@ -4864,7 +4865,24 @@
     target.fx.append(flash);
   }
   // ids: as gravações a salvar. Avisa numa frase (e o app, com a janela atrás, no Windows).
-  async function saveClips(ids, { quiet = false } = {}) {
+  // O jogo de quem aparece no clipe: o "Jogando X" da pessoa (a transmissão do OBS ou do app é
+  // da dona); a própria tela, o jogo que este app vê.
+  function clipGame(id) {
+    if (id.startsWith('own:')) return (localGame && localGame.kind === 'game' && localGame.live ? localGame.name : '') || gameInFront?.name || users.get(me?.id)?.playing || '';
+    const u = users.get(id);
+    const person = u?.kind === 'obs' ? users.get(u.ownerId) : u;
+    return person?.playing || '';
+  }
+  // "Salvar todos" com todo mundo no mesmo jogo: Fortnite_07-12-26_10-42.
+  function gameFolder(games) {
+    const game = games[0]?.trim();
+    if (!game || games.some((g) => g.trim().toLowerCase() !== game.toLowerCase())) return null;
+    const pad = (n) => String(n).padStart(2, '0');
+    const d = new Date();
+    const name = game.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 80);
+    return name ? `${name}_${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${String(d.getFullYear()).slice(-2)}_${pad(d.getHours())}-${pad(d.getMinutes())}` : null;
+  }
+  async function saveClips(ids, { quiet = false, group = false } = {}) {
     const files = [];
     for (const id of ids) {
       const rec = clipRecorders.get(id);
@@ -4874,18 +4892,20 @@
         continue;
       }
       const target = replayTargets().get(id);
-      files.push({ name: clipFileName(target?.name), blob: result.blob, seconds: result.seconds, target: target?.s });
+      files.push({ name: clipFileName(target?.name), blob: result.blob, seconds: result.seconds, target: target?.s, game: clipGame(id) });
     }
     if (!files.length) {
       if (!quiet) showToast('Ainda não há o bastante para um clipe. Tente daqui a pouco.');
       return;
     }
+    const folder = group && userPrefs.clipGameFolder && window.wssDesktop?.saveCaptures ? gameFolder(files.map((f) => f.game)) : null;
     let result;
-    try { result = await storeCaptures('clip', files); }
+    try { result = await storeCaptures('clip', files, folder); }
     catch { showToast('Não foi possível salvar o clipe; escolha outra pasta em Configurações › Clipes e prints.'); return; }
     if (!result || result.canceled || !result.saved?.length) return;
     for (const f of files) flashTile(f.target);
-    showToast(files.length === 1 ? `Clipe de ${files[0].seconds} s salvo.` : `${files.length} clipes salvos.`);
+    const where = folder ? ` em ${folder}` : '';
+    showToast(files.length === 1 ? `Clipe de ${files[0].seconds} s salvo${where}.` : `${files.length} clipes salvos${where}.`);
   }
   function saveClip(s) {
     if (!replaySupported) return;
@@ -4909,7 +4929,7 @@
     if (!replaySupported) return;
     syncClips();
     if (!clipRecorders.size) { showToast('Ligue o replay de uma transmissão para salvar clipes.'); return; }
-    saveClips([...clipRecorders.keys()]);
+    saveClips([...clipRecorders.keys()], { group: true });
   }
 
   function togglePip(s) {
@@ -5420,7 +5440,7 @@
     autoWatch: true, startMuted: true, watchQuality: DEFAULT_QUALITY, // Assistir
     systemKeys: true, gamepadLimit: 4, // Controle remoto
     chatText: 'normal', chatImages: 'show', chatGifs: 'always', // Aparência › Chat
-    printFormat: 'png', saveNotify: true, // Clipes e prints
+    printFormat: 'png', saveNotify: true, clipGameFolder: false, // Clipes e prints
   };
   const PREF_CHOICES = { camera: ['480p', '720p', '1080p'], watchQuality: Object.keys(PRESETS), chatText: ['small', 'normal', 'large'],
     chatImages: ['show', 'click'], chatGifs: ['always', 'hover'], printFormat: ['png', 'jpg'] };

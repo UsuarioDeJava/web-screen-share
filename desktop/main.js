@@ -2412,7 +2412,8 @@ async function isFolder(dir) {
   try { return Boolean(dir) && (await fs.promises.stat(dir)).isDirectory(); } catch { return false; }
 }
 let lastCaptureDir = null;
-async function saveCaptures(kind, files, notify = true) {
+// folder: uma pasta nova dentro da escolhida, para juntar os clipes (o jogo e a hora).
+async function saveCaptures(kind, files, notify = true, folder = null) {
   const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
   let dir = captureDir(kind);
   if (dir && !(await isFolder(dir))) {
@@ -2420,6 +2421,15 @@ async function saveCaptures(kind, files, notify = true) {
     dir = null;
   }
   const targets = [];
+  if (folder && !dir) {
+    const result = await dialog.showOpenDialog(parent, { title: 'Pasta para salvar os clipes', defaultPath: lastCaptureDir || app.getPath(CAPTURE_KINDS[kind].where), properties: ['openDirectory', 'createDirectory'] });
+    if (result.canceled || !result.filePaths?.[0]) return { canceled: true };
+    dir = result.filePaths[0];
+  }
+  if (dir && folder) {
+    dir = path.join(dir, folder);
+    await fs.promises.mkdir(dir, { recursive: true });
+  }
   if (dir) {
     for (const f of files) targets.push(await freePath(dir, f.name));
   } else if (files.length === 1) {
@@ -2456,7 +2466,9 @@ ipcMain.handle('desktop:save-captures', async (event, value) => {
     if (!data || !data.length || data.length > 1024 * 1024 * 1024) throw new Error('Arquivo inválido.');
     return { name: captureName(kind, f.name), data };
   });
-  try { return await saveCaptures(kind, clean, value.notify !== false); }
+  // A pasta nova: um nome só, sem caminho nem caracteres que o Windows não aceita.
+  const folder = typeof value.folder === 'string' ? value.folder.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 120) : '';
+  try { return await saveCaptures(kind, clean, value.notify !== false, kind === 'clip' && folder && !/^\.+$/.test(folder) ? folder : null); }
   catch (err) {
     log('system', `Não foi possível salvar ${kind === 'clip' ? 'o clipe' : 'o print'}: ${err.message}`, 'error');
     throw new Error('Não foi possível salvar.');

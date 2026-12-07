@@ -261,6 +261,7 @@ const ROOM_PREFS = {
   chatGifs: (v) => ['always', 'hover'].includes(v),
   printFormat: (v) => ['png', 'jpg'].includes(v),
   saveNotify: (v) => typeof v === 'boolean',
+  clipGameFolder: (v) => typeof v === 'boolean',
 };
 const ROOM_SOUNDS = ['join', 'leave', 'live', 'message', 'mention', 'ping', 'voiceJoin', 'voiceLeave', 'mute', 'unmute'];
 
