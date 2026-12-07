@@ -12,8 +12,8 @@ function fakeMediamtx() {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     calls.push(`${req.method} ${url.pathname}${url.search}`);
-    if (url.pathname.startsWith('/v3/config/paths/add/')) { const name = url.pathname.split('/').pop(); if (configs.has(name)) { res.statusCode = 400; return res.end(); } configs.add(name); return res.end('{}'); }
-    if (url.pathname.startsWith('/v3/config/paths/delete/')) { configs.delete(url.pathname.split('/').pop()); return res.end('{}'); }
+    if (url.pathname.startsWith('/v3/config/paths/add/')) { const name = decodeURIComponent(url.pathname.split('/').pop()); if (configs.has(name)) { res.statusCode = 400; return res.end(); } configs.add(name); return res.end('{}'); }
+    if (url.pathname.startsWith('/v3/config/paths/delete/')) { configs.delete(decodeURIComponent(url.pathname.split('/').pop())); return res.end('{}'); }
     if (url.pathname === '/v3/config/paths/list') return res.end(JSON.stringify({ items: [...configs].map((name) => ({ name })) }));
     if (url.pathname === '/list') return res.end(JSON.stringify(segments));
     if (url.pathname === '/get') { res.setHeader('Content-Type', 'video/mp4'); return res.end(Buffer.from('MP4!')); }
@@ -39,14 +39,14 @@ test('replay pelo servidor: grava só o que alguém quer e para quando ninguém 
   replay.attach(a, allow); replay.attach(b, allow);
   let r = await a.ask('replay:want', { streams: ['obs:pub_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'obs:desconhecida'] });
   assert.deepEqual(r.recording, ['obs:pub_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa']);
-  assert.ok(m.configs.has('pub_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'));
+  assert.ok(m.configs.has('~^pub_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$'));
   r = await b.ask('replay:want', { streams: ['obs:pub_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'] });
   assert.equal(m.calls.filter((c) => c.startsWith('POST')).length, 1, 'o segundo não liga de novo');
   await a.ask('replay:want', { streams: [] });
-  assert.ok(m.configs.has('pub_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'), 'a B ainda quer');
+  assert.ok(m.configs.has('~^pub_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$'), 'a B ainda quer');
   replay.forget('b');
   await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.ok(!m.configs.has('pub_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'), 'ninguém quer: para de gravar');
+  assert.ok(!m.configs.has('~^pub_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$'), 'ninguém quer: para de gravar');
   m.close();
 });
 
@@ -95,5 +95,14 @@ test('replay pelo servidor: pouco gravado ainda avisa', async () => {
   m.setSegments([{ start: new Date(Date.now() - 1000).toISOString(), duration: 1 }]);
   const r = await a.ask('replay:clip', { stream: 'obs:y', seconds: 30 });
   assert.match(r.error, /Ainda não há o bastante/);
+  m.close();
+});
+
+test('replay pelo servidor: ao iniciar, apaga só as gravações que sobraram', async () => {
+  const m = await fakeMediamtx();
+  for (const name of ['all_others', '~^pub_dddddddddddddddddddddddddddddddd$', 'pub_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'camera_sala', '~^outro$']) m.configs.add(name);
+  const replay = createReplay({ apiUrl: m.base, playbackUrl: m.base, streamPath: () => null });
+  await replay.reset();
+  assert.deepEqual([...m.configs].sort(), ['all_others', 'camera_sala', '~^outro$']);
   m.close();
 });

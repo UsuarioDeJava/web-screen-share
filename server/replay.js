@@ -24,6 +24,12 @@ function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () =>
     body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(5000),
   });
 
+  // A gravação vai numa configuração por expressão (~^caminho$): o MediaMTX fecha sozinho um
+  // caminho desses quando a transmissão acaba. Com o nome exato, o caminho ficava aberto e vazio
+  // depois de apagar a configuração.
+  const conf = (path) => encodeURIComponent(`~^${path}$`);
+  const confPath = (name) => { const m = /^~\^(.+)\$$/.exec(name); return m && PATH.test(m[1]) ? m[1] : null; };
+
   // Liga a gravação dos caminhos que alguém quer e desliga a dos outros (uma vez por vez, em
   // ordem). Ligar e desligar não derruba quem está transmitindo.
   function reconcile() {
@@ -32,15 +38,15 @@ function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () =>
       for (const path of desired) {
         if (recording.has(path)) continue;
         try {
-          let res = await call(`/v3/config/paths/add/${path}`, 'POST', { record: true });
-          if (res.status === 400) res = await call(`/v3/config/paths/patch/${path}`, 'PATCH', { record: true });
+          let res = await call(`/v3/config/paths/add/${conf(path)}`, 'POST', { record: true });
+          if (res.status === 400) res = await call(`/v3/config/paths/patch/${conf(path)}`, 'PATCH', { record: true });
           if (res.ok) { recording.add(path); log(`Replay: gravando ${path}`); }
           else log(`Replay: não foi possível gravar ${path} (${res.status})`, 'warn');
         } catch (err) { log(`Replay: não foi possível gravar ${path}: ${err.message}`, 'warn'); }
       }
       for (const path of [...recording]) {
         if (desired.has(path)) continue;
-        try { await call(`/v3/config/paths/delete/${path}`, 'DELETE'); } catch {}
+        try { await call(`/v3/config/paths/delete/${conf(path)}`, 'DELETE'); } catch {}
         recording.delete(path);
         log(`Replay: parou de gravar ${path}`);
       }
@@ -54,7 +60,9 @@ function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () =>
     try {
       const res = await call('/v3/config/paths/list?itemsPerPage=1000', 'GET');
       const items = res.ok ? (await res.json()).items || [] : [];
-      for (const item of items) if (PATH.test(item.name)) await call(`/v3/config/paths/delete/${item.name}`, 'DELETE').catch(() => {});
+      for (const item of items) {
+        if (PATH.test(item.name) || confPath(item.name)) await call(`/v3/config/paths/delete/${encodeURIComponent(item.name)}`, 'DELETE').catch(() => {});
+      }
     } catch {}
   }
 
