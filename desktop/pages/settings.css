@@ -304,5 +304,11 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
 @media (max-width: 760px) { .field-grid { grid-template-columns: 1fr; } }
 .voice-mode-title { margin-top: 18px !important; }
+/* Voz: os filtros e a mesa de sons com respiro do campo de cima. */
+#voice-filters, #board-field, #sound-details, #login-options + .switch { margin-top: 16px; }
+#voice-filters .look-title, #sound-details .look-title { margin-top: 16px; }
+#voice-filters .look-title:first-child { margin-top: 0; }
+/* Pastas: a opção da pasta do jogo embaixo da linha dos clipes. */
+#clip-game-folder-field { padding: 12px 0; border-bottom: 1px solid var(--border); }
 #mouse-sens { width: 100%; height: auto; padding: 0; border: 0; background: none; accent-color: var(--accent); }
 #mouse-sens-value { margin-left: 6px; color: var(--text); font-variant-numeric: tabular-nums; }
