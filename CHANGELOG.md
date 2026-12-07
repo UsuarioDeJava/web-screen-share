@@ -9,6 +9,7 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 
 - Corrige clipes do replay com a tela cinza e o som travado na captura de jogo, depois que o jogo muda de tamanho.
 - Depois que o jogo muda de tamanho, quem assiste continua ouvindo o som da transmissão.
+- Imagens no chat não deixam mais o chat rolar para o lado, e imagens sem fundo aparecem sem fundo.
 
 ## 4.8.0 — 2026-12-07
 

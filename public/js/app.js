@@ -6032,13 +6032,14 @@
     img.alt = '';
     img.loading = 'lazy';
     img.decoding = 'async';
+    img.addEventListener('load', () => button.classList.add('is-loaded'), { once: true });
     button.append(img);
     const gif = /\.gif(?:$|\?)/i.test(image.url);
     // GIF só ao passar o mouse: parado, o primeiro quadro num canvas; em cima, o GIF.
     const still = () => {
       const canvas = el('canvas', 'chat-image-still');
       const first = new Image();
-      first.onload = () => { canvas.width = first.naturalWidth; canvas.height = first.naturalHeight; canvas.getContext('2d').drawImage(first, 0, 0); };
+      first.onload = () => { canvas.width = first.naturalWidth; canvas.height = first.naturalHeight; canvas.getContext('2d').drawImage(first, 0, 0); button.classList.add('is-loaded'); };
       first.src = image.url;
       button.append(canvas);
       img.hidden = true;
