@@ -4680,6 +4680,18 @@
     // A sua tela pelo repasse: abre (ou fecha) a saída só de gravação.
     const relayOwn = replay.on && replay.own && replaySupported && window.wssDesktop?.obsDirect ? ownRelayStreams() : [];
     for (const id of [...ownFeeds.keys()]) if (!relayOwn.some((s) => s.id === id)) stopOwnFeed(id);
+    // A saída do repasse sem imagem (8 s gravando e nenhum pedaço de vídeo): refaz a saída, que
+    // pede um quadro-chave novo à origem.
+    for (const s of relayOwn) {
+      const rec = clipRecorders.get(`own:${s.id}`);
+      const st = rec?.stats();
+      if (st && st.since >= 8 && st.fragments === 0) {
+        appLog(`Replay de ${s.name}: a sua tela não chegou ao gravador; conectando de novo (${JSON.stringify(st)}).`, 'warn');
+        rec.stop();
+        clipRecorders.delete(`own:${s.id}`);
+        stopOwnFeed(s.id);
+      }
+    }
     for (const s of relayOwn) if (!ownFeeds.has(s.id)) startOwnFeed(s);
     const want = replayTargets();
     // Mesma transmissão, mesmas faixas e o gravador de pé: continua. Senão, começa outro.
