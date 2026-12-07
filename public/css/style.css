@@ -1339,7 +1339,9 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 }
 @container (max-width: 290px) {
   .tile-bar { padding: 0 4px 0 8px; }
-  .volume, .tile-bar .tag-obs, .tile-uptime, .shot-btn, .clip-btn { display: none; }
+  .volume, .tile-bar .tag-obs, .tile-uptime, .shot-btn { display: none; }
+  /* Gravando replay: só a bolinha, para o botão de clipe caber. */
+  .tag-replay { justify-content: center; width: 18px; height: 18px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; }
   .tile-stats { padding: 6px 8px; font-size: 10px; }
   .react-choice { width: 30px; height: 30px; font-size: 17px; }
 }
@@ -2672,3 +2674,18 @@ button.room-head:focus-visible { outline: 2px solid rgb(var(--accent-rgb) / 0.7)
 .tag-replay::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--live); animation: replay-pulse 1.6s ease-in-out infinite; }
 .tag-replay[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .replay-btn.is-recording .replay-dot, .tag-replay::before { animation: none; } }
+
+/* Topo apertado (fitTopbar no app.js): em vez de um passar por cima do outro, os botões da
+   direita ficam só com o ícone, como no celular; faltando ainda, o Replay vira a bolinha e o
+   "ao vivo" sai (a contagem continua na lista de salas). */
+.topbar.is-tight .btn-label { display: none; }
+.topbar.is-tight .topbar-actions { gap: 6px; }
+.topbar.is-tight .topbar-actions .btn { width: 40px; padding: 0; }
+.topbar.is-tight .sharing-btn .sharing-count { position: absolute; top: -7px; right: -7px; min-width: 19px; height: 19px; border: 2px solid var(--bg); font-size: 11px; }
+.topbar.is-tighter .live-count, .topbar.is-tighter .replay-label { display: none; }
+.topbar.is-tighter .replay-btn { width: 32px; height: 32px; padding: 0; justify-content: center; }
+/* Quadro estreito: a qualidade encolhe para os botões de cima caberem numa linha. */
+@container (max-width: 440px) { .tile-tools select { max-width: 78px; } }
+/* Miniatura: as estatísticas e a janelinha saem para os botões de cima caberem numa linha
+   (fixando o quadro, ele cresce e elas voltam), como já é no toque. */
+@container (max-width: 300px) { .tile-tools .stats-btn, .tile-tools .pip-btn { display: none; } }

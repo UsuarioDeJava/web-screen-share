@@ -5,6 +5,15 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.5.0 — 2026-12-07
+
+- **Replay:** tudo começa desligado. O botão **Replay**, no topo das transmissões, liga a gravação e a da sua própria tela, mesmo com a prévia fechada.
+- Cada transmissão liga no botão de gravação em cima do vídeo. Fica lembrado e volta a gravar sozinho se a transmissão cair e voltar. Gravando, a barra de baixo do quadro mostra **Replay**.
+- **Salvar todos os clipes** de uma vez, pelo Replay ou por um atalho global; outro atalho salva só a sua tela. Os dois começam sem tecla em **Configurações › Atalhos**.
+- **Configurações › Clipes:** duração de 15 s a 5 min, qualidade e as pastas dos clipes e dos prints. Sem pasta, o app pergunta onde salvar.
+- Com o app na bandeja, as transmissões que estão gravando replay continuam chegando.
+- No topo, quando os botões não cabem, eles ficam só com o ícone em vez de um passar por cima do outro.
+
 ## 4.4.0 — 2026-12-06
 
 - **Clipes:** o botão de filme na transmissão, ou a tecla **R**, salva na hora um MP4 com os últimos 30 segundos do que você está assistindo. Desliga em **Configurações › Aplicativo › Clipes**.

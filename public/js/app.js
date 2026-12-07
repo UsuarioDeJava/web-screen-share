@@ -4780,6 +4780,27 @@
   $('replay-save-all').addEventListener('click', () => { closeReplayPop(); saveAllClips(); });
   renderReplay();
 
+  // ---------- topo sem nada por cima de nada ----------
+  // Quando os botões não cabem, ficam só com o ícone (is-tight); faltando ainda, o Replay vira
+  // a bolinha e o "ao vivo" sai (is-tighter). Mede de novo quando a janela muda de tamanho ou
+  // algo aparece ou some no topo.
+  const topbarTitle = topbarEl.querySelector('.topbar-title');
+  const topbarActions = topbarEl.querySelector('.topbar-actions');
+  const topbarOverflows = () => topbarTitle.scrollWidth > topbarTitle.clientWidth + 1 || topbarActions.scrollWidth > topbarActions.clientWidth + 1;
+  function fitTopbar() {
+    if (!topbarEl.offsetWidth) return;
+    topbarEl.classList.remove('is-tight', 'is-tighter');
+    if (topbarOverflows()) topbarEl.classList.add('is-tight');
+    if (topbarOverflows()) topbarEl.classList.add('is-tighter');
+    // Só a bolinha: o nome vai para o balão.
+    if (topbarEl.classList.contains('is-tighter')) replayBtn.dataset.tip = 'Replay'; else delete replayBtn.dataset.tip;
+  }
+  let fitQueued = false;
+  const queueFit = () => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitTopbar(); }); };
+  new ResizeObserver(queueFit).observe(topbarEl);
+  new MutationObserver(queueFit).observe(topbarEl, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+  document.fonts?.ready.then(queueFit);
+
   // ---------- salvar ----------
   const clipFileName = (name) => `${String(name || 'Clipe').replace(/[\\/:*?"<>|]+/g, '_')} clipe ${fileStamp(new Date())}.mp4`;
   // No app: a pasta das Configurações › Clipes (sem pasta, pergunta onde salvar). No navegador,
