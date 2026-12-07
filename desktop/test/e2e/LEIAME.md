@@ -56,7 +56,9 @@ testes de unidade: `node --test desktop/test/*.test.js`, da raiz.
   chegando no worker, prévia direto da tela (o servidor só com quem assiste), × e
   Assistir, volta pra captura do navegador, sem codificador, captura antiga no Experimental.
 - `game-capture-test.js`: jogo pelo seletor, etiqueta Jogo, som do jogo, quem entra depois, o
-  gancho que não pega, o jogo que muda de tamanho, "É jogo"/"Não é jogo".
+  gancho que não pega, o jogo que muda de tamanho (o worker novo recomeça o relógio dele, como
+  o de verdade: com o MediaMTX gravando, o vídeo não volta no tempo e o som continua), "É
+  jogo"/"Não é jogo".
 - `watch-log-test.js`: log salvo no disco, decodificador no log, sessão derrubada à força.
 - `window-audio-test.js`: "Só o som deste programa".
 - `self-preview-test.js`: × e Assistir na prévia da captura do navegador.
@@ -140,7 +142,8 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   daquela sala.
 - `chat-image-test.js`: imagens no chat. Escolher pelo botão, colar e arrastar; a imagem vai
   junto da próxima mensagem, com ou sem texto; a Bia vê a miniatura no tamanho certo e abre
-  ela inteira; imagem grande demais diminui antes de enviar; arquivo que não é imagem dá erro.
+  ela inteira, que cabe no chat sem rolagem para o lado, mesmo estreito, e sem fundo depois de
+  carregar; imagem grande demais diminui antes de enviar; arquivo que não é imagem dá erro.
 - `presence-test.js`: "Jogando X" na lista. O app avisa o jogo na frente (de mentira: a
   detecção é do Windows) e a Bia vê embaixo do nick; saiu do jogo, some; Configurações ›
   Perfil › Atividade desliga e liga de novo.

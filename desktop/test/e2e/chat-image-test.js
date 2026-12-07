@@ -81,6 +81,20 @@ const lastImage = (page) => page.evaluate(() => {
   await bia.waitForFunction(() => [...document.querySelectorAll('#chat-list .chat-msg')].at(-1)?.querySelector('.chat-text')?.textContent === 'grandona', null, { timeout: 20000 }).catch(() => {});
   const big = await bia.evaluate(() => { const img = [...document.querySelectorAll('#chat-list .chat-msg')].at(-1)?.querySelector('.chat-image img'); return img ? new Promise((r) => { const done = () => r({ w: img.naturalWidth, h: img.naturalHeight, src: img.getAttribute('src') }); if (img.complete) done(); else img.onload = done; }) : null; });
   check(big && big.w === 2560 && /\.webp$/.test(big.src), `imagem grande: diminuída para 2560 px em WebP (${JSON.stringify(big)})`);
+  // A imagem cabe no chat, sem rolagem para o lado, mesmo com o chat estreito; carregada, sem fundo
+  // (uma imagem sem fundo aparece sem fundo).
+  const fit = async () => bia.evaluate(() => {
+    const list = document.getElementById('chat-list');
+    const box = [...list.querySelectorAll('.chat-image')].at(-1);
+    return { over: list.scrollWidth - list.clientWidth, bg: getComputedStyle(box).backgroundColor, right: Math.round(box.getBoundingClientRect().right - list.getBoundingClientRect().right) };
+  });
+  let room = await fit();
+  check(room.over === 0 && room.bg === 'rgba(0, 0, 0, 0)', `cabe no chat e sem fundo depois de carregar (${JSON.stringify(room)})`);
+  await bia.evaluate(() => { document.getElementById('chat').style.width = '280px'; });
+  await sleep(200);
+  room = await fit();
+  check(room.over === 0 && room.right <= 0, `com o chat estreito, ainda sem rolagem para o lado (${JSON.stringify(room)})`);
+  await bia.evaluate(() => { document.getElementById('chat').style.width = ''; });
 
   // Não é imagem.
   await ana.setInputFiles('#chat-image-file', { name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('oi') });

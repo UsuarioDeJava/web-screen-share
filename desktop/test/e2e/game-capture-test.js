@@ -210,9 +210,21 @@ async function measure(page, selector) {
     const v = t && t.querySelector('video');
     return v && v.readyState >= 2 && v.currentTime > 0.5;
   }, null, { timeout: 25000 }).catch(() => {});
+  // Com o replay gravando no servidor: o worker novo recomeça o relógio dele, e o vídeo não pode
+  // voltar no tempo (a gravação descartava o vídeo como atrasado e o clipe saía cinza).
+  const mtxLog = path.join(process.env.WSS_E2E_OUT || '/tmp/wss-e2e', 'mtx.log');
+  const logFrom = fs.existsSync(mtxLog) ? fs.statSync(mtxLog).size : 0;
+  const auth = { Authorization: 'Basic ' + Buffer.from('web-screen-share:testpass').toString('base64') };
+  const pub = ((await (await fetch('http://127.0.0.1:9997/v3/paths/list', { headers: auth })).json()).items || []).find((p) => p.name.startsWith('pub_') && p.ready)?.name;
+  const recConf = pub && encodeURIComponent(`~^${pub}$`);
+  if (recConf) await fetch(`http://127.0.0.1:9997/v3/config/paths/add/${recConf}`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: '{"record":true}' });
   await bruno.waitForTimeout(4000); // passa por um recomeço
   const after = await measure(bruno, 'video');
   check(after && after.advanced > 0.7 && await win.evaluate(() => document.getElementById('btn-share').textContent.includes('Parar')), `o jogo mudou de tamanho: o app liga de novo e a imagem continua ${JSON.stringify(after)}`);
+  check(after && after.rms > 0.05 && Math.abs(after.peakHz - 440) < 15, `e quem assiste continua ouvindo o som (${after && after.peakHz} Hz)`);
+  const tooLate = fs.readFileSync(mtxLog).subarray(logFrom).toString().split('\n').filter((l) => /too late|resetting/.test(l));
+  check(Boolean(recConf) && tooLate.length === 0, `gravando, o recomeço não atrasa o vídeo no servidor (${pub}: ${tooLate.length} avisos ${tooLate[0] || ''})`);
+  if (recConf) await fetch(`http://127.0.0.1:9997/v3/config/paths/delete/${recConf}`, { method: 'DELETE', headers: auth });
   await win.click('#btn-share');
   await app.close();
 
