@@ -812,6 +812,7 @@
       if(obsIdentitySupported && desktop?.obsLocal) configureLocalObs().catch(e=>showToast('Entrada OBS local indisponível: '+e.message));
       renewCamera();
       presenceSent = ''; syncPresence(true);
+      setTimeout(sendGamepadLimit, 500);
       loadRoomChat(res.chat || []);
       window.WssMobileHost?.room(true); // WSS Mobile: a porta do celular abre com o app na sala
       renderCamera();
@@ -856,7 +857,7 @@
       return saved;
     }
     if (pinnedKey === key) pinnedKey = null;
-    const prefs = { watching, muted: true, volume: 1, quality: DEFAULT_QUALITY, endedAt: null };
+    const prefs = { watching, muted: userPrefs.startMuted, volume: 1, quality: userPrefs.watchQuality, endedAt: null };
     streamPrefs.set(key, prefs);
     return prefs;
   }
@@ -3143,7 +3144,7 @@
     // Toda transmissão nova começa tocando sem som (inclusive a sua do OBS, cujo som
     // voltaria pro OBS pelo áudio do PC); uma que voltou fica como você deixou. A sua do
     // OBS nem abre sozinha: assistir a própria transmissão só gasta internet.
-    const prefs = prefsFor(key, !isMine);
+    const prefs = prefsFor(key, !isMine && userPrefs.autoWatch);
     // No app, a sua transmissão pelo repasse é a prévia local (do próprio PC): começa sozinha,
     // a não ser que você tenha escondido as prévias.
     // Monitor virtual: ninguém vê essa tela no PC, então a prévia fica sempre ligada (vem do
@@ -4605,11 +4606,12 @@
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     canvas.getContext('2d').drawImage(video, 0, 0);
-    const name = `${s.name.replace(/[\\/:*?"<>|]+/g, '_')} ${fileStamp(new Date())}.png`;
+    const jpg = userPrefs.printFormat === 'jpg';
+    const name = `${s.name.replace(/[\\/:*?"<>|]+/g, '_')} ${fileStamp(new Date())}.${jpg ? 'jpg' : 'png'}`;
     canvas.toBlob((blob) => {
       if (!blob) return;
-      storeCaptures('print', [{ name, blob }]).catch(() => showToast('Não foi possível salvar o print; escolha outra pasta em Configurações › Clipes.'));
-    }, 'image/png');
+      storeCaptures('print', [{ name, blob }]).catch(() => showToast('Não foi possível salvar o print; escolha outra pasta em Configurações › Clipes e prints.'));
+    }, jpg ? 'image/jpeg' : 'image/png', 0.92);
     const flash = el('span', 'fx-flash');
     flash.addEventListener('animationend', () => flash.remove());
     s.fx.append(flash);
@@ -4841,7 +4843,7 @@
     const desktopApi = window.wssDesktop;
     if (desktopApi?.saveCaptures) {
       const packed = await Promise.all(files.map(async (f) => ({ name: f.name, data: await f.blob.arrayBuffer() })));
-      return desktopApi.saveCaptures({ kind, files: packed });
+      return desktopApi.saveCaptures({ kind, files: packed, notify: userPrefs.saveNotify });
     }
     for (const f of files) {
       const url = URL.createObjectURL(f.blob);
@@ -4880,7 +4882,7 @@
     }
     let result;
     try { result = await storeCaptures('clip', files); }
-    catch { showToast('Não foi possível salvar o clipe; escolha outra pasta em Configurações › Clipes.'); return; }
+    catch { showToast('Não foi possível salvar o clipe; escolha outra pasta em Configurações › Clipes e prints.'); return; }
     if (!result || result.canceled || !result.saved?.length) return;
     for (const f of files) flashTile(f.target);
     showToast(files.length === 1 ? `Clipe de ${files[0].seconds} s salvo.` : `${files.length} clipes salvos.`);
@@ -5374,7 +5376,8 @@
     const mention = mentionsMe(msg);
     if (mention) sounds.play('mention');
     else if (!visible && mine) sounds.play('message');
-    if (desktop && (mine || mention) && (!visible || !document.hasFocus())) desktop.attention();
+    if (desktop && notifyPrefs.flash && (mine || mention) && (!visible || !document.hasFocus())) desktop.attention();
+    if (!mention && mine) notify('messages', { title: msg.name, body: String(msg.text || (msg.image ? 'Imagem' : '')).slice(0, 200), kind: 'mention', room });
     if (mention) notify('mentions', { title: `${msg.name} marcou você${mine ? '' : ` em ${roomList.find((r) => r.id === room)?.name || 'outra sala'}`}`,
       body: String(msg.text || '').slice(0, 200), kind: 'mention', room });
   });
@@ -5405,10 +5408,84 @@
   // ---------- notificações do Windows (app em segundo plano) ----------
   // Quais avisar ficam neste app (wss-notify); cada pessoa avisa de novo que está ao vivo só
   // depois de 2 minutos.
-  const NOTIFY_DEFAULTS = { mentions: true, live: true };
+  const NOTIFY_DEFAULTS = { mentions: true, live: true, messages: false, flash: true };
   let notifyPrefs = { ...NOTIFY_DEFAULTS };
   try { notifyPrefs = { ...NOTIFY_DEFAULTS, ...JSON.parse(localStorage.getItem('wss-notify') || '{}') }; } catch {}
   const liveNotified = new Map();
+
+  // ---------- Configurações: o resto das escolhas (wss-prefs, neste navegador ou app) ----------
+  // Os padrões repetem o comportamento de antes de cada opção existir.
+  const PREF_DEFAULTS = {
+    echo: true, noise: true, agc: true, output: '', board: 1, camera: '720p', // Voz e vídeo
+    autoWatch: true, startMuted: true, watchQuality: DEFAULT_QUALITY, // Assistir
+    systemKeys: true, gamepadLimit: 4, // Controle remoto
+    chatText: 'normal', chatImages: 'show', chatGifs: 'always', // Aparência › Chat
+    printFormat: 'png', saveNotify: true, // Clipes e prints
+  };
+  const PREF_CHOICES = { camera: ['480p', '720p', '1080p'], watchQuality: Object.keys(PRESETS), chatText: ['small', 'normal', 'large'],
+    chatImages: ['show', 'click'], chatGifs: ['always', 'hover'], printFormat: ['png', 'jpg'] };
+  const CAMERA_SIZES = { '480p': [854, 480], '720p': [1280, 720], '1080p': [1920, 1080] };
+  let userPrefs = { ...PREF_DEFAULTS };
+  try {
+    const saved = JSON.parse(localStorage.getItem('wss-prefs') || '{}');
+    if (saved && typeof saved === 'object') for (const key of Object.keys(PREF_DEFAULTS)) if (key in saved) userPrefs[key] = saved[key];
+    userPrefs = cleanPrefs(userPrefs);
+  } catch {}
+  function cleanPrefs(value) {
+    const out = { ...PREF_DEFAULTS };
+    for (const [key, def] of Object.entries(PREF_DEFAULTS)) {
+      const v = value[key];
+      if (typeof def === 'boolean') out[key] = typeof v === 'boolean' ? v : def;
+      else if (key === 'board') out[key] = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : def;
+      else if (key === 'gamepadLimit') out[key] = Number.isInteger(v) && v >= 1 && v <= 4 ? v : def;
+      else if (key === 'output') out[key] = typeof v === 'string' && v.length <= 300 ? v : def;
+      else out[key] = PREF_CHOICES[key]?.includes(v) ? v : def;
+    }
+    return out;
+  }
+  function setPrefs(change = {}) {
+    const before = userPrefs;
+    const next = cleanPrefs({ ...userPrefs, ...change });
+    for (const key of Object.keys(change)) if (!(key in PREF_DEFAULTS) || next[key] !== change[key]) throw new Error('Configuração inválida.');
+    userPrefs = next;
+    try { localStorage.setItem('wss-prefs', JSON.stringify(userPrefs)); } catch {}
+    const changed = (key) => before[key] !== userPrefs[key];
+    // Filtros do microfone: na voz, pega o microfone de novo com eles.
+    if ((changed('echo') || changed('noise') || changed('agc')) && voice.joined) switchMic(micDevice);
+    if (changed('output')) applySinkAll();
+    if (changed('systemKeys')) {
+      if (keysCaptured && desktop && typeof desktop.captureKeys === 'function') desktop.captureKeys(userPrefs.systemKeys).catch(() => {});
+      syncKeyCapture();
+    }
+    if (changed('gamepadLimit')) sendGamepadLimit(true);
+    applyChatPrefs();
+    return { ...userPrefs };
+  }
+  // A saída de áudio escolhida: em todo som da sala (voz, transmissões, mesa de sons, avisos).
+  function applySink(node) { if (typeof node.setSinkId === 'function') node.setSinkId(userPrefs.output || '').catch(() => {}); }
+  function applySinkAll() {
+    for (const node of document.querySelectorAll('audio, video')) applySink(node);
+    if (mixer.ctx?.setSinkId) mixer.ctx.setSinkId(userPrefs.output || '').catch(() => {});
+    sounds.setSink?.(userPrefs.output);
+  }
+  new MutationObserver((records) => {
+    if (!userPrefs.output) return;
+    for (const record of records) for (const node of record.addedNodes) {
+      if (node.nodeType !== 1) continue;
+      if (node.matches('audio, video')) applySink(node);
+      for (const media of node.querySelectorAll?.('audio, video') || []) applySink(media);
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+  if (userPrefs.output) setTimeout(applySinkAll, 0);
+  // Quando você transmite: quantas pessoas podem usar gamepad. O servidor guarda por conexão e
+  // começa em 4; ao entrar, só manda quando a escolha é outra.
+  function sendGamepadLimit(force = false) {
+    if (!me || !socket.connected || (!force && userPrefs.gamepadLimit === 4)) return;
+    socket.timeout(2500).emit('control:options', { gamepadPaused: sharingState.options.gamepadPaused, maxGamepads: userPrefs.gamepadLimit }, () => {});
+  }
+  // Chat: tamanho do texto; imagens e GIFs valem para as mensagens que chegarem.
+  function applyChatPrefs() { document.documentElement.dataset.chatText = userPrefs.chatText; }
+  applyChatPrefs();
   function notify(kind, value) {
     const desktop = window.wssDesktop;
     if (!desktop?.notify || !notifyPrefs[kind] || (!document.hidden && document.hasFocus())) return;
@@ -5821,12 +5898,37 @@
     button.style.width = `${width}px`;
     button.style.aspectRatio = `${image.width} / ${image.height}`;
     const img = el('img');
-    img.src = image.url;
     img.alt = '';
     img.loading = 'lazy';
     img.decoding = 'async';
     button.append(img);
-    button.addEventListener('click', () => openChatImage(image));
+    const gif = /\.gif(?:$|\?)/i.test(image.url);
+    // GIF só ao passar o mouse: parado, o primeiro quadro num canvas; em cima, o GIF.
+    const still = () => {
+      const canvas = el('canvas', 'chat-image-still');
+      const first = new Image();
+      first.onload = () => { canvas.width = first.naturalWidth; canvas.height = first.naturalHeight; canvas.getContext('2d').drawImage(first, 0, 0); };
+      first.src = image.url;
+      button.append(canvas);
+      img.hidden = true;
+      button.addEventListener('pointerenter', () => { img.src = image.url; img.hidden = false; canvas.hidden = true; });
+      button.addEventListener('pointerleave', () => { img.hidden = true; canvas.hidden = false; img.removeAttribute('src'); });
+    };
+    const show = () => { if (gif && userPrefs.chatGifs === 'hover') still(); else img.src = image.url; };
+    if (userPrefs.chatImages === 'click') {
+      button.classList.add('is-hidden');
+      button.append(el('span', 'chat-image-veil', gif ? 'GIF' : 'Imagem'));
+      button.setAttribute('aria-label', 'Mostrar a imagem');
+      button.addEventListener('click', () => {
+        if (button.classList.contains('is-hidden')) {
+          button.classList.remove('is-hidden'); button.querySelector('.chat-image-veil')?.remove();
+          button.setAttribute('aria-label', 'Ver a imagem'); show();
+        } else openChatImage(image);
+      });
+    } else {
+      show();
+      button.addEventListener('click', () => openChatImage(image));
+    }
     return button;
   }
   const imageView = $('image-view');
@@ -6126,6 +6228,7 @@
     mixer.monitor = mixer.ctx.createGain();
     mixer.monitor.gain.value = 0.6;
     mixer.monitor.connect(mixer.ctx.destination);
+    if (userPrefs.output && mixer.ctx.setSinkId) mixer.ctx.setSinkId(userPrefs.output).catch(() => {});
     mixerMic();
     sendTrackToPeers(outTrack());
   }
@@ -6147,8 +6250,11 @@
     try { mixer.current?.stop(); } catch {}
     const src = mixer.ctx.createBufferSource();
     src.buffer = buffer;
-    src.connect(mixer.dest);
-    if (!voice.deafened) src.connect(mixer.monitor);
+    const level = mixer.ctx.createGain();
+    level.gain.value = userPrefs.board;
+    src.connect(level);
+    level.connect(mixer.dest);
+    if (!voice.deafened) level.connect(mixer.monitor);
     src.start();
     src.stop(mixer.ctx.currentTime + 10);
     mixer.current = src;
@@ -8838,7 +8944,9 @@
   // Pegar o teclado inteiro: no app, o gancho do Windows; no navegador, em tela cheia, o
   // Keyboard Lock (só ele deixa a página receber Alt+Tab, a tecla do Windows...).
   let keysCaptured = false;
-  const appKeys = () => Boolean(desktop) && typeof desktop.captureKeys === 'function';
+  // Sem "mandar as teclas do Windows": o gancho do app fica desligado e as teclas vão pela
+  // página, como no navegador (Win, Alt+Tab e cia. continuam agindo no seu PC).
+  const appKeys = () => Boolean(desktop) && typeof desktop.captureKeys === 'function' && userPrefs.systemKeys;
   function syncKeyCapture() {
     const want = Boolean(controlling && controlHover && controlAllowed.get(controlling)?.devices.keyboard && document.hasFocus());
     if (want !== keysCaptured) {
@@ -8846,7 +8954,7 @@
       if (appKeys()) desktop.captureKeys(want).catch(() => {});
     }
     if (!appKeys() && navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
-      if (want && document.fullscreenElement) navigator.keyboard.lock().catch(() => {});
+      if (want && document.fullscreenElement && userPrefs.systemKeys) navigator.keyboard.lock().catch(() => {});
       else navigator.keyboard.unlock();
     }
   }
@@ -9221,7 +9329,7 @@
       // instante e, sem resposta, as Configurações pedem depois (section "extras").
       if (section === 'extras') {
         if (cameraAvailable && !cameraSelect.options.length) await fillCameraSelect().catch(() => {});
-        return { photoColors: await window.WssColor.loadPalette(photo), mics: await micsCached(), camera: cameraAvailable ? cameraSnapshot() : null };
+        return { photoColors: await window.WssColor.loadPalette(photo), mics: await micsCached(), outputs: outputSupported ? outputCache : null, camera: cameraAvailable ? cameraSnapshot() : null };
       }
       const quick = (promise) => Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), 150))]);
       const [photoColors, mics] = await Promise.all([quick(window.WssColor.loadPalette(photo)), micCache ? Promise.resolve(micCache) : quick(micsCached())]);
@@ -9243,6 +9351,9 @@
         capture: captureSettingsSnapshot(),
         camera: cameraAvailable ? cameraSnapshot() : null,
         mic: micDevice, mics, extrasPending: photoColors === null || mics === null,
+        outputs: outputSupported ? outputCache || [] : null,
+        prefs: { ...userPrefs }, qualities: Object.entries(PRESETS).map(([id, preset]) => ({ id, label: preset.label })),
+        soundPrefs: sounds.prefs ? sounds.prefs() : null, soundboard: Boolean(window.WssSoundboard), camerasAvailable: cameraAvailable,
         gamepad: desktopCaps?.gamepad, gamepadOnly:Boolean(myControlStream() && myControlStream()===myObsStreamId() && !obsOverlay), controlNote: problem, controlPeople: [...users.values()].filter((u) => u.kind !== 'obs' && u.id !== me.id)
           .map((u) => ({ name: u.name, active: controlGrants.has(u.id), devices: controlGrants.get(u.id)?.devices || { keyboard: false, mouse: false, gamepad: false }, disabled: Boolean(problem) })),
         // Com contas: o nick e se ela abre a administração.
@@ -9266,6 +9377,11 @@
       if (command.type === 'key-set') return { ok: true, keys: setKey(command.id, command.binding) };
       if (command.type === 'keys-reset') return { ok: true, keys: resetKeys() };
       if (command.type === 'notify-set') return { ok: true, notify: setNotify(command.key, command.on) };
+      if (command.type === 'prefs-set') return { ok: true, prefs: setPrefs(command.prefs) };
+      if (command.type === 'sounds-set') {
+        if (!sounds.set) throw new Error('Atualize a página da sala para usar esta configuração.');
+        return { ok: true, soundPrefs: sounds.set(command.change) };
+      }
       if (command.type === 'presence-set') return { ok: true, presence: setPresence(command.on) };
       if (command.type === 'clip-settings-set') return { ok: true, clips: setClipSettings(command) };
       if (command.type === 'auto-join-set') { setAutoJoin(command.on); return { ok: true, autoJoin: autoJoinWanted() }; }
@@ -9423,7 +9539,7 @@
   let cameraCredentials = null;
   try { micDevice = localStorage.getItem('wss-voice-mic') || ''; } catch {}
 
-  const micConstraints = (deviceId = micDevice) => ({ echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+  const micConstraints = (deviceId = micDevice) => ({ echoCancellation: userPrefs.echo, noiseSuppression: userPrefs.noise, autoGainControl: userPrefs.agc,
     ...(deviceId ? { deviceId: { exact: deviceId } } : {}) });
   // O microfone escolhido; se ele sumiu (desplugou), o padrão do sistema.
   async function getMic() {
@@ -9453,13 +9569,23 @@
   // A lista para as Configurações fica guardada: perguntar ao sistema pode levar segundos no
   // Windows (vários dispositivos, Bluetooth, placas virtuais). Volta a perguntar quando algum
   // dispositivo entra ou sai.
+  // As saídas de áudio vêm na mesma pergunta (só onde a página consegue escolher a saída).
   let micCache = null;
+  let outputCache = null;
   let micLoading = null;
+  const outputSupported = typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
   function micsCached() {
-    if (!micLoading) micLoading = micOptions(false).then((list) => { micCache = list; return list; }).finally(() => { micLoading = null; });
+    if (!micLoading) micLoading = (async () => {
+      let all = [];
+      try { all = await navigator.mediaDevices.enumerateDevices(); } catch {}
+      const real = (d, kind) => d.kind === kind && d.deviceId && !['default', 'communications'].includes(d.deviceId);
+      micCache = all.filter((d) => real(d, 'audioinput')).map((d, i) => ({ id: d.deviceId, label: d.label || `Microfone ${i + 1}` }));
+      outputCache = outputSupported ? all.filter((d) => real(d, 'audiooutput')).map((d, i) => ({ id: d.deviceId, label: d.label || `Saída ${i + 1}` })) : [];
+      return micCache;
+    })().finally(() => { micLoading = null; });
     return micLoading;
   }
-  try { navigator.mediaDevices?.addEventListener?.('devicechange', () => { micCache = null; micsCached(); }); } catch {}
+  try { navigator.mediaDevices?.addEventListener?.('devicechange', () => { micCache = null; outputCache = null; micsCached(); }); } catch {}
   async function micOptions(ask) {
     let list = [];
     if (ask) list = await listDevices('audioinput');
@@ -9585,7 +9711,7 @@
       if (choice.startsWith('pc:')) {
         const id = choice.slice(3);
         stream = await navigator.mediaDevices.getUserMedia({ video: { ...(id ? { deviceId: { exact: id } } : {}),
-          width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } });
+          width: { ideal: CAMERA_SIZES[userPrefs.camera][0] }, height: { ideal: CAMERA_SIZES[userPrefs.camera][1] }, frameRate: { ideal: 30, max: 30 } } });
       } else {
         const [, client, facing] = choice.split(':');
         state.client = client;

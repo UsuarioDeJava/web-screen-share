@@ -16,7 +16,7 @@
 </head>
 <body>
   <div class="wss-window sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-  <header><div><h1 id="settings-title">Configurações</h1><p id="settings-hint" class="hint">Perfil, sala e aplicativo.</p></div><div class="header-side"><span class="tag" id="version"></span><button id="close" class="close-btn" type="button" title="Fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div></header>
+  <header><div><h1 id="settings-title">Configurações</h1><p id="settings-hint" class="settings-section" aria-live="polite">Perfil</p></div><div class="header-side"><span class="tag" id="version"></span><button id="close" class="close-btn" type="button" title="Fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div></header>
   <div class="sheet-body">
   <nav role="tablist" aria-label="Configurações" aria-orientation="vertical">
     <div class="nav-group" role="presentation">Você</div>
@@ -97,23 +97,40 @@
     <section id="panel-appearance" role="tabpanel" aria-labelledby="tab-appearance" hidden>
       <p class="room-unavailable hint" hidden></p>
       <section class="card theme-card"><h2>Tema</h2><div id="theme-list" class="theme-list" role="radiogroup" aria-label="Tema"></div><div class="actions"><button id="theme-import" type="button" class="btn btn-primary room-control">Importar tema</button><input id="theme-file" type="file" accept=".css,text/css" hidden></div><p class="hint">Arquivo .css. Use só temas de quem você confia.</p><p id="theme-status" class="theme-status" role="status"></p></section>
-        <section class="card" data-app-only><h2>Desempenho visual</h2><label for="visual-mode">Efeitos da interface</label><select id="visual-mode"><option value="normal">Completo</option><option value="economy">Econômico</option><option value="auto">Automático</option></select><p class="hint">O modo econômico desliga partículas, brilhos e desfoques. O automático faz isso quando a interface fica pesada.</p></section>
+        <section class="card" data-app-only><h2>Interface</h2><label for="ui-zoom">Tamanho</label><select id="ui-zoom"><option value="0.8">80%</option><option value="0.9">90%</option><option value="1">100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option></select><label for="visual-mode">Efeitos</label><select id="visual-mode"><option value="normal">Completo</option><option value="economy">Econômico</option><option value="auto">Automático</option></select><p class="hint">O modo econômico desliga partículas, brilhos e desfoques. O automático faz isso quando a interface fica pesada.</p></section>
+      <section class="card" id="chat-card"><h2>Chat</h2>
+        <div class="field-grid"><div><label for="pref-chat-text">Tamanho do texto</label><select id="pref-chat-text" class="room-control"><option value="small">Pequeno</option><option value="normal">Normal</option><option value="large">Grande</option></select></div>
+        <div><label for="pref-chat-images">Imagens</label><select id="pref-chat-images" class="room-control"><option value="show">Mostrar</option><option value="click">Mostrar ao clicar</option></select></div>
+        <div><label for="pref-chat-gifs">GIFs</label><select id="pref-chat-gifs" class="room-control"><option value="always">Animar sempre</option><option value="hover">Animar ao passar o mouse</option></select></div></div>
+        <p id="chat-prefs-status" class="hint" role="status"></p></section>
       <section class="card"><h2>Tocando agora</h2><label for="now-playing-place">Onde mostrar a música tocando</label><select id="now-playing-place" class="room-control"><option value="top">Na barra de cima</option><option value="strip">Faixa embaixo da barra</option><option value="bottom">Faixa embaixo das transmissões</option><option value="float">Flutuando no canto</option><option value="side">Na lista da sala</option><option value="off">Não mostrar</option></select></section>
     </section>
     <section id="panel-voice" role="tabpanel" aria-labelledby="tab-voice" hidden>
       <p class="room-unavailable hint" hidden></p>
       <section class="card"><h2>Voz</h2><label for="mic-device">Microfone</label><select id="mic-device" class="room-control"><option value="">Padrão do sistema</option></select>
+        <div id="audio-output-field" hidden><label for="audio-output">Saída de áudio</label><select id="audio-output" class="room-control"><option value="">Padrão do sistema</option></select></div>
+        <div id="voice-filters"><h3 class="look-title">Filtros do microfone</h3>
+        <div class="switch-list"><label class="switch"><input id="pref-echo" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Cancelamento de eco</label>
+        <label class="switch"><input id="pref-noise" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Supressão de ruído</label>
+        <label class="switch"><input id="pref-agc" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Ganho automático</label></div></div>
+        <div id="board-field" hidden><label for="pref-board">Volume da mesa de sons <output id="pref-board-value" for="pref-board"></output></label><input id="pref-board" class="room-control" type="range" min="0" max="100" step="5"></div>
+        <p id="voice-prefs-status" class="hint" role="status"></p>
         <h3 class="look-title voice-mode-title">Apertar para falar</h3><div id="voice-ptt" class="key-rows"></div><p id="voice-ptt-status" class="hint" role="status"></p></section>
-      <section class="card" id="camera-card" hidden><h2>Câmera</h2><label for="camera-device">Câmera</label><select id="camera-device" class="room-control"></select><p id="camera-status" class="hint" role="status"></p></section>
+      <section class="card" id="camera-card" hidden><h2>Câmera</h2><label for="camera-device">Câmera</label><select id="camera-device" class="room-control"></select><label for="pref-camera">Qualidade</label><select id="pref-camera" class="room-control"><option value="480p">480p</option><option value="720p">720p</option><option value="1080p">1080p</option></select><p id="camera-status" class="hint" role="status"></p></section>
     </section>
     <section id="panel-notifications" role="tabpanel" aria-labelledby="tab-notifications" hidden>
       <p class="room-unavailable hint" hidden></p>
       <section class="card" data-app-only id="notify-card" hidden><h2>Avisos do Windows</h2>
         <div class="switch-list"><label class="switch"><input id="notify-mentions" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Quando alguém me marcar no chat</label>
-        <label class="switch"><input id="notify-live" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Quando alguém começar a transmitir</label></div>
+        <label class="switch"><input id="notify-live" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Quando alguém começar a transmitir</label>
+        <label class="switch"><input id="notify-messages" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Quando chegar mensagem no chat</label>
+        <label class="switch"><input id="notify-flash" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Piscar o ícone na barra de tarefas</label></div>
         <p class="hint">Aparecem com o app minimizado ou atrás de outra janela.</p>
       </section>
-      <section class="card"><h2>Sons da sala</h2><label class="switch"><input id="room-sounds" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Tocar sons de entrada, saída e outros eventos</label></section>
+      <section class="card"><h2>Sons da sala</h2><label class="switch"><input id="room-sounds" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Tocar sons da sala</label>
+        <div id="sound-details"><label for="sound-volume">Volume <output id="sound-volume-value" for="sound-volume"></output></label><input id="sound-volume" class="room-control" type="range" min="0" max="100" step="5">
+        <h3 class="look-title">Tocar quando</h3><div id="sound-events" class="switch-list"></div></div>
+        <p id="sounds-status" class="hint" role="status"></p></section>
     </section>
     <section id="panel-stream" role="tabpanel" aria-labelledby="tab-stream" hidden>
       <p class="room-unavailable hint" hidden></p>
@@ -146,6 +163,11 @@
     </section>
     <section id="panel-watch" role="tabpanel" aria-labelledby="tab-watch" hidden>
       <p class="room-unavailable hint" hidden></p>
+      <section class="card"><h2>Transmissões</h2>
+        <div class="switch-list"><label class="switch"><input id="pref-auto-watch" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Abrir transmissões novas sozinho</label>
+        <label class="switch"><input id="pref-start-muted" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Começar sem som</label></div>
+        <label for="pref-watch-quality">Qualidade padrão</label><select id="pref-watch-quality" class="room-control"></select>
+        <p id="watch-prefs-status" class="hint" role="status"></p></section>
       <section class="card"><h2>Seu ponteiro</h2><label class="switch"><input id="share-cursor" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Mostrar o meu ponteiro nas transmissões</label><p class="hint">Vale para as transmissões em que você não escolheu no botão do ponteiro.</p></section>
     </section>
     <section id="panel-control" role="tabpanel" aria-labelledby="tab-control" hidden>
@@ -154,6 +176,8 @@
         <label for="mouse-mode">Modo padrão</label><select id="mouse-mode" class="room-control"><option value="auto">Automático</option><option value="game">Por movimento</option></select>
         <label for="mouse-sens">Sensibilidade padrão <output id="mouse-sens-value" for="mouse-sens"></output></label><input id="mouse-sens" class="room-control" type="range" min="0.25" max="4" step="0.05">
         <p class="hint">Vale para as transmissões em que você não mudou o mouse.</p></section>
+      <section class="card"><h2>Teclado</h2><label class="switch"><input id="pref-system-keys" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Mandar Win, Alt+Tab e outros atalhos do sistema</label></section>
+      <section class="card"><h2>Na sua transmissão</h2><label for="pref-gamepad-limit">Gamepads ao mesmo tempo</label><select id="pref-gamepad-limit" class="room-control"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select><p id="control-prefs-status" class="hint" role="status"></p></section>
       <section class="card"><h2>Meu gamepad</h2><div id="gamepad-config"></div></section>
       <section class="card drivers-card" id="drivers-gamepad-card" data-driver-card="gamepad" data-app-only hidden><h2>Driver do gamepad</h2>
         <ul class="driver-list">
@@ -175,7 +199,9 @@
         <label for="clip-seconds">Duração do clipe</label><select id="clip-seconds" class="room-control"><option value="15">15 segundos</option><option value="30">30 segundos</option><option value="60">1 minuto</option><option value="120">2 minutos</option><option value="300">5 minutos</option></select>
         <label for="clip-quality">Qualidade</label><select id="clip-quality" class="room-control"><option value="alta">Alta · 10 Mb/s</option><option value="media">Média · 6 Mb/s</option><option value="baixa">Baixa · 3 Mb/s</option></select>
         <p id="clip-memory" class="hint"></p>
+        <div id="save-notify-field" data-app-only><label class="switch"><input id="pref-save-notify" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Avisar no Windows quando salvar com o app em segundo plano</label></div>
       </section>
+      <section class="card"><h2>Prints</h2><label for="pref-print-format">Formato</label><select id="pref-print-format" class="room-control"><option value="png">PNG</option><option value="jpg">JPG</option></select><p id="capture-prefs-status" class="hint" role="status"></p></section>
       <section class="card" data-app-only><h2>Pastas</h2>
         <div class="folder-row"><div class="folder-text"><b>Clipes</b><span id="clip-dir" class="folder-path"></span></div><div class="actions"><button id="clip-dir-choose" class="btn" type="button">Escolher pasta</button><button id="clip-dir-clear" class="btn" type="button">Perguntar sempre</button></div></div>
         <div class="folder-row"><div class="folder-text"><b>Prints</b><span id="print-dir" class="folder-path"></span></div><div class="actions"><button id="print-dir-choose" class="btn" type="button">Escolher pasta</button><button id="print-dir-clear" class="btn" type="button">Perguntar sempre</button></div></div>
@@ -202,7 +228,7 @@
         <div class="update-controls"><label class="switch"><input id="auto-update" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Atualizações automáticas</label><button class="btn" id="check-update" type="button">Verificar atualização</button><button class="btn" id="open-changelog" type="button">Ver novidades</button></div>
         <p id="update-status" class="hint" role="status"></p>
       </section>
-      <section class="card" id="startup-card"><h2>Ao abrir</h2><label class="switch"><input id="auto-join" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Entrar na sala sozinho</label></section>
+      <section class="card" id="startup-card"><h2>Ao abrir</h2><div class="switch-list"><div id="login-options" class="switch-list" hidden><label class="switch"><input id="open-at-login" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Abrir com o Windows</label><label class="switch"><input id="start-hidden" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Começar minimizado na bandeja</label></div><label class="switch"><input id="auto-join" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Entrar na sala sozinho</label></div><p id="startup-status" class="hint" role="status"></p></section>
       <section class="card" data-app-only id="tray-card" hidden><h2>Janela</h2>
         <label class="switch"><input id="close-to-tray" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Fechar minimiza na bandeja</label>
         <p id="tray-status" class="hint" role="status"></p>

@@ -21,6 +21,8 @@ body.closing .sheet { animation: settings-pop-out 0.14s ease-in forwards; }
 header { flex: none; }
 header { display: flex; align-items: center; justify-content: space-between; padding: 20px 26px 16px 30px; border-bottom: 1px solid var(--line); }
 header .hint { margin: 6px 0 0; }
+/* A aba aberta, embaixo do título: com a lista só de ícones, é o que diz onde você está. */
+.settings-section { margin: 4px 0 0; color: var(--muted); font-size: 14px; font-weight: 600; }
 .header-side { display: flex; align-items: center; gap: 12px; align-self: flex-start; }
 .close-btn { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; transition: background 0.12s, color 0.12s; }
 .close-btn:hover { background: var(--hover-bg); color: var(--text); }

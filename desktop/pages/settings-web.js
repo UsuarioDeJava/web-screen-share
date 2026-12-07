@@ -7,8 +7,6 @@
   if (window.desktopSettings) return;
   document.documentElement.setAttribute('data-web', '');
   for (const node of document.querySelectorAll('[data-app-only]')) node.hidden = true;
-  const hint = document.getElementById('settings-hint');
-  if (hint) hint.textContent = 'Perfil e sala.';
   const saved = document.getElementById('profile-saved-hint');
   if (saved) saved.textContent = 'PNG, JPG, WebP ou GIF, até 5 MB.';
 

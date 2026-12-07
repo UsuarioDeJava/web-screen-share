@@ -5,6 +5,16 @@ window.RoomSounds = (() => {
   let ctx = null;
   let enabled = true;
   try { enabled = localStorage.getItem('wss-sounds') !== '0'; } catch {}
+  // Configurações › Notificações: o volume, cada som ligado ou não e a saída de áudio.
+  let volume = 1;
+  let off = new Set();
+  let sink = '';
+  try {
+    const saved = JSON.parse(localStorage.getItem('wss-sounds-prefs') || '{}');
+    if (Number.isFinite(saved.volume)) volume = Math.min(1, Math.max(0, saved.volume));
+    if (Array.isArray(saved.off)) off = new Set(saved.off.filter((n) => typeof n === 'string'));
+  } catch {}
+  const savePrefs = () => { try { localStorage.setItem('wss-sounds-prefs', JSON.stringify({ volume, off: [...off] })); } catch {} };
 
   // [frequência, início (s), duração (s), opções]
   const SOUNDS = {
@@ -22,7 +32,7 @@ window.RoomSounds = (() => {
 
   function context() {
     if (!AudioCtx) return null;
-    if (!ctx) ctx = new AudioCtx();
+    if (!ctx) { ctx = new AudioCtx(); if (sink && ctx.setSinkId) ctx.setSinkId(sink).catch(() => {}); }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
   }
@@ -34,7 +44,7 @@ window.RoomSounds = (() => {
     osc.frequency.setValueAtTime(freq, start);
     if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, start + dur);
     amp.gain.setValueAtTime(0.0001, start);
-    amp.gain.exponentialRampToValueAtTime(gain, start + 0.012);
+    amp.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain * volume), start + 0.012);
     amp.gain.exponentialRampToValueAtTime(0.0001, start + dur);
     osc.connect(amp).connect(c.destination);
     osc.start(start);
@@ -42,7 +52,7 @@ window.RoomSounds = (() => {
   }
 
   function play(name) {
-    if (!enabled || !SOUNDS[name]) return;
+    if (!enabled || !SOUNDS[name] || off.has(name) || volume <= 0) return;
     const c = context();
     if (!c || c.state !== 'running') return;
     const t = c.currentTime + 0.01;
@@ -54,6 +64,20 @@ window.RoomSounds = (() => {
     // Chamado num clique: o navegador só libera áudio depois de um gesto da pessoa.
     unlock: context,
     get enabled() { return enabled; },
+    events: Object.keys(SOUNDS),
+    prefs: () => ({ enabled, volume, off: [...off] }),
+    // { enabled?, volume?, events?: { nome: true|false } }
+    set(change = {}) {
+      if (typeof change.enabled === 'boolean') this.enabled = change.enabled;
+      if (Number.isFinite(change.volume)) volume = Math.min(1, Math.max(0, change.volume));
+      for (const [name, on] of Object.entries(change.events || {})) {
+        if (!SOUNDS[name]) continue;
+        if (on) off.delete(name); else off.add(name);
+      }
+      savePrefs();
+      return this.prefs();
+    },
+    setSink(id) { sink = id || ''; if (ctx?.setSinkId) ctx.setSinkId(sink).catch(() => {}); },
     set enabled(value) {
       enabled = Boolean(value);
       try { localStorage.setItem('wss-sounds', enabled ? '1' : '0'); } catch {}

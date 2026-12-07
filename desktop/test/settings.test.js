@@ -187,3 +187,18 @@ test('moldura personalizada: o filtro do app aceita PNG, WebP e GIF até 10 MB',
   assert.throws(() => validateRoomAction({ type: 'frame-image', data: 'não é base64!', mime: 'image/png' }), /PNG, WebP ou GIF/);
   assert.throws(() => validateRoomAction({ type: 'frame-image', data: 'A'.repeat(13981020), mime: 'image/gif' }), /até 10 MB/);
 });
+
+test('opções da sala e sons: só chaves e valores conhecidos', () => {
+  assert.deepEqual(validateRoomAction({ type: 'prefs-set', prefs: { echo: false, camera: '1080p', gamepadLimit: 2, board: 0.5 } }),
+    { type: 'prefs-set', prefs: { echo: false, camera: '1080p', gamepadLimit: 2, board: 0.5 } });
+  assert.throws(() => validateRoomAction({ type: 'prefs-set', prefs: { camera: '4k' } }));
+  assert.throws(() => validateRoomAction({ type: 'prefs-set', prefs: { gamepadLimit: 5 } }));
+  assert.throws(() => validateRoomAction({ type: 'prefs-set', prefs: { qualquer: true } }));
+  assert.throws(() => validateRoomAction({ type: 'prefs-set', prefs: {} }));
+  assert.deepEqual(validateRoomAction({ type: 'sounds-set', change: { volume: 0.4, events: { join: false, leave: false } } }),
+    { type: 'sounds-set', change: { volume: 0.4, events: { join: false, leave: false } } });
+  assert.throws(() => validateRoomAction({ type: 'sounds-set', change: { volume: 2 } }));
+  assert.throws(() => validateRoomAction({ type: 'sounds-set', change: { events: { explosao: true } } }));
+  assert.deepEqual(validateRoomAction({ type: 'notify-set', key: 'messages', on: true }), { type: 'notify-set', key: 'messages', on: true });
+  assert.throws(() => validateRoomAction({ type: 'notify-set', key: 'tudo', on: true }));
+});

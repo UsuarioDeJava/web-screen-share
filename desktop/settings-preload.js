@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('desktopSettings', {
   openChangelog: () => ipcRenderer.invoke('settings:changelog'),
   setAutoUpdate: (value) => ipcRenderer.invoke('settings:auto-update', value === true),
   setCloseToTray: (value) => ipcRenderer.invoke('settings:close-to-tray', value === true),
+  appOption: (value) => ipcRenderer.invoke('settings:app-option', value),
   captureDir: (value) => ipcRenderer.invoke('settings:capture-dir', value),
   gamesAction: (value) => ipcRenderer.invoke('settings:games', value),
   mobilePairing: () => ipcRenderer.invoke('settings:mobile-pairing'),

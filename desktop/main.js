@@ -191,6 +191,48 @@ function setCloseToTray(value) {
   if (closeToTrayOn()) tray.show(); else tray.hide();
   return { ok: true, on: closeToTrayOn() };
 }
+// Tamanho da interface (Configurações › Aparência; Ctrl + e Ctrl - também mudam e guardam).
+function interfaceZoom() { const z = Number(config.zoom); return Number.isFinite(z) && z >= 0.5 && z <= 2.5 ? z : 1; }
+function applyZoom() { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.setZoomFactor(interfaceZoom()); }
+// Abrir com o Windows e começar na bandeja (Configurações › Aplicativo). O Windows abre o app
+// com --hidden quando "começar na bandeja" está ligado.
+const LOGIN_SUPPORTED = process.platform === 'win32' || process.platform === 'darwin';
+const loginArgs = () => (config.startHidden === true ? ['--hidden'] : []);
+function openAtLoginOn() {
+  if (!LOGIN_SUPPORTED) return false;
+  try { return app.getLoginItemSettings({ path: process.execPath, args: loginArgs() }).openAtLogin; } catch { return false; }
+}
+function appOptionsState() {
+  return { zoom: interfaceZoom(), login: LOGIN_SUPPORTED ? { on: openAtLoginOn(), hidden: config.startHidden === true } : null };
+}
+function setAppOption(value) {
+  const key = value?.key;
+  const previous = { ...config };
+  const loginBefore = openAtLoginOn();
+  if (key === 'zoom') {
+    const zoom = Number(value.value);
+    if (!Number.isFinite(zoom) || zoom < 0.5 || zoom > 2.5) throw new Error('Tamanho inválido.');
+    config.zoom = Math.round(zoom * 100) / 100;
+  } else if (key === 'startHidden' && typeof value.value === 'boolean') {
+    config.startHidden = value.value;
+  } else if (key === 'openAtLogin' && typeof value.value === 'boolean') {
+    if (!LOGIN_SUPPORTED) throw new Error('Disponível no Windows.');
+  } else throw new Error('Opção inválida.');
+  if (!saveConfig()) { config = previous; throw new Error('Não foi possível salvar.'); }
+  if (key === 'zoom') { applyZoom(); if (settingsPanel?.isOpen()) settingsPanel.layout(); }
+  if (key === 'openAtLogin' || key === 'startHidden') {
+    // A entrada antiga (com ou sem --hidden) sai antes de a nova entrar.
+    const on = key === 'openAtLogin' ? value.value : loginBefore;
+    if (LOGIN_SUPPORTED) {
+      for (const args of [[], ['--hidden']]) app.setLoginItemSettings({ openAtLogin: false, path: process.execPath, args });
+      if (on) app.setLoginItemSettings({ openAtLogin: true, path: process.execPath, args: loginArgs() });
+    }
+  }
+  return appOptionsState();
+}
+// Aberto pelo Windows com "começar na bandeja": a janela fica escondida (ou minimizada, sem bandeja).
+const START_HIDDEN = process.argv.includes('--hidden');
+
 // Atualizações automáticas (Configurações > Aplicativo): ligadas se nunca mexeram.
 function autoUpdateOn() { return config.autoUpdate !== false; }
 function setAutoUpdate(value) {
@@ -435,6 +477,8 @@ function createMainWindow() {
   if (config.maximized) mainWindow.maximize();
   mainWindow.once('ready-to-show', () => {
     if (!SELF_TEST) {
+      if (START_HIDDEN && closeToTrayOn()) return;
+      if (START_HIDDEN) { mainWindow.showInactive(); mainWindow.minimize(); return; }
       mainWindow.show();
       if (process.argv.includes('--settings')) openSettings();
     }
@@ -500,6 +544,7 @@ function createMainWindow() {
     };
   });
   webContents.on('did-finish-load', async () => {
+    if (interfaceZoom() !== 1 || webContents.getZoomFactor() !== 1) webContents.setZoomFactor(interfaceZoom());
     await webContents.insertCSS(fs.readFileSync(path.join(PAGES, 'window.css'), 'utf8'));
     if (borderlessFullscreen) borderlessFullscreen.publish();
     publishOverlayState();
@@ -615,6 +660,7 @@ function handleShortcut(event, input) {
   else if (ctrl && key === '-') webContents.setZoomLevel(Math.max(webContents.getZoomLevel() - 0.5, -3));
   else if (ctrl && key === '0') webContents.setZoomLevel(0);
   else handled = false;
+  if (handled && ctrl && ['=', '+', '-', '0'].includes(key)) { config.zoom = Math.round(webContents.getZoomFactor() * 100) / 100; saveConfig(); }
   if (handled) event.preventDefault();
   if (handled && settingsPanel?.isOpen()) settingsPanel.layout(); // o zoom muda a barra de título
 }
@@ -658,6 +704,7 @@ function settingsState() {
     preferences: pendingPreferences, active: activePreferences, restartRequired, log: activity.snapshot(), shortcuts: shortcutState(),
     update: { mode: updates.mode, auto: autoUpdateOn() },
     tray: { supported: TRAY_SUPPORTED, on: closeToTrayOn() },
+    app: appOptionsState(),
     captureDirs: captureDirsState(),
     games: gamesState(),
     environment: {
@@ -2345,11 +2392,12 @@ ipcMain.on('desktop:notify', (event, value) => {
 // Clipes e prints da sala: na pasta escolhida em Configurações › Clipes; sem pasta, pergunta
 // onde salvar (um arquivo: o nome; vários: a pasta, uma vez só). Com a janela atrás (atalho
 // global dentro do jogo), avisa no Windows; o clique abre a pasta.
-const CAPTURE_KINDS = { clip: { ext: '.mp4', filter: { name: 'Vídeo MP4', extensions: ['mp4'] }, where: 'videos' }, print: { ext: '.png', filter: { name: 'Imagem PNG', extensions: ['png'] }, where: 'pictures' } };
+const CAPTURE_KINDS = { clip: { ext: '.mp4', exts: ['.mp4'], filter: { name: 'Vídeo MP4', extensions: ['mp4'] }, where: 'videos' }, print: { ext: '.png', exts: ['.png', '.jpg'], filter: { name: 'Imagem PNG', extensions: ['png'] }, where: 'pictures' } };
+const captureFilter = (kind, name) => (name.toLowerCase().endsWith('.jpg') ? { name: 'Imagem JPG', extensions: ['jpg'] } : CAPTURE_KINDS[kind].filter);
 const captureDir = (kind) => (typeof config.captureDirs?.[kind] === 'string' ? config.captureDirs[kind] : null);
 function captureName(kind, name) {
   const base = path.basename(String(name || '')).replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').trim().slice(0, 150) || (kind === 'clip' ? 'clipe' : 'print');
-  return base.toLowerCase().endsWith(CAPTURE_KINDS[kind].ext) ? base : `${base}${CAPTURE_KINDS[kind].ext}`;
+  return CAPTURE_KINDS[kind].exts.some((ext) => base.toLowerCase().endsWith(ext)) ? base : `${base}${CAPTURE_KINDS[kind].ext}`;
 }
 async function freePath(dir, name) {
   const ext = path.extname(name);
@@ -2364,7 +2412,7 @@ async function isFolder(dir) {
   try { return Boolean(dir) && (await fs.promises.stat(dir)).isDirectory(); } catch { return false; }
 }
 let lastCaptureDir = null;
-async function saveCaptures(kind, files) {
+async function saveCaptures(kind, files, notify = true) {
   const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
   let dir = captureDir(kind);
   if (dir && !(await isFolder(dir))) {
@@ -2376,7 +2424,7 @@ async function saveCaptures(kind, files) {
     for (const f of files) targets.push(await freePath(dir, f.name));
   } else if (files.length === 1) {
     const start = lastCaptureDir && (await isFolder(lastCaptureDir)) ? lastCaptureDir : app.getPath(CAPTURE_KINDS[kind].where);
-    const result = await dialog.showSaveDialog(parent, { title: kind === 'clip' ? 'Salvar clipe' : 'Salvar print', defaultPath: path.join(start, files[0].name), filters: [CAPTURE_KINDS[kind].filter] });
+    const result = await dialog.showSaveDialog(parent, { title: kind === 'clip' ? 'Salvar clipe' : 'Salvar print', defaultPath: path.join(start, files[0].name), filters: [captureFilter(kind, files[0].name)] });
     if (result.canceled || !result.filePath) return { canceled: true };
     targets.push(result.filePath);
   } else {
@@ -2387,7 +2435,7 @@ async function saveCaptures(kind, files) {
   for (let i = 0; i < files.length; i += 1) await fs.promises.writeFile(targets[i], files[i].data);
   lastCaptureDir = path.dirname(targets[0]);
   log('system', `${files.length === 1 ? (kind === 'clip' ? 'Clipe salvo' : 'Print salvo') : `${files.length} clipes salvos`} em ${lastCaptureDir}.`);
-  if (kind === 'clip' && Notification.isSupported() && !(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused())) {
+  if (notify && kind === 'clip' && Notification.isSupported() && !(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused())) {
     const note = new Notification({ title: files.length === 1 ? 'Clipe salvo' : `${files.length} clipes salvos`, body: lastCaptureDir, icon: ICON, silent: true });
     notifications.add(note);
     const forget = () => notifications.delete(note);
@@ -2408,7 +2456,7 @@ ipcMain.handle('desktop:save-captures', async (event, value) => {
     if (!data || !data.length || data.length > 1024 * 1024 * 1024) throw new Error('Arquivo inválido.');
     return { name: captureName(kind, f.name), data };
   });
-  try { return await saveCaptures(kind, clean); }
+  try { return await saveCaptures(kind, clean, value.notify !== false); }
   catch (err) {
     log('system', `Não foi possível salvar ${kind === 'clip' ? 'o clipe' : 'o print'}: ${err.message}`, 'error');
     throw new Error('Não foi possível salvar.');
@@ -2572,6 +2620,7 @@ if (!gotLock) {
       },
       setAutoUpdate,
       setCloseToTray,
+      setAppOption,
       captureDirAction,
       gamesAction,
     });
@@ -2723,7 +2772,7 @@ if (!gotLock) {
   // atualizar e abre, sem esperar atualização (ela baixa com o app aberto). Rodando do
   // código-fonte, abre direto.
   async function startApp() {
-    const useSplash = !SELF_TEST && (app.isPackaged || process.env.WSS_SPLASH === '1') && process.env.WSS_SPLASH !== '0';
+    const useSplash = !SELF_TEST && !START_HIDDEN && (app.isPackaged || process.env.WSS_SPLASH === '1') && process.env.WSS_SPLASH !== '0';
     const version = app.getVersion();
     const splash = useSplash ? createSplash({ icon: ICON, pages: PAGES, version, theme: cachedTheme() }) : null;
     if (splash) {

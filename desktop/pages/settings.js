@@ -107,6 +107,7 @@ function selectTab(name, focus = false) {
     $(`panel-${id}`).hidden = !active;
   }
   $(`tab-${name}`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  $('settings-hint').textContent = $(`tab-${name}`).querySelector('.nav-label').textContent;
   document.querySelector('main').scrollTop = 0;
   if (name === 'log') renderLog();
   if (ROOM_TABS.has(name)) refreshRoom();
@@ -191,6 +192,7 @@ async function load() {
     $('tray-card').hidden = !value.tray.supported;
     $('close-to-tray').checked = value.tray.on;
   }
+  if (value.app) renderAppOptions(value.app);
   if (value.captureDirs) renderCaptureDirs(value.captureDirs);
   if (value.games) renderGames(value.games);
   $('environment').textContent = `Electron ${value.environment.electron} · Chromium ${value.environment.chrome}\n${value.environment.platform}\nModo ativo: ${value.active.fullscreen} · aceleração ${value.active.hardwareAcceleration ? 'habilitada' : 'desabilitada'}\nServidor ativo: ${value.activeServer || 'não configurado'}\n${value.environment.displays.join('\n')}`;
@@ -498,6 +500,32 @@ $('close-to-tray').addEventListener('change', async () => {
   catch (error) { $('tray-status').textContent = error.message; input.checked = !input.checked; }
   finally { input.disabled = false; }
 });
+function renderAppOptions(state) {
+  runtime = { ...runtime, app: state };
+  const zoom = $('ui-zoom');
+  const value = String(state.zoom);
+  if (![...zoom.options].some((o) => o.value === value)) {
+    for (const extra of zoom.querySelectorAll('[data-extra]')) extra.remove();
+    const option = new Option(`${Math.round(state.zoom * 100)}%`, value); option.dataset.extra = '';
+    zoom.append(option);
+    [...zoom.options].sort((a, b) => Number(a.value) - Number(b.value)).forEach((o) => zoom.append(o));
+  }
+  zoom.value = value;
+  $('login-options').hidden = !state.login;
+  if (state.login) {
+    $('open-at-login').checked = state.login.on;
+    $('start-hidden').checked = state.login.hidden;
+    $('start-hidden').disabled = !state.login.on;
+  }
+}
+async function appOption(key, value) {
+  $('startup-status').textContent = '';
+  try { renderAppOptions(await api.appOption({ key, value })); }
+  catch (error) { $('startup-status').textContent = cleanError(error); if (runtime?.app) renderAppOptions(runtime.app); }
+}
+$('ui-zoom').addEventListener('change', () => appOption('zoom', Number($('ui-zoom').value)));
+$('open-at-login').addEventListener('change', () => appOption('openAtLogin', $('open-at-login').checked));
+$('start-hidden').addEventListener('change', () => appOption('startHidden', $('start-hidden').checked));
 let roomReadGeneration = 0;
 async function refreshRoom() {
   const request = ++roomReadGeneration;
@@ -550,12 +578,14 @@ async function refreshRoom() {
   renderRoomKeys();
   renderNotify();
   renderVoicePtt(); renderCameraChoice(); renderCaptureOptions(); renderWatch(); renderMouseDefault(); renderStartup();
+  renderPrefs(); renderSounds();
   // As cores da foto, a lista de microfones e a de câmeras, quando a sala ainda não tinha na hora.
   if (roomState.extrasPending || (roomState.camera && !roomState.camera.options.length)) {
     api.readRoom('extras').then((extra) => {
       if (request !== roomReadGeneration || !extra) return;
       if (Array.isArray(extra.photoColors)) roomState.photoColors = extra.photoColors;
       if (Array.isArray(extra.mics)) roomState.mics = extra.mics;
+      if (Array.isArray(extra.outputs)) { roomState.outputs = extra.outputs; renderPrefs(); }
       if (extra.camera) roomState.camera = extra.camera;
       renderMics(roomState.mics, roomState.mic);
       renderCameraChoice();
@@ -712,8 +742,10 @@ function renderNotify() {
   if (!prefs) return;
   $('notify-mentions').checked = prefs.mentions !== false;
   $('notify-live').checked = prefs.live !== false;
+  $('notify-messages').checked = prefs.messages === true;
+  $('notify-flash').checked = prefs.flash !== false;
 }
-for (const [id, key] of [['notify-mentions', 'mentions'], ['notify-live', 'live']]) {
+for (const [id, key] of [['notify-mentions', 'mentions'], ['notify-live', 'live'], ['notify-messages', 'messages'], ['notify-flash', 'flash']]) {
   $(id).addEventListener('change', async () => {
     try {
       const res = await api.roomAction({ type: 'notify-set', key, on: $(id).checked });
@@ -768,7 +800,84 @@ async function roomAction(command) {
   } catch (error) { status(error.message, true); }
 }
 $('show-cursors').addEventListener('change', () => roomAction({ type: 'cursor', field: 'show', enabled: $('show-cursors').checked }));
-$('room-sounds').addEventListener('change', () => roomAction({ type: 'sounds', enabled: $('room-sounds').checked }));
+// Sons da sala: ligados, o volume e cada som (os pares, como entrar e sair, num botão só).
+const SOUND_GROUPS = [
+  { label: 'Alguém entra ou sai da sala', events: ['join', 'leave'] },
+  { label: 'Alguém entra ou sai da voz', events: ['voiceJoin', 'voiceLeave'] },
+  { label: 'Chega mensagem no chat', events: ['message'] },
+  { label: 'Alguém me marca', events: ['mention'] },
+  { label: 'Alguém começa a transmitir', events: ['live'] },
+  { label: 'Ligo ou desligo o microfone', events: ['mute', 'unmute'] },
+  { label: 'Alguém aponta na tela', events: ['ping'] },
+];
+const percent = (value) => `${Math.round(value * 100)}%`;
+function renderSounds() {
+  const prefs = roomState.soundPrefs;
+  $('sound-details').hidden = !prefs;
+  if (!prefs) return;
+  $('sound-details').classList.toggle('is-off', !prefs.enabled);
+  if (document.activeElement !== $('sound-volume')) $('sound-volume').value = String(Math.round(prefs.volume * 100));
+  $('sound-volume-value').textContent = percent(Number($('sound-volume').value) / 100);
+  $('sound-volume').disabled = !roomState.available || !prefs.enabled;
+  const off = new Set(prefs.off || []);
+  $('sound-events').replaceChildren(...SOUND_GROUPS.map((group) => {
+    const label = document.createElement('label'); label.className = 'switch';
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'checkbox', className: 'room-control', checked: group.events.some((name) => !off.has(name)), disabled: !roomState.available || !prefs.enabled });
+    input.setAttribute('role', 'switch');
+    input.addEventListener('change', () => soundsSet({ events: Object.fromEntries(group.events.map((name) => [name, input.checked])) }));
+    const track = document.createElement('span'); track.className = 'switch-track'; track.setAttribute('aria-hidden', 'true');
+    label.append(input, track, group.label);
+    return label;
+  }));
+}
+function soundsSet(change) {
+  // Servidor antigo (sem sounds-set): só liga e desliga, como antes.
+  if (!roomState.soundPrefs) return roomAction({ type: 'sounds', enabled: $('room-sounds').checked });
+  return roomSet({ type: 'sounds-set', change }, 'soundPrefs', () => { roomState.sounds = roomState.soundPrefs?.enabled ?? roomState.sounds; $('room-sounds').checked = roomState.sounds; renderSounds(); }, 'sounds-status');
+}
+$('room-sounds').addEventListener('change', () => soundsSet({ enabled: $('room-sounds').checked }));
+$('sound-volume').addEventListener('input', () => { $('sound-volume-value').textContent = percent(Number($('sound-volume').value) / 100); });
+$('sound-volume').addEventListener('change', () => soundsSet({ volume: Number($('sound-volume').value) / 100 }));
+
+// Opções da sala (voz, assistir, controle, chat, prints): um objeto só na sala (prefs-set).
+// Servidor antigo sem elas: os campos somem.
+const PREF_FIELDS = [
+  ['pref-echo', 'echo', 'check', 'voice-prefs-status'], ['pref-noise', 'noise', 'check', 'voice-prefs-status'], ['pref-agc', 'agc', 'check', 'voice-prefs-status'],
+  ['audio-output', 'output', 'text', 'voice-prefs-status'], ['pref-camera', 'camera', 'text', 'camera-status'],
+  ['pref-auto-watch', 'autoWatch', 'check', 'watch-prefs-status'], ['pref-start-muted', 'startMuted', 'check', 'watch-prefs-status'], ['pref-watch-quality', 'watchQuality', 'text', 'watch-prefs-status'],
+  ['pref-system-keys', 'systemKeys', 'check', 'control-prefs-status'], ['pref-gamepad-limit', 'gamepadLimit', 'number', 'control-prefs-status'],
+  ['pref-chat-text', 'chatText', 'text', 'chat-prefs-status'], ['pref-chat-images', 'chatImages', 'text', 'chat-prefs-status'], ['pref-chat-gifs', 'chatGifs', 'text', 'chat-prefs-status'],
+  ['pref-print-format', 'printFormat', 'text', 'capture-prefs-status'], ['pref-save-notify', 'saveNotify', 'check', 'capture-prefs-status'],
+];
+function renderPrefs() {
+  const prefs = roomState.prefs;
+  for (const id of ['pref-auto-watch', 'pref-system-keys', 'pref-gamepad-limit', 'pref-chat-text', 'pref-print-format']) $(id).closest('.card').hidden = !prefs;
+  for (const node of [$('voice-filters'), $('pref-camera'), document.querySelector('label[for="pref-camera"]')]) node.hidden = !prefs;
+  if (!api.web) $('save-notify-field').hidden = !prefs;
+  $('audio-output-field').hidden = !prefs || !Array.isArray(roomState.outputs);
+  $('board-field').hidden = !prefs || !roomState.soundboard;
+  if (!prefs) return;
+  if (Array.isArray(roomState.outputs)) {
+    const list = roomState.outputs;
+    $('audio-output').replaceChildren(new Option('Padrão do sistema', ''), ...list.map((o) => new Option(o.label, o.id)));
+    // A saída escolhida desconectada continua na lista até voltar.
+    if (prefs.output && !list.some((o) => o.id === prefs.output)) $('audio-output').append(new Option('Dispositivo desconectado', prefs.output));
+  }
+  if (Array.isArray(roomState.qualities)) $('pref-watch-quality').replaceChildren(...roomState.qualities.map((q) => new Option(q.label, q.id)));
+  for (const [id, key, kind] of PREF_FIELDS) {
+    if (kind === 'check') $(id).checked = prefs[key] === true;
+    else $(id).value = String(prefs[key]);
+  }
+  if (document.activeElement !== $('pref-board')) $('pref-board').value = String(Math.round(prefs.board * 100));
+  $('pref-board-value').textContent = percent(Number($('pref-board').value) / 100);
+}
+const prefsSet = (change, statusId) => roomSet({ type: 'prefs-set', prefs: change }, 'prefs', renderPrefs, statusId);
+for (const [id, key, kind, statusId] of PREF_FIELDS) {
+  $(id).addEventListener('change', () => prefsSet({ [key]: kind === 'check' ? $(id).checked : kind === 'number' ? Number($(id).value) : $(id).value }, statusId));
+}
+$('pref-board').addEventListener('input', () => { $('pref-board-value').textContent = percent(Number($('pref-board').value) / 100); });
+$('pref-board').addEventListener('change', () => prefsSet({ board: Number($('pref-board').value) / 100 }, 'voice-prefs-status'));
 // Microfone da voz: quem lista e troca é a sala (vale ao entrar na voz; na voz, troca na hora).
 function renderMics(list, current) {
   if (!Array.isArray(list)) return;

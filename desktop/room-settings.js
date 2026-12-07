@@ -246,6 +246,24 @@ async function applyRoomAction(command) {
   }
 }
 
+// Opções da sala (wss-prefs na página): o que cada uma aceita.
+const ROOM_PREFS = {
+  echo: (v) => typeof v === 'boolean', noise: (v) => typeof v === 'boolean', agc: (v) => typeof v === 'boolean',
+  output: (v) => typeof v === 'string' && v.length <= 300,
+  board: (v) => Number.isFinite(v) && v >= 0 && v <= 1,
+  camera: (v) => ['480p', '720p', '1080p'].includes(v),
+  autoWatch: (v) => typeof v === 'boolean', startMuted: (v) => typeof v === 'boolean',
+  watchQuality: (v) => typeof v === 'string' && /^[a-z0-9]{1,20}$/i.test(v),
+  systemKeys: (v) => typeof v === 'boolean',
+  gamepadLimit: (v) => Number.isInteger(v) && v >= 1 && v <= 4,
+  chatText: (v) => ['small', 'normal', 'large'].includes(v),
+  chatImages: (v) => ['show', 'click'].includes(v),
+  chatGifs: (v) => ['always', 'hover'].includes(v),
+  printFormat: (v) => ['png', 'jpg'].includes(v),
+  saveNotify: (v) => typeof v === 'boolean',
+};
+const ROOM_SOUNDS = ['join', 'leave', 'live', 'message', 'mention', 'ping', 'voiceJoin', 'voiceLeave', 'mute', 'unmute'];
+
 function validateRoomAction(value) {
   if (!value || typeof value !== 'object') throw new Error('Configuração inválida.');
   // Estilo do mouse e das marcações: só valores do catálogo (o resto vira o padrão).
@@ -275,7 +293,33 @@ function validateRoomAction(value) {
   if (value.type === 'key-set' && ['voice', 'ptt', 'chat', 'mute', 'fullscreen', 'pin', 'capture', 'clip'].includes(value.id)
     && (value.binding === null || require('./shared/keys').valid(value.binding))) return { type: value.type, id: value.id, binding: value.binding };
   if (value.type === 'keys-reset') return { type: value.type };
-  if (value.type === 'notify-set' && ['mentions', 'live'].includes(value.key) && typeof value.on === 'boolean') return { type: value.type, key: value.key, on: value.on };
+  if (value.type === 'notify-set' && ['mentions', 'live', 'messages', 'flash'].includes(value.key) && typeof value.on === 'boolean') return { type: value.type, key: value.key, on: value.on };
+  // Opções da sala (voz, assistir, controle, chat, prints): só chaves e valores conhecidos.
+  if (value.type === 'prefs-set' && value.prefs && typeof value.prefs === 'object' && !Array.isArray(value.prefs)) {
+    const out = {};
+    for (const [key, v] of Object.entries(value.prefs)) {
+      const rule = ROOM_PREFS[key];
+      if (!rule || !rule(v)) throw new Error('Configuração inválida.');
+      out[key] = v;
+    }
+    if (!Object.keys(out).length) throw new Error('Configuração inválida.');
+    return { type: value.type, prefs: out };
+  }
+  // Sons da sala: ligados, o volume e cada som.
+  if (value.type === 'sounds-set' && value.change && typeof value.change === 'object') {
+    const c = value.change; const out = {};
+    if (c.enabled !== undefined) { if (typeof c.enabled !== 'boolean') throw new Error('Configuração inválida.'); out.enabled = c.enabled; }
+    if (c.volume !== undefined) { if (!Number.isFinite(c.volume) || c.volume < 0 || c.volume > 1) throw new Error('Volume inválido.'); out.volume = c.volume; }
+    if (c.events !== undefined) {
+      if (!c.events || typeof c.events !== 'object') throw new Error('Configuração inválida.');
+      out.events = {};
+      for (const [name, on] of Object.entries(c.events)) {
+        if (!ROOM_SOUNDS.includes(name) || typeof on !== 'boolean') throw new Error('Som inválido.');
+        out.events[name] = on;
+      }
+    }
+    return { type: value.type, change: out };
+  }
   if (value.type === 'presence-set' && typeof value.on === 'boolean') return { type: value.type, on: value.on };
   if (value.type === 'auto-join-set' && typeof value.on === 'boolean') return { type: value.type, on: value.on };
   if (value.type === 'mouse-default-set') {
