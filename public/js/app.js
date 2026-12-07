@@ -17,6 +17,7 @@
   const PIN_THUMB_MAX = 360;
 
   const ICONS = {
+    gallery: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
     share: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4M9 10l3-3 3 3M12 7v6"/>',
     stop: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4M9.5 7.5l5 5M14.5 7.5l-5 5"/>',
     volume: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
@@ -155,6 +156,7 @@
   let wantedName = null;
   let me = null; // { id, name } enquanto estiver na sala
   const users = new Map(); // id -> { id, name, sharing }
+  let gallery = null; // a Galeria (gallery.js), criada mais embaixo
   let localStream = null;
   let localGame = null; // captura nativa do app (tela, janela ou jogo pela placa): { token, name, kind, live }
   let capturePending = false, captureAttempt = 0, activeCapture = null;
@@ -813,6 +815,7 @@
       renewCamera();
       presenceSent = ''; syncPresence(true);
       setTimeout(sendGamepadLimit, 500);
+      gallery?.announce();
       loadRoomChat(res.chat || []);
       window.WssMobileHost?.room(true); // WSS Mobile: a porta do celular abre com o app na sala
       renderCamera();
@@ -1350,6 +1353,17 @@
       if (u.voice) li.append(voiceIndicator(u));
       const grant = controlGrantButton(u);
       if (grant) li.append(grant);
+      // Galeria: quem tem a pasta dos clipes ou dos prints no app.
+      if (u.gallery && gallery && !u.kind) {
+        const own = u.id === myId;
+        const g = el('button', 'icon-btn user-gallery-btn');
+        g.type = 'button';
+        g.append(icon('gallery'));
+        g.dataset.tip = own ? 'Sua galeria' : 'Galeria';
+        g.setAttribute('aria-label', own ? 'Abrir a sua galeria' : `Ver a galeria de ${u.name}`);
+        g.addEventListener('click', (e) => { e.stopPropagation(); gallery.open(u.id); });
+        li.append(g);
+      }
       if (tiles.length || selfHidden) {
         li.tabIndex = 0;
         li.title = watched ? `Ir para a tela de ${u.name}` : u.id === myId ? 'Ver a sua própria transmissão' : `Assistir a tela de ${u.name}`;
@@ -1363,6 +1377,7 @@
       }
       return li;
     }));
+    syncGalleryButton();
     const live = list.filter((entry) => entry.live).length;
     liveCountEl.textContent = live ? `${live} ao vivo` : '';
     peopleCountEl.textContent = list.length;
@@ -4598,6 +4613,18 @@
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}.${pad(date.getMinutes())}.${pad(date.getSeconds())}`;
   }
 
+  // Miniatura para a Galeria: o quadro de agora (de um vídeo ou canvas), até 480 px, em JPEG.
+  function frameThumb(source) {
+    const w = source?.videoWidth || source?.width || 0;
+    const h = source?.videoHeight || source?.height || 0;
+    if (!w || !h || (source.readyState !== undefined && source.readyState < 2)) return Promise.resolve(null);
+    const scale = Math.min(1, 480 / w);
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * scale));
+    c.height = Math.max(1, Math.round(h * scale));
+    try { c.getContext('2d').drawImage(source, 0, 0, c.width, c.height); } catch { return Promise.resolve(null); }
+    return new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.8));
+  }
   // Print do quadro atual na resolução de verdade da transmissão, baixado como PNG.
   function capture(s) {
     const { video } = s;
@@ -4608,9 +4635,12 @@
     canvas.getContext('2d').drawImage(video, 0, 0);
     const jpg = userPrefs.printFormat === 'jpg';
     const name = `${s.name.replace(/[\\/:*?"<>|]+/g, '_')} ${fileStamp(new Date())}.${jpg ? 'jpg' : 'png'}`;
-    canvas.toBlob((blob) => {
+    const own = s.mine || s === selfTile;
+    const info = { game: clipGame(own ? 'own:print' : s.id), people: [own ? me?.name || s.name : s.name].filter(Boolean), width: canvas.width, height: canvas.height };
+    canvas.toBlob(async (blob) => {
       if (!blob) return;
-      storeCaptures('print', [{ name, blob }]).catch(() => showToast('Não foi possível salvar o print; confira a pasta em Configurações › Clipes e prints.'));
+      const thumb = await frameThumb(canvas);
+      storeCaptures('print', [{ name, blob, info, thumb }]).catch(() => showToast('Não foi possível salvar o print; confira a pasta em Configurações › Clipes e prints.'));
     }, jpg ? 'image/jpeg' : 'image/png', 0.92);
     const flash = el('span', 'fx-flash');
     flash.addEventListener('animationend', () => flash.remove());
@@ -4845,7 +4875,9 @@
   async function storeCaptures(kind, files, folder = null) {
     const desktopApi = window.wssDesktop;
     if (desktopApi?.saveCaptures) {
-      const packed = await Promise.all(files.map(async (f) => ({ name: f.name, data: await f.blob.arrayBuffer() })));
+      // Para a Galeria: o jogo, quem aparece, a duração e uma miniatura.
+      const packed = await Promise.all(files.map(async (f) => ({ name: f.name, data: await f.blob.arrayBuffer(),
+        ...(f.info ? { info: f.info } : {}), ...(f.thumb ? { thumb: new Uint8Array(await f.thumb.arrayBuffer()) } : {}) })));
       const result = await desktopApi.saveCaptures({ kind, files: packed, notify: userPrefs.saveNotify, ...(folder ? { folder } : {}) });
       // Sem pasta, o app não salva: avisa e, com a sala na frente, abre onde escolher.
       if (result?.error === 'no-folder') {
@@ -4892,7 +4924,9 @@
         continue;
       }
       const target = replayTargets().get(id);
-      files.push({ name: clipFileName(target?.name), blob: result.blob, seconds: result.seconds, target: target?.s, game: clipGame(id) });
+      const game = clipGame(id);
+      files.push({ name: clipFileName(target?.name), blob: result.blob, seconds: result.seconds, target: target?.s, game,
+        info: { game, people: target?.name ? [target.name] : [], seconds: result.seconds }, thumb: await frameThumb(target?.s?.video) });
     }
     if (!files.length) {
       if (!quiet) showToast('Ainda não há o bastante para um clipe. Tente daqui a pouco.');
@@ -5269,7 +5303,9 @@
     body.replaceChildren();
     if (msg.text) linkify(body, msg.text, mentionPattern());
     li.querySelector('.chat-image')?.remove();
+    li.querySelector('.chat-share')?.remove();
     if (msg.image) body.after(chatImageNode(msg.image));
+    if (msg.share) body.after(shareCardNode(msg.share));
     if (msg.edited) body.append(el('span', 'chat-edited', 'editado'));
     li.classList.toggle('mention', mentionsMe(msg));
   }
@@ -5398,7 +5434,7 @@
     if (mention) sounds.play('mention');
     else if (!visible && mine) sounds.play('message');
     if (desktop && notifyPrefs.flash && (mine || mention) && (!visible || !document.hasFocus())) desktop.attention();
-    if (!mention && mine) notify('messages', { title: msg.name, body: String(msg.text || (msg.image ? 'Imagem' : '')).slice(0, 200), kind: 'mention', room });
+    if (!mention && mine) notify('messages', { title: msg.name, body: String(msg.text || (msg.image ? 'Imagem' : msg.share ? (msg.share.kind === 'clip' ? 'Clipe' : 'Print') : '')).slice(0, 200), kind: 'mention', room });
     if (mention) notify('mentions', { title: `${msg.name} marcou você${mine ? '' : ` em ${roomList.find((r) => r.id === room)?.name || 'outra sala'}`}`,
       body: String(msg.text || '').slice(0, 200), kind: 'mention', room });
   });
@@ -6041,7 +6077,7 @@
     const li = el('li', 'fs-chat-line');
     const who = el('b', null, msg.name);
     paintName(who, msg, '80% 72%');
-    li.append(who, msg.text || (msg.image ? '🖼 Imagem' : ''));
+    li.append(who, msg.text || (msg.image ? '🖼 Imagem' : msg.share ? (msg.share.kind === 'clip' ? '🎬 Clipe' : '🖼 Print') : ''));
     fsFeed.append(li);
     while (fsFeed.childElementCount > 5) fsFeed.firstElementChild.remove();
     setTimeout(() => li.classList.add('fade'), 8000);
@@ -6280,6 +6316,56 @@
     src.stop(mixer.ctx.currentTime + 10);
     mixer.current = src;
     return new Promise((resolve) => { src.onended = () => { if (mixer.current === src) mixer.current = null; resolve(); }; });
+  }
+  // ---------- Galeria (gallery.js) ----------
+  // O botão aparece no app (a sua galeria) e no navegador quando alguém na sala tem galeria.
+  gallery = window.WssGallery?.create({ socket, me: () => me, users: () => users, button: $('btn-gallery'), showToast, openSettings, share: shareGalleryItem }) || null;
+  function syncGalleryButton() {
+    const btn = $('btn-gallery');
+    if (!btn) return;
+    btn.hidden = !gallery || !me || !(window.wssDesktop?.galleryList || [...users.values()].some((u) => u.gallery && u.id !== me.id));
+    gallery?.usersChanged();
+  }
+  // Compartilhar no chat: o cartão leva quem salvou, o id e a miniatura (vira imagem do chat,
+  // para aparecer mesmo com a pessoa fora).
+  async function shareGalleryItem(item, owner) {
+    let thumb = null;
+    try {
+      const url = owner.thumbUrl;
+      if (url) {
+        const blob = await (await fetch(url)).blob();
+        if (blob.size) { const up = await sendImageAsset('chat', blob); if (!up.error) thumb = { url: up.url, width: up.width, height: up.height }; }
+      }
+    } catch {}
+    const share = { owner: owner.name, id: item.id, kind: item.kind, game: item.game || '', seconds: item.seconds ?? undefined, savedAt: item.savedAt, people: item.people || [], ...(thumb ? { thumb } : {}) };
+    const res = await new Promise((resolve) => socket.timeout(10000).emit('chat:send', { text: '', share, ...(chatRoom ? { room: chatRoom } : {}) }, (err, value) => resolve(err ? { error: 'Não foi possível compartilhar.' } : value)));
+    if (res?.error) throw new Error(res.error);
+    return true;
+  }
+  // O cartão no chat: abre a galeria de quem salvou, naquele item.
+  function shareCardNode(sh) {
+    const b = el('button', `chat-share is-${sh.kind}`);
+    b.type = 'button';
+    const thumb = el('span', 'chat-share-thumb');
+    if (sh.thumb) { const img = el('img'); img.alt = ''; img.loading = 'lazy'; img.src = sh.thumb.url; thumb.append(img); }
+    else thumb.append(icon('gallery'));
+    if (sh.kind === 'clip') thumb.append(el('span', 'chat-share-play', '▶'));
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const len = Number.isFinite(sh.seconds) ? `${Math.floor(sh.seconds / 60)}:${pad2(Math.round(sh.seconds) % 60)}` : '';
+    const text = el('span', 'chat-share-text');
+    text.append(el('b', null, sh.game || (sh.kind === 'clip' ? 'Clipe' : 'Print')),
+      el('small', null, [`${sh.kind === 'clip' ? 'Clipe' : 'Print'} de ${sh.owner}`, len].filter(Boolean).join(' · ')));
+    b.append(thumb, text);
+    b.setAttribute('aria-label', `${sh.kind === 'clip' ? 'Assistir ao clipe' : 'Ver o print'} de ${sh.owner}`);
+    b.addEventListener('click', () => {
+      if (!gallery) return;
+      if (me && sh.owner === me.name && window.wssDesktop?.galleryList) { gallery.open(me.id, sh.id); return; }
+      socket.timeout(5000).emit('gallery:find', { name: sh.owner }, (err, res) => {
+        if (err || !res?.owner) { showToast(`${sh.owner} não está na sala agora.`); return; }
+        gallery.open(res.owner, sh.id);
+      });
+    });
+    return b;
   }
   const soundboard = window.WssSoundboard?.create({ button: $('btn-soundboard'), play: (buffer) => playSound(buffer),
     canPlay: () => voice.joined && !voice.phone }) || null;

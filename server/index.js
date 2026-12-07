@@ -440,7 +440,7 @@ function uniqueName(name) {
 // cursorImg/pingImg/frameImg: as imagens próprias da setinha, do ping e da moldura (no mesmo
 // lugar das fotos).
 const profileLook = require('../desktop/shared/profile-look');
-const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, since, startedAt, voice, hue, color, avatar, style, look, cursorImg, pingImg, frameImg, bot, nowPlaying, playing }) => {
+const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, since, startedAt, voice, hue, color, avatar, style, look, cursorImg, pingImg, frameImg, bot, nowPlaying, playing, gallery }) => {
   const user = kind ? { id, name, sharing, kind, stream } : { id, name, sharing };
   if (kind === 'obs') user.ownerId = ownerId || null;
   // Publicação pelo repasse do app: captura nativa (app), jogo ou câmera, no lugar de "OBS".
@@ -448,6 +448,7 @@ const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, since, s
   if (bot) user.bot = true;
   if (nowPlaying) user.nowPlaying = nowPlaying;
   if (playing) user.playing = playing;
+  if (gallery) user.gallery = true; // tem Galeria (o app com a pasta dos clipes ou dos prints)
   if (sharing) user.since = since || startedAt || null;
   if (voice) user.voice = voice;
   if (Number.isInteger(hue)) user.hue = hue;
@@ -507,7 +508,7 @@ const chatOf = (room) => {
 const chatImages = require('./chat-images').createChatImages({
   dir: path.join(DATA_DIR, 'chat-images'),
   imageInfo: (buf) => { const type = avatarType(buf); const size = type && imageSize(buf, type); return size ? { type, width: size[0], height: size[1] } : null; },
-  inUse: () => [...chats.values()].flatMap((list) => list.map((m) => m.image?.url)).filter(Boolean),
+  inUse: () => [...chats.values()].flatMap((list) => list.flatMap((m) => [m.image?.url, m.share?.thumb?.url])).filter(Boolean),
 });
 // Id da mensagem: cresce sempre, inclusive depois de o servidor reiniciar (é a hora em
 // ms), pra quem estava na sala saber o que ainda não leu.
@@ -944,6 +945,9 @@ const scenes = require('./scenes').createScenes({
 });
 app.get('/scene-asset/:file', scenes.serveAsset);
 app.get('/chat-image/:file', chatImages.serve);
+// Galeria: o servidor repassa o que vem do app de quem salvou (server/gallery.js).
+const galleryRelay = require('./gallery').createGalleryRelay({ io, users });
+app.get('/gallery/:token/:id/:part', (req, res) => { galleryRelay.serve(req, res).catch(() => { if (!res.headersSent) res.status(500).end(); else res.destroy(); }); });
 setTimeout(() => chatImages.collect(), 60000).unref();
 setInterval(() => chatImages.collect(), 6 * 3600000).unref();
 
@@ -956,18 +960,22 @@ function sendChat(socket, raw, ack) {
   // Uma imagem já enviada (asset:permit 'chat'); com ela, o texto é opcional.
   const image = raw && typeof raw === 'object' && raw.image !== undefined ? chatImages.clean(raw.image) : null;
   if (raw && typeof raw === 'object' && raw.image !== undefined && !image) return reply({ error: 'A imagem não chegou ao servidor. Mande de novo.' });
-  if (!text && !image) return reply({ error: 'Mensagem vazia.' });
+  // Um clipe ou print da Galeria: o cartão (quem salvou, o id, o jogo e a miniatura).
+  const share = raw && typeof raw === 'object' && raw.share !== undefined ? cleanShare(raw.share) : null;
+  if (raw && typeof raw === 'object' && raw.share !== undefined && !share) return reply({ error: 'Não foi possível compartilhar esse item.' });
+  if (!text && !image && !share) return reply({ error: 'Mensagem vazia.' });
   const room = chatRoomFor(user, raw);
   if (!room) return reply({ error: 'Essa sala não existe mais.' });
   if (!allow(socket, 'chat', 5, 5000)) return reply({ error: 'Aguarde um instante para mandar mais mensagens.' });
   lastChatId = Math.max(lastChatId + 1, Date.now());
   const message = { id: lastChatId, name: user.name, text, at: Date.now() };
   if (image) message.image = image;
+  if (share) message.share = share;
   if (Number.isInteger(user.hue)) message.hue = user.hue; // a cor fica no histórico
   if (user.color) message.color = user.color;
   if (user.bot) message.bot = true;
   const original = raw && typeof raw === 'object' ? findChat(room, raw.replyTo) : null;
-  if (original) message.replyTo = { id: original.id, name: original.name, text: replyExcerpt(original.text || (original.image ? 'Imagem' : '')) };
+  if (original) message.replyTo = { id: original.id, name: original.name, text: replyExcerpt(original.text || (original.image ? 'Imagem' : original.share ? (original.share.kind === 'clip' ? 'Clipe' : 'Print') : '')) };
   chatAuthors.set(message, authorOf(user));
   const history = chatOf(room);
   if (chatLimit()) history.push(message);
@@ -975,6 +983,22 @@ function sendChat(socket, raw, ack) {
   chatChanged(room);
   emitChat(room, 'chat:message', message);
   reply({ ok: true, id: message.id });
+}
+
+function cleanShare(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !/^[a-f0-9]{24}$/.test(raw.id) || !['clip', 'print'].includes(raw.kind)) return null;
+  const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n) : '');
+  const owner = str(raw.owner, 80);
+  if (!owner) return null;
+  const out = { owner, id: raw.id, kind: raw.kind };
+  const game = str(raw.game, 80);
+  if (game) out.game = game;
+  if (Number.isFinite(raw.seconds) && raw.seconds > 0 && raw.seconds < 86400) out.seconds = Math.round(raw.seconds * 10) / 10;
+  if (Number.isFinite(raw.savedAt) && raw.savedAt > 0) out.savedAt = Math.round(raw.savedAt);
+  if (Array.isArray(raw.people)) out.people = raw.people.map((p) => str(p, 80)).filter(Boolean).slice(0, 8);
+  const thumb = raw.thumb !== undefined ? chatImages.clean(raw.thumb) : null;
+  if (thumb) out.thumb = thumb;
+  return out;
 }
 
 const chatChanged = (room) => { if (!room.startsWith('t_')) chatStore.changed(); };
@@ -1003,7 +1027,7 @@ function editChat(socket, raw, ack) {
   if (!message) return reply({ error: 'Essa mensagem não está mais no chat.' });
   if (chatAuthors.get(message) !== authorOf(user)) return reply({ error: 'Você só pode editar as suas mensagens.' });
   const text = cleanChatText(raw.text);
-  if (!text && !message.image) return reply({ error: 'Mensagem vazia.' });
+  if (!text && !message.image && !message.share) return reply({ error: 'Mensagem vazia.' });
   if (text === message.text) return reply({ ok: true });
   if (!allow(socket, 'chat-edit', 5, 5000)) return reply({ error: 'Aguarde um instante para editar de novo.' });
   message.text = text;
@@ -1191,6 +1215,7 @@ function connectBot(socket) {
 }
 
 function removeUser(socket, revokePublication = true) {
+  galleryRelay.forget(socket.id);
   guided.cancel(socket.id);
   diagnostics.forget(socket);
   relaySelection.remove(socket.id);
@@ -1442,6 +1467,16 @@ io.on('connection', (socket) => {
   };
   socket.on('fx:image', (msg, ack) => updateFxImage(msg, ack));
   // "Jogando X" (o app manda o jogo na frente; null: parou): aparece na lista da sala.
+  // Galeria: o app avisa se tem pasta (a lista de pessoas mostra "Ver galeria").
+  socket.on('gallery:state', (raw) => {
+    const user = users.get(socket.id);
+    if (!user || !allow(socket, 'gallery-state', 10, 60000)) return;
+    const on = Boolean(raw && raw.on === true);
+    if (Boolean(user.gallery) === on) return;
+    if (on) user.gallery = true; else delete user.gallery;
+    toRoom(user.room).emit('user:updated', publicUser(user));
+  });
+  galleryRelay.attach(socket, allow);
   socket.on('presence', (raw) => {
     const user = users.get(socket.id);
     if (!user || !allow(socket, 'presence', 10, 60000)) return;
