@@ -5,6 +5,10 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.6.2 — 2026-12-07
+
+- Ligar uma opção no fim de uma aba comprida, como **Mostrar o jogo que estou jogando**, não deixa mais as Configurações vazias.
+
 ## 4.6.1 — 2026-12-07
 
 - **Salvar todos numa pasta:** com a opção ligada em **Configurações › Clipes e prints**, os clipes sempre vão juntos para uma pasta com a data e a hora. Quando todo mundo está no mesmo jogo, a pasta também leva o nome dele.

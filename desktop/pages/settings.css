@@ -4,7 +4,8 @@ body { margin: 0; height: 100vh; display: grid; place-items: center; overflow: h
 .sheet {
   position: relative;
   width: min(1050px, calc(100vw - 48px)); height: min(820px, calc(100vh - 48px));
-  display: flex; flex-direction: column; overflow: hidden;
+  /* clip, não hidden: o cartão nunca rola sozinho para mostrar algo que recebeu o foco. */
+  display: flex; flex-direction: column; overflow: hidden; overflow: clip;
   border: 1px solid var(--line); border-radius: calc(16px * var(--radius-scale));
   background: radial-gradient(900px 480px at 15% -15%, rgb(var(--violet-rgb) / 0.14), transparent 62%), var(--sheet-bg);
   box-shadow: 0 30px 90px rgb(var(--shade-rgb) / 0.6), 0 0 0 1px rgb(var(--shade-rgb) / 0.4);
@@ -178,8 +179,8 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .update-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
 .update-card #update-status { margin: 10px 0 0; }
 .update-card #update-status:empty { display: none; }
-.switch { display: inline-flex; align-items: center; gap: 12px; margin: 0; cursor: pointer; color: var(--text); }
-.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.switch { position: relative; display: inline-flex; align-items: center; gap: 12px; margin: 0; cursor: pointer; color: var(--text); }
+.switch input { position: absolute; top: 0; left: 0; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
 .switch-track { position: relative; flex: none; width: 40px; height: 22px; border-radius: 11px; background: rgb(var(--ink-rgb) / 0.12); border: 1px solid var(--field-line); transition: background .15s, border-color .15s; }
 .switch-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
 .switch input:checked + .switch-track { background: var(--grad); border-color: transparent; }
