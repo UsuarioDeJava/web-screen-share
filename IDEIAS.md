@@ -27,14 +27,21 @@ Coisas pedidas que ainda não foram feitas.
      tipo, data, jogo, quem aparece, duração e uma miniatura feita na hora de salvar) e
      mostra numa janela própria: abas Clipes e Prints, os momentos do **Salvar todos**
      juntos, filtros de data, jogo e pessoa, player, abrir na pasta e apagar. Dá para
-     importar o que já está nas pastas pelo nome dos arquivos e das pastas.
-  2. **A galeria dos outros:** uma opção para mostrar a sua galeria à sala. Quem abre a
-     galeria de alguém online recebe a lista e as miniaturas pelo servidor da sala; o
-     arquivo só sai do PC da pessoa quando alguém abre ele, sobe uma vez para um cache
-     temporário do servidor (apagado depois de um tempo) e toca com avanço e volta, no
-     app e no navegador. Botão **Baixar** para guardar no seu PC.
-  3. **Depois:** mandar um clipe da galeria no chat, salvar o de outra pessoa na sua
-     galeria e começar a tocar antes de terminar de subir.
+     importar o que já está nas pastas pelo nome dos arquivos e das pastas. Botão
+     **Galeria** no topo e **Ver galeria** em cada pessoa da lista; mostrar a sua galeria
+     à sala começa desligado, com um aviso na primeira vez.
+  2. **A galeria dos outros, ao vivo:** a lista e as miniaturas de quem está online chegam
+     pelo servidor da sala. O clipe toca direto do PC de quem salvou, sem cópia no
+     servidor: o player pede só o pedaço que vai tocar (alguns segundos à frente), o
+     servidor repassa o pedido ao app da pessoa e devolve os bytes. Avançar e voltar
+     pedem o pedaço daquele ponto; o clipe ganha um índice ao ser salvo para isso ser
+     na hora. Funciona no app e no navegador. Botão **Baixar** para guardar no seu PC.
+     Se pesar na internet do servidor, dá para passar a ir direto de PC para PC depois,
+     com a mesma tela.
+  3. **Compartilhar no chat:** no clipe ou print aberto na galeria, **Compartilhar no
+     chat** manda um cartão (miniatura, jogo, duração e de quem é). Quem clica abre a
+     galeria naquele clipe, já tocando. Só toca com a pessoa online; offline, o cartão
+     avisa. Compartilhar libera aquele clipe para a sala mesmo com a galeria fechada.
 
 ## Talvez depois
 
