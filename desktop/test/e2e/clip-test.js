@@ -225,21 +225,30 @@ async function playable(page, bytes) {
   // ---------- parte 3: no app da Ana ----------
   const clipDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-clipdir-'));
   const printDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-printdir-'));
-  const askDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-askdir-'));
-  // As janelas de escolher pasta e salvar, de mentira.
+  // As janelas de escolher pasta e do aviso, de mentira (o aviso guarda o texto).
   await app.evaluate(({ dialog }, dirs) => {
     globalThis.__nextFolder = dirs.clip;
+    globalThis.__warnings = [];
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [globalThis.__nextFolder] });
-    dialog.showSaveDialog = async (_w, opts) => { globalThis.__saveAsked = (globalThis.__saveAsked || 0) + 1; return { canceled: false, filePath: `${dirs.ask}/${String(opts.defaultPath).split(/[\\/]/).pop()}` }; };
-  }, { clip: clipDir, ask: askDir });
+    dialog.showMessageBox = async (_w, opts) => { globalThis.__warnings.push(opts.message); return { response: 0 }; };
+    dialog.showSaveDialog = async () => { globalThis.__saveAsked = (globalThis.__saveAsked || 0) + 1; return { canceled: true }; };
+  }, { clip: clipDir });
+  // Sem pasta, o print não sai: avisa e abre as Configurações em Clipes e prints.
+  await win.evaluate(() => { const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tag-obs') && !x.hidden); t?.querySelector('.shot-btn')?.click(); });
+  await sleep(1500);
+  check(await win.textContent('#toast') === 'Escolha a pasta dos prints em Configurações › Clipes e prints.', `sem pasta: não salva e avisa (${await win.textContent('#toast')})`);
   let panel = await appSettings(app, win, 'clips');
+  check(!(await app.evaluate(() => globalThis.__saveAsked)), 'e não pergunta onde salvar');
   check(await panel.inputValue('#clip-seconds') === '30' && await panel.inputValue('#clip-quality') === 'media', 'Configurações › Clipes: 30 s e qualidade média por padrão');
   check(/^Cada transmissão gravando usa até \d+ MB de memória\.$/.test(await panel.textContent('#clip-memory')), `a memória que usa (${await panel.textContent('#clip-memory')})`);
-  check(await panel.textContent('#clip-dir') === 'Pergunta onde salvar a cada vez.' && !(await panel.isVisible('#clip-dir-clear')), 'sem pasta: pergunta a cada vez');
+  check(await panel.textContent('#clip-dir') === 'Escolha uma pasta para salvar os clipes.', `sem pasta: pede para escolher (${await panel.textContent('#clip-dir')})`);
+  check(/^Quem está na sala vê na Galeria/.test(await panel.textContent('#folders-card .hint')), 'o cartão das pastas avisa que a sala vê');
   await panel.selectOption('#clip-seconds', '15'); await sleep(300);
   check((await win.evaluate(() => JSON.parse(localStorage.getItem('wss-replay')))).seconds === 15, 'duração trocada para 15 s');
   await panel.click('#clip-dir-choose'); await sleep(300);
-  check(await panel.textContent('#clip-dir') === clipDir && await panel.isVisible('#clip-dir-clear'), `pasta dos clipes escolhida (${await panel.textContent('#clip-dir')})`);
+  check(await panel.textContent('#clip-dir') === clipDir, `pasta dos clipes escolhida (${await panel.textContent('#clip-dir')})`);
+  const warned = await app.evaluate(() => globalThis.__warnings.slice());
+  check(warned.length === 1 && /poderá ser visto por quem estiver na sala, na Galeria/.test(warned[0]), `antes de escolher, o aviso de que a sala vê (${warned[0]})`);
   await app.evaluate(({}, dir) => { globalThis.__nextFolder = dir; }, printDir);
   await panel.click('#print-dir-choose'); await sleep(300);
   check(await panel.textContent('#print-dir') === printDir, 'pasta dos prints escolhida');
@@ -301,15 +310,7 @@ async function playable(page, bytes) {
   const gameDir = fs.readdirSync(clipDir).find((c) => /^Jogo de teste.*_\d{2}-\d{2}-\d{2}_\d{2}-\d{2}$/.test(c));
   const inGame = gameDir ? fs.readdirSync(path.join(clipDir, gameDir)) : [];
   check(gameDir && inGame.length === 1 && inGame[0].endsWith('.mp4') && fs.readdirSync(clipDir).length === 3, `"salvar todos" no mesmo jogo: numa pasta com o nome dele (${gameDir}: ${inGame})`);
-  // Sem pasta: pergunta onde salvar.
-  panel = await appSettings(app, win, 'clips');
-  await panel.click('#clip-dir-clear'); await sleep(300);
-  check(await panel.textContent('#clip-dir') === 'Pergunta onde salvar a cada vez.', 'tirou a pasta');
-  await panel.keyboard.press('Escape'); await sleep(500);
-  await send('own');
-  await sleep(2000);
-  console.log('aviso da Ana:', await win.textContent('#toast'));
-  check(await app.evaluate(() => globalThis.__saveAsked) === 1 && fs.readdirSync(askDir).length === 1, `sem pasta: perguntou onde salvar (${fs.readdirSync(askDir)})`);
+  check(!(await app.evaluate(() => globalThis.__saveAsked)), 'nunca perguntou onde salvar');
 
   // ---------- parte 4: a própria tela no navegador ----------
   const carlaCtx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1280, height: 800 } });

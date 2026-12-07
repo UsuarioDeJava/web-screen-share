@@ -155,8 +155,16 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   Ana: Configurações › Clipes e prints (duração, qualidade, pastas dos clipes e dos prints), os atalhos
   globais sem tecla por padrão (com tecla, registram na hora), print na pasta, a própria tela
   gravando com a prévia fechada e salva pelos atalhos, o "Salvar todos" numa pasta com o nome
-  do jogo quando a opção está ligada, e sem pasta perguntando onde salvar. A
+  do jogo quando a opção está ligada; sem pasta, não salva e abre as Configurações, e escolher
+  a pasta mostra antes o aviso de que a sala vê o que tem nela. A
   Carla, no navegador, grava a própria tela com a prévia fechada.
+- `gallery-test.js` (com `with-wm.sh`): a Galeria. Um clipe de verdade (com o índice para
+  pular) nas pastas da Ana, num momento do Salvar todos e solto, e um print. A Bia, no
+  navegador, vê o botão e o ícone da Ana na lista, abre a galeria dela pela sala (abas,
+  momentos, miniaturas feitas no app da Ana, filtros de jogo e pessoa), toca um clipe vindo do
+  PC da Ana em pedaços de até 1 MB, pula para o fim, baixa o arquivo inteiro e compartilha no
+  chat. A Ana abre o cartão na própria galeria (direto do disco) e apaga um print; com a Ana
+  fora, o cartão avisa e o botão some no navegador.
 - `prefs-test.js` (com `with-wm.sh`): as opções novas das Configurações. O nome da aba aberta
   embaixo do título. No navegador: texto grande no chat, imagem só ao clicar (chega sem
   baixar, o primeiro clique mostra, o segundo abre), GIF parado até o mouse passar por cima,

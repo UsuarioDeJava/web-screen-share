@@ -43,12 +43,12 @@ const news = async (app) => { for (let i = 0; i < 40; i++) { const w = app.windo
   }, expr);
   let shown = null;
   for (let i = 0; i < 30 && !shown; i++) { shown = await read('document.getElementById("title")?.textContent'); await sleep(300); }
-  check(shown === 'Novidades da versão 4.6.2', `entrou na sala: a tela abriu (${shown})`);
+  check(shown === 'Novidades da versão 4.7.0', `entrou na sala: a tela abriu (${shown})`);
   await sleep(900);
   const info = await read(`({ sub: document.getElementById('subtitle').textContent, stats: document.getElementById('stats').textContent,
     versions: [...document.querySelectorAll('.release')].map((s) => s.dataset.version), items: document.querySelectorAll('.item').length,
     rail: document.querySelectorAll('.rail button').length, more: document.querySelector('.more button')?.textContent })`);
-  check(info.versions[0] === '4.6.2' && info.versions.at(-1) === '3.5.1' && !info.versions.includes('3.5.0'), `as versões que pulou, da 4.6.2 até a 3.5.1 (${info.versions})`);
+  check(info.versions[0] === '4.7.0' && info.versions.at(-1) === '3.5.1' && !info.versions.includes('3.5.0'), `as versões que pulou, da 4.7.0 até a 3.5.1 (${info.versions})`);
   check(/3\.5\.0/.test(info.sub), `diz de onde veio (${info.sub})`);
   check(info.items > 20 && info.rail === info.versions.length, `itens e linha do tempo (${info.items} itens, ${info.stats})`);
   check(/Ver todas as versões/.test(info.more || ''), `botão do histórico inteiro (${info.more})`);
@@ -66,7 +66,7 @@ const news = async (app) => { for (let i = 0; i < 40; i++) { const w = app.windo
   fs.writeFileSync(path.join(SHOTS, 'news-scrolled.png'), Buffer.from(png2, 'base64'));
   await read(`document.querySelector('.more button').click()`); await sleep(900);
   const all = await read(`[...document.querySelectorAll('.release')].map((s) => s.dataset.version)`);
-  check(all.length > 50 && all[0] === '4.6.2' && all.at(-1) === '1.0.0', `"Ver todas": da 4.6.2 até a 1.0.0, em ordem (${all.length})`);
+  check(all.length > 50 && all[0] === '4.7.0' && all.at(-1) === '1.0.0', `"Ver todas": da 4.7.0 até a 1.0.0, em ordem (${all.length})`);
   // Ideia: o navegador de mentira guarda o endereço.
   await app.evaluate(({ shell }) => { global.__opened = []; shell.openExternal = async (url) => { global.__opened.push(url); }; });
   await read(`document.getElementById('idea-open').click()`); await sleep(400);
@@ -77,14 +77,14 @@ const news = async (app) => { for (let i = 0; i < 40; i++) { const w = app.windo
   const opened = await app.evaluate(() => global.__opened);
   const url = opened && opened[0] ? new URL(opened[0]) : null;
   check(url && url.origin + url.pathname === 'https://github.com/UsuarioDeJava/web-screen-share/issues/new' && url.searchParams.get('template') === 'ideia.yml', `abre a issue no GitHub (${opened})`);
-  check(url && url.searchParams.get('ideia').startsWith('Gravar um trecho') && url.searchParams.get('credito') === '@ana_dc' && url.searchParams.get('versao') === '4.6.2', 'com a ideia, o crédito e a versão');
+  check(url && url.searchParams.get('ideia').startsWith('Gravar um trecho') && url.searchParams.get('credito') === '@ana_dc' && url.searchParams.get('versao') === '4.7.0', 'com a ideia, o crédito e a versão');
   check(/GitHub/.test(await read(`document.getElementById('idea-status').textContent`) || ''), 'avisa que abriu o GitHub');
   // Fecha: não abre mais.
   await read(`document.getElementById('idea-back').click()`); await sleep(200);
   await read(`document.getElementById('done').click()`); await sleep(800);
   check(!(await read('1')), 'fechou');
   const saved = JSON.parse(fs.readFileSync(path.join(userData, 'config.json'), 'utf8'));
-  check(saved.changelogSeen === '4.6.2', `marcou como visto (${saved.changelogSeen})`);
+  check(saved.changelogSeen === '4.7.0', `marcou como visto (${saved.changelogSeen})`);
   await app.close();
   ({ app, win } = await launch(userData, null));
   await join(win, 'Ana');

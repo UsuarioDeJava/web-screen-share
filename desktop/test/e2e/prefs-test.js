@@ -156,7 +156,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // ---------- no app ----------
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-prefs-'));
   const version = require(path.join(ROOT, 'package.json')).version;
-  fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ server: BASE, desktop: {}, lastVersion: version, changelogSeen: version }));
+  const printDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-jpg-'));
+  fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ server: BASE, desktop: {}, lastVersion: version, changelogSeen: version, captureDirs: { print: printDir } }));
   const app = await electron.launch({ executablePath: `${ROOT}/node_modules/electron/dist/electron`, args: ['--no-sandbox', '--use-fake-device-for-media-stream', ROOT],
     env: { ...process.env, WSS_USER_DATA: userData, WSS_SERVER: BASE } });
   await app.evaluate(({ ipcMain }) => { global.__notes = []; global.__flash = 0; ipcMain.on('desktop:notify', (_e, v) => global.__notes.push(v)); });
@@ -197,22 +198,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check(notes.length === 1 && notes[0].title === joined.me.name && notes[0].body === 'mensagem comum', `mensagem comum: notificação (${JSON.stringify(notes)})`);
   dan.close();
   // Print em JPG na pasta.
-  const printDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-jpg-'));
   const saved = await win.evaluate(async () => {
     const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 64;
     canvas.getContext('2d').fillRect(0, 0, 64, 64);
     const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.9));
     return { type: blob.type };
   });
-  await app.evaluate(({ dialog }, dir) => { dialog.showSaveDialog = async (_w, opts) => { global.__filters = opts.filters; return { canceled: false, filePath: `${dir}/${String(opts.defaultPath).split(/[\\/]/).pop()}` }; }; }, printDir);
   await win.evaluate(async () => {
     const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 64;
     const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.9));
     await window.wssDesktop.saveCaptures({ kind: 'print', files: [{ name: 'tela 1.jpg', data: await blob.arrayBuffer() }], notify: false });
   });
   const files = fs.readdirSync(printDir);
-  const filters = await app.evaluate(() => global.__filters);
-  check(saved.type === 'image/jpeg' && files.join() === 'tela 1.jpg' && filters?.[0]?.extensions?.[0] === 'jpg', `print em JPG salvo como .jpg (${files}, ${JSON.stringify(filters)})`);
+  check(saved.type === 'image/jpeg' && files.join() === 'tela 1.jpg', `print em JPG salvo como .jpg na pasta (${files})`);
   await app.close();
 
   check(errors.length === 0, `sem erros nas páginas (${JSON.stringify(errors)})`);
