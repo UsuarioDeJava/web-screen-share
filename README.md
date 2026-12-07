@@ -91,6 +91,12 @@ em geral) faz. Deixe-o público em
 "Danger Zone" > **Change visibility** > **Public**. Sem isso o CasaOS mostra erro
 tipo "No such image" ou "unauthorized" ao tentar instalar.
 
+**Replay pelo servidor:** o MediaMTX do container guarda os últimos minutos das transmissões
+com replay ligado em `/dev/shm`, na memória. O `docker-compose.yml` e o app da loja do CasaOS
+já reservam 2 GB para ela (`shm_size: 2gb`); só ocupa o que estiver gravando, e o que passa de
+6 minutos é apagado sozinho. Sem essa linha, a `/dev/shm` do Docker tem 64 MB e o replay vai
+para o disco do container (o log avisa no início). Outra pasta: `REPLAY_DIR`.
+
 A loja do CasaOS (pasta `casaos-store/`) é publicada no GitHub Pages por
 [.github/workflows/casaos-store.yml](.github/workflows/casaos-store.yml). **Passo único:**
 em `github.com/UsuarioDeJava/web-screen-share/settings/pages`, em "Build and deployment" >
@@ -724,7 +730,12 @@ da GPU. O padrão permanece Completo.
     sozinha. Gravando, a barra de baixo do quadro mostra **Replay**. O botão de filme, a tecla
     **R** ou **Salvar todos os clipes** salvam um MP4 na hora, sem gravar de novo. No app, dois
     atalhos globais sem tecla por padrão: salvar todos os clipes e salvar o da sua tela.
-    Duração (15 s a 5 min), qualidade e as pastas dos clipes e dos prints ficam em
+    Quem grava é o servidor: ele guarda na memória os últimos minutos do vídeo original das
+    transmissões que passam por ele (captura do app, jogo, câmera e OBS), só das que têm o
+    replay ligado por alguém, e recorta o clipe na hora. O clipe sai na qualidade da
+    transmissão e não pesa no PC de quem assiste. A captura do navegador vai direto de PC
+    para PC e ainda não grava replay.
+    Duração (15 s a 5 min) e as pastas dos clipes e dos prints ficam em
     **Configurações > Clipes e prints**. No app, as pastas são obrigatórias para salvar e o
     que estiver nelas aparece na **Galeria** para quem está na sala (o app avisa ao escolher).
     Com **No Salvar todos, juntar os clipes numa pasta** ligado, o Salvar todos cria uma pasta

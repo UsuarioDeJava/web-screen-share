@@ -479,6 +479,7 @@
     .then((status) => {
       if (!status) return;
       serverStatus = status;
+      if (!LOCAL_REPLAY && replaySupported !== Boolean(status.replay)) { replaySupported = Boolean(status.replay); serverWant = null; syncClips(); }
       setPageVersion(status.version);
       showCertificateWarning(status.certificate);
       btnObs.hidden = !status.obs;
@@ -816,6 +817,7 @@
       presenceSent = ''; syncPresence(true);
       setTimeout(sendGamepadLimit, 500);
       gallery?.announce();
+      serverWant = null; syncClips();
       loadRoomChat(res.chat || []);
       window.WssMobileHost?.room(true); // WSS Mobile: a porta do celular abre com o app na sala
       renderCamera();
@@ -3425,7 +3427,7 @@
       if (s.mine && !on && s.directPaused) { s.directPaused = false; if (s.watching) requestWatch(s); continue; }
       if (s.mine || !s.watching) continue;
       if (on && window.WssMobileHost?.watching(s.id)) continue; // o celular assiste: continua recebendo
-      if (on && replay.on && replaySupported && replay.streams.has(s.key)) continue; // gravando replay: continua
+      if (on && LOCAL_REPLAY && replay.on && replaySupported && replay.streams.has(s.key)) continue; // gravando replay local: continua
       if (on) {
         if (s.kind !== 'obs' && s.pc) send(s.id, { stream: s.id, type: 'unwatch' });
         closeIncoming(s);
@@ -4666,7 +4668,18 @@
       if (Object.hasOwn(CLIP_QUALITY, saved.quality)) replay.quality = saved.quality;
     }
   } catch {}
-  const replaySupported = Boolean(window.WssClip?.supported);
+  // Replay local: a sala codificava de novo o vídeo que chega para gravar (clip-buffer.js). Pesa
+  // no PC de quem assiste e corrompe o clipe quando a resolução muda; fica DESLIGADO enquanto
+  // testamos o replay pelo servidor (server/replay.js), que guarda o vídeo original. Para voltar
+  // ao local, é só trocar para true.
+  const LOCAL_REPLAY = false;
+  // Com o replay pelo servidor, só as transmissões que passam por ele (captura do app, jogo,
+  // câmera, OBS); o servidor avisa em /status (replay).
+  let replaySupported = LOCAL_REPLAY && Boolean(window.WssClip?.supported);
+  const serverRecording = new Set(); // ids das transmissões que o servidor está gravando para você
+  let serverWant = null; // o último pedido mandado ao servidor (para não repetir)
+  const isRecording = (id) => (LOCAL_REPLAY ? clipRecorders.has(id) : serverRecording.has(id));
+  const recordingIds = () => (LOCAL_REPLAY ? [...clipRecorders.keys()] : [...serverRecording]);
   function saveReplay() {
     try { localStorage.setItem('wss-replay', JSON.stringify({ on: replay.on, own: replay.own, streams: [...replay.streams], seconds: replay.seconds, quality: replay.quality })); } catch {}
   }
@@ -4711,6 +4724,13 @@
   function replayTargets() {
     const out = new Map();
     if (!replay.on || !replaySupported) return out;
+    if (!LOCAL_REPLAY) {
+      for (const s of streams.values()) {
+        if (s.kind !== 'obs' || isOwnCamera(s)) continue;
+        if (s.mine ? replay.own : replay.streams.has(s.key)) out.set(s.id, { name: s.name, own: s.mine, s });
+      }
+      return out;
+    }
     for (const s of streams.values()) {
       if (s.mine || !replay.streams.has(s.key) || !s.watching) continue;
       if (liveVideo(s.video.srcObject)) out.set(s.id, { media: s.video.srcObject, name: s.name, own: false, s });
@@ -4724,7 +4744,23 @@
     }
     return out;
   }
+  // Pelo servidor: avisa quais transmissões você quer gravando; ele responde as que estão.
+  function syncServerReplay(force = false) {
+    if (!me || !socket.connected) { serverRecording.clear(); renderReplay(); return; }
+    const want = [...replayTargets().keys()].sort();
+    const key = want.join(',');
+    if (!force && key === serverWant) { renderReplay(); return; }
+    serverWant = key;
+    socket.timeout(8000).emit('replay:want', { streams: want }, (err, res) => {
+      if (err || !res || key !== serverWant) { if (err) serverWant = null; return; }
+      serverRecording.clear();
+      for (const id of res.recording || []) serverRecording.add(id);
+      renderReplay();
+    });
+    renderReplay();
+  }
   function syncClips() {
+    if (!LOCAL_REPLAY) return syncServerReplay();
     // A sua tela pelo repasse: abre (ou fecha) a saída só de gravação.
     const relayOwn = replay.on && replay.own && replaySupported && window.wssDesktop?.obsDirect ? ownRelayStreams() : [];
     for (const id of [...ownFeeds.keys()]) if (!relayOwn.some((s) => s.id === id)) stopOwnFeed(id);
@@ -4762,6 +4798,7 @@
   }
   setInterval(syncClips, 2000);
   function restartClips() {
+    if (!LOCAL_REPLAY) return syncClips();
     for (const rec of clipRecorders.values()) rec.stop();
     clipRecorders.clear();
     syncClips();
@@ -4771,7 +4808,7 @@
   const replayBtn = $('btn-replay');
   const replayPop = $('replay-pop');
   function renderReplay() {
-    const recording = clipRecorders.size > 0;
+    const recording = recordingIds().length > 0;
     replayBtn.hidden = !replaySupported;
     replayBtn.classList.toggle('is-on', replay.on);
     replayBtn.classList.toggle('is-recording', recording);
@@ -4782,20 +4819,21 @@
     $('replay-save-all').disabled = !recording;
     for (const s of streams.values()) {
       const on = replay.streams.has(s.key);
-      const ownRec = s.mine && [...clipRecorders.keys()].includes(`own:${s.id}`);
+      const ownRec = s.mine && (LOCAL_REPLAY ? clipRecorders.has(`own:${s.id}`) : serverRecording.has(s.id));
       if (s.btnReplay) {
-        s.btnReplay.hidden = !replaySupported || !replay.on || s.mine;
+        // Pelo servidor, só as transmissões que passam por ele.
+        s.btnReplay.hidden = !replaySupported || !replay.on || s.mine || (!LOCAL_REPLAY && s.kind !== 'obs');
         if (s.btnReplay.getAttribute('aria-pressed') !== String(on)) {
           s.btnReplay.classList.toggle('active', on);
           s.btnReplay.setAttribute('aria-pressed', String(on));
           setIcon(s.btnReplay, 'rec', on ? 'Parar de gravar replay' : 'Gravar replay');
         }
       }
-      const rec = clipRecorders.has(s.id) || ownRec;
+      const rec = isRecording(s.id) || ownRec;
       if (s.replayTag) s.replayTag.hidden = !rec;
       if (s.btnClip) s.btnClip.hidden = !rec;
     }
-    if (selfTile?.replayTag) selfTile.replayTag.hidden = !clipRecorders.has('own:web');
+    if (selfTile?.replayTag) selfTile.replayTag.hidden = !(LOCAL_REPLAY && clipRecorders.has('own:web'));
   }
   function setReplay(changes) {
     if ('on' in changes) replay.on = Boolean(changes.on);
@@ -4914,9 +4952,45 @@
     const person = u?.kind === 'obs' ? users.get(u.ownerId) : u;
     return person?.playing || '';
   }
+  function mediaDuration(blob) {
+    return new Promise((resolve) => {
+      const v = document.createElement('video');
+      const url = URL.createObjectURL(blob);
+      const done = (value) => { clearTimeout(timer); URL.revokeObjectURL(url); v.removeAttribute('src'); resolve(value); };
+      const timer = setTimeout(() => done(null), 3000);
+      v.preload = 'metadata';
+      v.onloadedmetadata = () => done(Number.isFinite(v.duration) ? v.duration : null);
+      v.onerror = () => done(null);
+      v.src = url;
+    });
+  }
+  // Pelo servidor, a sua tela pela captura do navegador (direto de PC para PC) não passa por ele.
+  const OWN_BROWSER_NOTE = 'O replay da sua tela funciona com a captura do app.';
+  const ownBrowserOnly = () => !LOCAL_REPLAY && replay.on && replay.own && liveVideo(localStream) && !ownRelayStreams().length;
+  // Pelo servidor: pede o trecho (o vídeo original, recortado lá) e baixa o MP4.
+  async function serverClip(id) {
+    const target = replayTargets().get(id);
+    const r = await new Promise((resolve) => socket.timeout(15000).emit('replay:clip', { stream: id, seconds: replay.seconds },
+      (err, value) => resolve(err ? { error: 'Não foi possível pegar o replay agora.' } : value || {})));
+    if (r.error) return { error: r.error };
+    const res = await fetch(r.url, { cache: 'no-store' }).catch(() => null);
+    if (!res || !res.ok) return { error: 'Não foi possível pegar o replay agora.' };
+    const blob = new Blob([await res.blob()], { type: 'video/mp4' });
+    // A duração de verdade do arquivo (a gravação começa no primeiro quadro-chave).
+    const seconds = Math.max(1, Math.round((await mediaDuration(blob)) ?? r.seconds));
+    const game = clipGame(target?.own ? 'own:server' : id);
+    return { name: clipFileName(target?.name), blob, seconds, target: target?.s, game,
+      info: { game, people: target?.name ? [target.name] : [], seconds }, thumb: await frameThumb(target?.s?.video) };
+  }
   async function saveClips(ids, { quiet = false, group = false } = {}) {
     const files = [];
-    for (const id of ids) {
+    let problem = null;
+    if (!LOCAL_REPLAY) {
+      for (const r of await Promise.all(ids.map((id) => serverClip(id).catch(() => ({ error: 'Não foi possível pegar o replay agora.' }))))) {
+        if (r.error) problem = problem || r.error; else files.push(r);
+      }
+    }
+    for (const id of LOCAL_REPLAY ? ids : []) {
       const rec = clipRecorders.get(id);
       const result = rec?.clip();
       if (!result || result.seconds < 2) {
@@ -4929,7 +5003,7 @@
         info: { game, people: target?.name ? [target.name] : [], seconds: result.seconds }, thumb: await frameThumb(target?.s?.video) });
     }
     if (!files.length) {
-      if (!quiet) showToast('Ainda não há o bastante para um clipe. Tente daqui a pouco.');
+      if (!quiet) showToast(problem || 'Ainda não há o bastante para um clipe. Tente daqui a pouco.');
       return;
     }
     // "Salvar todos" com a pasta ligada: uma pasta para o momento (com o jogo, se todos jogam o mesmo).
@@ -4946,8 +5020,8 @@
     if (!replaySupported) return;
     syncClips();
     if (!replay.on) { showToast('Ligue o Replay no topo das transmissões para gravar clipes.'); return; }
-    const own = s.mine ? [...clipRecorders.keys()].find((id) => id === `own:${s.id}`) : null;
-    if (!clipRecorders.has(s.id) && !own) {
+    const own = s.mine && LOCAL_REPLAY ? [...clipRecorders.keys()].find((id) => id === `own:${s.id}`) : null;
+    if (!isRecording(s.id) && !own) {
       showToast(s.mine ? 'Ligue a gravação da sua tela no Replay, no topo das transmissões.' : 'Ligue o replay desta transmissão no botão de gravação em cima do vídeo.');
       return;
     }
@@ -4956,15 +5030,15 @@
   function saveOwnClip() {
     if (!replaySupported) return;
     syncClips();
-    const ids = [...clipRecorders.keys()].filter((id) => id.startsWith('own:'));
-    if (!ids.length) { showToast('Ligue a gravação da sua tela no Replay, no topo das transmissões.'); return; }
+    const ids = recordingIds().filter((id) => (LOCAL_REPLAY ? id.startsWith('own:') : streams.get(id)?.mine));
+    if (!ids.length) { showToast(ownBrowserOnly() ? OWN_BROWSER_NOTE : 'Ligue a gravação da sua tela no Replay, no topo das transmissões.'); return; }
     saveClips(ids);
   }
   function saveAllClips() {
     if (!replaySupported) return;
     syncClips();
-    if (!clipRecorders.size) { showToast('Ligue o replay de uma transmissão para salvar clipes.'); return; }
-    saveClips([...clipRecorders.keys()], { group: true });
+    if (!recordingIds().length) { showToast(ownBrowserOnly() ? OWN_BROWSER_NOTE : 'Ligue o replay de uma transmissão para salvar clipes.'); return; }
+    saveClips(recordingIds(), { group: true });
   }
 
   function togglePip(s) {
@@ -9452,7 +9526,7 @@
         keys: keysSnapshot(),
         notify: window.wssDesktop?.notify ? { ...notifyPrefs } : null,
         presence: window.wssDesktop?.gamePresence ? presenceOn : null,
-        clips: replaySupported ? { seconds: replay.seconds, quality: replay.quality } : null,
+        clips: replaySupported ? { seconds: replay.seconds, quality: replay.quality, server: !LOCAL_REPLAY } : null,
         autoJoin: desktop ? autoJoinWanted() : null,
         mouseDefault: { ...mouseDefault },
         capture: captureSettingsSnapshot(),

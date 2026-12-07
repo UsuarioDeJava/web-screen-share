@@ -52,6 +52,8 @@ const bots = require('./bots').createBots({ file: process.env.BOTS_FILE || path.
 const roomConfig = createRoomConfig({ file: process.env.SETTINGS_FILE || path.join(DATA_DIR, 'settings.json') });
 const MEDIAMTX_WEBRTC_URL = process.env.MEDIAMTX_WEBRTC_URL;
 const MEDIAMTX_API_URL = process.env.MEDIAMTX_API_URL;
+// Replay pelo servidor: o recorte do que o MediaMTX gravou (server/replay.js).
+const MEDIAMTX_PLAYBACK_URL = process.env.MEDIAMTX_PLAYBACK_URL;
 
 // Linhas de evento com data e hora (UTC, no mesmo formato do log do MediaMTX), pra
 // dar pra cruzar os dois quando algo cai.
@@ -339,6 +341,7 @@ app.get('/status', (req, res) => {
       : null,
     obs: obsOn(),
     obsAuthRequired: obsAuth.enabled && !accounts,
+    replay: replay.enabled,
     proxy: proxyWithoutPublicPort(req),
     accounts: ACCOUNTS_ON,
     // Alguém vê os dados de diagnóstico (o painel /admin está ligado): a sala pergunta,
@@ -699,6 +702,16 @@ const obs = MEDIAMTX_WEBRTC_URL && MEDIAMTX_API_URL && LOCAL_TURN_SECRET
     },
   })
   : null;
+
+// Replay pelo servidor: grava o original das transmissões em que alguém ligou o replay.
+const replay = require('./replay').createReplay({
+  apiUrl: obs ? MEDIAMTX_API_URL : null, apiAuth: process.env.MEDIAMTX_API_AUTH, playbackUrl: obs ? MEDIAMTX_PLAYBACK_URL : null,
+  streamPath: (id) => (obs ? obs.list().find((stream) => stream.id === id)?.stream || null : null),
+  canSee: (socket, id) => { const me = users.get(socket.id); return Boolean(me) && streamRooms.get(id) === me.room; },
+  log: (text) => logEvent(text),
+});
+replay.reset();
+app.get('/replay/:token', (req, res) => { replay.serve(req, res).catch(() => { if (!res.headersSent) res.status(502).end(); else res.destroy(); }); });
 
 // A transmissão de um bot: com o nome dele e, se estiver na sala, dele (a etiqueta BOT).
 function botStreamInfo(id) {
@@ -1216,6 +1229,7 @@ function connectBot(socket) {
 
 function removeUser(socket, revokePublication = true) {
   galleryRelay.forget(socket.id);
+  replay.forget(socket.id);
   guided.cancel(socket.id);
   diagnostics.forget(socket);
   relaySelection.remove(socket.id);
@@ -1477,6 +1491,7 @@ io.on('connection', (socket) => {
     toRoom(user.room).emit('user:updated', publicUser(user));
   });
   galleryRelay.attach(socket, allow);
+  replay.attach(socket, allow);
   socket.on('presence', (raw) => {
     const user = users.get(socket.id);
     if (!user || !allow(socket, 'presence', 10, 60000)) return;

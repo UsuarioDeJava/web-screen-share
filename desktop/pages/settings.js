@@ -694,6 +694,9 @@ function renderClips() {
   $('clip-settings-card').hidden = !clips || typeof clips !== 'object';
   if (!clips || typeof clips !== 'object') return;
   $('clip-seconds').value = String(clips.seconds);
+  // Pelo servidor, o clipe sai na qualidade original e a memória é a do servidor.
+  for (const node of [$('clip-quality'), document.querySelector('label[for="clip-quality"]'), $('clip-memory')]) node.hidden = Boolean(clips.server);
+  if (clips.server) return;
   $('clip-quality').value = clips.quality;
   const mb = Math.round(((CLIP_RATES[clips.quality] || 6) + 0.128) * clips.seconds / 8 * 1.1);
   $('clip-memory').textContent = `Cada transmissão gravando usa até ${mb} MB de memória.`;

@@ -5,6 +5,12 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.8.0 — 2026-12-07
+
+- **Replay pelo servidor:** o servidor guarda os últimos minutos das transmissões com replay ligado e recorta o clipe na hora. O clipe sai na qualidade original da transmissão e o seu PC não codifica mais nada: a transmissão não engasga mais enquanto o replay grava.
+- O clipe abre e pula para qualquer ponto na hora, também na Galeria.
+- Vale para a captura do app, de jogo, da câmera e do OBS. A captura do navegador vai direto de PC para PC e ainda não grava replay.
+
 ## 4.7.0 — 2026-12-07
 
 - **Galeria:** os seus clipes e prints e os de quem está na sala, no botão **Galeria** no topo ou no ícone ao lado de cada pessoa. Abas Clipes e Prints, os momentos do **Salvar todos** juntos e filtros de jogo, data e pessoa.

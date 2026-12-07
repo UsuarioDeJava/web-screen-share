@@ -3,6 +3,8 @@ services:
   web-screen-share:
     image: ghcr.io/usuariodejava/web-screen-share:latest
     container_name: web-screen-share
+    # Memória para o replay pelo servidor (os últimos minutos das transmissões com replay ligado).
+    shm_size: 2gb
     restart: unless-stopped
     ports:
       - target: 3000

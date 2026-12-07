@@ -1,0 +1,133 @@
+// Replay pelo servidor: o MediaMTX guarda os últimos minutos do vídeo original de cada
+// transmissão que passa por ele (captura do app, jogo, câmera, OBS), sem codificar de novo, e
+// recorta o clipe na hora. Só grava as transmissões em que alguém ligou o replay (a sala avisa
+// com replay:want) e guarda numa pasta da memória (REPLAY_DIR, ex.: /dev/shm): o próprio
+// MediaMTX apaga o que passa de alguns minutos.
+//   createReplay({ apiUrl, apiAuth, playbackUrl, streamPath(id) -> caminho | null, canSee(socket, id), log })
+//     -> { enabled, attach(socket, allow), serve(req, res), forget(socketId), reset() }
+const crypto = require('node:crypto');
+
+const PATH = /^(?:obs_(?:[0-9a-f]{2})+|pub_[0-9a-f]{32}|bot_[0-9a-f]{32})$/;
+const MAX_SECONDS = 300;
+const TOKEN_TTL = 60000;
+
+function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () => true, log = () => {} }) {
+  const enabled = Boolean(apiUrl && playbackUrl);
+  const headers = apiAuth ? { Authorization: `Basic ${Buffer.from(apiAuth).toString('base64')}` } : {};
+  const wants = new Map(); // socket -> Set(caminhos)
+  const recording = new Set(); // caminhos gravando agora
+  const tokens = new Map(); // token -> { path, start, duration, expires }
+  let chain = Promise.resolve();
+
+  const call = (route, method, body) => fetch(apiUrl + route, {
+    method, headers: { ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(5000),
+  });
+
+  // Liga a gravação dos caminhos que alguém quer e desliga a dos outros (uma vez por vez, em
+  // ordem). Ligar e desligar não derruba quem está transmitindo.
+  function reconcile() {
+    chain = chain.then(async () => {
+      const desired = new Set([...wants.values()].flatMap((set) => [...set]));
+      for (const path of desired) {
+        if (recording.has(path)) continue;
+        try {
+          let res = await call(`/v3/config/paths/add/${path}`, 'POST', { record: true });
+          if (res.status === 400) res = await call(`/v3/config/paths/patch/${path}`, 'PATCH', { record: true });
+          if (res.ok) { recording.add(path); log(`Replay: gravando ${path}`); }
+          else log(`Replay: não foi possível gravar ${path} (${res.status})`, 'warn');
+        } catch (err) { log(`Replay: não foi possível gravar ${path}: ${err.message}`, 'warn'); }
+      }
+      for (const path of [...recording]) {
+        if (desired.has(path)) continue;
+        try { await call(`/v3/config/paths/delete/${path}`, 'DELETE'); } catch {}
+        recording.delete(path);
+        log(`Replay: parou de gravar ${path}`);
+      }
+    }).catch(() => {});
+    return chain;
+  }
+
+  // Sobras de um início anterior do servidor (o MediaMTX continuou rodando): desliga tudo.
+  async function reset() {
+    if (!enabled) return;
+    try {
+      const res = await call('/v3/config/paths/list?itemsPerPage=1000', 'GET');
+      const items = res.ok ? (await res.json()).items || [] : [];
+      for (const item of items) if (PATH.test(item.name)) await call(`/v3/config/paths/delete/${item.name}`, 'DELETE').catch(() => {});
+    } catch {}
+  }
+
+  // O trecho gravado mais recente, sem buracos: { from, to } (ms) ou null. (Desligou e ligou
+  // de novo: o MediaMTX lista cada trecho contínuo separado; o clipe sai só do último.)
+  async function available(path) {
+    const res = await fetch(`${playbackUrl}/list?path=${encodeURIComponent(path)}`, { headers, signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return null;
+    const list = await res.json();
+    if (!Array.isArray(list) || !list.length) return null;
+    const spans = list.map((s) => ({ from: Date.parse(s.start), to: Date.parse(s.start) + Number(s.duration) * 1000 }))
+      .filter((s) => Number.isFinite(s.from) && Number.isFinite(s.to)).sort((a, b) => b.to - a.to);
+    return spans[0] || null;
+  }
+
+  function attach(socket, allow) {
+    if (!enabled) return;
+    // { streams: [id da transmissão] } -> { recording: [ids] }
+    socket.on('replay:want', (raw, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      if (!allow(socket, 'replay-want', 30, 10000)) return reply({ error: 'Aguarde um instante.' });
+      const ids = Array.isArray(raw?.streams) ? raw.streams.filter((id) => typeof id === 'string').slice(0, 20) : [];
+      const paths = new Map();
+      for (const id of ids) { const path = canSee(socket, id) && streamPath(id); if (path && PATH.test(path)) paths.set(id, path); }
+      if (paths.size) wants.set(socket.id, new Set(paths.values())); else wants.delete(socket.id);
+      reconcile().then(() => reply({ recording: [...paths].filter(([, path]) => recording.has(path)).map(([id]) => id) }));
+    });
+    // { stream, seconds } -> { url, seconds } ou { error }: o clipe sai em /replay/<chave>.
+    socket.on('replay:clip', async (raw, ack) => {
+      if (typeof ack !== 'function') return;
+      if (!allow(socket, 'replay-clip', 30, 10000)) return ack({ error: 'Aguarde um instante para salvar de novo.' });
+      const id = typeof raw?.stream === 'string' ? raw.stream : '';
+      const path = canSee(socket, id) ? streamPath(id) : null;
+      if (!path || !recording.has(path) || !wants.get(socket.id)?.has(path)) return ack({ error: 'Essa transmissão não está gravando replay.' });
+      const seconds = Math.max(2, Math.min(MAX_SECONDS, Math.round(Number(raw.seconds) || 30)));
+      try {
+        const span = await available(path);
+        const end = span ? Math.min(span.to, Date.now()) : 0;
+        // +1 ms: o começo vem em microssegundos e aqui fica em milissegundos (sem isso, cairia antes do primeiro trecho).
+        const start = span ? Math.max(span.from + 1, end - seconds * 1000) : 0;
+        if (!span || end - start < 2000) return ack({ error: 'Ainda não há o bastante para um clipe. Tente daqui a pouco.' });
+        const token = crypto.randomBytes(18).toString('base64url');
+        tokens.set(token, { path, start, duration: (end - start) / 1000, expires: Date.now() + TOKEN_TTL });
+        ack({ url: `/replay/${token}`, seconds: Math.round((end - start) / 1000) });
+      } catch {
+        ack({ error: 'Não foi possível pegar o replay agora.' });
+      }
+    });
+  }
+
+  function forget(socketId) {
+    if (wants.delete(socketId)) reconcile();
+  }
+
+  // /replay/:token -> o MP4 do trecho, direto do MediaMTX (vale uma vez, por um minuto).
+  async function serve(req, res) {
+    const t = tokens.get(req.params.token);
+    tokens.delete(req.params.token);
+    if (!t || t.expires < Date.now()) return res.status(404).end();
+    const url = `${playbackUrl}/get?path=${encodeURIComponent(t.path)}&start=${encodeURIComponent(new Date(t.start).toISOString())}&duration=${t.duration.toFixed(3)}&format=mp4`;
+    const upstream = await fetch(url, { headers, signal: AbortSignal.timeout(60000) });
+    if (!upstream.ok || !upstream.body) return res.status(502).end();
+    res.status(200);
+    res.setHeader('Content-Type', 'video/mp4');
+    res.setHeader('Cache-Control', 'no-store');
+    const length = upstream.headers.get('content-length');
+    if (length) res.setHeader('Content-Length', length);
+    const { Readable } = require('node:stream');
+    Readable.fromWeb(upstream.body).on('error', () => res.destroy()).pipe(res);
+  }
+
+  setInterval(() => { const now = Date.now(); for (const [k, t] of tokens) if (t.expires < now) tokens.delete(k); }, 60000).unref();
+  return { enabled, attach, serve, forget, reset, recording };
+}
+
+module.exports = { createReplay };

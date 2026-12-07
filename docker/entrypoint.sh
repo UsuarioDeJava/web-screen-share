@@ -109,6 +109,21 @@ if [ -n "${MEDIAMTX_PUBLIC_HOST:-}" ]; then
   MTX_UDP_ADDRESS=0.0.0.0:8189
   MTX_HOSTS="[127.0.0.1, \"$MEDIAMTX_PUBLIC_HOST\"]"
 fi
+# Replay pelo servidor: o MediaMTX guarda os últimos minutos das transmissões com replay
+# ligado, na memória (/dev/shm). O compose reserva 2 GB para ela (shm_size); com a
+# /dev/shm pequena do Docker (64 MB), vai para o disco do container, com um aviso.
+REPLAY_DIR="${REPLAY_DIR:-}"
+if [ -z "$REPLAY_DIR" ]; then
+  SHM_KB="$(df -Pk /dev/shm 2>/dev/null | awk 'NR==2 {print $2}')"
+  if [ -n "$SHM_KB" ] && [ "$SHM_KB" -ge 1048576 ]; then
+    REPLAY_DIR=/dev/shm/wss-replay
+  else
+    REPLAY_DIR=/tmp/wss-replay
+    echo "AVISO: a /dev/shm tem só $(( ${SHM_KB:-0} / 1024 )) MB; o replay vai para o disco do container."
+    echo "Para guardar na memória, adicione 'shm_size: 2gb' ao serviço no compose."
+  fi
+fi
+mkdir -p "$REPLAY_DIR"
 # logLevel info: registra quando cada transmissão do OBS conecta e por que ela caiu.
 cat > "$MTX_CONF" <<EOF
 logLevel: info
@@ -128,11 +143,13 @@ authInternalUsers:
     ips: ["127.0.0.1"]
     permissions:
       - action: api
+      - action: playback
 api: true
 apiAddress: 127.0.0.1:9997
 metrics: false
 pprof: false
-playback: false
+playback: true
+playbackAddress: 127.0.0.1:9996
 rtsp: false
 rtmp: false
 hls: false
@@ -144,12 +161,19 @@ webrtcLocalUDPAddress: $MTX_UDP_ADDRESS
 webrtcLocalTCPAddress: ""
 webrtcIPsFromInterfaces: false
 webrtcAdditionalHosts: $MTX_HOSTS
+pathDefaults:
+  recordPath: $REPLAY_DIR/%path/%Y-%m-%d_%H-%M-%S-%f
+  recordFormat: fmp4
+  recordPartDuration: 1s
+  recordSegmentDuration: 10s
+  recordDeleteAfter: 6m
 paths:
   all_others:
 EOF
 mediamtx "$MTX_CONF" &
 export MEDIAMTX_WEBRTC_URL=http://127.0.0.1:8889
 export MEDIAMTX_API_URL=http://127.0.0.1:9997
+export MEDIAMTX_PLAYBACK_URL=http://127.0.0.1:9996
 export MEDIAMTX_API_AUTH="web-screen-share:$MTX_API_PASS"
 
 export IN_CONTAINER=1
