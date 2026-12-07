@@ -718,9 +718,14 @@ da GPU. O padrão permanece Completo.
     **M** som, **F** tela cheia, **P** fixar, **S** print, **R** clipe, **1** a **6** reações,
     **C** chat, **V** voz/microfone. As teclas da sala e as globais do app dá para trocar
     na mesma aba.
-    **Clipe**: a sala guarda os últimos 30 s da transmissão principal que você assiste
-    (a em tela cheia, a fixada ou a de quadro maior); o botão de filme no quadro ou a
-    tecla **R** salva um MP4 na hora. Desliga em **Configurações > Aplicativo > Clipes**.
+    **Replay e clipes**: tudo começa desligado. O **Replay**, no topo das transmissões, liga
+    a gravação e a da sua própria tela (mesmo com a prévia fechada); cada transmissão liga no
+    botão de gravação em cima do vídeo e fica lembrada: se ela cair e voltar, volta a gravar
+    sozinha. Gravando, a barra de baixo do quadro mostra **Replay**. O botão de filme, a tecla
+    **R** ou **Salvar todos os clipes** salvam um MP4 na hora, sem gravar de novo. No app, dois
+    atalhos globais sem tecla por padrão: salvar todos os clipes e salvar o da sua tela.
+    Duração (15 s a 5 min), qualidade e as pastas dos clipes e dos prints ficam em
+    **Configurações > Clipes**; sem pasta, o app pergunta onde salvar a cada vez.
 13. **Configurações** (a engrenagem ao lado do seu nome, a sua fotinha, o link **Perfil**
     ou **Ctrl+,**): são as **mesmas do app**, num popup por cima da sala (fecha no ×, no
     **Esc** ou clicando fora); no navegador só não aparecem as partes que existem só no

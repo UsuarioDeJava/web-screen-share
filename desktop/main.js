@@ -97,6 +97,8 @@ const GLOBAL_KEYS = {
   revoke: { def: 'Ctrl+Shift+KeyX', label: 'Revogar controle remoto' },
   mic: { def: null, label: 'Ligar ou desligar o microfone' },
   deafen: { def: null, label: 'Silenciar a voz' },
+  clipAll: { def: null, label: 'Salvar todos os clipes' },
+  clipOwn: { def: null, label: 'Salvar o clipe da minha tela' },
 };
 function globalBinding(id) {
   const saved = config.shortcuts && Object.hasOwn(config.shortcuts, id) ? config.shortcuts[id] : GLOBAL_KEYS[id].def;
@@ -656,6 +658,7 @@ function settingsState() {
     preferences: pendingPreferences, active: activePreferences, restartRequired, log: activity.snapshot(), shortcuts: shortcutState(),
     update: { mode: updates.mode, auto: autoUpdateOn() },
     tray: { supported: TRAY_SUPPORTED, on: closeToTrayOn() },
+    captureDirs: captureDirsState(),
     environment: {
       app: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome,
       platform: `${process.platform} ${process.arch}`,
@@ -1462,6 +1465,9 @@ const shortcuts = createShortcuts({ api: globalShortcut, definitions: [
   // Os da voz valem só com você na voz (a sala avisa: desktop:voice-keys).
   { id: 'mic', ...globalShortcut_('mic'), label: GLOBAL_KEYS.mic.label, context: 'voice', action: () => toPage('desktop:voice-key', { type: 'mic' }) },
   { id: 'deafen', ...globalShortcut_('deafen'), label: GLOBAL_KEYS.deafen.label, context: 'voice', action: () => toPage('desktop:voice-key', { type: 'deafen' }) },
+  // Os dos clipes valem sempre (a sala salva o que estiver gravando).
+  { id: 'clipAll', ...globalShortcut_('clipAll'), label: GLOBAL_KEYS.clipAll.label, context: 'always', action: () => toPage('desktop:clip-key', { type: 'all' }) },
+  { id: 'clipOwn', ...globalShortcut_('clipOwn'), label: GLOBAL_KEYS.clipOwn.label, context: 'always', action: () => toPage('desktop:clip-key', { type: 'own' }) },
   ...DRAW_KEYS,
 ], onChange(rows) {
   for (const row of rows) {
@@ -2319,6 +2325,97 @@ ipcMain.on('desktop:notify', (event, value) => {
   setTimeout(forget, 120000).unref();
   note.show();
 });
+// Clipes e prints da sala: na pasta escolhida em Configurações › Clipes; sem pasta, pergunta
+// onde salvar (um arquivo: o nome; vários: a pasta, uma vez só). Com a janela atrás (atalho
+// global dentro do jogo), avisa no Windows; o clique abre a pasta.
+const CAPTURE_KINDS = { clip: { ext: '.mp4', filter: { name: 'Vídeo MP4', extensions: ['mp4'] }, where: 'videos' }, print: { ext: '.png', filter: { name: 'Imagem PNG', extensions: ['png'] }, where: 'pictures' } };
+const captureDir = (kind) => (typeof config.captureDirs?.[kind] === 'string' ? config.captureDirs[kind] : null);
+function captureName(kind, name) {
+  const base = path.basename(String(name || '')).replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').trim().slice(0, 150) || (kind === 'clip' ? 'clipe' : 'print');
+  return base.toLowerCase().endsWith(CAPTURE_KINDS[kind].ext) ? base : `${base}${CAPTURE_KINDS[kind].ext}`;
+}
+async function freePath(dir, name) {
+  const ext = path.extname(name);
+  const stem = name.slice(0, name.length - ext.length);
+  for (let i = 1; i < 1000; i += 1) {
+    const candidate = path.join(dir, i === 1 ? name : `${stem} (${i})${ext}`);
+    try { await fs.promises.access(candidate); } catch { return candidate; }
+  }
+  return path.join(dir, `${stem} ${Date.now()}${ext}`);
+}
+async function isFolder(dir) {
+  try { return Boolean(dir) && (await fs.promises.stat(dir)).isDirectory(); } catch { return false; }
+}
+let lastCaptureDir = null;
+async function saveCaptures(kind, files) {
+  const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+  let dir = captureDir(kind);
+  if (dir && !(await isFolder(dir))) {
+    log('system', `A pasta dos ${kind === 'clip' ? 'clipes' : 'prints'} não existe mais (${dir}); perguntando onde salvar.`, 'warn');
+    dir = null;
+  }
+  const targets = [];
+  if (dir) {
+    for (const f of files) targets.push(await freePath(dir, f.name));
+  } else if (files.length === 1) {
+    const start = lastCaptureDir && (await isFolder(lastCaptureDir)) ? lastCaptureDir : app.getPath(CAPTURE_KINDS[kind].where);
+    const result = await dialog.showSaveDialog(parent, { title: kind === 'clip' ? 'Salvar clipe' : 'Salvar print', defaultPath: path.join(start, files[0].name), filters: [CAPTURE_KINDS[kind].filter] });
+    if (result.canceled || !result.filePath) return { canceled: true };
+    targets.push(result.filePath);
+  } else {
+    const result = await dialog.showOpenDialog(parent, { title: 'Pasta para salvar os clipes', defaultPath: lastCaptureDir || app.getPath(CAPTURE_KINDS[kind].where), properties: ['openDirectory', 'createDirectory'] });
+    if (result.canceled || !result.filePaths?.[0]) return { canceled: true };
+    for (const f of files) targets.push(await freePath(result.filePaths[0], f.name));
+  }
+  for (let i = 0; i < files.length; i += 1) await fs.promises.writeFile(targets[i], files[i].data);
+  lastCaptureDir = path.dirname(targets[0]);
+  log('system', `${files.length === 1 ? (kind === 'clip' ? 'Clipe salvo' : 'Print salvo') : `${files.length} clipes salvos`} em ${lastCaptureDir}.`);
+  if (kind === 'clip' && Notification.isSupported() && !(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused())) {
+    const note = new Notification({ title: files.length === 1 ? 'Clipe salvo' : `${files.length} clipes salvos`, body: lastCaptureDir, icon: ICON, silent: true });
+    notifications.add(note);
+    const forget = () => notifications.delete(note);
+    note.on('click', () => { forget(); shell.showItemInFolder(targets[0]); });
+    note.on('close', forget);
+    setTimeout(forget, 120000).unref();
+    note.show();
+  }
+  return { saved: targets.map((t) => path.basename(t)), folder: lastCaptureDir };
+}
+ipcMain.handle('desktop:save-captures', async (event, value) => {
+  if (!fromServer(event)) throw new Error('Não permitido.');
+  const kind = value && Object.hasOwn(CAPTURE_KINDS, value.kind) ? value.kind : null;
+  const files = Array.isArray(value?.files) ? value.files.slice(0, 20) : [];
+  if (!kind || !files.length) throw new Error('Nada para salvar.');
+  const clean = files.map((f) => {
+    const data = f?.data instanceof ArrayBuffer ? Buffer.from(f.data) : ArrayBuffer.isView(f?.data) ? Buffer.from(f.data.buffer, f.data.byteOffset, f.data.byteLength) : null;
+    if (!data || !data.length || data.length > 1024 * 1024 * 1024) throw new Error('Arquivo inválido.');
+    return { name: captureName(kind, f.name), data };
+  });
+  try { return await saveCaptures(kind, clean); }
+  catch (err) {
+    log('system', `Não foi possível salvar ${kind === 'clip' ? 'o clipe' : 'o print'}: ${err.message}`, 'error');
+    throw new Error('Não foi possível salvar.');
+  }
+});
+// Configurações › Clipes: escolher ou tirar a pasta (sem pasta: pergunta toda vez).
+async function captureDirAction(value) {
+  const kind = value && Object.hasOwn(CAPTURE_KINDS, value.kind) ? value.kind : null;
+  if (!kind) throw new Error('Pasta inválida.');
+  const dirs = { ...(config.captureDirs || {}) };
+  if (value.op === 'choose') {
+    const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+    const result = await dialog.showOpenDialog(parent, { title: kind === 'clip' ? 'Pasta dos clipes' : 'Pasta dos prints', defaultPath: dirs[kind] || app.getPath(CAPTURE_KINDS[kind].where), properties: ['openDirectory', 'createDirectory'] });
+    if (result.canceled || !result.filePaths?.[0]) return captureDirsState();
+    dirs[kind] = result.filePaths[0];
+  } else if (value.op === 'clear') delete dirs[kind];
+  else throw new Error('Ação inválida.');
+  const previous = config.captureDirs;
+  config.captureDirs = dirs;
+  if (!saveConfig()) { config.captureDirs = previous; throw new Error('Não foi possível salvar.'); }
+  return captureDirsState();
+}
+const captureDirsState = () => ({ clip: captureDir('clip'), print: captureDir('print') });
+
 ipcMain.on('desktop:attention', (event) => {
   if (fromServer(event) && !mainWindow.isFocused()) mainWindow.flashFrame(true);
 });
@@ -2412,6 +2509,7 @@ if (!gotLock) {
       setTimeout(() => velopack.cleanStaged(velopack.velopackLayout()).catch(() => {}), 5000); // sobras das trocas
     }
     Menu.setApplicationMenu(null);
+    shortcuts.setActive(['clipAll', 'clipOwn'], true); // valem sempre (sem tecla, nada registra)
     roomSettings = createRoomSettings({ getContents: () => mainWindow?.webContents, isServer: isServerUrl });
     prepareChangelog();
     changelogPanel = require('./changelog-panel').createChangelogPanel({
@@ -2457,6 +2555,7 @@ if (!gotLock) {
       },
       setAutoUpdate,
       setCloseToTray,
+      captureDirAction,
     });
     log('system', `App ${app.getVersion()} iniciado · Electron ${process.versions.electron} · ${process.platform} ${require('node:os').release()} · tela cheia ${activePreferences.fullscreen} · aceleração ${activePreferences.hardwareAcceleration ? 'ativada' : 'desativada'}.`);
     healthLog.start();

@@ -23,6 +23,7 @@
     <button id="tab-connection" type="button" role="tab" aria-selected="false" aria-controls="panel-connection" tabindex="-1">Conexão e testes</button>
     <button id="tab-experimental" data-app-only type="button" role="tab" aria-selected="false" aria-controls="panel-experimental" tabindex="-1">Experimental</button>
     <button id="tab-log" type="button" role="tab" aria-selected="false" aria-controls="panel-log" tabindex="-1" title="Log" aria-label="Log">Log <span id="log-count" data-app-only>0</span></button>
+    <button id="tab-clips" type="button" role="tab" aria-selected="false" aria-controls="panel-clips" tabindex="-1">Clipes</button>
     <button id="tab-shortcuts" type="button" role="tab" aria-selected="false" aria-controls="panel-shortcuts" tabindex="-1">Atalhos</button>
   </nav>
   <main>
@@ -89,9 +90,6 @@
       </section>
       <section class="card" data-app-only id="presence-card" hidden><h2>Jogo na lista</h2>
         <label class="switch"><input id="presence-on" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Mostrar o jogo que estou jogando</label>
-      </section>
-      <section class="card" id="clips-card" hidden><h2>Clipes</h2>
-        <label class="switch"><input id="clips-on" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Guardar os últimos 30 s da transmissão em destaque</label>
       </section>
       <section class="card" data-app-only id="tray-card" hidden><h2>Janela</h2>
         <label class="switch"><input id="close-to-tray" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Fechar minimiza na bandeja</label>
@@ -203,6 +201,19 @@
         <div><h3>Dados do relato manual</h3><pre id="report-preview" class="diagnostic-output"></pre></div>
         <button id="report-send" class="btn btn-primary" type="button" disabled>Enviar este relato</button>
         <p id="report-status" class="hint" role="status"></p>
+      </section>
+    </section>
+    <section id="panel-clips" role="tabpanel" aria-labelledby="tab-clips" hidden>
+      <p class="room-unavailable hint" hidden></p>
+      <section class="card" id="clip-settings-card"><h2>Replay</h2>
+        <label for="clip-seconds">Duração do clipe</label><select id="clip-seconds" class="room-control"><option value="15">15 segundos</option><option value="30">30 segundos</option><option value="60">1 minuto</option><option value="120">2 minutos</option><option value="300">5 minutos</option></select>
+        <label for="clip-quality">Qualidade</label><select id="clip-quality" class="room-control"><option value="alta">Alta · 10 Mb/s</option><option value="media">Média · 6 Mb/s</option><option value="baixa">Baixa · 3 Mb/s</option></select>
+        <p id="clip-memory" class="hint"></p>
+      </section>
+      <section class="card" data-app-only><h2>Pastas</h2>
+        <div class="folder-row"><div class="folder-text"><b>Clipes</b><span id="clip-dir" class="folder-path"></span></div><div class="actions"><button id="clip-dir-choose" class="btn" type="button">Escolher pasta</button><button id="clip-dir-clear" class="btn" type="button">Perguntar sempre</button></div></div>
+        <div class="folder-row"><div class="folder-text"><b>Prints</b><span id="print-dir" class="folder-path"></span></div><div class="actions"><button id="print-dir-choose" class="btn" type="button">Escolher pasta</button><button id="print-dir-clear" class="btn" type="button">Perguntar sempre</button></div></div>
+        <p id="dir-status" class="hint" role="status"></p>
       </section>
     </section>
     <section id="panel-shortcuts" role="tabpanel" aria-labelledby="tab-shortcuts" hidden>

@@ -28,7 +28,7 @@ function updateSaveActions(){
   updateRestartButton();
 }
 // No navegador (settings-web.js), as abas só do app vêm escondidas e saem da navegação.
-const tabs = ['profile', 'settings', 'connection', 'experimental', 'log', 'shortcuts'].filter((name) => !document.getElementById(`tab-${name}`).hidden);
+const tabs = ['profile', 'settings', 'connection', 'experimental', 'log', 'clips', 'shortcuts'].filter((name) => !document.getElementById(`tab-${name}`).hidden);
 let activeTab = 'profile';
 let diagnosticTimer;
 let diagnosticsRunning = false;
@@ -105,7 +105,7 @@ function selectTab(name, focus = false) {
   $(`tab-${name}`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
   markTabOverflow();
   if (name === 'log') renderLog();
-  if (['profile', 'settings', 'shortcuts', 'experimental'].includes(name)) refreshRoom();
+  if (['profile', 'settings', 'clips', 'shortcuts', 'experimental'].includes(name)) refreshRoom();
   if (name === 'shortcuts') api.readShortcuts().then(renderShortcuts).catch(error => status(error.message, true));
   if (name === 'connection') { refreshObs(); refreshMobile(); }
   if (name === 'log') {
@@ -190,6 +190,7 @@ async function load() {
     $('tray-card').hidden = !value.tray.supported;
     $('close-to-tray').checked = value.tray.on;
   }
+  if (value.captureDirs) renderCaptureDirs(value.captureDirs);
   $('environment').textContent = `Electron ${value.environment.electron} · Chromium ${value.environment.chrome}\n${value.environment.platform}\nModo ativo: ${value.active.fullscreen} · aceleração ${value.active.hardwareAcceleration ? 'habilitada' : 'desabilitada'}\nServidor ativo: ${value.activeServer || 'não configurado'}\n${value.environment.displays.join('\n')}`;
   snapshot = value.log;
   $('log-count').textContent = snapshot.total;
@@ -539,16 +540,43 @@ async function refreshRoom() {
   renderNotify();
 }
 // Notificações do Windows (só no app): ficam na sala, como os atalhos.
+// Clipes: duração e qualidade ficam na sala (valem também no navegador); as pastas, no app.
+const CLIP_RATES = { alta: 10, media: 6, baixa: 3 };
 function renderClips() {
-  $('clips-card').hidden = typeof roomState.clips !== 'boolean';
-  $('clips-on').checked = roomState.clips !== false;
+  const clips = roomState.clips;
+  $('clip-settings-card').hidden = !clips || typeof clips !== 'object';
+  if (!clips || typeof clips !== 'object') return;
+  $('clip-seconds').value = String(clips.seconds);
+  $('clip-quality').value = clips.quality;
+  const mb = Math.round(((CLIP_RATES[clips.quality] || 6) + 0.128) * clips.seconds / 8 * 1.1);
+  $('clip-memory').textContent = `Cada transmissão gravando usa até ${mb} MB de memória.`;
 }
-$('clips-on').addEventListener('change', async () => {
+async function clipSettingsAction(change) {
   try {
-    const res = await api.roomAction({ type: 'clips-set', on: $('clips-on').checked });
-    if (res && typeof res.clips === 'boolean') { roomState.clips = res.clips; renderClips(); }
-  } catch (error) { status(cleanError(error), true); renderClips(); }
-});
+    const res = await api.roomAction({ type: 'clip-settings-set', ...change });
+    if (res && res.clips) roomState.clips = res.clips;
+  } catch (error) { status(cleanError(error), true); }
+  renderClips();
+}
+$('clip-seconds').addEventListener('change', () => clipSettingsAction({ seconds: Number($('clip-seconds').value) }));
+$('clip-quality').addEventListener('change', () => clipSettingsAction({ quality: $('clip-quality').value }));
+function renderCaptureDirs(dirs) {
+  for (const kind of ['clip', 'print']) {
+    const dir = dirs?.[kind] || null;
+    $(`${kind}-dir`).textContent = dir || 'Pergunta onde salvar a cada vez.';
+    $(`${kind}-dir`).classList.toggle('is-empty', !dir);
+    $(`${kind}-dir-clear`).hidden = !dir;
+  }
+}
+for (const kind of ['clip', 'print']) {
+  for (const op of ['choose', 'clear']) {
+    $(`${kind}-dir-${op}`).addEventListener('click', async () => {
+      $('dir-status').textContent = '';
+      try { renderCaptureDirs(await api.captureDir({ kind, op })); }
+      catch (error) { $('dir-status').textContent = cleanError(error); }
+    });
+  }
+}
 function renderPresence() {
   renderClips();
   $('presence-card').hidden = typeof roomState.presence !== 'boolean';

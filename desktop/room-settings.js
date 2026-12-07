@@ -277,7 +277,18 @@ function validateRoomAction(value) {
   if (value.type === 'keys-reset') return { type: value.type };
   if (value.type === 'notify-set' && ['mentions', 'live'].includes(value.key) && typeof value.on === 'boolean') return { type: value.type, key: value.key, on: value.on };
   if (value.type === 'presence-set' && typeof value.on === 'boolean') return { type: value.type, on: value.on };
-  if (value.type === 'clips-set' && typeof value.on === 'boolean') return { type: value.type, on: value.on };
+  if (value.type === 'clip-settings-set') {
+    const out = { type: value.type };
+    if (value.seconds !== undefined) {
+      if (![15, 30, 60, 120, 300].includes(value.seconds)) throw new Error('Duração inválida.');
+      out.seconds = value.seconds;
+    }
+    if (value.quality !== undefined) {
+      if (!['alta', 'media', 'baixa'].includes(value.quality)) throw new Error('Qualidade inválida.');
+      out.quality = value.quality;
+    }
+    return out;
+  }
   if (value.type === 'experiment' && typeof value.key === 'string' && Object.hasOwn(require('./shared/experiments').DEFAULTS, value.key) && typeof value.enabled === 'boolean') return { type: value.type, key: value.key, enabled: value.enabled };
   if (value.type === 'obs-display' && typeof value.value === 'string' && (value.value === 'off' || /^-?\d{1,20}$/.test(value.value))) return { type: value.type, value: value.value };
   if (value.type === 'control' && typeof value.name === 'string' && value.name.length > 0 && value.name.length <= 80 && typeof value.grant === 'boolean') return { type: value.type, name: value.name, grant: value.grant, ...(value.devices ? { devices: require('./shared/gamepad').permissions(value.devices) } : {}) };

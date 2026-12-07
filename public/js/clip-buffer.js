@@ -4,7 +4,10 @@
 // cabeçalho com eles, com o tempo de cada trilha recomeçando do zero. Sem gravar de novo, sem
 // servidor.
 //   WssClip.supported -> o navegador grava MP4
-//   WssClip.start(mediaStream, { seconds }) -> { stream, clip() -> { blob, seconds } | null, stop() }
+//   WssClip.start(mediaStream, { seconds, videoBitsPerSecond }) -> { stream, tracks, clip() -> { blob, seconds } | null, alive(), stop() }
+//   (grava as faixas que a transmissão tem agora; se mudarem, ou se o gravador parar sozinho,
+//   quem chamou começa outro: tracks é a assinatura delas)
+//   WssClip.tracks(mediaStream) -> a assinatura das faixas ao vivo
 //   WssClip.createRing(keepMs) -> { push(bytes), clip(seconds) } (o miolo, para os testes)
 (() => {
   const KEEP_EXTRA_S = 3;
@@ -177,28 +180,39 @@
     return { push(bytes) { pending = join(pending, bytes); parse(); }, clip };
   }
 
-  function start(stream, { seconds = 30 } = {}) {
-    if (!supported || !stream || !stream.getVideoTracks().length) return null;
+  const liveTracks = (stream) => stream.getTracks().filter((t) => t.readyState === 'live');
+  const tracksOf = (stream) => liveTracks(stream).map((t) => t.id).sort().join(',');
+
+  function start(source, { seconds = 30, videoBitsPerSecond = 6_000_000 } = {}) {
+    if (!supported || !source || !source.getVideoTracks().length) return null;
+    // Uma cópia com as faixas de agora: faixa que chega depois na original não derruba o gravador.
+    const stream = new MediaStream(liveTracks(source));
     const options = stream.getAudioTracks().length ? MIME : VIDEO_ONLY;
     const mimeType = options.find((t) => MediaRecorder.isTypeSupported(t));
     if (!mimeType) return null;
     const ring = createRing(seconds * 1000);
     let recorder;
     try {
-      recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6_000_000, audioBitsPerSecond: 128_000, videoKeyFrameIntervalDuration: 1000 });
+      recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond, audioBitsPerSecond: 128_000, videoKeyFrameIntervalDuration: 1000 });
     } catch { return null; }
     let chain = Promise.resolve();
+    let stopped = false;
+    let dead = false;
+    recorder.onerror = () => { dead = true; };
+    recorder.onstop = () => { if (!stopped) dead = true; };
     recorder.ondataavailable = (e) => {
       if (!e.data || !e.data.size) return;
       chain = chain.then(() => e.data.arrayBuffer()).then((buf) => ring.push(new Uint8Array(buf))).catch(() => {});
     };
     try { recorder.start(1000); } catch { return null; }
     return {
-      stream,
+      stream: source,
+      tracks: tracksOf(source),
       clip: () => ring.clip(seconds),
-      stop() { try { if (recorder.state !== 'inactive') recorder.stop(); } catch {} },
+      alive: () => !dead && recorder.state === 'recording',
+      stop() { stopped = true; try { if (recorder.state !== 'inactive') recorder.stop(); } catch {} },
     };
   }
 
-  window.WssClip = Object.freeze({ supported, start, createRing });
+  window.WssClip = Object.freeze({ supported, start, createRing, tracks: tracksOf });
 })();

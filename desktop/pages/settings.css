@@ -257,3 +257,10 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 @keyframes key-rec { 50% { box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.2); } }
 @media (prefers-reduced-motion: reduce) { .key-bind.is-recording { animation: none; } }
 .switch-list { display: grid; gap: 10px; }
+/* Configurações › Clipes: as pastas dos clipes e dos prints. */
+.folder-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.folder-row:last-of-type { border-bottom: 0; }
+.folder-row .actions { margin: 0; }
+.folder-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.folder-path { color: var(--text-soft); font-size: 12.5px; overflow-wrap: anywhere; }
+.folder-path.is-empty { color: var(--muted); }

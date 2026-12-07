@@ -117,6 +117,7 @@
           </button>
           <h2 class="room-title-wrap"><button id="room-title" class="room-title" type="button" title="Trocar de sala" aria-haspopup="menu">Transmissões</button></h2>
           <span id="live-count" class="live-count"></span>
+          <button id="btn-replay" class="replay-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="replay-pop" hidden><span class="replay-dot" aria-hidden="true"></span>Replay</button>
           <span id="topbar-conn" class="topbar-conn" hidden><span class="dot err"></span>Reconectando…</span>
         </div>
         <div class="topbar-actions">
@@ -313,7 +314,7 @@
         <dt data-key-id="fullscreen"><kbd>F</kbd></dt><dd>Tela cheia</dd>
         <dt data-key-id="pin"><kbd>P</kbd></dt><dd>Fixar em destaque</dd>
         <dt data-key-id="capture"><kbd>S</kbd></dt><dd>Capturar imagem da transmissão</dd>
-        <dt data-key-id="clip"><kbd>R</kbd></dt><dd>Salvar clipe dos últimos 30 s</dd>
+        <dt data-key-id="clip"><kbd>R</kbd></dt><dd>Salvar clipe</dd>
         <dt><kbd>1</kbd> … <kbd>6</kbd></dt><dd>Reagir: 🔥 😂 😮 👏 ❤️ 💀</dd>
         <dt><kbd>Alt</kbd> + clique</dt><dd>Apontar na tela</dd>
         <dt><kbd>Alt</kbd> + arrastar</dt><dd>Desenhar na tela</dd>
@@ -527,6 +528,11 @@
   <script src="js/scene-editor.js"></script>
   <script src="js/media-session.js"></script>
   <script src="js/soundboard.js"></script>
+  <div id="replay-pop" class="replay-pop" role="dialog" aria-label="Replay" hidden>
+    <label class="switch-row"><input id="replay-on" type="checkbox" role="switch"><span><b>Gravar replays</b><small>Ligue em cada transmissão no botão de gravação em cima do vídeo.</small></span></label>
+    <label id="replay-own-row" class="switch-row"><input id="replay-own" type="checkbox" role="switch"><span><b>Gravar a minha tela</b><small>Mesmo com a prévia fechada.</small></span></label>
+    <button id="replay-save-all" class="btn" type="button">Salvar todos os clipes</button>
+  </div>
   <script src="js/clip-buffer.js"></script>
   <script src="js/app.js"></script>
 </body>
