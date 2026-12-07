@@ -4873,15 +4873,6 @@
     const person = u?.kind === 'obs' ? users.get(u.ownerId) : u;
     return person?.playing || '';
   }
-  // "Salvar todos" com todo mundo no mesmo jogo: Fortnite_07-12-26_10-42.
-  function gameFolder(games) {
-    const game = games[0]?.trim();
-    if (!game || games.some((g) => g.trim().toLowerCase() !== game.toLowerCase())) return null;
-    const pad = (n) => String(n).padStart(2, '0');
-    const d = new Date();
-    const name = game.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 80);
-    return name ? `${name}_${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${String(d.getFullYear()).slice(-2)}_${pad(d.getHours())}-${pad(d.getMinutes())}` : null;
-  }
   async function saveClips(ids, { quiet = false, group = false } = {}) {
     const files = [];
     for (const id of ids) {
@@ -4898,7 +4889,8 @@
       if (!quiet) showToast('Ainda não há o bastante para um clipe. Tente daqui a pouco.');
       return;
     }
-    const folder = group && userPrefs.clipGameFolder && window.wssDesktop?.saveCaptures ? gameFolder(files.map((f) => f.game)) : null;
+    // "Salvar todos" com a pasta ligada: uma pasta para o momento (com o jogo, se todos jogam o mesmo).
+    const folder = group && userPrefs.clipGameFolder && window.wssDesktop?.saveCaptures && window.wssClipFolder ? window.wssClipFolder(files.map((f) => f.game)) : null;
     let result;
     try { result = await storeCaptures('clip', files, folder); }
     catch { showToast('Não foi possível salvar o clipe; escolha outra pasta em Configurações › Clipes e prints.'); return; }

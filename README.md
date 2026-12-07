@@ -725,7 +725,9 @@ da GPU. O padrão permanece Completo.
     **R** ou **Salvar todos os clipes** salvam um MP4 na hora, sem gravar de novo. No app, dois
     atalhos globais sem tecla por padrão: salvar todos os clipes e salvar o da sua tela.
     Duração (15 s a 5 min), qualidade e as pastas dos clipes e dos prints ficam em
-    **Configurações > Clipes e prints**; sem pasta, o app pergunta onde salvar a cada vez.
+    **Configurações > Clipes e prints**; sem pasta, o app pergunta onde salvar a cada vez. Com
+    **No Salvar todos, juntar os clipes numa pasta** ligado, o Salvar todos cria uma pasta com
+    a data e a hora, e com o nome do jogo quando todos jogam o mesmo.
 13. **Configurações** (a engrenagem ao lado do seu nome, a sua fotinha, o link **Perfil**
     ou **Ctrl+,**): são as **mesmas do app**, num popup por cima da sala (fecha no ×, no
     **Esc** ou clicando fora); no navegador só não aparecem as partes que existem só no

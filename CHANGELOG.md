@@ -5,6 +5,10 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.6.1 — 2026-12-07
+
+- **Salvar todos numa pasta:** com a opção ligada em **Configurações › Clipes e prints**, os clipes sempre vão juntos para uma pasta com a data e a hora. Quando todo mundo está no mesmo jogo, a pasta também leva o nome dele.
+
 ## 4.6.0 — 2026-12-07
 
 - **Configurações de cara nova:** as abas ficam numa lista à esquerda, com ícone e nome, e o nome da aba aberta aparece embaixo do título. Cada opção foi para onde é mais fácil de achar.
