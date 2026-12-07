@@ -16,32 +16,11 @@ Coisas pedidas que ainda não foram feitas.
   com um botão em cada uma pra desligar só nela.
 - **Controlando: um mouse só** (app 2.0, Windows): o mouse de quem é controlado some
   da captura e o seu fica com o formato dele (seta, texto, mãozinha...).
+- **Galeria** (4.7.0): os clipes e prints das pastas de quem está na sala, tocando direto
+  do PC de quem salvou, com os momentos do Salvar todos, filtros e compartilhar no chat.
 - **Só o som do programa da janela** (app 2.0, experimental, Windows 10 2004+): quando o
   Electron tiver isso pronto (electron/electron#54628), trocar a captura própria pela
   dele.
-
-## Planejado
-
-- **Galeria** (clipes e prints de quem está online na sala), em três etapas:
-  1. **A sua galeria, no app:** o app guarda uma lista do que ele mesmo salvou (arquivo,
-     tipo, data, jogo, quem aparece, duração e uma miniatura feita na hora de salvar) e
-     mostra numa janela própria: abas Clipes e Prints, os momentos do **Salvar todos**
-     juntos, filtros de data, jogo e pessoa, player, abrir na pasta e apagar. Dá para
-     importar o que já está nas pastas pelo nome dos arquivos e das pastas. Botão
-     **Galeria** no topo e **Ver galeria** em cada pessoa da lista; mostrar a sua galeria
-     à sala começa desligado, com um aviso na primeira vez.
-  2. **A galeria dos outros, ao vivo:** a lista e as miniaturas de quem está online chegam
-     pelo servidor da sala. O clipe toca direto do PC de quem salvou, sem cópia no
-     servidor: o player pede só o pedaço que vai tocar (alguns segundos à frente), o
-     servidor repassa o pedido ao app da pessoa e devolve os bytes. Avançar e voltar
-     pedem o pedaço daquele ponto; o clipe ganha um índice ao ser salvo para isso ser
-     na hora. Funciona no app e no navegador. Botão **Baixar** para guardar no seu PC.
-     Se pesar na internet do servidor, dá para passar a ir direto de PC para PC depois,
-     com a mesma tela.
-  3. **Compartilhar no chat:** no clipe ou print aberto na galeria, **Compartilhar no
-     chat** manda um cartão (miniatura, jogo, duração e de quem é). Quem clica abre a
-     galeria naquele clipe, já tocando. Só toca com a pessoa online; offline, o cartão
-     avisa. Compartilhar libera aquele clipe para a sala mesmo com a galeria fechada.
 
 ## Talvez depois
 

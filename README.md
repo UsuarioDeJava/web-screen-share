@@ -725,9 +725,17 @@ da GPU. O padrão permanece Completo.
     **R** ou **Salvar todos os clipes** salvam um MP4 na hora, sem gravar de novo. No app, dois
     atalhos globais sem tecla por padrão: salvar todos os clipes e salvar o da sua tela.
     Duração (15 s a 5 min), qualidade e as pastas dos clipes e dos prints ficam em
-    **Configurações > Clipes e prints**; sem pasta, o app pergunta onde salvar a cada vez. Com
-    **No Salvar todos, juntar os clipes numa pasta** ligado, o Salvar todos cria uma pasta com
-    a data e a hora, e com o nome do jogo quando todos jogam o mesmo.
+    **Configurações > Clipes e prints**. No app, as pastas são obrigatórias para salvar e o
+    que estiver nelas aparece na **Galeria** para quem está na sala (o app avisa ao escolher).
+    Com **No Salvar todos, juntar os clipes numa pasta** ligado, o Salvar todos cria uma pasta
+    com a data e a hora, e com o nome do jogo quando todos jogam o mesmo.
+    **Galeria**: o botão no topo ou o ícone ao lado de cada pessoa da lista. Mostra os clipes e
+    prints das pastas de quem usa o app e está na sala: abas Clipes e Prints, os momentos do
+    Salvar todos juntos e filtros de jogo, data e pessoa. O clipe de outra pessoa toca direto
+    do PC dela: o servidor só repassa o pedaço que o player pede, sem guardar nada, e dá para
+    avançar e voltar na hora. Na sua: abrir na pasta e apagar (vai para a Lixeira); na dos
+    outros: baixar. **Compartilhar no chat** manda um cartão com a miniatura; quem clica abre
+    a galeria naquele item (com a pessoa na sala).
 13. **Configurações** (a engrenagem ao lado do seu nome, a sua fotinha, o link **Perfil**
     ou **Ctrl+,**): são as **mesmas do app**, num popup por cima da sala (fecha no ×, no
     **Esc** ou clicando fora); no navegador só não aparecem as partes que existem só no

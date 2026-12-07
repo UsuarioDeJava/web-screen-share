@@ -378,7 +378,7 @@
       state.owner = ownerId && list.some((o) => o.id === ownerId) ? ownerId : state.owner && list.some((o) => o.id === state.owner) ? state.owner : list[0]?.id || null;
       if (ownerId === (me()?.id) && desktop) state.owner = SELF;
       renderOwners();
-      if (!dialog.open) dialog.showModal();
+      if (!dialog.open) { dialog.showModal(); body.focus({ preventScroll: true }); }
       if (button) button.setAttribute('aria-expanded', 'true');
       closeViewer();
       await load();

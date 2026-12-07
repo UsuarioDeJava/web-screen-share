@@ -5,8 +5,12 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
-## 4.6.2 — 2026-12-07
+## 4.7.0 — 2026-12-07
 
+- **Galeria:** os seus clipes e prints e os de quem está na sala, no botão **Galeria** no topo ou no ícone ao lado de cada pessoa. Abas Clipes e Prints, os momentos do **Salvar todos** juntos e filtros de jogo, data e pessoa.
+- Os clipes dos outros tocam direto do PC de quem salvou, sem esperar baixar: dá para avançar e voltar na hora. **Baixar** guarda uma cópia no seu PC.
+- **Compartilhar no chat:** manda um cartão com a miniatura. Quem clica abre a galeria naquele clipe ou print.
+- As pastas dos clipes e dos prints agora são obrigatórias para salvar, e o que estiver nelas aparece na Galeria para a sala. Sem pasta, o app avisa onde escolher.
 - Ligar uma opção no fim de uma aba comprida, como **Mostrar o jogo que estou jogando**, não deixa mais as Configurações vazias.
 
 ## 4.6.1 — 2026-12-07
