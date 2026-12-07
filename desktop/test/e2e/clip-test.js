@@ -54,6 +54,11 @@ function fragments(buf) {
 }
 
 // O arquivo abre num <video>, começa do zero e toca.
+// O MP4 do replay pelo servidor: inteiro, com o índice (moov) antes do vídeo (mdat).
+function wholeMp4(buf) {
+  const top = []; for (let at = 0; at + 8 <= buf.length;) { const size = buf.readUInt32BE(at); if (size < 8) break; top.push(buf.toString('latin1', at + 4, at + 8)); at += size; }
+  return top.includes('moov') && top.indexOf('moov') < top.indexOf('mdat') && !top.includes('moof');
+}
 async function playable(page, bytes) {
   return page.evaluate(async (b64) => {
     const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -66,7 +71,12 @@ async function playable(page, bytes) {
     await v.play().catch(() => {});
     await new Promise((r) => setTimeout(r, 1500));
     const start = v.buffered.length ? v.buffered.start(0) : -1;
-    const info = { ok: true, start, width: v.videoWidth, time: v.currentTime };
+    const info = { ok: true, start, width: v.videoWidth, time: v.currentTime, duration: v.duration };
+    // Pular para perto do fim.
+    if (Number.isFinite(v.duration) && v.duration > 2) {
+      v.currentTime = v.duration - 1;
+      info.seek = await new Promise((resolve) => { v.onseeked = () => resolve(true); setTimeout(() => resolve(false), 4000); });
+    }
     v.remove();
     return info;
   }, bytes.toString('base64'));
@@ -189,10 +199,12 @@ async function playable(page, bytes) {
   console.log(`clipe: ${name}, ${Math.round(bytes.length / 1024)} KB, ${await toast()}`);
   check(new RegExp(`^${ana} clipe \\d{4}-\\d\\d-\\d\\d \\d\\d\\.\\d\\d\\.\\d\\d\\.mp4$`).test(name), `nome do arquivo (${name})`);
   check(/^Clipe de \d+ s salvo\.$/.test(await toast() || ''), `avisa o tamanho (${await toast()})`);
-  const roomFrags = fragments(bytes);
-  check(roomFrags.first === 'ftyp' && roomFrags.list[0].base === 0 && roomFrags.list[0].idr, 'o clipe começa do zero num quadro-chave');
+  // Replay pelo servidor: o vídeo original, recortado lá (MP4 inteiro, com índice).
+  check(wholeMp4(bytes), 'o clipe é um MP4 inteiro, com índice');
   const roomPlay = await playable(bia, bytes);
-  check(roomPlay.ok && roomPlay.start <= 0.1 && roomPlay.width > 0 && roomPlay.time > 0.5, `o clipe abre do começo e toca (${JSON.stringify(roomPlay)})`);
+  const liveWidth = await bia.evaluate(() => [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tag-obs'))?.querySelector('video')?.videoWidth || 0);
+  check(roomPlay.ok && roomPlay.start <= 0.1 && roomPlay.time > 0.5 && roomPlay.seek, `o clipe abre do começo, toca e pula para o fim (${JSON.stringify(roomPlay)})`);
+  check(roomPlay.width > 0 && roomPlay.width === liveWidth, `na resolução da transmissão (${roomPlay.width} e ${liveWidth})`);
   await tile.hover();
   const viaKey = await Promise.all([bia.waitForEvent('download', { timeout: 5000 }), bia.keyboard.press('r')]).then(([d]) => d.suggestedFilename(), () => null);
   check(Boolean(viaKey && viaKey.endsWith('.mp4')), `a tecla R salva também (${viaKey})`);
@@ -239,8 +251,8 @@ async function playable(page, bytes) {
   check(await win.textContent('#toast') === 'Escolha a pasta dos prints em Configurações › Clipes e prints.', `sem pasta: não salva e avisa (${await win.textContent('#toast')})`);
   let panel = await appSettings(app, win, 'clips');
   check(!(await app.evaluate(() => globalThis.__saveAsked)), 'e não pergunta onde salvar');
-  check(await panel.inputValue('#clip-seconds') === '30' && await panel.inputValue('#clip-quality') === 'media', 'Configurações › Clipes: 30 s e qualidade média por padrão');
-  check(/^Cada transmissão gravando usa até \d+ MB de memória\.$/.test(await panel.textContent('#clip-memory')), `a memória que usa (${await panel.textContent('#clip-memory')})`);
+  // Replay pelo servidor: sai na qualidade original e a memória é a do servidor.
+  check(await panel.inputValue('#clip-seconds') === '30' && !(await panel.isVisible('#clip-quality')) && !(await panel.isVisible('#clip-memory')), 'Configurações › Clipes: 30 s, sem qualidade nem memória (o replay é pelo servidor)');
   check(await panel.textContent('#clip-dir') === 'Escolha uma pasta para salvar os clipes.', `sem pasta: pede para escolher (${await panel.textContent('#clip-dir')})`);
   check(/^Quem está na sala vê na Galeria/.test(await panel.textContent('#folders-card .hint')), 'o cartão das pastas avisa que a sala vê');
   await panel.selectOption('#clip-seconds', '15'); await sleep(300);
@@ -291,9 +303,9 @@ async function playable(page, bytes) {
   check(clips.length === 1 && clips[0].startsWith(`${ana} clipe `) && clips[0].endsWith('.mp4'), `atalho "minha tela": salvo na pasta, sem perguntar (${clips})`);
   if (clips[0]) {
     const own = fs.readFileSync(path.join(clipDir, clips[0]));
-    const ownFrags = fragments(own);
-    check(ownFrags.list[0]?.base === 0 && ownFrags.list[0]?.idr && ownFrags.list.length > 3, `o clipe da própria tela é um MP4 bom (${ownFrags.list.length} pedaços)`);
-    check(own.length > 0 && (await playable(bia, own)).ok, 'e toca');
+    check(wholeMp4(own), 'o clipe da própria tela é um MP4 inteiro, com índice');
+    const ownPlay = await playable(bia, own);
+    check(ownPlay.ok && ownPlay.seek, `e toca (${JSON.stringify(ownPlay)})`);
   }
   await send('all');
   await sleep(2000);
@@ -327,15 +339,13 @@ async function playable(page, bytes) {
   await carla.click('label:has(#replay-on)');
   await carla.click('label:has(#replay-own)');
   await carla.keyboard.press('Escape');
-  await carla.waitForFunction(() => document.querySelector('.tile-self .tag-replay:not([hidden])'), null, { timeout: 5000 }).catch(() => {});
-  check(await carla.isVisible('.tile-self .tile-bar .tag-replay'), 'no navegador: a prévia da própria tela mostra o indicador');
-  await carla.hover('.tile-self');
-  await carla.click('.tile-self .tile-tools .icon-btn[aria-label="Parar de assistir"]');
-  await sleep(5000);
-  check(await carla.evaluate(() => document.getElementById('btn-replay').classList.contains('is-recording')), 'prévia fechada: continua gravando a própria tela');
+  // Replay pelo servidor: a captura do navegador vai direto de PC para PC e não passa por ele.
+  await sleep(3000);
+  check(!(await carla.isVisible('.tile-self .tile-bar .tag-replay')) && !(await carla.evaluate(() => document.getElementById('btn-replay').classList.contains('is-recording'))),
+    'no navegador: a própria tela pela captura do navegador não grava pelo servidor');
   await carla.click('#btn-replay');
-  const own = await Promise.all([carla.waitForEvent('download', { timeout: 5000 }), carla.click('#replay-save-all')]).then(([d]) => d.suggestedFilename(), () => null);
-  check(Boolean(own && own.endsWith('.mp4')), `"Salvar todos" salva a própria tela (${own})`);
+  check(await carla.isDisabled('#replay-save-all'), '"Salvar todos" fica desligado sem nada gravando');
+  await carla.keyboard.press('Escape');
 
   await other.close();
   await browser.close();

@@ -147,17 +147,18 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
 - `soundboard-test.js`: mesa de sons. A Ana, de microfone desligado, toca a Buzina e a Bia
   ouve pela voz; som próprio (WAV) adicionado, tocado e removido; som longo demais e
   arquivo que não é som dão erro; fora da voz, sem o botão.
-- `clip-test.js` (com `with-wm.sh`): replay e clipes, em MP4. O gravador num canvas com som:
-  o clipe de 3 s começa do zero num quadro-chave e toca. Na sala, a Ana transmite pelo app
-  (captura de jogo de mentira) e a Bia, no navegador, vê tudo desligado; liga o Replay no topo
-  e o da transmissão, vê o indicador na barra de baixo e salva pelo botão, pela tecla R e pelo
-  "Salvar todos"; recarregou ou a transmissão caiu e voltou: volta a gravar sozinho. No app da
-  Ana: Configurações › Clipes e prints (duração, qualidade, pastas dos clipes e dos prints), os atalhos
-  globais sem tecla por padrão (com tecla, registram na hora), print na pasta, a própria tela
-  gravando com a prévia fechada e salva pelos atalhos, o "Salvar todos" numa pasta com o nome
-  do jogo quando a opção está ligada; sem pasta, não salva e abre as Configurações, e escolher
-  a pasta mostra antes o aviso de que a sala vê o que tem nela. A
-  Carla, no navegador, grava a própria tela com a prévia fechada.
+- `clip-test.js` (com `with-wm.sh`): replay e clipes, em MP4. O gravador local num canvas
+  (clip-buffer.js, hoje desligado na sala): o clipe de 3 s começa do zero num quadro-chave e
+  toca. Na sala, o replay é pelo servidor (o MediaMTX grava o original, `mtx-test.yml`): a Ana
+  transmite pelo app (captura de jogo de mentira) e a Bia, no navegador, vê tudo desligado,
+  liga o Replay no topo e o da transmissão, vê o indicador e salva pelo botão, pela tecla R e
+  pelo "Salvar todos" um MP4 inteiro, com índice, na resolução da transmissão, que abre e pula
+  para o fim; recarregou ou a transmissão caiu e voltou: volta a gravar sozinho. No app da
+  Ana: sem pasta, não salva e abre as Configurações; escolher a pasta mostra o aviso de que a
+  sala vê; Configurações › Clipes e prints sem qualidade nem memória (o replay é pelo
+  servidor), os atalhos globais, print na pasta, a própria tela gravando com a prévia fechada e
+  salva pelos atalhos, e o "Salvar todos" numa pasta com o nome do jogo. A Carla, no
+  navegador, transmite pela captura do navegador, que não grava replay pelo servidor.
 - `gallery-test.js` (com `with-wm.sh`): a Galeria. Um clipe de verdade (com o índice para
   pular) nas pastas da Ana, num momento do Salvar todos e solto, e um print. A Bia, no
   navegador, vê o botão e o ícone da Ana na lista, abre a galeria dela pela sala (abas,

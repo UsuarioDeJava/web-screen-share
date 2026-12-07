@@ -15,11 +15,13 @@ authInternalUsers:
     ips: ["127.0.0.1"]
     permissions:
       - action: api
+      - action: playback
 api: true
 apiAddress: 127.0.0.1:9997
 metrics: false
 pprof: false
-playback: false
+playback: true
+playbackAddress: 127.0.0.1:9996
 rtsp: false
 rtmp: false
 hls: false
@@ -31,5 +33,11 @@ webrtcLocalUDPAddress: 127.0.0.1:8189
 webrtcLocalTCPAddress: ""
 webrtcIPsFromInterfaces: false
 webrtcAdditionalHosts: [127.0.0.1]
+pathDefaults:
+  recordPath: /tmp/wss-e2e/replay/%path/%Y-%m-%d_%H-%M-%S-%f
+  recordFormat: fmp4
+  recordPartDuration: 1s
+  recordSegmentDuration: 10s
+  recordDeleteAfter: 6m
 paths:
   all_others:
