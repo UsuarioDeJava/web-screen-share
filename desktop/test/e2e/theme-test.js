@@ -95,7 +95,7 @@ const tokens = (target) => target.evaluate(() => {
   await sleep(800);
 
   // Importar o rosa: a sala e as Configurações mudam na hora.
-  let frame = await webSettings(page, 'settings');
+  let frame = await webSettings(page, 'appearance');
   check(await frame.locator('.theme-option').count() === 2, 'começa com o Padrão e o Vidro, que vem com o app');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/theme-default-settings.png` });
   // O Vidro vem com o app: está na lista, não tem como remover, e usar busca o CSS dele (com o
@@ -178,7 +178,7 @@ const tokens = (target) => target.evaluate(() => {
   check(edLabel === 'rgb(76, 83, 112)', `com o texto do tema (${edLabel})`);
   if (SHOTS) await ed.screenshot({ path: `${SHOTS}/theme-light-scene.png` });
   // Trocar o tema com o editor aberto: ele acompanha.
-  frame = await webSettings(page, 'settings');
+  frame = await webSettings(page, 'appearance');
   await frame.locator('.theme-option', { hasText: 'Rosa neon' }).click();
   await ed.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() === '#ec4899', null, { timeout: 5000 }).then(() => check(true, 'trocar o tema com o editor de cenas aberto: ele acompanha'), () => check(false, 'o editor de cenas acompanha a troca'));
   await ed.close();
@@ -190,7 +190,7 @@ const tokens = (target) => target.evaluate(() => {
   await page.waitForSelector('#app:not([hidden])');
   await sleep(800);
   // Remover o ativo: volta o Padrão.
-  frame = await webSettings(page, 'settings');
+  frame = await webSettings(page, 'appearance');
   await frame.locator('.theme-item', { hasText: 'Rosa neon' }).hover();
   await frame.locator('.theme-item', { hasText: 'Rosa neon' }).locator('.theme-remove').click();
   await frame.waitForFunction(() => document.querySelectorAll('.theme-option').length === 3, null, { timeout: 5000 });
@@ -218,7 +218,7 @@ const tokens = (target) => target.evaluate(() => {
   await win.waitForSelector('#login-form', { timeout: 20000 });
   await win.fill('#nick', `TemaApp${tag}`); await win.click('#login-btn');
   await win.waitForSelector('#app:not([hidden])'); await sleep(1200);
-  const panel = await appSettings(app, win, 'settings');
+  const panel = await appSettings(app, win, 'appearance');
   panel.on('pageerror', (e) => errors.push(`app (Configurações): ${e.message}`));
   const [chooser] = await Promise.all([panel.waitForEvent('filechooser'), panel.click('#theme-import')]);
   await chooser.setFiles({ name: 'rosa.css', mimeType: 'text/css', buffer: Buffer.from(PINK) });

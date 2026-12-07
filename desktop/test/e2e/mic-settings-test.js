@@ -21,7 +21,7 @@ const FAKE = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-str
   await page.waitForSelector('#app:not([hidden])');
   await page.keyboard.press('Control+Comma');
   const frame = page.frameLocator('.settings-layer iframe');
-  await frame.locator('#tab-settings').click();
+  await frame.locator('#tab-voice').click();
   const select = frame.locator('#mic-device');
   await select.waitFor(); await sleep(500);
   await select.click().catch(() => {}); await sleep(700); await page.keyboard.press('Escape').catch(() => {});
@@ -37,7 +37,7 @@ const FAKE = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-str
   check((await page.inputValue('#mic-select')) === last, 'navegador: a voz entra com ele (a janela Câmera e microfone mostra o mesmo)');
   await page.keyboard.press('Escape'); await sleep(200);
   await page.keyboard.press('Control+Comma');
-  await frame.locator('#tab-settings').click();
+  await frame.locator('#tab-voice').click();
   await select.selectOption(''); await sleep(800);
   check((await page.evaluate(() => localStorage.getItem('wss-voice-mic'))) === '', 'navegador: de volta ao padrão do sistema');
   await browser.close();
@@ -57,7 +57,7 @@ const FAKE = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-str
     const wc = webContents.getAllWebContents().find((w) => /settings\.html/.test(w.getURL()));
     return wc ? wc.executeJavaScript(js) : null;
   }, js);
-  await settings("document.getElementById('tab-settings').click()"); await sleep(800);
+  await settings("document.getElementById('tab-voice').click()"); await sleep(800);
   await settings("document.getElementById('mic-device').dispatchEvent(new Event('focus'))"); await sleep(1000);
   const appOptions = await settings("[...document.getElementById('mic-device').options].map((o) => [o.value, o.textContent])");
   check(Array.isArray(appOptions) && appOptions.length >= 2 && appOptions.slice(1).every(([, t]) => t && !/^Microfone \d+$/.test(t)), `app: a lista com os nomes ${JSON.stringify((appOptions || []).map(([, t]) => t))}`);

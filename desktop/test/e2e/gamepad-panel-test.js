@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.goto('http://localhost:3002/');
   await page.fill('#nick', `Pad${Date.now() % 1000}`); await page.click('#login-btn');
   await page.waitForSelector('#app:not([hidden])');
-  const frame = await webSettings(page, 'settings');
+  const frame = await webSettings(page, 'control');
   frame.on?.('pageerror', (e) => errors.push(e.message));
   const panel = frame.locator('#gamepad-config');
   await panel.scrollIntoViewIfNeeded();

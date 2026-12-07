@@ -136,14 +136,14 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   aparecendo na sala com a tecla nova, e o microfone ligado e desligado pelo atalho global.
 - `notify-test.js`: notificações com o app em segundo plano. Alguém marca você no chat (na sua
   sala ou em outra) e alguém começa a transmitir; com o app em foco, nada; cada aviso
-  desliga em Configurações › Aplicativo › Notificações; clicar numa menção abre o chat
+  desliga em Configurações › Notificações; clicar numa menção abre o chat
   daquela sala.
 - `chat-image-test.js`: imagens no chat. Escolher pelo botão, colar e arrastar; a imagem vai
   junto da próxima mensagem, com ou sem texto; a Bia vê a miniatura no tamanho certo e abre
   ela inteira; imagem grande demais diminui antes de enviar; arquivo que não é imagem dá erro.
 - `presence-test.js`: "Jogando X" na lista. O app avisa o jogo na frente (de mentira: a
   detecção é do Windows) e a Bia vê embaixo do nick; saiu do jogo, some; Configurações ›
-  Aplicativo › Jogo na lista desliga e liga de novo.
+  Perfil › Atividade desliga e liga de novo.
 - `soundboard-test.js`: mesa de sons. A Ana, de microfone desligado, toca a Buzina e a Bia
   ouve pela voz; som próprio (WAV) adicionado, tocado e removido; som longo demais e
   arquivo que não é som dão erro; fora da voz, sem o botão.
@@ -152,10 +152,18 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   (captura de jogo de mentira) e a Bia, no navegador, vê tudo desligado; liga o Replay no topo
   e o da transmissão, vê o indicador na barra de baixo e salva pelo botão, pela tecla R e pelo
   "Salvar todos"; recarregou ou a transmissão caiu e voltou: volta a gravar sozinho. No app da
-  Ana: Configurações › Clipes (duração, qualidade, pastas dos clipes e dos prints), os atalhos
+  Ana: Configurações › Clipes e prints (duração, qualidade, pastas dos clipes e dos prints), os atalhos
   globais sem tecla por padrão (com tecla, registram na hora), print na pasta, a própria tela
-  gravando com a prévia fechada e salva pelos atalhos, e sem pasta perguntando onde salvar. A
+  gravando com a prévia fechada e salva pelos atalhos, o "Salvar todos" numa pasta com o nome
+  do jogo quando a opção está ligada, e sem pasta perguntando onde salvar. A
   Carla, no navegador, grava a própria tela com a prévia fechada.
+- `prefs-test.js` (com `with-wm.sh`): as opções novas das Configurações. O nome da aba aberta
+  embaixo do título. No navegador: texto grande no chat, imagem só ao clicar (chega sem
+  baixar, o primeiro clique mostra, o segundo abre), GIF parado até o mouse passar por cima,
+  sons por evento e volume, abrir transmissões sozinho, começar com som e a qualidade padrão,
+  os filtros do microfone pegando o microfone de novo na voz, e valor inválido recusado. No
+  app: tamanho da interface salvo e mantido ao recarregar, sem "Abrir com o Windows" fora
+  dele, aviso de mensagem comum com o app atrás e print em JPG salvo como .jpg.
 - `virtual-follow-test.js`: os cartões Ativa e Monitor virtual, os avisos de troca de tela do
   worker (WSS_FAKE_FOLLOW_RECTS), a instalação e o ligar/desligar do monitor de mentira
   (WSS_FAKE_VDISPLAY=1) e a prévia sem "Parar de assistir".

@@ -61,8 +61,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // Desligar as menções nas Configurações.
   await win.evaluate(() => { delete document.hasFocus; });
-  const panel = await appSettings(app, win, 'settings');
-  check(await panel.isVisible('#notify-card') && await panel.isChecked('#notify-mentions') && await panel.isChecked('#notify-live'), 'Configurações › Aplicativo › Notificações, as duas ligadas');
+  const panel = await appSettings(app, win, 'notifications');
+  check(await panel.isVisible('#notify-card') && await panel.isChecked('#notify-mentions') && await panel.isChecked('#notify-live'), 'Configurações › Notificações, as duas ligadas');
   await panel.locator('label:has(#notify-mentions)').click();
   await sleep(500);
   check(!(await panel.isChecked('#notify-mentions')), 'desligou as menções');

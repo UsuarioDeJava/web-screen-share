@@ -290,6 +290,17 @@ async function playable(page, bytes) {
   await sleep(2000);
   clips = fs.readdirSync(clipDir);
   check(clips.length === 2, `atalho "salvar todos": mais um na pasta (${clips})`);
+  // Com a pasta do jogo ligada e todo mundo no mesmo jogo: "Jogo de teste_07-12-26_10-42".
+  panel = await appSettings(app, win, 'clips');
+  check(await panel.isVisible('#pref-clip-game-folder') && !(await panel.isChecked('#pref-clip-game-folder')), 'Clipes e prints: pasta com o nome do jogo, desligada');
+  await panel.locator('label:has(#pref-clip-game-folder)').click(); await sleep(300);
+  await panel.keyboard.press('Escape'); await sleep(500);
+  await send('all');
+  await sleep(2000);
+  console.log('aviso da Ana:', await win.textContent('#toast'));
+  const gameDir = fs.readdirSync(clipDir).find((c) => /^Jogo de teste.*_\d{2}-\d{2}-\d{2}_\d{2}-\d{2}$/.test(c));
+  const inGame = gameDir ? fs.readdirSync(path.join(clipDir, gameDir)) : [];
+  check(gameDir && inGame.length === 1 && inGame[0].endsWith('.mp4') && fs.readdirSync(clipDir).length === 3, `"salvar todos" no mesmo jogo: numa pasta com o nome dele (${gameDir}: ${inGame})`);
   // Sem pasta: pergunta onde salvar.
   panel = await appSettings(app, win, 'clips');
   await panel.click('#clip-dir-clear'); await sleep(300);
