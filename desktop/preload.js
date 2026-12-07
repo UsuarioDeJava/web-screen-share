@@ -166,6 +166,14 @@ if (receiverPage) {
     // Clipes e prints: na pasta das Configurações › Clipes (ou pergunta onde salvar).
     saveCaptures: (value) => ipcRenderer.invoke('desktop:save-captures', value),
     captureFolders: () => ipcRenderer.invoke('desktop:capture-folders'),
+    // Galeria: as suas pastas de clipes e prints.
+    galleryList: () => ipcRenderer.invoke('desktop:gallery-list'),
+    galleryRead: (value) => ipcRenderer.invoke('desktop:gallery-read', value),
+    galleryThumb: (value) => ipcRenderer.invoke('desktop:gallery-thumb', value),
+    galleryLearn: (value) => ipcRenderer.send('desktop:gallery-learn', value),
+    galleryReveal: (id) => ipcRenderer.invoke('desktop:gallery-reveal', String(id || '')),
+    galleryRemove: (id) => ipcRenderer.invoke('desktop:gallery-remove', String(id || '')),
+    onGalleryChanged: (callback) => ipcRenderer.on('desktop:gallery-changed', () => callback()),
     onClipKey: (callback) => ipcRenderer.on('desktop:clip-key', (_event, value) => callback(value)),
     onNotificationClick: (callback) => ipcRenderer.on('desktop:notification-click', (_event, value) => callback(value)),
     changeServer: () => ipcRenderer.send('desktop:change-server'),

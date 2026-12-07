@@ -53,6 +53,7 @@
       "keyhook.js",
       "key-state.js",
       "game-presence.js",
+      "gallery.js",
       "updates.js",
       "velopack.js",
       "splash.js",

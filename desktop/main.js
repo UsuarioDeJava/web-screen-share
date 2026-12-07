@@ -10,7 +10,10 @@
 // - o mouse de quem assiste aparecendo na sua tela, e o controle remoto: quem você
 //   deixar mexe no seu mouse e teclado (Ctrl+Shift+X tira o controle na hora);
 // - o aviso de versão nova do app (instalado: botão de atualizar; portátil: link).
-const { app, BrowserWindow, Menu, Notification, desktopCapturer, dialog, globalShortcut, ipcMain, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, desktopCapturer, dialog, globalShortcut, ipcMain, protocol, screen, session, shell } = require('electron');
+// Galeria: a sala toca os clipes e mostra os prints das pastas por wss-gallery:// (com Range,
+// para avançar e voltar). Tem que ser registrado antes do app ficar pronto.
+protocol.registerSchemesAsPrivileged([{ scheme: 'wss-gallery', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 const fs = require('fs');
 const path = require('path');
 // Primeiro de tudo: os ganchos do Velopack (instalar, atualizar, desinstalar) rodam o app só
@@ -2437,6 +2440,12 @@ async function saveCaptures(kind, files, notify = true, folder = null) {
   const targets = [];
   for (const f of files) targets.push(await freePath(dir, f.name));
   for (let i = 0; i < files.length; i += 1) await fs.promises.writeFile(targets[i], files[i].data);
+  // Galeria: o que a sala sabe agora (jogo, quem aparece, duração) e a miniatura.
+  for (let i = 0; i < files.length; i += 1) {
+    const id = gallery().record(kind, targets[i], { ...(files[i].info || {}), savedAt: Date.now() });
+    if (id && files[i].thumb) await gallery().setThumb(id, files[i].thumb).catch(() => {});
+  }
+  toPage('desktop:gallery-changed', {});
   lastCaptureDir = path.dirname(targets[0]);
   log('system', `${files.length === 1 ? (kind === 'clip' ? 'Clipe salvo' : 'Print salvo') : `${files.length} clipes salvos`} em ${lastCaptureDir}.`);
   if (notify && kind === 'clip' && Notification.isSupported() && !(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused())) {
@@ -2458,7 +2467,11 @@ ipcMain.handle('desktop:save-captures', async (event, value) => {
   const clean = files.map((f) => {
     const data = f?.data instanceof ArrayBuffer ? Buffer.from(f.data) : ArrayBuffer.isView(f?.data) ? Buffer.from(f.data.buffer, f.data.byteOffset, f.data.byteLength) : null;
     if (!data || !data.length || data.length > 1024 * 1024 * 1024) throw new Error('Arquivo inválido.');
-    return { name: captureName(kind, f.name), data };
+    const thumb = f?.thumb instanceof ArrayBuffer ? Buffer.from(f.thumb) : ArrayBuffer.isView(f?.thumb) ? Buffer.from(f.thumb.buffer, f.thumb.byteOffset, f.thumb.byteLength) : null;
+    const info = f?.info && typeof f.info === 'object' ? f.info : {};
+    return { name: captureName(kind, f.name), data, thumb: thumb && thumb.length <= 400 * 1024 ? thumb : null,
+      info: { game: typeof info.game === 'string' ? info.game : undefined, people: Array.isArray(info.people) ? info.people : undefined,
+        seconds: Number(info.seconds), width: Number(info.width), height: Number(info.height) } };
   });
   // A pasta nova: um nome só, sem caminho nem caracteres que o Windows não aceita.
   const folder = typeof value.folder === 'string' ? value.folder.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 120) : '';
@@ -2468,6 +2481,90 @@ ipcMain.handle('desktop:save-captures', async (event, value) => {
     throw new Error('Não foi possível salvar.');
   }
 });
+// ---------- Galeria ----------
+const { Readable } = require('node:stream');
+let galleryStore = null;
+const gallery = () => (galleryStore ||= require('./gallery').createGallery({
+  dirs: () => ({ clip: captureDir('clip'), print: captureDir('print') }), dataDir: app.getPath('userData') }));
+// wss-gallery://media/<id> (o arquivo, com Range) e wss-gallery://thumb/<id> (a miniatura).
+async function galleryProtocol(request) {
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
+  try {
+    const url = new URL(request.url);
+    const id = url.pathname.replace(/^\/+/, '');
+    if (url.host === 'thumb') {
+      const file = gallery().thumbFile(id);
+      return file ? new Response(await fs.promises.readFile(file), { headers: { ...cors, 'Content-Type': 'image/jpeg' } }) : new Response(null, { status: 404, headers: cors });
+    }
+    const item = url.host === 'media' ? await gallery().file(id) : null;
+    if (!item) return new Response(null, { status: 404, headers: cors });
+    const range = parseRange(request.headers.get('range'), item.size);
+    if (range === false) return new Response(null, { status: 416, headers: { ...cors, 'Content-Range': `bytes */${item.size}` } });
+    const [start, end] = range || [0, item.size - 1];
+    const headers = { ...cors, 'Content-Type': item.type, 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1) };
+    if (range) headers['Content-Range'] = `bytes ${start}-${end}/${item.size}`;
+    return new Response(Readable.toWeb(fs.createReadStream(item.path, { start, end })), { status: range ? 206 : 200, headers });
+  } catch (err) {
+    log('system', `Galeria: ${err.message}`, 'warn');
+    return new Response(null, { status: 500, headers: cors });
+  }
+}
+// "bytes=a-b" -> [a, b] dentro do arquivo; sem Range: null; fora do arquivo: false.
+function parseRange(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(header || '').trim());
+  if (!m) return null;
+  let start; let end;
+  if (m[1]) { start = Number(m[1]); end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1; }
+  else if (m[2]) { start = Math.max(0, size - Number(m[2])); end = size - 1; }
+  else return null;
+  return start <= end && start < size ? [start, end] : false;
+}
+const galleryOk = (event) => fromServer(event);
+ipcMain.handle('desktop:gallery-list', async (event) => {
+  if (!galleryOk(event)) return null;
+  return { folders: { clip: Boolean(captureDir('clip')), print: Boolean(captureDir('print')) }, items: await gallery().list() };
+});
+// Um pedaço de um arquivo (para quem vê a sua galeria pela sala): até 1 MB por vez.
+const GALLERY_CHUNK = 1024 * 1024;
+ipcMain.handle('desktop:gallery-read', async (event, value) => {
+  if (!galleryOk(event)) return null;
+  const part = value?.part === 'thumb' ? 'thumb' : 'media';
+  if (part === 'thumb') {
+    const file = gallery().thumbFile(String(value?.id || ''));
+    return file ? { data: await fs.promises.readFile(file), type: 'image/jpeg' } : null;
+  }
+  const item = await gallery().file(String(value?.id || ''));
+  if (!item) return null;
+  const start = Math.max(0, Math.floor(Number(value.start) || 0));
+  if (start >= item.size) return { data: new Uint8Array(0), size: item.size, type: item.type, start };
+  const end = Math.min(item.size - 1, Number.isFinite(Number(value.end)) ? Math.floor(Number(value.end)) : item.size - 1, start + GALLERY_CHUNK - 1);
+  const handle = await fs.promises.open(item.path, 'r');
+  try {
+    const data = Buffer.alloc(end - start + 1);
+    const { bytesRead } = await handle.read(data, 0, data.length, start);
+    return { data: data.subarray(0, bytesRead), size: item.size, type: item.type, name: item.name, start };
+  } finally { await handle.close(); }
+});
+ipcMain.handle('desktop:gallery-thumb', async (event, value) => {
+  if (!galleryOk(event)) return false;
+  const bytes = ArrayBuffer.isView(value?.data) ? Buffer.from(value.data.buffer, value.data.byteOffset, value.data.byteLength) : value?.data instanceof ArrayBuffer ? Buffer.from(value.data) : null;
+  return gallery().setThumb(String(value?.id || ''), bytes);
+});
+ipcMain.on('desktop:gallery-learn', (event, value) => { if (galleryOk(event)) gallery().learn(String(value?.id || ''), value || {}); });
+ipcMain.handle('desktop:gallery-reveal', async (event, id) => {
+  if (!galleryOk(event)) return false;
+  const item = await gallery().file(String(id || ''));
+  if (item) shell.showItemInFolder(item.path);
+  return Boolean(item);
+});
+// Apagar: vai para a Lixeira (dá para desfazer pelo Windows).
+ipcMain.handle('desktop:gallery-remove', async (event, id) => {
+  if (!galleryOk(event)) return false;
+  await gallery().remove(String(id || ''), (file) => shell.trashItem(file).catch(() => fs.promises.unlink(file)));
+  toPage('desktop:gallery-changed', {});
+  return true;
+});
+
 // Configurações › Clipes e prints: escolher a pasta. Antes, o aviso: o que estiver nela fica
 // visível para a sala, na Galeria.
 async function captureDirAction(value) {
@@ -2488,6 +2585,7 @@ async function captureDirAction(value) {
   const previous = config.captureDirs;
   config.captureDirs = dirs;
   if (!saveConfig()) { config.captureDirs = previous; throw new Error('Não foi possível salvar.'); }
+  toPage('desktop:gallery-changed', {});
   return captureDirsState();
 }
 const captureDirsState = () => ({ clip: captureDir('clip'), print: captureDir('print') });
@@ -2647,6 +2745,7 @@ if (!gotLock) {
     }
 
     const ses = session.defaultSession;
+    ses.protocol.handle('wss-gallery', galleryProtocol);
     const removeAssetBridge = installNativeRoomAssets({ session: ses, getServer: () => config.server,
       getContents: id => BrowserWindow.getAllWindows().find(win => win.webContents.id === id)?.webContents,
       pages: ['settings.html', 'overlay.html'].map(file => pathToFileURL(path.join(PAGES, file)).href) });

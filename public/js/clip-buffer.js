@@ -120,6 +120,36 @@
 
   const join = (a, b) => { const out = new Uint8Array(a.length + b.length); out.set(a); out.set(b, a.length); return out; };
 
+  // O índice (sidx) logo depois do cabeçalho: onde começa cada trecho que abre num quadro-chave
+  // e quanto ele dura. Com ele, o player pula direto para qualquer ponto (pedindo só aquele
+  // pedaço do arquivo), em vez de ler tudo até lá. parts: [{ size, duration, key }] na escala
+  // da trilha de vídeo.
+  function sidxBox(trackId, timescale, parts) {
+    const refs = [];
+    for (const p of parts) {
+      if (!refs.length || p.key) refs.push({ size: 0, duration: 0, key: p.key });
+      const r = refs.at(-1);
+      r.size += p.size;
+      r.duration += p.duration;
+    }
+    const wide = refs.some((r) => r.size >= 0x80000000 || r.duration >= 0x100000000);
+    if (wide || refs.length > 0xffff) return null;
+    const out = new Uint8Array(32 + refs.length * 12);
+    setU32(out, 0, out.length);
+    out.set([0x73, 0x69, 0x64, 0x78], 4); // sidx, versão 0
+    setU32(out, 12, trackId);
+    setU32(out, 16, timescale);
+    // earliest_presentation_time e first_offset: 0; reserved: 0
+    out[30] = (refs.length >> 8) & 0xff; out[31] = refs.length & 0xff;
+    refs.forEach((r, i) => {
+      const at = 32 + i * 12;
+      setU32(out, at, r.size);
+      setU32(out, at + 4, r.duration);
+      setU32(out, at + 8, r.key ? 0x90000000 : 0); // starts_with_SAP, SAP tipo 1
+    });
+    return out;
+  }
+
   function createRing(keepMs) {
     let pending = new Uint8Array(0);
     let header = null; // ftyp + moov
@@ -175,7 +205,10 @@
         }
         return bytes;
       });
-      return { blob: new Blob([header, ...parts], { type: 'video/mp4' }), seconds: Math.max(1, Math.round(lastEnd - t0)) };
+      const video = [...tracks.entries()].find(([, t]) => t.video);
+      const sidx = video ? sidxBox(video[0], video[1].timescale || 1, chosen.map((f, i) => ({
+        size: parts[i].length, duration: f.info.trafs.find((t) => t.track === video[0])?.duration || 0, key: f.key }))) : null;
+      return { blob: new Blob(sidx ? [header, sidx, ...parts] : [header, ...parts], { type: 'video/mp4' }), seconds: Math.max(1, Math.round(lastEnd - t0)) };
     }
     let received = 0;
     return {
