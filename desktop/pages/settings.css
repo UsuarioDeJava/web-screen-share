@@ -290,7 +290,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .folder-row .actions { margin: 0; }
 .folder-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .folder-path { color: var(--text-soft); font-size: 12.5px; overflow-wrap: anywhere; }
-.folder-path.is-empty { color: var(--muted); }
+.folder-path.is-empty { color: var(--warn-text); }
 
 /* Perfil › Atividade: os programas reconhecidos como jogo (ou não). */
 .games-title { margin-top: 18px !important; }

@@ -165,6 +165,7 @@ if (receiverPage) {
     notify: (value) => ipcRenderer.send('desktop:notify', value),
     // Clipes e prints: na pasta das Configurações › Clipes (ou pergunta onde salvar).
     saveCaptures: (value) => ipcRenderer.invoke('desktop:save-captures', value),
+    captureFolders: () => ipcRenderer.invoke('desktop:capture-folders'),
     onClipKey: (callback) => ipcRenderer.on('desktop:clip-key', (_event, value) => callback(value)),
     onNotificationClick: (callback) => ipcRenderer.on('desktop:notification-click', (_event, value) => callback(value)),
     changeServer: () => ipcRenderer.send('desktop:change-server'),

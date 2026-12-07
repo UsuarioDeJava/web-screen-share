@@ -202,10 +202,10 @@
         <div id="save-notify-field" data-app-only><label class="switch"><input id="pref-save-notify" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Avisar no Windows ao salvar com o app em segundo plano</label></div>
       </section>
       <section class="card"><h2>Prints</h2><label for="pref-print-format">Formato</label><select id="pref-print-format" class="room-control"><option value="png">PNG</option><option value="jpg">JPG</option></select><p id="capture-prefs-status" class="hint" role="status"></p></section>
-      <section class="card" data-app-only><h2>Pastas</h2>
-        <div class="folder-row"><div class="folder-text"><b>Clipes</b><span id="clip-dir" class="folder-path"></span></div><div class="actions"><button id="clip-dir-choose" class="btn" type="button">Escolher pasta</button><button id="clip-dir-clear" class="btn" type="button">Perguntar sempre</button></div></div>
+      <section class="card" data-app-only id="folders-card"><h2>Pastas</h2><p class="hint">Quem está na sala vê na Galeria tudo o que estiver nestas pastas.</p>
+        <div class="folder-row"><div class="folder-text"><b>Clipes</b><span id="clip-dir" class="folder-path"></span></div><div class="actions"><button id="clip-dir-choose" class="btn" type="button">Escolher pasta</button></div></div>
         <div id="clip-game-folder-field"><label class="switch"><input id="pref-clip-game-folder" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>No Salvar todos, juntar os clipes numa pasta</label><p class="hint">A pasta leva a data e a hora, e o nome do jogo quando todos jogam o mesmo.</p></div>
-        <div class="folder-row"><div class="folder-text"><b>Prints</b><span id="print-dir" class="folder-path"></span></div><div class="actions"><button id="print-dir-choose" class="btn" type="button">Escolher pasta</button><button id="print-dir-clear" class="btn" type="button">Perguntar sempre</button></div></div>
+        <div class="folder-row"><div class="folder-text"><b>Prints</b><span id="print-dir" class="folder-path"></span></div><div class="actions"><button id="print-dir-choose" class="btn" type="button">Escolher pasta</button></div></div>
         <p id="dir-status" class="hint" role="status"></p>
       </section>
     </section>

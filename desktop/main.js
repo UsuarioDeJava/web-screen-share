@@ -2389,11 +2389,11 @@ ipcMain.on('desktop:notify', (event, value) => {
   setTimeout(forget, 120000).unref();
   note.show();
 });
-// Clipes e prints da sala: na pasta escolhida em Configurações › Clipes; sem pasta, pergunta
-// onde salvar (um arquivo: o nome; vários: a pasta, uma vez só). Com a janela atrás (atalho
-// global dentro do jogo), avisa no Windows; o clique abre a pasta.
+// Clipes e prints da sala: só na pasta escolhida em Configurações › Clipes e prints (a pasta é
+// a Galeria: quem está na sala vê o que tem nela). Sem pasta, não salva: a sala avisa e, com a
+// janela atrás (atalho global dentro do jogo), o Windows avisa. Salvou com a janela atrás:
+// avisa no Windows; o clique abre a pasta.
 const CAPTURE_KINDS = { clip: { ext: '.mp4', exts: ['.mp4'], filter: { name: 'Vídeo MP4', extensions: ['mp4'] }, where: 'videos' }, print: { ext: '.png', exts: ['.png', '.jpg'], filter: { name: 'Imagem PNG', extensions: ['png'] }, where: 'pictures' } };
-const captureFilter = (kind, name) => (name.toLowerCase().endsWith('.jpg') ? { name: 'Imagem JPG', extensions: ['jpg'] } : CAPTURE_KINDS[kind].filter);
 const captureDir = (kind) => (typeof config.captureDirs?.[kind] === 'string' ? config.captureDirs[kind] : null);
 function captureName(kind, name) {
   const base = path.basename(String(name || '')).replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').trim().slice(0, 150) || (kind === 'clip' ? 'clipe' : 'print');
@@ -2413,35 +2413,29 @@ async function isFolder(dir) {
 }
 let lastCaptureDir = null;
 // folder: uma pasta nova dentro da escolhida, para juntar os clipes (o jogo e a hora).
+function noFolderNotice(kind) {
+  if (!Notification.isSupported() || (mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused())) return;
+  const note = new Notification({ title: kind === 'clip' ? 'Clipe não salvo' : 'Print não salvo', body: `Escolha a pasta dos ${kind === 'clip' ? 'clipes' : 'prints'} em Configurações › Clipes e prints.`, icon: ICON, silent: true });
+  notifications.add(note);
+  const forget = () => notifications.delete(note);
+  note.on('click', () => { forget(); showMainWindow(); openSettings('clips'); });
+  note.on('close', forget);
+  setTimeout(forget, 120000).unref();
+  note.show();
+}
 async function saveCaptures(kind, files, notify = true, folder = null) {
-  const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
   let dir = captureDir(kind);
-  if (dir && !(await isFolder(dir))) {
-    log('system', `A pasta dos ${kind === 'clip' ? 'clipes' : 'prints'} não existe mais (${dir}); perguntando onde salvar.`, 'warn');
-    dir = null;
+  if (!dir || !(await isFolder(dir))) {
+    if (dir) log('system', `A pasta dos ${kind === 'clip' ? 'clipes' : 'prints'} não existe mais (${dir}).`, 'warn');
+    noFolderNotice(kind);
+    return { error: 'no-folder' };
   }
-  const targets = [];
-  if (folder && !dir) {
-    const result = await dialog.showOpenDialog(parent, { title: 'Pasta para salvar os clipes', defaultPath: lastCaptureDir || app.getPath(CAPTURE_KINDS[kind].where), properties: ['openDirectory', 'createDirectory'] });
-    if (result.canceled || !result.filePaths?.[0]) return { canceled: true };
-    dir = result.filePaths[0];
-  }
-  if (dir && folder) {
+  if (folder) {
     dir = path.join(dir, folder);
     await fs.promises.mkdir(dir, { recursive: true });
   }
-  if (dir) {
-    for (const f of files) targets.push(await freePath(dir, f.name));
-  } else if (files.length === 1) {
-    const start = lastCaptureDir && (await isFolder(lastCaptureDir)) ? lastCaptureDir : app.getPath(CAPTURE_KINDS[kind].where);
-    const result = await dialog.showSaveDialog(parent, { title: kind === 'clip' ? 'Salvar clipe' : 'Salvar print', defaultPath: path.join(start, files[0].name), filters: [captureFilter(kind, files[0].name)] });
-    if (result.canceled || !result.filePath) return { canceled: true };
-    targets.push(result.filePath);
-  } else {
-    const result = await dialog.showOpenDialog(parent, { title: 'Pasta para salvar os clipes', defaultPath: lastCaptureDir || app.getPath(CAPTURE_KINDS[kind].where), properties: ['openDirectory', 'createDirectory'] });
-    if (result.canceled || !result.filePaths?.[0]) return { canceled: true };
-    for (const f of files) targets.push(await freePath(result.filePaths[0], f.name));
-  }
+  const targets = [];
+  for (const f of files) targets.push(await freePath(dir, f.name));
   for (let i = 0; i < files.length; i += 1) await fs.promises.writeFile(targets[i], files[i].data);
   lastCaptureDir = path.dirname(targets[0]);
   log('system', `${files.length === 1 ? (kind === 'clip' ? 'Clipe salvo' : 'Print salvo') : `${files.length} clipes salvos`} em ${lastCaptureDir}.`);
@@ -2474,24 +2468,31 @@ ipcMain.handle('desktop:save-captures', async (event, value) => {
     throw new Error('Não foi possível salvar.');
   }
 });
-// Configurações › Clipes: escolher ou tirar a pasta (sem pasta: pergunta toda vez).
+// Configurações › Clipes e prints: escolher a pasta. Antes, o aviso: o que estiver nela fica
+// visível para a sala, na Galeria.
 async function captureDirAction(value) {
   const kind = value && Object.hasOwn(CAPTURE_KINDS, value.kind) ? value.kind : null;
   if (!kind) throw new Error('Pasta inválida.');
   const dirs = { ...(config.captureDirs || {}) };
   if (value.op === 'choose') {
     const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+    const warning = await dialog.showMessageBox(parent, { type: 'info', buttons: ['Escolher pasta', 'Cancelar'], defaultId: 0, cancelId: 1, noLink: true,
+      title: kind === 'clip' ? 'Pasta dos clipes' : 'Pasta dos prints',
+      message: `Tudo o que estiver na pasta dos ${kind === 'clip' ? 'clipes' : 'prints'} poderá ser visto por quem estiver na sala, na Galeria.`,
+      detail: 'Escolha uma pasta só para isso.' });
+    if (warning.response !== 0) return captureDirsState();
     const result = await dialog.showOpenDialog(parent, { title: kind === 'clip' ? 'Pasta dos clipes' : 'Pasta dos prints', defaultPath: dirs[kind] || app.getPath(CAPTURE_KINDS[kind].where), properties: ['openDirectory', 'createDirectory'] });
     if (result.canceled || !result.filePaths?.[0]) return captureDirsState();
     dirs[kind] = result.filePaths[0];
-  } else if (value.op === 'clear') delete dirs[kind];
-  else throw new Error('Ação inválida.');
+  } else throw new Error('Ação inválida.');
   const previous = config.captureDirs;
   config.captureDirs = dirs;
   if (!saveConfig()) { config.captureDirs = previous; throw new Error('Não foi possível salvar.'); }
   return captureDirsState();
 }
 const captureDirsState = () => ({ clip: captureDir('clip'), print: captureDir('print') });
+// A sala pergunta se já tem pasta (para avisar antes de gravar o replay).
+ipcMain.handle('desktop:capture-folders', (event) => (fromServer(event) ? { clip: Boolean(captureDir('clip')), print: Boolean(captureDir('print')) } : null));
 
 ipcMain.on('desktop:attention', (event) => {
   if (fromServer(event) && !mainWindow.isFocused()) mainWindow.flashFrame(true);

@@ -707,22 +707,20 @@ async function clipSettingsAction(change) {
 }
 $('clip-seconds').addEventListener('change', () => clipSettingsAction({ seconds: Number($('clip-seconds').value) }));
 $('clip-quality').addEventListener('change', () => clipSettingsAction({ quality: $('clip-quality').value }));
+// A pasta é obrigatória para salvar (e é a Galeria que a sala vê).
 function renderCaptureDirs(dirs) {
   for (const kind of ['clip', 'print']) {
     const dir = dirs?.[kind] || null;
-    $(`${kind}-dir`).textContent = dir || 'Pergunta onde salvar a cada vez.';
+    $(`${kind}-dir`).textContent = dir || `Escolha uma pasta para salvar os ${kind === 'clip' ? 'clipes' : 'prints'}.`;
     $(`${kind}-dir`).classList.toggle('is-empty', !dir);
-    $(`${kind}-dir-clear`).hidden = !dir;
   }
 }
 for (const kind of ['clip', 'print']) {
-  for (const op of ['choose', 'clear']) {
-    $(`${kind}-dir-${op}`).addEventListener('click', async () => {
-      $('dir-status').textContent = '';
-      try { renderCaptureDirs(await api.captureDir({ kind, op })); }
-      catch (error) { $('dir-status').textContent = cleanError(error); }
-    });
-  }
+  $(`${kind}-dir-choose`).addEventListener('click', async () => {
+    $('dir-status').textContent = '';
+    try { renderCaptureDirs(await api.captureDir({ kind, op: 'choose' })); }
+    catch (error) { $('dir-status').textContent = cleanError(error); }
+  });
 }
 function renderPresence() {
   renderClips();

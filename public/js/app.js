@@ -4610,7 +4610,7 @@
     const name = `${s.name.replace(/[\\/:*?"<>|]+/g, '_')} ${fileStamp(new Date())}.${jpg ? 'jpg' : 'png'}`;
     canvas.toBlob((blob) => {
       if (!blob) return;
-      storeCaptures('print', [{ name, blob }]).catch(() => showToast('Não foi possível salvar o print; escolha outra pasta em Configurações › Clipes e prints.'));
+      storeCaptures('print', [{ name, blob }]).catch(() => showToast('Não foi possível salvar o print; confira a pasta em Configurações › Clipes e prints.'));
     }, jpg ? 'image/jpeg' : 'image/png', 0.92);
     const flash = el('span', 'fx-flash');
     flash.addEventListener('animationend', () => flash.remove());
@@ -4769,6 +4769,8 @@
   }
   function setReplay(changes) {
     if ('on' in changes) replay.on = Boolean(changes.on);
+    // No app, sem a pasta dos clipes não dá para salvar: avisa logo ao ligar.
+    if (changes.on && window.wssDesktop?.captureFolders) window.wssDesktop.captureFolders().then((f) => { if (f && !f.clip) showToast('Escolha a pasta dos clipes em Configurações › Clipes e prints para salvar.'); }).catch(() => {});
     if ('own' in changes) replay.own = Boolean(changes.own);
     saveReplay();
     syncClips();
@@ -4844,7 +4846,14 @@
     const desktopApi = window.wssDesktop;
     if (desktopApi?.saveCaptures) {
       const packed = await Promise.all(files.map(async (f) => ({ name: f.name, data: await f.blob.arrayBuffer() })));
-      return desktopApi.saveCaptures({ kind, files: packed, notify: userPrefs.saveNotify, ...(folder ? { folder } : {}) });
+      const result = await desktopApi.saveCaptures({ kind, files: packed, notify: userPrefs.saveNotify, ...(folder ? { folder } : {}) });
+      // Sem pasta, o app não salva: avisa e, com a sala na frente, abre onde escolher.
+      if (result?.error === 'no-folder') {
+        showToast(`Escolha a pasta dos ${kind === 'clip' ? 'clipes' : 'prints'} em Configurações › Clipes e prints.`);
+        if (document.hasFocus()) openSettings('clips');
+        return { canceled: true };
+      }
+      return result;
     }
     for (const f of files) {
       const url = URL.createObjectURL(f.blob);
@@ -4893,7 +4902,7 @@
     const folder = group && userPrefs.clipGameFolder && window.wssDesktop?.saveCaptures && window.wssClipFolder ? window.wssClipFolder(files.map((f) => f.game)) : null;
     let result;
     try { result = await storeCaptures('clip', files, folder); }
-    catch { showToast('Não foi possível salvar o clipe; escolha outra pasta em Configurações › Clipes e prints.'); return; }
+    catch { showToast('Não foi possível salvar o clipe; confira a pasta em Configurações › Clipes e prints.'); return; }
     if (!result || result.canceled || !result.saved?.length) return;
     for (const f of files) flashTile(f.target);
     const where = folder ? ` em ${folder}` : '';
