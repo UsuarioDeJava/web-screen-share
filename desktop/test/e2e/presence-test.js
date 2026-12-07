@@ -54,6 +54,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check(await panel.isVisible('#presence-card') && await panel.isChecked('#presence-on'), 'Configurações › Perfil › Atividade, ligado');
   await panel.locator('label:has(#presence-on)').click(); await sleep(800);
   check(await playingOf(bia) === null, 'desligou: some para os outros');
+  // A chave no fim de uma aba comprida não faz o cartão inteiro rolar e sumir.
+  const top = await panel.evaluate(() => ({ header: document.querySelector('header').getBoundingClientRect().top, sheet: document.querySelector('.sheet').scrollTop }));
+  check(top.header >= 0 && top.sheet === 0, `as Configurações continuam no lugar (${JSON.stringify(top)})`);
   await panel.locator('label:has(#presence-on)').click(); await sleep(800);
   check(await playingOf(bia) === 'Jogando Outro jogo', 'ligou de novo: volta');
   await panel.keyboard.press('Escape');
