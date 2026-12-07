@@ -67,39 +67,40 @@ async function until(check, label, timeout = 12000) {
     await until(() => inPanel('document.getElementById("profile-name").textContent === "Teste Perfil"'), 'perfil integrado');
     assert.equal(await inRoom('document.querySelectorAll("dialog[open]").length'), 0);
     console.log('OK: engrenagem ao lado do usuário, links antigos ocultos e perfil na página única.');
-    // Drivers: os dois aparecem com o estado; instalar e reinstalar pelo IPC, uma ação por vez.
-    await inPanel('document.getElementById("tab-settings").click()');
+    // Drivers: os dois aparecem com o estado (o do gamepad em Controle remoto, o monitor virtual
+    // em Transmitir); instalar e reinstalar pelo IPC, uma ação por vez.
+    await inPanel('document.getElementById("tab-control").click()');
     const driverRow = (name) => inPanel(`(() => { const row = document.getElementById("driver-${name}"); return { hidden: row.hidden,
       state: row.querySelector(".driver-state").textContent, tone: row.querySelector(".driver-state").dataset.tone,
       buttons: [...row.querySelectorAll("[data-driver-action]")].filter((b) => !b.hidden).map((b) => b.textContent) }; })()`);
     await until(async () => (await driverRow('gamepad')).state === 'Não instalado' && (await driverRow('virtual')).state === 'Não instalado', 'estado dos drivers');
-    assert.equal(await inPanel('document.getElementById("drivers-card").hidden'), false);
+    assert.equal(await inPanel('document.getElementById("drivers-gamepad-card").hidden'), false);
     assert.deepEqual((await driverRow('gamepad')).buttons, ['Instalar']);
     assert.deepEqual((await driverRow('virtual')).buttons, ['Instalar']);
     if (outputPath) {
       fs.mkdirSync(outputPath, { recursive: true });
-      await inPanel('document.getElementById("drivers-card").scrollIntoView({block:"center"}); new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+      await inPanel('document.getElementById("drivers-gamepad-card").scrollIntoView({block:"center"}); new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
       fs.writeFileSync(path.join(outputPath, 'drivers-before.png'), (await panel.webContents.capturePage()).toPNG());
     }
     await inPanel('document.querySelector("#driver-gamepad [data-driver-action=gamepad-install]").click()');
     assert.equal(await inPanel('document.querySelector("#driver-virtual [data-driver-action=virtual-install]").disabled'), true);
-    await until(()=>inPanel('document.getElementById("drivers-status").textContent.includes("Driver e DLL preparados")'), 'instalar o gamepad pelo IPC');
+    await until(()=>inPanel('document.querySelector("#drivers-gamepad-card .drivers-status").textContent.includes("Driver e DLL preparados")'), 'instalar o gamepad pelo IPC');
     assert.equal(setupCalls, 1);
-    assert.equal(await inPanel('document.getElementById("drivers-restart").hidden'), false);
+    assert.equal(await inPanel('document.querySelector("#drivers-gamepad-card [data-drivers-restart]").hidden'), false);
     // A DLL é carregada uma vez por sessão: se a sala já tinha pedido (e no Linux não carrega), pede pra reiniciar.
     assert.ok(['Pronto', 'Instalado: reinicie o app para usar'].includes((await driverRow('gamepad')).state), JSON.stringify(await driverRow('gamepad')));
     assert.deepEqual((await driverRow('gamepad')).buttons, ['Reinstalar']);
     await inPanel('document.querySelector("#driver-gamepad [data-driver-action=gamepad-repair]").click()');
-    await until(async () => repairCalls === 1 && await inPanel('document.getElementById("drivers-card").getAttribute("aria-busy") === "false"'), 'reinstalar o gamepad');
+    await until(async () => repairCalls === 1 && await inPanel('document.getElementById("drivers-gamepad-card").getAttribute("aria-busy") === "false"'), 'reinstalar o gamepad');
     await inPanel('document.querySelector("#driver-virtual [data-driver-action=virtual-install]").click()');
     await until(async () => (await driverRow('virtual')).state === 'Pronto', 'instalar o monitor virtual');
     assert.equal((await driverRow('virtual')).tone, 'ok');
     assert.deepEqual((await driverRow('virtual')).buttons, ['Reinstalar']);
-    assert.match(await inPanel('document.getElementById("drivers-status").textContent'), /Monitor virtual instalado/);
+    assert.match(await inPanel('document.querySelector("#drivers-virtual-card .drivers-status").textContent'), /Monitor virtual instalado/);
     await inPanel('document.querySelector("#driver-virtual [data-driver-action=virtual-repair]").click()');
-    await until(()=>inPanel('document.getElementById("drivers-status").textContent.includes("Monitor virtual reinstalado")'), 'reinstalar o monitor virtual');
+    await until(()=>inPanel('document.querySelector("#drivers-virtual-card .drivers-status").textContent.includes("Monitor virtual reinstalado")'), 'reinstalar o monitor virtual');
     if (outputPath) {
-      await inPanel('document.getElementById("drivers-card").scrollIntoView({block:"center"}); new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+      await inPanel('document.getElementById("drivers-gamepad-card").scrollIntoView({block:"center"}); new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
       fs.writeFileSync(path.join(outputPath, 'drivers-after.png'), (await panel.webContents.capturePage()).toPNG());
     }
     console.log('OK: Drivers mostra o estado do gamepad e do monitor virtual, instala e reinstala pelo IPC e oferece reiniciar.');
@@ -107,7 +108,7 @@ async function until(check, label, timeout = 12000) {
 
     await inPanel('window.desktopSettings.roomAction({type:"color",color:"#12ab34"})');
     assert.equal(await inRoom('localStorage.getItem("wss-color")'), '#12ab34');
-    await inPanel('document.getElementById("tab-settings").click()');
+    await inPanel('document.getElementById("tab-stream").click()');
     // O seu ponteiro liga/desliga em cada transmissão (botão em cima dela); aqui fica o dos outros.
     await until(() => inPanel('!document.getElementById("show-cursors").disabled'), 'ponteiro');
     await inPanel('document.getElementById("show-cursors").click();');
@@ -136,7 +137,7 @@ async function until(check, label, timeout = 12000) {
     assert.equal(state.photo, null);
     console.log('OK: foto enviada e removida pelo fluxo original do servidor e armazenamento da sala.');
 
-    await inPanel('document.getElementById("tab-settings").click(); Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>[{index:0,id:"Controle de teste",mapping:"standard",buttons:Array.from({length:17},(_,i)=>({value:i===1?1:0})),axes:[0,0,0,0]}]})');
+    await inPanel('document.getElementById("tab-control").click(); Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>[{index:0,id:"Controle de teste",mapping:"standard",buttons:Array.from({length:17},(_,i)=>({value:i===1?1:0})),axes:[0,0,0,0]}]})');
     await until(() => inPanel('document.querySelectorAll("#gamepad-config input[type=number]").length===1'), 'editor do gamepad');
     await until(() => inPanel('document.querySelectorAll(".gpad-button").length===17 && document.querySelector(".gpad-device").textContent==="Controle de teste"'), 'visualização do gamepad');
     await inPanel('const gamepadField=document.querySelector(".gpad-output-0 select"); gamepadField.value="button:1"; gamepadField.dispatchEvent(new Event("change"));');
@@ -170,7 +171,7 @@ async function until(check, label, timeout = 12000) {
     await until(async () => (await inPanel('window.desktopSettings.readGamepadProfiles()'))['Controle de teste'].extraButtons[0].source===19, 'detectar botão extra B19');
     await until(() => inPanel('document.querySelector(".gamepad-diagnostic p").textContent.includes("RB")'), 'extra remapeado antes de enviar');
     if (outputPath) {
-      await inPanel('document.getElementById("tab-settings").click(); document.getElementById("gamepad-config").scrollIntoView({block:"start"}); new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+      await inPanel('document.getElementById("tab-control").click(); document.getElementById("gamepad-config").scrollIntoView({block:"start"}); new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
       fs.writeFileSync(path.join(outputPath, 'gamepad-settings.png'), (await panel.webContents.capturePage()).toPNG());
       await inPanel('document.querySelector(".gamepad-extras").scrollIntoView({block:"start"});new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
       fs.writeFileSync(path.join(outputPath, 'gamepad-extras.png'), (await panel.webContents.capturePage()).toPNG());
@@ -221,7 +222,7 @@ async function until(check, label, timeout = 12000) {
     }
     console.log('OK: gamepad simulado detectado, remapeado, testado e salvo no perfil nativo compartilhado com a sala.');
 
-    await inPanel('document.getElementById("tab-log").click()');
+    await inPanel('document.getElementById("tab-connection").click()');
     await until(() => inPanel('!document.getElementById("run-diagnostics").disabled'), 'diagnóstico disponível');
     await inPanel('document.getElementById("run-diagnostics").click()');
     await until(() => inPanel('document.getElementById("diagnostic-output").textContent.includes("Fim do teste.")'), 'diagnóstico concluído');
@@ -233,9 +234,9 @@ async function until(check, label, timeout = 12000) {
     await until(() => inPanel('document.getElementById("update-status").textContent.includes("código-fonte")'), 'verificação de versões em Aplicativo');
     assert.equal(await inPanel('document.getElementById("auto-update").disabled'), true, 'código-fonte: sem atualização automática');
     console.log('OK: diagnóstico original e atalhos dentro da página única, sem desconectar.');
-    await inPanel('document.getElementById("tab-connection").click()');
+    await inPanel('document.getElementById("tab-stream").click()');
     await until(() => inPanel('document.getElementById("obs-url").value.includes("/obs/Teste%20Perfil")'), 'endereço OBS');
-    await inPanel('document.getElementById("tab-settings").click()');
+    await inPanel('document.getElementById("tab-stream").click()');
     await until(() => inPanel('!document.getElementById("obs-monitor").disabled'), 'monitores disponíveis');
     const monitors = await inPanel('window.desktopSettings.readRoom("obs")');
     assert.ok(monitors.displays.length > 0);

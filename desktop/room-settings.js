@@ -277,6 +277,21 @@ function validateRoomAction(value) {
   if (value.type === 'keys-reset') return { type: value.type };
   if (value.type === 'notify-set' && ['mentions', 'live'].includes(value.key) && typeof value.on === 'boolean') return { type: value.type, key: value.key, on: value.on };
   if (value.type === 'presence-set' && typeof value.on === 'boolean') return { type: value.type, on: value.on };
+  if (value.type === 'auto-join-set' && typeof value.on === 'boolean') return { type: value.type, on: value.on };
+  if (value.type === 'mouse-default-set') {
+    const out = { type: value.type };
+    if (value.mode !== undefined) { if (!['auto', 'game'].includes(value.mode)) throw new Error('Modo inválido.'); out.mode = value.mode; }
+    if (value.sens !== undefined) { if (!Number.isFinite(value.sens) || value.sens < 0.25 || value.sens > 4) throw new Error('Sensibilidade inválida.'); out.sens = value.sens; }
+    return out;
+  }
+  if (value.type === 'capture-set' && value.options && typeof value.options === 'object') {
+    const o = value.options; const out = {};
+    for (const key of ['profile', 'priority', 'codec']) if (o[key] !== undefined) { if (typeof o[key] !== 'string' || o[key].length > 40) throw new Error('Opção inválida.'); out[key] = o[key]; }
+    if (o.uploadMbps !== undefined) { if (!Number.isFinite(o.uploadMbps) || o.uploadMbps < 0 || o.uploadMbps > 1000) throw new Error('Limite inválido.'); out.uploadMbps = o.uploadMbps; }
+    for (const key of ['adaptive', 'preview']) if (o[key] !== undefined) { if (typeof o[key] !== 'boolean') throw new Error('Opção inválida.'); out[key] = o[key]; }
+    return { type: value.type, options: out };
+  }
+  if (value.type === 'camera-set' && typeof value.value === 'string' && value.value.length <= 400) return { type: value.type, value: value.value };
   if (value.type === 'clip-settings-set') {
     const out = { type: value.type };
     if (value.seconds !== undefined) {

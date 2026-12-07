@@ -659,6 +659,7 @@ function settingsState() {
     update: { mode: updates.mode, auto: autoUpdateOn() },
     tray: { supported: TRAY_SUPPORTED, on: closeToTrayOn() },
     captureDirs: captureDirsState(),
+    games: gamesState(),
     environment: {
       app: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome,
       platform: `${process.platform} ${process.arch}`,
@@ -1085,6 +1086,22 @@ function windowKind(info) {
   if (key && gameList('gameExes').includes(key)) return 'game';
   if (typeof info.marked === 'boolean') return info.marked ? 'game' : 'window';
   return info.game ? 'game' : 'window';
+}
+// Configurações › Perfil › Atividade: o que você marcou como jogo ou não jogo no seletor.
+const gamesState = () => ({ yes: gameList('gameExes'), no: gameList('notGameExes') });
+function gamesAction(value) {
+  const key = typeof value?.path === 'string' ? value.path.toLowerCase() : '';
+  if (!key || (!gameList('gameExes').includes(key) && !gameList('notGameExes').includes(key))) throw new Error('Programa não encontrado.');
+  if (value.op === 'forget') {
+    config.gameExes = gameList('gameExes').filter((v) => v !== key);
+    config.notGameExes = gameList('notGameExes').filter((v) => v !== key);
+    gameKindCache?.clear?.();
+    if (!saveConfig()) throw new Error('Não foi possível salvar.');
+  } else if (value.op === 'set' && typeof value.game === 'boolean') {
+    rememberGame(key, value.game);
+    gameKindCache?.clear?.();
+  } else throw new Error('Ação inválida.');
+  return gamesState();
 }
 function rememberGame(path, game) {
   if (!path) return;
@@ -2556,6 +2573,7 @@ if (!gotLock) {
       setAutoUpdate,
       setCloseToTray,
       captureDirAction,
+      gamesAction,
     });
     log('system', `App ${app.getVersion()} iniciado · Electron ${process.versions.electron} · ${process.platform} ${require('node:os').release()} · tela cheia ${activePreferences.fullscreen} · aceleração ${activePreferences.hardwareAcceleration ? 'ativada' : 'desativada'}.`);
     healthLog.start();

@@ -15,20 +15,28 @@ function needsRestart(values){
   try {origin=new URL(values.server.includes('://')?values.server:'https://'+values.server).origin;} catch {origin=values.server;}
   return origin!==runtime.activeServer || values.fullscreen!==runtime.active.fullscreen || values.hardware!==runtime.active.hardwareAcceleration;
 }
+// Uma barra só, embaixo, para o que precisa de Salvar (aparece em qualquer aba).
 function updateSaveActions(){
   if(!savedForm)return;
   const values=formValues(), changed=preferenceFields.filter(id=>values[id]!==savedForm[id]);
   dirty=changed.length>0;
-  for(const [id,show] of [['app-save',dirty],['server-save',changed.includes('server')],['log-save',changed.some(k=>k==='logging'||k==='log-limit')],['browser-capture-save',changed.includes('browser-capture')]]){
-    const button=$(id);
-    button.hidden=!show;button.disabled=saving;
-    button.textContent=needsRestart(values)?'Salvar e reiniciar':'Salvar';
-    button.title=needsRestart(values)?'Salvar as configurações e reiniciar o aplicativo. A transmissão atual será encerrada.':'Aplicar as configurações agora.';
-  }
+  const restart=needsRestart(values);
+  $('save-bar').hidden=!dirty;
+  $('app-save').disabled=$('save-undo').disabled=saving;
+  $('app-save').textContent=restart?'Salvar e reiniciar':'Salvar';
+  $('save-bar-text').textContent=restart?'Salvar reinicia o app e encerra a transmissão atual.':'Há alterações não salvas.';
   updateRestartButton();
 }
+function undoChanges(){
+  if(!savedForm)return;
+  for(const id of preferenceFields){ if($(id).type==='checkbox')$(id).checked=savedForm[id]; else $(id).value=savedForm[id]; }
+  updateSaveActions();
+}
 // No navegador (settings-web.js), as abas só do app vêm escondidas e saem da navegação.
-const tabs = ['profile', 'settings', 'connection', 'experimental', 'log', 'clips', 'shortcuts'].filter((name) => !document.getElementById(`tab-${name}`).hidden);
+const tabs = ['profile', 'appearance', 'voice', 'notifications', 'stream', 'watch', 'control', 'clips', 'shortcuts', 'settings', 'connection', 'log', 'experimental']
+  .filter((name) => !document.getElementById(`tab-${name}`).hidden);
+// As que leem a sala ao abrir (perfil, cores, atalhos, clipes...).
+const ROOM_TABS = new Set(['profile', 'appearance', 'voice', 'notifications', 'stream', 'watch', 'control', 'clips', 'shortcuts', 'settings', 'experimental']);
 let activeTab = 'profile';
 let diagnosticTimer;
 let diagnosticsRunning = false;
@@ -72,25 +80,22 @@ function renderLog(reset = false) {
 // Copiar: no app quem copia é o próprio app (a página não tem a permissão do navegador).
 const copyText = (text) => (typeof api.copyText === 'function' ? api.copyText(text) : navigator.clipboard.writeText(text));
 
-// Fileira de abas maior que a janela: esmaece a borda do lado que ainda tem aba.
-const tabNav = document.querySelector('nav');
-function markTabOverflow() {
-  const left = tabNav.scrollLeft > 1;
-  const right = tabNav.scrollLeft + tabNav.clientWidth < tabNav.scrollWidth - 1;
-  tabNav.dataset.more = left && right ? 'both' : left ? 'left' : right ? 'right' : '';
+// Lista à esquerda (como no Discord). Janela estreita: só os ícones, e o nome vai para o
+// balão do tema.
+const navCompact = window.matchMedia('(max-width: 760px)');
+function markCompactNav() {
+  for (const name of tabs) {
+    const button = $(`tab-${name}`);
+    const label = button.querySelector('.nav-label')?.textContent || '';
+    if (navCompact.matches) { button.dataset.tip = label; button.setAttribute('data-tip-always', ''); }
+    else { delete button.dataset.tip; button.removeAttribute('data-tip-always'); }
+  }
 }
-tabNav.addEventListener('scroll', markTabOverflow, { passive: true });
-window.addEventListener('resize', markTabOverflow);
-// Rodinha em cima das abas: rola a fileira de lado.
-tabNav.addEventListener('wheel', (event) => {
-  if (tabNav.scrollWidth <= tabNav.clientWidth || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-  event.preventDefault();
-  tabNav.scrollLeft += event.deltaY;
-}, { passive: false });
-requestAnimationFrame(markTabOverflow);
+navCompact.addEventListener('change', markCompactNav);
+markCompactNav();
 
 function selectTab(name, focus = false) {
-  name = ({fx:'profile', pointer:'settings', obs:'connection'})[name] || name;
+  name = ({ fx: 'profile', pointer: 'profile', obs: 'stream', overlay: 'stream' })[name] || name;
   if (!tabs.includes(name)) name = 'profile';
   activeTab = name;
   diagnosticGeneration++;
@@ -101,26 +106,22 @@ function selectTab(name, focus = false) {
     $(`tab-${id}`).tabIndex = active ? 0 : -1;
     $(`panel-${id}`).hidden = !active;
   }
-  // Janela estreita: a fileira de abas rola até a escolhida.
   $(`tab-${name}`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  markTabOverflow();
+  document.querySelector('main').scrollTop = 0;
   if (name === 'log') renderLog();
-  if (['profile', 'settings', 'clips', 'shortcuts', 'experimental'].includes(name)) refreshRoom();
+  if (ROOM_TABS.has(name)) refreshRoom();
   if (name === 'shortcuts') api.readShortcuts().then(renderShortcuts).catch(error => status(error.message, true));
-  if (name === 'connection') { refreshObs(); refreshMobile(); }
-  if (name === 'log') {
-    pollDiagnostics();
-    if (!reportBusy) reportAction({type:'report-preview'});
-  }
-  if (name === 'settings' && !api.web) refreshOverlay();
+  if (name === 'stream') { refreshObs(); if (!api.web) refreshOverlay(); }
+  if (name === 'connection') { refreshMobile(); pollDiagnostics(); }
+  if (name === 'log' && !reportBusy) reportAction({type:'report-preview'});
   updateLogSubscription();
   if (focus) $(`tab-${name}`).focus();
 }
 for (const name of tabs) {
   $(`tab-${name}`).addEventListener('click', () => selectTab(name));
   $(`tab-${name}`).addEventListener('keydown', (event) => {
-    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
-      const step = event.key === 'ArrowLeft' ? -1 : 1;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+      const step = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
       event.preventDefault(); selectTab(event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[tabs.length - 1] : tabs[(tabs.indexOf(name) + step + tabs.length) % tabs.length], true);
     }
   });
@@ -191,6 +192,7 @@ async function load() {
     $('close-to-tray').checked = value.tray.on;
   }
   if (value.captureDirs) renderCaptureDirs(value.captureDirs);
+  if (value.games) renderGames(value.games);
   $('environment').textContent = `Electron ${value.environment.electron} · Chromium ${value.environment.chrome}\n${value.environment.platform}\nModo ativo: ${value.active.fullscreen} · aceleração ${value.active.hardwareAcceleration ? 'habilitada' : 'desabilitada'}\nServidor ativo: ${value.activeServer || 'não configurado'}\n${value.environment.displays.join('\n')}`;
   snapshot = value.log;
   $('log-count').textContent = snapshot.total;
@@ -336,6 +338,7 @@ $('settings-form').addEventListener('submit', async (event) => {
     else status('Configurações salvas e aplicadas.');
   } catch (error) { status(error.message, true); } finally {saving=false;updateSaveActions();}
 });
+$('save-undo').addEventListener('click', undoChanges);
 $('restart').addEventListener('click', async () => {
   try { await api.restart(); } catch (error) { status(error.message, true); }
 });
@@ -366,11 +369,14 @@ function virtualDriverState(v) {
   if (v.attached) return { tone: 'warn', text: `Ligado em ${v.width}×${v.height}, sem transmissão`, actions: ['virtual-off', 'virtual-repair'] };
   return { tone: 'ok', text: 'Pronto', actions: ['virtual-repair'] };
 }
+// Cada driver no seu cartão: o do gamepad em Controle remoto, o monitor virtual em Transmitir.
+const driverCard = (name) => $(`drivers-${name}-card`);
+const driverStatus = (name, text) => { driverCard(name).querySelector('.drivers-status').textContent = text; };
 function renderDrivers(status) {
   const rows = { gamepad: status?.gamepad ? gamepadDriverState(status.gamepad) : null, virtual: status?.virtual ? virtualDriverState(status.virtual) : null };
-  $('drivers-card').hidden = !rows.gamepad && !rows.virtual;
   for (const [name, row] of Object.entries(rows)) {
     const line = $(`driver-${name}`);
+    driverCard(name).hidden = !row;
     line.hidden = !row;
     if (!row) continue;
     const state = line.querySelector('.driver-state');
@@ -379,41 +385,46 @@ function renderDrivers(status) {
   }
   // Onde fica a DLL do gamepad (pra quem quiser conferir), passando o mouse no nome.
   $('driver-gamepad').querySelector('.driver-info').title = status?.gamepad?.dllPath ? `DLL: ${status.gamepad.dllPath}` : '';
-  if (rows.gamepad?.restart) $('drivers-restart').hidden = false;
+  if (rows.gamepad?.restart) driverCard('gamepad').querySelector('[data-drivers-restart]').hidden = false;
   setDriversBusy(driversBusy);
 }
 function setDriversBusy(busy) {
   driversBusy = busy;
-  for (const button of document.querySelectorAll('#drivers-card button')) button.disabled = busy && button.id !== 'drivers-restart';
-  $('drivers-card').setAttribute('aria-busy', String(busy));
+  for (const card of document.querySelectorAll('.drivers-card')) {
+    for (const button of card.querySelectorAll('button')) button.disabled = busy && !button.hasAttribute('data-drivers-restart');
+    card.setAttribute('aria-busy', String(busy));
+  }
 }
 async function refreshDrivers() {
   if (!api.drivers) return;
-  for (const state of document.querySelectorAll('#drivers-card .driver-state')) { state.textContent = 'Verificando…'; state.dataset.tone = 'wait'; }
+  for (const state of document.querySelectorAll('.drivers-card .driver-state')) { state.textContent = 'Verificando…'; state.dataset.tone = 'wait'; }
   setDriversBusy(true);
   try { const status = await api.drivers(); setDriversBusy(false); renderDrivers(status); }
-  catch (error) { setDriversBusy(false); $('drivers-status').textContent = 'Não foi possível verificar os drivers: ' + error.message; }
+  catch (error) { setDriversBusy(false); for (const name of ['gamepad', 'virtual']) driverStatus(name, 'Não foi possível verificar o driver: ' + error.message); }
 }
-$('drivers-check').addEventListener('click', () => { $('drivers-status').textContent = ''; refreshDrivers(); });
-$('drivers-restart').addEventListener('click', async () => {
-  try { await api.restart(); } catch (error) { $('drivers-status').textContent = error.message; }
-});
+for (const card of document.querySelectorAll('.drivers-card')) {
+  const name = card.dataset.driverCard;
+  card.querySelector('[data-drivers-check]').addEventListener('click', () => { driverStatus(name, ''); refreshDrivers(); });
+  card.querySelector('[data-drivers-restart]').addEventListener('click', async () => {
+    try { await api.restart(); } catch (error) { driverStatus(name, error.message); }
+  });
+}
 for (const button of document.querySelectorAll('[data-driver-action]')) {
   button.addEventListener('click', async () => {
     if (driversBusy) return;
     const action = button.dataset.driverAction;
-    const message = $('drivers-status');
-    message.textContent = DRIVER_WORKING[action] || '';
+    const name = button.closest('.drivers-card').dataset.driverCard;
+    driverStatus(name, DRIVER_WORKING[action] || '');
     setDriversBusy(true);
     try {
       const result = await api.driverAction(action);
-      message.textContent = result.message || 'Pronto.';
+      driverStatus(name, result.message || 'Pronto.');
       setDriversBusy(false);
       renderDrivers(result.status);
-      if (result.restartRequired && !result.rebootRequired) $('drivers-restart').hidden = false;
+      if (result.restartRequired && !result.rebootRequired) driverCard(name).querySelector('[data-drivers-restart]').hidden = false;
     } catch (error) {
       setDriversBusy(false);
-      message.textContent = String(error.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+      driverStatus(name, String(error.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
       refreshDrivers();
     }
   });
@@ -538,18 +549,114 @@ async function refreshRoom() {
   $('room-shortcuts').replaceChildren(keys);
   renderRoomKeys();
   renderNotify();
-  // As cores da foto e a lista de microfones, quando a sala ainda não tinha na hora.
-  if (roomState.extrasPending) {
+  renderVoicePtt(); renderCameraChoice(); renderCaptureOptions(); renderWatch(); renderMouseDefault(); renderStartup();
+  // As cores da foto, a lista de microfones e a de câmeras, quando a sala ainda não tinha na hora.
+  if (roomState.extrasPending || (roomState.camera && !roomState.camera.options.length)) {
     api.readRoom('extras').then((extra) => {
       if (request !== roomReadGeneration || !extra) return;
       if (Array.isArray(extra.photoColors)) roomState.photoColors = extra.photoColors;
       if (Array.isArray(extra.mics)) roomState.mics = extra.mics;
+      if (extra.camera) roomState.camera = extra.camera;
       renderMics(roomState.mics, roomState.mic);
+      renderCameraChoice();
       renderColor();
     }).catch(() => {});
   }
 }
 // Notificações do Windows (só no app): ficam na sala, como os atalhos.
+// ---------- o que já existia sem lugar nas Configurações ----------
+// Uma ação da sala que devolve um pedaço do estado: guarda, redesenha e mostra o erro no status.
+async function roomSet(command, key, render, statusId) {
+  if (statusId) $(statusId).textContent = '';
+  try {
+    const res = await api.roomAction(command);
+    if (res && key in res) roomState[key] = res[key];
+  } catch (error) { if (statusId) $(statusId).textContent = cleanError(error); else status(cleanError(error), true); }
+  render();
+}
+// Voz e vídeo: a mesma tecla de "Apertar para falar" dos Atalhos.
+function renderVoicePtt() {
+  const k = (roomState.keys || []).find((key) => key.id === 'ptt');
+  $('voice-ptt').replaceChildren(...(k ? [keyRow({ id: 'voice-ptt', label: 'Tecla', binding: k.binding, mouse: true,
+    note: k.binding ? 'O microfone só abre com a tecla apertada.' : 'Sem tecla, o microfone fica aberto e a sala detecta quando você fala.',
+    onSet: (binding) => roomSet({ type: 'key-set', id: 'ptt', binding }, 'keys', () => { renderVoicePtt(); renderRoomKeys(); }, 'voice-ptt-status') })] : []));
+}
+function renderCameraChoice() {
+  const cam = roomState.camera;
+  $('camera-card').hidden = !cam;
+  if (!cam) return;
+  $('camera-device').replaceChildren(...cam.options.map((o) => new Option(o.label, o.value)));
+  $('camera-device').value = cam.value;
+  $('camera-device').disabled = !roomState.available || cam.on || !cam.options.length;
+  $('camera-status').textContent = cam.on ? 'Desligue a câmera para trocar.' : '';
+}
+$('camera-device').addEventListener('change', () => roomSet({ type: 'camera-set', value: $('camera-device').value }, 'camera', renderCameraChoice, 'camera-status'));
+// Transmitir › Captura: as opções do botão Transmissão do topo.
+function renderCaptureOptions() {
+  const c = roomState.capture;
+  $('capture-options-card').hidden = !c;
+  if (!c) return;
+  const fill = (id, list, value) => { $(id).replaceChildren(...list.map((o) => new Option(o.label, o.value))); $(id).value = value; };
+  fill('capture-profile-s', c.profiles, c.profile);
+  fill('capture-priority-s', c.priorities, c.priority);
+  fill('capture-codec-s', c.codecs, c.codec);
+  if (document.activeElement !== $('capture-upload-s')) $('capture-upload-s').value = String(c.uploadMbps ?? 0);
+  $('capture-adaptive-s').checked = Boolean(c.adaptive);
+  $('capture-preview-s').checked = Boolean(c.preview);
+  $('capture-profile-s').disabled = $('capture-codec-s').disabled = !roomState.available || c.sharing;
+}
+const captureSet = (options) => roomSet({ type: 'capture-set', options }, 'capture', renderCaptureOptions, 'capture-status-s');
+$('capture-profile-s').addEventListener('change', () => captureSet({ profile: $('capture-profile-s').value }));
+$('capture-priority-s').addEventListener('change', () => captureSet({ priority: $('capture-priority-s').value }));
+$('capture-codec-s').addEventListener('change', () => captureSet({ codec: $('capture-codec-s').value }));
+$('capture-upload-s').addEventListener('change', () => captureSet({ uploadMbps: Math.max(0, Math.min(1000, Number($('capture-upload-s').value) || 0)) }));
+$('capture-adaptive-s').addEventListener('change', () => captureSet({ adaptive: $('capture-adaptive-s').checked }));
+$('capture-preview-s').addEventListener('change', () => captureSet({ preview: $('capture-preview-s').checked }));
+// Assistir: o seu ponteiro nas transmissões sem escolha própria.
+function renderWatch() { $('share-cursor').checked = roomState.shareCursor !== false; }
+$('share-cursor').addEventListener('change', () => roomSet({ type: 'cursor', field: 'share', enabled: $('share-cursor').checked }, 'shareCursor', renderWatch));
+// Controle remoto: o mouse padrão.
+function renderMouseDefault() {
+  const m = roomState.mouseDefault || { mode: 'auto', sens: 1 };
+  $('mouse-mode').value = m.mode;
+  if (document.activeElement !== $('mouse-sens')) $('mouse-sens').value = String(m.sens);
+  $('mouse-sens-value').textContent = `${Number($('mouse-sens').value).toFixed(2).replace('.', ',')}×`;
+}
+$('mouse-mode').addEventListener('change', () => roomSet({ type: 'mouse-default-set', mode: $('mouse-mode').value }, 'mouseDefault', renderMouseDefault));
+$('mouse-sens').addEventListener('input', () => { $('mouse-sens-value').textContent = `${Number($('mouse-sens').value).toFixed(2).replace('.', ',')}×`; });
+$('mouse-sens').addEventListener('change', () => roomSet({ type: 'mouse-default-set', sens: Number($('mouse-sens').value) }, 'mouseDefault', renderMouseDefault));
+// Aplicativo › Ao abrir.
+function renderStartup() {
+  $('auto-join').checked = roomState.autoJoin === true;
+  $('auto-join').disabled = typeof roomState.autoJoin !== 'boolean';
+}
+$('auto-join').addEventListener('change', () => roomSet({ type: 'auto-join-set', on: $('auto-join').checked }, 'autoJoin', renderStartup));
+// Perfil › Atividade: os programas marcados no seletor (vêm do app).
+function renderGames(games) {
+  if (!games) return;
+  const rows = [...games.yes.map((path) => ({ path, game: true })), ...games.no.map((path) => ({ path, game: false }))];
+  $('games-empty').hidden = rows.length > 0;
+  $('games-list').replaceChildren(...rows.map(({ path, game }) => {
+    const li = document.createElement('li'); li.className = 'game-row';
+    const name = path.split(/[\\/]/).pop().replace(/\.exe$/i, '');
+    const text = document.createElement('div'); text.className = 'game-text';
+    const b = document.createElement('b'); b.textContent = name;
+    const small = document.createElement('span'); small.textContent = game ? 'Jogo' : 'Não é jogo';
+    text.append(b, small);
+    const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'btn'; toggle.textContent = game ? 'Não é jogo' : 'É jogo';
+    toggle.addEventListener('click', () => gamesAction({ op: 'set', path, game: !game }));
+    const forget = document.createElement('button'); forget.type = 'button'; forget.className = 'btn'; forget.textContent = 'Esquecer';
+    forget.addEventListener('click', () => gamesAction({ op: 'forget', path }));
+    const actions = document.createElement('div'); actions.className = 'game-actions'; actions.append(toggle, forget);
+    li.append(text, actions);
+    return li;
+  }));
+}
+async function gamesAction(value) {
+  $('games-status').textContent = '';
+  try { renderGames(await api.gamesAction(value)); } catch (error) { $('games-status').textContent = cleanError(error); }
+}
+
 // Clipes: duração e qualidade ficam na sala (valem também no navegador); as pastas, no app.
 const CLIP_RATES = { alta: 10, media: 6, baixa: 3 };
 function renderClips() {
@@ -1015,7 +1122,7 @@ $('report-send').addEventListener('click', () => {
 async function pollDiagnostics() {
   clearTimeout(diagnosticTimer);
   diagnosticTimer = null;
-  if (activeTab !== 'log' || document.hidden) return;
+  if (activeTab !== 'connection' || document.hidden) return;
   // Compartilha a consulta em voo, mas só a chamada mais recente pode pintar
   // ou agendar outra consulta após troca de aba/visibilidade.
   const request = ++diagnosticGeneration;
@@ -1023,13 +1130,13 @@ async function pollDiagnostics() {
   let available = false;
   try {
     const data = await diagnosticRead;
-    if (request !== diagnosticGeneration || activeTab !== 'log' || document.hidden) return;
+    if (request !== diagnosticGeneration || activeTab !== 'connection' || document.hidden) return;
     available = data.available;
     $('run-diagnostics').disabled = !data.available || diagnosticsRunning;
     $('diagnostic-output').textContent = data.diagnostics || data.reason || 'Nenhum teste executado nesta sessão.';
     if (data.diagnostics?.trim().endsWith('Fim do teste.')) diagnosticsRunning = false;
   } catch (error) {
-    if (request !== diagnosticGeneration || activeTab !== 'log' || document.hidden) return;
+    if (request !== diagnosticGeneration || activeTab !== 'connection' || document.hidden) return;
     $('diagnostic-output').textContent = error.message; diagnosticsRunning = false;
   }
   $('run-diagnostics').disabled = !available || diagnosticsRunning;
@@ -1066,7 +1173,7 @@ for (const id of ['copy-session-metrics', 'copy-trial-metrics']) {
     } finally { button.disabled = !roomState.available; }
   });
 }
-document.addEventListener('visibilitychange', () => { diagnosticGeneration++; if (activeTab === 'log') pollDiagnostics(); updateLogSubscription(); });
+document.addEventListener('visibilitychange', () => { diagnosticGeneration++; if (activeTab === 'connection') pollDiagnostics(); updateLogSubscription(); });
 api.onSection((name) => { document.body.classList.remove('closing'); selectTab(name); });
 
 // Popup: fecha no X, no Esc ou clicando fora do painel (o clique tem que começar e

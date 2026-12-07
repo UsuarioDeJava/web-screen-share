@@ -17,15 +17,26 @@
 <body>
   <div class="wss-window sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
   <header><div><h1 id="settings-title">Configurações</h1><p id="settings-hint" class="hint">Perfil, sala e aplicativo.</p></div><div class="header-side"><span class="tag" id="version"></span><button id="close" class="close-btn" type="button" title="Fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div></header>
-  <nav role="tablist" aria-label="Painel do aplicativo">
-    <button id="tab-profile" type="button" role="tab" aria-selected="true" aria-controls="panel-profile">Perfil</button>
-    <button id="tab-settings" type="button" role="tab" aria-selected="false" aria-controls="panel-settings" tabindex="-1">Aplicativo</button>
-    <button id="tab-connection" type="button" role="tab" aria-selected="false" aria-controls="panel-connection" tabindex="-1">Conexão e testes</button>
-    <button id="tab-experimental" data-app-only type="button" role="tab" aria-selected="false" aria-controls="panel-experimental" tabindex="-1">Experimental</button>
-    <button id="tab-log" type="button" role="tab" aria-selected="false" aria-controls="panel-log" tabindex="-1" title="Log" aria-label="Log">Log <span id="log-count" data-app-only>0</span></button>
-    <button id="tab-clips" type="button" role="tab" aria-selected="false" aria-controls="panel-clips" tabindex="-1">Clipes</button>
-    <button id="tab-shortcuts" type="button" role="tab" aria-selected="false" aria-controls="panel-shortcuts" tabindex="-1">Atalhos</button>
+  <div class="sheet-body">
+  <nav role="tablist" aria-label="Configurações" aria-orientation="vertical">
+    <div class="nav-group" role="presentation">Você</div>
+    <button id="tab-profile" type="button" role="tab" aria-selected="true" aria-controls="panel-profile"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="nav-label">Perfil</span></button>
+    <div class="nav-group" role="presentation">Sala</div>
+    <button id="tab-appearance" type="button" role="tab" aria-selected="false" aria-controls="panel-appearance" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.8-1.9 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-7.7-9-7.7z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="8" r="1"/></svg><span class="nav-label">Aparência</span></button>
+    <button id="tab-voice" type="button" role="tab" aria-selected="false" aria-controls="panel-voice" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="nav-label">Voz e vídeo</span></button>
+    <button id="tab-notifications" type="button" role="tab" aria-selected="false" aria-controls="panel-notifications" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg><span class="nav-label">Notificações</span></button>
+    <button id="tab-stream" type="button" role="tab" aria-selected="false" aria-controls="panel-stream" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4M12 14V8M9 11l3-3 3 3"/></svg><span class="nav-label">Transmitir</span></button>
+    <button id="tab-watch" type="button" role="tab" aria-selected="false" aria-controls="panel-watch" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="m17 2-5 5-5-5"/><path d="m10 11 5 3-5 3z"/></svg><span class="nav-label">Assistir</span></button>
+    <button id="tab-control" type="button" role="tab" aria-selected="false" aria-controls="panel-control" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 8h11a4 4 0 0 1 3.9 4.9l-.9 3.9a2.5 2.5 0 0 1-4.3 1.1L14.5 16h-5l-1.7 1.9a2.5 2.5 0 0 1-4.3-1.1l-.9-3.9A4 4 0 0 1 6.5 8Z"/><path d="M8 11v3M6.5 12.5h3M15.5 12h.01M17.5 13.5h.01"/></svg><span class="nav-label">Controle remoto</span></button>
+    <button id="tab-clips" type="button" role="tab" aria-selected="false" aria-controls="panel-clips" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4"/></svg><span class="nav-label">Clipes e prints</span></button>
+    <button id="tab-shortcuts" type="button" role="tab" aria-selected="false" aria-controls="panel-shortcuts" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg><span class="nav-label">Atalhos</span></button>
+    <div class="nav-group" role="presentation">Aplicativo</div>
+    <button id="tab-settings" data-app-only type="button" role="tab" aria-selected="false" aria-controls="panel-settings" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="nav-label">Aplicativo</span></button>
+    <button id="tab-connection" type="button" role="tab" aria-selected="false" aria-controls="panel-connection" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9a14 14 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/></svg><span class="nav-label">Conexão</span></button>
+    <button id="tab-log" type="button" role="tab" aria-selected="false" aria-controls="panel-log" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="nav-label">Diagnóstico</span> <span id="log-count" class="nav-count" data-app-only>0</span></button>
+    <button id="tab-experimental" data-app-only type="button" role="tab" aria-selected="false" aria-controls="panel-experimental" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7 15h10"/></svg><span class="nav-label">Experimental</span></button>
   </nav>
+  <div class="sheet-content">
   <main>
     <section id="panel-profile" role="tabpanel" aria-labelledby="tab-profile">
       <p class="room-unavailable hint" hidden></p>
@@ -61,6 +72,14 @@
         <p id="profile-color-label" class="hint"></p>
         </div>
       </section>
+      <section class="card"><h2>Ponteiro e marcações</h2><p class="hint">Como o seu ponteiro e as suas marcações aparecem para os outros.</p><div id="fx-editor"></div><p id="fx-status" class="hint" role="status"></p></section>
+      <section class="card" data-app-only id="presence-card" hidden><h2>Atividade</h2>
+        <label class="switch"><input id="presence-on" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Mostrar o jogo que estou jogando</label>
+        <h3 class="look-title games-title">Jogos reconhecidos</h3>
+        <ul id="games-list" class="games-list" aria-label="Jogos reconhecidos"></ul>
+        <p id="games-empty" class="hint">Os programas que você marcar como jogo ou não jogo no seletor de tela aparecem aqui.</p>
+        <p id="games-status" class="hint" role="status"></p>
+      </section>
       <section id="account-card" class="card" hidden><h2>Conta</h2>
         <label for="account-nick">Nick</label>
         <div class="inline-field"><input id="account-nick" class="room-control" maxlength="24" autocomplete="off"><button id="account-nick-save" type="button" class="btn room-control">Salvar nick</button></div>
@@ -74,47 +93,45 @@
         <div class="actions"><button id="account-pass-save" type="button" class="btn room-control">Trocar senha</button><button id="account-admin" type="button" class="btn room-control" hidden>Administração</button></div>
         <p id="account-pass-msg" class="account-msg" role="status"></p>
       </section>
-      <section class="card"><h2>Ponteiro e marcações</h2><p class="hint">Como o seu ponteiro e as suas marcações aparecem para os outros.</p><div id="fx-editor"></div><p id="fx-status" class="hint" role="status"></p></section>
     </section>
-
-
-    <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
-      <section class="card update-card" data-app-only><h2>Atualizações</h2>
-        <div class="update-controls"><label class="switch"><input id="auto-update" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Atualizações automáticas</label><button class="btn" id="check-update" type="button">Verificar atualização</button><button class="btn" id="open-changelog" type="button">Ver novidades</button></div>
-        <p id="update-status" class="hint" role="status"></p>
-      </section>
-      <section class="card" data-app-only id="notify-card" hidden><h2>Notificações</h2>
+    <section id="panel-appearance" role="tabpanel" aria-labelledby="tab-appearance" hidden>
+      <p class="room-unavailable hint" hidden></p>
+      <section class="card theme-card"><h2>Tema</h2><div id="theme-list" class="theme-list" role="radiogroup" aria-label="Tema"></div><div class="actions"><button id="theme-import" type="button" class="btn btn-primary room-control">Importar tema</button><input id="theme-file" type="file" accept=".css,text/css" hidden></div><p class="hint">Arquivo .css. Use só temas de quem você confia.</p><p id="theme-status" class="theme-status" role="status"></p></section>
+        <section class="card" data-app-only><h2>Desempenho visual</h2><label for="visual-mode">Efeitos da interface</label><select id="visual-mode"><option value="normal">Completo</option><option value="economy">Econômico</option><option value="auto">Automático</option></select><p class="hint">O modo econômico desliga partículas, brilhos e desfoques. O automático faz isso quando a interface fica pesada.</p></section>
+      <section class="card"><h2>Tocando agora</h2><label for="now-playing-place">Onde mostrar a música tocando</label><select id="now-playing-place" class="room-control"><option value="top">Na barra de cima</option><option value="strip">Faixa embaixo da barra</option><option value="bottom">Faixa embaixo das transmissões</option><option value="float">Flutuando no canto</option><option value="side">Na lista da sala</option><option value="off">Não mostrar</option></select></section>
+    </section>
+    <section id="panel-voice" role="tabpanel" aria-labelledby="tab-voice" hidden>
+      <p class="room-unavailable hint" hidden></p>
+      <section class="card"><h2>Voz</h2><label for="mic-device">Microfone</label><select id="mic-device" class="room-control"><option value="">Padrão do sistema</option></select>
+        <h3 class="look-title voice-mode-title">Apertar para falar</h3><div id="voice-ptt" class="key-rows"></div><p id="voice-ptt-status" class="hint" role="status"></p></section>
+      <section class="card" id="camera-card" hidden><h2>Câmera</h2><label for="camera-device">Câmera</label><select id="camera-device" class="room-control"></select><p id="camera-status" class="hint" role="status"></p></section>
+    </section>
+    <section id="panel-notifications" role="tabpanel" aria-labelledby="tab-notifications" hidden>
+      <p class="room-unavailable hint" hidden></p>
+      <section class="card" data-app-only id="notify-card" hidden><h2>Avisos do Windows</h2>
         <div class="switch-list"><label class="switch"><input id="notify-mentions" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Quando alguém me marcar no chat</label>
         <label class="switch"><input id="notify-live" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Quando alguém começar a transmitir</label></div>
         <p class="hint">Aparecem com o app minimizado ou atrás de outra janela.</p>
       </section>
-      <section class="card" data-app-only id="presence-card" hidden><h2>Jogo na lista</h2>
-        <label class="switch"><input id="presence-on" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Mostrar o jogo que estou jogando</label>
-      </section>
-      <section class="card" data-app-only id="tray-card" hidden><h2>Janela</h2>
-        <label class="switch"><input id="close-to-tray" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Fechar minimiza na bandeja</label>
-        <p id="tray-status" class="hint" role="status"></p>
-      </section>
-      <form data-app-only id="settings-form">
-        <section class="card"><h2>Desempenho visual</h2><label for="visual-mode">Efeitos da interface</label><select id="visual-mode"><option value="normal">Completo</option><option value="economy">Econômico</option><option value="auto">Automático</option></select><p class="hint">O modo econômico desliga partículas, brilhos e desfoques. O automático faz isso quando a interface fica pesada.</p></section>
-        <section class="card"><h2>Vídeo e tela cheia</h2><label for="fullscreen">Modo de tela cheia</label><select id="fullscreen"><option value="borderless">Sem bordas</option><option value="native">Nativa</option><option value="windowed">Dentro da janela</option></select><label class="check"><input id="hardware" type="checkbox"> Usar aceleração de hardware</label><p class="hint">Tela cheia e aceleração valem após reiniciar o app.</p><label class="check"><input id="overlay" type="checkbox"> Mostrar marcações na minha tela ao transmitir</label></section>
-        <section class="card" id="capture-card" hidden><h2>Transmissão</h2><label for="capture-quality">Qualidade da transmissão</label><select id="capture-quality"><option value="1440p60">1440p · 60 fps · 14 Mb/s</option><option value="1080p60">1080p · 60 fps · 8 Mb/s</option><option value="1080p30">1080p · 30 fps · 5 Mb/s</option><option value="720p60">720p · 60 fps · 5 Mb/s</option><option value="720p30">720p · 30 fps · 2,5 Mb/s</option></select><p class="hint">Vale a partir da próxima transmissão.</p></section>
-      </form>
+      <section class="card"><h2>Sons da sala</h2><label class="switch"><input id="room-sounds" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Tocar sons de entrada, saída e outros eventos</label></section>
+    </section>
+    <section id="panel-stream" role="tabpanel" aria-labelledby="tab-stream" hidden>
       <p class="room-unavailable hint" hidden></p>
-      <section class="card theme-card"><h2>Tema</h2><div id="theme-list" class="theme-list" role="radiogroup" aria-label="Tema"></div><div class="actions"><button id="theme-import" type="button" class="btn btn-primary room-control">Importar tema</button><input id="theme-file" type="file" accept=".css,text/css" hidden></div><p class="hint">Arquivo .css. Use só temas de quem você confia.</p><p id="theme-status" class="theme-status" role="status"></p></section>
-      <section class="card"><h2>Ponteiro compartilhado</h2><p class="hint">Seu ponteiro aparece depois que você clica na transmissão e some ao clicar fora.</p><label class="check"><input id="show-cursors" class="room-control" type="checkbox"> Mostrar o ponteiro de quem assiste</label></section>
-      <section class="card"><h2>Voz</h2><label for="mic-device">Microfone</label><select id="mic-device" class="room-control"><option value="">Padrão do sistema</option></select></section>
-      <section class="card"><h2>Sons da sala</h2><label class="check"><input id="room-sounds" class="room-control" type="checkbox"> Tocar sons de entrada, saída e outros eventos</label></section>
-      <section class="card"><h2>Tocando agora</h2><label for="now-playing-place">Onde mostrar a música tocando</label><select id="now-playing-place" class="room-control"><option value="top">Na barra de cima</option><option value="strip">Faixa embaixo da barra</option><option value="bottom">Faixa embaixo das transmissões</option><option value="float">Flutuando no canto</option><option value="side">Na lista da sala</option><option value="off">Não mostrar</option></select></section>
-      <section class="card"><h2>Meu gamepad</h2><div id="gamepad-config"></div></section>
-      <section class="card drivers-card" id="drivers-card" data-app-only hidden><h2>Drivers</h2>
+      <section class="card" id="capture-card" data-app-only hidden><h2>Qualidade</h2><label for="capture-quality">Qualidade da transmissão</label><select id="capture-quality"><option value="1440p60">1440p · 60 fps · 14 Mb/s</option><option value="1080p60">1080p · 60 fps · 8 Mb/s</option><option value="1080p30">1080p · 30 fps · 5 Mb/s</option><option value="720p60">720p · 60 fps · 5 Mb/s</option><option value="720p30">720p · 30 fps · 2,5 Mb/s</option></select><p class="hint">Vale a partir da próxima transmissão.</p></section>
+      <section class="card" id="capture-options-card" hidden><h2>Captura</h2>
+        <div id="browser-capture-card" data-app-only hidden><label class="check"><input id="browser-capture" type="checkbox"> Usar a captura do navegador para telas e janelas</label></div>
+        <div class="field-grid"><div><label for="capture-profile-s">Perfil</label><select id="capture-profile-s" class="room-control"></select></div>
+        <div><label for="capture-priority-s">Priorizar</label><select id="capture-priority-s" class="room-control"></select></div>
+        <div><label for="capture-codec-s">Codec preferido</label><select id="capture-codec-s" class="room-control"></select></div>
+        <div><label for="capture-upload-s">Limite de upload em Mbps</label><input id="capture-upload-s" class="room-control" type="number" min="0" max="1000" step="1" inputmode="numeric"></div></div>
+        <p class="hint">0 para sem limite. Perfil e codec mudam a partir da próxima transmissão.</p>
+        <div class="switch-list"><label class="switch"><input id="capture-adaptive-s" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Adaptar o envio para reduzir filas</label><label class="switch"><input id="capture-preview-s" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Mostrar minha prévia</label></div>
+        <p id="capture-status-s" class="hint" role="status"></p>
+      </section>
+      <section class="card"><h2>Na sua tela</h2><label class="check" data-app-only><input id="overlay" type="checkbox"> Mostrar marcações na minha tela ao transmitir</label><label class="switch"><input id="show-cursors" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Mostrar o ponteiro de quem assiste</label><div data-app-only><label for="obs-monitor">Monitor das marcações do OBS</label><select id="obs-monitor" disabled><option value="off">Desligado</option></select><p class="hint">O monitor que o OBS captura, para as marcações aparecerem no lugar certo.</p></div></section>
+      <section class="card"><h2>Transmitir pelo OBS Studio</h2><p id="obs-status" class="hint" role="status"></p><p class="hint">No OBS, abra Configurações → Transmissão e selecione o serviço WHIP.</p><label for="obs-url">Endereço do servidor para o OBS</label><input id="obs-url" readonly><div class="actions"><button id="copy-obs-url" type="button" class="btn btn-primary" disabled>Copiar endereço</button></div><p id="obs-token-hint" class="hint"></p><div id="obs-token-field" hidden><label for="obs-token">Bearer Token privado</label><input id="obs-token" type="password" readonly autocomplete="off"><div class="actions"><button id="copy-obs-token" type="button" class="btn">Copiar token</button></div></div><p id="obs-check" class="obs-check" role="status" hidden></p><p class="hint">Em <b>Saída</b>: AV1 ou H.264, cerca de 6000 Kbps, quadro-chave a cada 1 s.</p><p id="obs-certificate" class="hint" hidden>O certificado do servidor não é reconhecido pelo OBS.</p></section>
+      <section class="card drivers-card" id="drivers-virtual-card" data-driver-card="virtual" data-app-only hidden><h2>Monitor virtual</h2>
         <ul class="driver-list">
-          <li class="driver" id="driver-gamepad" hidden>
-            <span class="driver-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 8h11a4 4 0 0 1 3.9 4.9l-.9 3.9a2.5 2.5 0 0 1-4.3 1.1L14.5 16h-5l-1.7 1.9a2.5 2.5 0 0 1-4.3-1.1l-.9-3.9A4 4 0 0 1 6.5 8Z"/><path d="M8 11v3M6.5 12.5h3M15.5 12h.01M17.5 13.5h.01"/></svg></span>
-            <div class="driver-info"><strong>Gamepad</strong><span>Recebe o controle de outra pessoa</span></div>
-            <span class="driver-state" data-tone="wait">Verificando…</span>
-            <div class="driver-buttons"><button type="button" class="btn" data-driver-action="gamepad-install" hidden>Instalar</button><button type="button" class="btn" data-driver-action="gamepad-repair" hidden>Reinstalar</button></div>
-          </li>
           <li class="driver" id="driver-virtual" hidden>
             <span class="driver-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2" stroke-dasharray="3 2.4"/><path d="M8 21h8M12 17v4M12 7.5v6M9 10.5h6"/></svg></span>
             <div class="driver-info"><strong>Monitor virtual</strong><span>Tela extra para transmitir</span></div>
@@ -123,84 +140,33 @@
           </li>
         </ul>
         <p class="hint">Instalar e reinstalar pedem permissão de administrador.</p>
-        <div class="actions"><button id="drivers-check" type="button" class="btn">Verificar de novo</button><button id="drivers-restart" type="button" class="btn" hidden>Reiniciar aplicativo</button></div>
-        <p id="drivers-status" class="hint" role="status"></p>
-      </section>
-      <section class="card" data-app-only><h2>Monitor das marcações do OBS</h2><label for="obs-monitor">Monitor</label><select id="obs-monitor" disabled><option value="off">Desligado</option></select><p class="hint">O monitor que o OBS captura, para as marcações aparecerem no lugar certo.</p></section>
-      <div data-app-only class="actions"><button hidden class="btn btn-primary" id="app-save" type="submit" form="settings-form">Salvar</button></div>
-    </section>
-    <section id="panel-connection" role="tabpanel" aria-labelledby="tab-connection" hidden>
-      <section class="card" data-app-only><h2>Servidor da sala</h2><label for="server">Endereço</label><input id="server" form="settings-form" type="url" required placeholder="https://meu-servidor:3100"><p class="hint">A troca de servidor vale após reiniciar o app.</p><button hidden class="btn btn-primary" id="server-save" type="submit" form="settings-form">Salvar</button></section>
-      <section class="card"><h2>Transmitir pelo OBS Studio</h2><p id="obs-status" class="hint" role="status"></p><p class="hint">No OBS, abra Configurações → Transmissão e selecione o serviço WHIP.</p><label for="obs-url">Endereço do servidor para o OBS</label><input id="obs-url" readonly><div class="actions"><button id="copy-obs-url" type="button" class="btn btn-primary" disabled>Copiar endereço</button></div><p id="obs-token-hint" class="hint"></p><div id="obs-token-field" hidden><label for="obs-token">Bearer Token privado</label><input id="obs-token" type="password" readonly autocomplete="off"><div class="actions"><button id="copy-obs-token" type="button" class="btn">Copiar token</button></div></div><p id="obs-check" class="obs-check" role="status" hidden></p><p class="hint">Em <b>Saída</b>: AV1 ou H.264, cerca de 6000 Kbps, quadro-chave a cada 1 s.</p><p id="obs-certificate" class="hint" hidden>O certificado do servidor não é reconhecido pelo OBS.</p></section>
-      <section class="card pair-card" data-app-only><h2>Conectar celular</h2>
-        <div class="pair">
-          <img id="mobile-qr" class="pair-qr" alt="QR para parear o WSS Mobile" width="168" height="168" hidden>
-          <div class="pair-info">
-            <p class="hint">No app WSS Mobile, leia o QR ou digite o IP.</p>
-            <p class="pair-ip">IP: <b id="mobile-ip">—</b></p>
-            <p id="mobile-status" class="hint" role="status"></p>
-          </div>
-        </div>
-        <ul id="mobile-devices" class="pair-devices" aria-label="Celulares pareados"></ul>
+        <div class="actions"><button type="button" class="btn" data-drivers-check>Verificar de novo</button><button type="button" class="btn" data-drivers-restart hidden>Reiniciar aplicativo</button></div>
+        <p class="hint drivers-status" role="status"></p>
       </section>
     </section>
-    <section id="panel-experimental" data-app-only role="tabpanel" aria-labelledby="tab-experimental" hidden>
+    <section id="panel-watch" role="tabpanel" aria-labelledby="tab-watch" hidden>
       <p class="room-unavailable hint" hidden></p>
-      <p class="hint">As opções valem após reiniciar o app.</p>
-      <p id="experimental-status" class="hint" role="status"></p>
-      <section class="card"><h2>Transporte dos comandos</h2>
-        <label class="check"><input id="experiment-binaryFast" type="checkbox" disabled> Movimentos e analógicos em formato binário</label><p class="hint">Ativado por padrão. Comandos menores quando os dois PCs suportam.</p>
-        <label class="check"><input id="experiment-smallFastQueue" type="checkbox" disabled> Fila menor para movimentos e analógicos</label><p class="hint">Descarta posições enquanto o canal está ocupado. O movimento pode ficar menos suave.</p>
-        <label class="check"><input id="experiment-expireFastPackets" type="checkbox" disabled> Expirar movimentos após 100 ms no canal WebRTC</label><p class="hint">Movimentos atrasados são descartados. Teclas e botões não mudam.</p>
-      </section>
-      <section class="card"><h2>Vídeo experimental</h2>
-        <label class="check"><input id="experiment-gpuBudget" type="checkbox" disabled> Ajustar envio à carga medida da GPU</label><p class="hint">Reduz resolução e FPS quando o codificador ou a memória de vídeo ficam sobrecarregados. Ative no PC que transmite.</p>
-        <label class="check"><input id="experiment-relaySelection" type="checkbox" disabled> Escolher relay pela latência dos participantes</label><p class="hint">Mede a latência de cada relay e usa o melhor para o grupo. Ative em todos os participantes.</p>
-        <label class="check"><input id="experiment-responsiveVideo" type="checkbox" disabled> Adaptação de bitrate mais rápida ao transmitir</label><p class="hint">Reage mais rápido a quedas de rede e pode reduzir a qualidade. Ative no PC que transmite.</p>
-        <label class="check"><input id="experiment-shortVideoBuffer" type="checkbox" disabled> Solicitar buffer de 50 ms ao assistir</label><p class="hint">Menos atraso, com mais risco de cortes em redes instáveis.</p>
-      </section>
-      <section class="card"><h2>Recuperação de vídeo</h2>
-        <label class="check"><input id="experiment-recoverDelayedVideo" type="checkbox" disabled> Renovar mídia com atraso persistente após congestionamento</label><p class="hint">Reabre a conexão de mídia quando o atraso persiste depois de um congestionamento. Causa uma pausa breve.</p>
-      </section>
-      <section class="card"><h2>Comparar rede e apresentação</h2>
-        <p class="hint">Copie uma amostra das métricas para cada condição testada.</p>
-        <label for="trial-condition">Condição</label>
-        <select id="trial-condition"><option>Ethernet</option><option>Wi-Fi</option><option>VRR desligado</option><option>VRR ligado</option><option>G-SYNC desligado</option><option>G-SYNC ligado</option><option>FreeSync desligado</option><option>FreeSync ligado</option></select>
-        <button id="copy-trial-metrics" type="button" class="btn room-control">Copiar amostra desta condição</button>
-        <p id="trial-result" class="hint" role="status"></p>
-      </section>
-      <form class="card" id="camera-measurement">
-        <h2>Latência medida por filmagem</h2>
-        <p class="hint">Filme o botão e o monitor juntos, com taxa de quadros constante.</p>
-        <label for="camera-fps">Quadros por segundo da câmera</label>
-        <input id="camera-fps" name="fps" type="number" min="0.001" step="any" required>
-        <label for="camera-frames">Quadros do botão e da primeira resposta visível</label>
-        <p id="camera-format" class="hint">Uma tentativa por linha, como 100 106. Sem resposta: 200 -</p>
-        <textarea id="camera-frames" name="frames" rows="3" maxlength="32000" required aria-describedby="camera-format"></textarea>
-        <button class="btn" type="submit">Calcular latência</button>
-        <p id="camera-result" class="hint" role="status"></p>
-      </form>
-      <section class="card" id="browser-capture-card" hidden><h2>Captura do navegador</h2><label class="check"><input id="browser-capture" type="checkbox"> Usar a captura do navegador para telas e janelas</label><button hidden class="btn btn-primary" id="browser-capture-save" type="submit" form="settings-form">Salvar</button></section>
+      <section class="card"><h2>Seu ponteiro</h2><label class="switch"><input id="share-cursor" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Mostrar o meu ponteiro nas transmissões</label><p class="hint">Vale para as transmissões em que você não escolheu no botão do ponteiro.</p></section>
     </section>
-
-    <section id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
-      <details data-app-only class="card log-options"><summary>Ambiente e versões</summary><pre id="environment"></pre></details>
-      <details data-app-only class="card log-options"><summary>Registro de atividade</summary><label class="check"><input id="logging" type="checkbox"> Registrar eventos neste aplicativo</label><label for="log-limit">Máximo de eventos na memória</label><select id="log-limit"><option>500</option><option>1000</option><option>2000</option><option>5000</option></select><p class="hint">Fica salvo neste PC. A exportação inclui a sessão anterior.</p><button hidden class="btn btn-primary" id="log-save" type="submit" form="settings-form">Salvar</button></details>
-      <div data-app-only>
-            <div class="toolbar"><input id="search" type="search" placeholder="Pesquisar no log" aria-label="Pesquisar no log"><select id="category" aria-label="Categoria"><option value="">Todas as categorias</option><option value="people">Pessoas</option><option value="stream">Transmissões</option><option value="connection">Conexões</option><option value="error">Erros técnicos</option><option value="system">Aplicativo</option></select><select id="level" aria-label="Nível"><option value="">Todos os níveis</option><option value="info">Informação</option><option value="warn">Aviso</option><option value="error">Erro</option></select><select id="direction" aria-label="Direção"><option value="">Todas as direções</option><option value="in">Recebido</option><option value="out">Enviado</option><option value="local">Local</option></select></div>
-      <div class="actions"><button class="btn" id="pause" type="button" aria-pressed="false">Pausar visualização</button><button class="btn" id="export" type="button">Exportar JSON</button><button class="btn" id="clear" type="button">Limpar log</button><label class="check"><input id="follow" type="checkbox" checked> Acompanhar eventos</label></div>
-      <p id="log-status" class="hint" role="status"></p>
-      <div class="log-wrap" id="log-wrap"><table><thead><tr><th>Horário</th><th>Direção</th><th>Categoria</th><th>Nível</th><th>Evento</th></tr></thead><tbody id="log-rows"></tbody></table><p id="log-empty" class="empty">Nenhum evento para este filtro.</p></div>
-      </div>
-      <section class="card"><h2>Teste de conexão</h2><p class="hint">Verifica TURN, relay, codecs e OBS sem interromper a sala.</p><div class="actions"><button id="run-diagnostics" type="button" class="btn btn-primary room-control">Executar teste</button><button id="copy-diagnostics" type="button" class="btn">Copiar resultado</button><button id="copy-session-metrics" type="button" class="btn room-control">Copiar métricas da sessão</button></div><pre id="diagnostic-output" class="diagnostic-output">Nenhum teste executado nesta sessão.</pre></section>
-      <section id="problem-report" class="card"><h2>Relatar problema</h2>
-        <label for="report-description">O que aconteceu?</label>
-        <textarea id="report-description" maxlength="600" rows="3" placeholder="Exemplo: a imagem parou, mas o áudio continuou."></textarea>
-        <label class="check"><input id="report-consent" type="checkbox" disabled> Concordo com o envio automático de dados para análise neste servidor.</label>
-        <p class="hint">Envia nick, sistema, versões, configurações de vídeo, métricas de conexão e erros detectados.</p>
-        <div><h3>Dados do relato manual</h3><pre id="report-preview" class="diagnostic-output"></pre></div>
-        <button id="report-send" class="btn btn-primary" type="button" disabled>Enviar este relato</button>
-        <p id="report-status" class="hint" role="status"></p>
+    <section id="panel-control" role="tabpanel" aria-labelledby="tab-control" hidden>
+      <p class="room-unavailable hint" hidden></p>
+      <section class="card"><h2>Mouse</h2>
+        <label for="mouse-mode">Modo padrão</label><select id="mouse-mode" class="room-control"><option value="auto">Automático</option><option value="game">Por movimento</option></select>
+        <label for="mouse-sens">Sensibilidade padrão <output id="mouse-sens-value" for="mouse-sens"></output></label><input id="mouse-sens" class="room-control" type="range" min="0.25" max="4" step="0.05">
+        <p class="hint">Vale para as transmissões em que você não mudou o mouse.</p></section>
+      <section class="card"><h2>Meu gamepad</h2><div id="gamepad-config"></div></section>
+      <section class="card drivers-card" id="drivers-gamepad-card" data-driver-card="gamepad" data-app-only hidden><h2>Driver do gamepad</h2>
+        <ul class="driver-list">
+          <li class="driver" id="driver-gamepad" hidden>
+            <span class="driver-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 8h11a4 4 0 0 1 3.9 4.9l-.9 3.9a2.5 2.5 0 0 1-4.3 1.1L14.5 16h-5l-1.7 1.9a2.5 2.5 0 0 1-4.3-1.1l-.9-3.9A4 4 0 0 1 6.5 8Z"/><path d="M8 11v3M6.5 12.5h3M15.5 12h.01M17.5 13.5h.01"/></svg></span>
+            <div class="driver-info"><strong>Gamepad</strong><span>Recebe o controle de outra pessoa</span></div>
+            <span class="driver-state" data-tone="wait">Verificando…</span>
+            <div class="driver-buttons"><button type="button" class="btn" data-driver-action="gamepad-install" hidden>Instalar</button><button type="button" class="btn" data-driver-action="gamepad-repair" hidden>Reinstalar</button></div>
+          </li>
+        </ul>
+        <p class="hint">Instalar e reinstalar pedem permissão de administrador.</p>
+        <div class="actions"><button type="button" class="btn" data-drivers-check>Verificar de novo</button><button type="button" class="btn" data-drivers-restart hidden>Reiniciar aplicativo</button></div>
+        <p class="hint drivers-status" role="status"></p>
       </section>
     </section>
     <section id="panel-clips" role="tabpanel" aria-labelledby="tab-clips" hidden>
@@ -231,8 +197,97 @@
       </section>
       <section class="card" data-app-only><h2>Atalhos do aplicativo</h2><dl class="shortcut-list"><dt>Ctrl+,</dt><dd>Configurações</dd><dt>F11 / Esc</dt><dd>Tela cheia</dd><dt>F12</dt><dd>Ferramentas de desenvolvedor</dd></dl></section>
     </section>
-    <button class="btn btn-primary" id="restart" type="button" hidden>Reiniciar e aplicar</button><p id="status" role="status" aria-live="polite"></p>
+    <section id="panel-settings" data-app-only role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <section class="card update-card" data-app-only><h2>Atualizações</h2>
+        <div class="update-controls"><label class="switch"><input id="auto-update" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Atualizações automáticas</label><button class="btn" id="check-update" type="button">Verificar atualização</button><button class="btn" id="open-changelog" type="button">Ver novidades</button></div>
+        <p id="update-status" class="hint" role="status"></p>
+      </section>
+      <section class="card" id="startup-card"><h2>Ao abrir</h2><label class="switch"><input id="auto-join" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Entrar na sala sozinho</label></section>
+      <section class="card" data-app-only id="tray-card" hidden><h2>Janela</h2>
+        <label class="switch"><input id="close-to-tray" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Fechar minimiza na bandeja</label>
+        <p id="tray-status" class="hint" role="status"></p>
+      </section>
+        <section class="card" data-app-only><h2>Tela cheia e aceleração</h2><label for="fullscreen">Modo de tela cheia</label><select id="fullscreen"><option value="borderless">Sem bordas</option><option value="native">Nativa</option><option value="windowed">Dentro da janela</option></select><label class="check"><input id="hardware" type="checkbox"> Usar aceleração de hardware</label><p class="hint">Tela cheia e aceleração valem após reiniciar o app.</p></section>
+    </section>
+    <section id="panel-connection" role="tabpanel" aria-labelledby="tab-connection" hidden>
+      <section class="card" data-app-only><h2>Servidor da sala</h2><label for="server">Endereço</label><input id="server" type="url" required placeholder="https://meu-servidor:3100"><p class="hint">A troca de servidor vale após reiniciar o app.</p></section>
+      <section class="card pair-card" data-app-only><h2>Conectar celular</h2>
+        <div class="pair">
+          <img id="mobile-qr" class="pair-qr" alt="QR para parear o WSS Mobile" width="168" height="168" hidden>
+          <div class="pair-info">
+            <p class="hint">No app WSS Mobile, leia o QR ou digite o IP.</p>
+            <p class="pair-ip">IP: <b id="mobile-ip">—</b></p>
+            <p id="mobile-status" class="hint" role="status"></p>
+          </div>
+        </div>
+        <ul id="mobile-devices" class="pair-devices" aria-label="Celulares pareados"></ul>
+      </section>
+      <section class="card"><h2>Teste de conexão</h2><p class="hint">Verifica TURN, relay, codecs e OBS sem interromper a sala.</p><div class="actions"><button id="run-diagnostics" type="button" class="btn btn-primary room-control">Executar teste</button><button id="copy-diagnostics" type="button" class="btn">Copiar resultado</button><button id="copy-session-metrics" type="button" class="btn room-control">Copiar métricas da sessão</button></div><pre id="diagnostic-output" class="diagnostic-output">Nenhum teste executado nesta sessão.</pre></section>
+    </section>
+    <section id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+      <details data-app-only class="card log-options"><summary>Ambiente e versões</summary><pre id="environment"></pre></details>
+      <details data-app-only class="card log-options"><summary>Registro de atividade</summary><label class="check"><input id="logging" type="checkbox"> Registrar eventos neste aplicativo</label><label for="log-limit">Máximo de eventos na memória</label><select id="log-limit"><option>500</option><option>1000</option><option>2000</option><option>5000</option></select><p class="hint">Fica salvo neste PC. A exportação inclui a sessão anterior.</p></details>
+      <div data-app-only>
+            <div class="toolbar"><input id="search" type="search" placeholder="Pesquisar no log" aria-label="Pesquisar no log"><select id="category" aria-label="Categoria"><option value="">Todas as categorias</option><option value="people">Pessoas</option><option value="stream">Transmissões</option><option value="connection">Conexões</option><option value="error">Erros técnicos</option><option value="system">Aplicativo</option></select><select id="level" aria-label="Nível"><option value="">Todos os níveis</option><option value="info">Informação</option><option value="warn">Aviso</option><option value="error">Erro</option></select><select id="direction" aria-label="Direção"><option value="">Todas as direções</option><option value="in">Recebido</option><option value="out">Enviado</option><option value="local">Local</option></select></div>
+      <div class="actions"><button class="btn" id="pause" type="button" aria-pressed="false">Pausar visualização</button><button class="btn" id="export" type="button">Exportar JSON</button><button class="btn" id="clear" type="button">Limpar log</button><label class="check"><input id="follow" type="checkbox" checked> Acompanhar eventos</label></div>
+      <p id="log-status" class="hint" role="status"></p>
+      <div class="log-wrap" id="log-wrap"><table><thead><tr><th>Horário</th><th>Direção</th><th>Categoria</th><th>Nível</th><th>Evento</th></tr></thead><tbody id="log-rows"></tbody></table><p id="log-empty" class="empty">Nenhum evento para este filtro.</p></div>
+      </div>
+      <section id="problem-report" class="card"><h2>Relatar problema</h2>
+        <label for="report-description">O que aconteceu?</label>
+        <textarea id="report-description" maxlength="600" rows="3" placeholder="Exemplo: a imagem parou, mas o áudio continuou."></textarea>
+        <label class="check"><input id="report-consent" type="checkbox" disabled> Concordo com o envio automático de dados para análise neste servidor.</label>
+        <p class="hint">Envia nick, sistema, versões, configurações de vídeo, métricas de conexão e erros detectados.</p>
+        <div><h3>Dados do relato manual</h3><pre id="report-preview" class="diagnostic-output"></pre></div>
+        <button id="report-send" class="btn btn-primary" type="button" disabled>Enviar este relato</button>
+        <p id="report-status" class="hint" role="status"></p>
+      </section>
+      <section class="card" data-app-only><h2>Comparar rede e apresentação</h2>
+        <p class="hint">Copie uma amostra das métricas para cada condição testada.</p>
+        <label for="trial-condition">Condição</label>
+        <select id="trial-condition"><option>Ethernet</option><option>Wi-Fi</option><option>VRR desligado</option><option>VRR ligado</option><option>G-SYNC desligado</option><option>G-SYNC ligado</option><option>FreeSync desligado</option><option>FreeSync ligado</option></select>
+        <button id="copy-trial-metrics" type="button" class="btn room-control">Copiar amostra desta condição</button>
+        <p id="trial-result" class="hint" role="status"></p>
+      </section>
+      <form class="card" id="camera-measurement" data-app-only>
+        <h2>Latência medida por filmagem</h2>
+        <p class="hint">Filme o botão e o monitor juntos, com taxa de quadros constante.</p>
+        <label for="camera-fps">Quadros por segundo da câmera</label>
+        <input id="camera-fps" name="fps" type="number" min="0.001" step="any" required>
+        <label for="camera-frames">Quadros do botão e da primeira resposta visível</label>
+        <p id="camera-format" class="hint">Uma tentativa por linha, como 100 106. Sem resposta: 200 -</p>
+        <textarea id="camera-frames" name="frames" rows="3" maxlength="32000" required aria-describedby="camera-format"></textarea>
+        <button class="btn" type="submit">Calcular latência</button>
+        <p id="camera-result" class="hint" role="status"></p>
+      </form>
+    </section>
+    <section id="panel-experimental" data-app-only role="tabpanel" aria-labelledby="tab-experimental" hidden>
+      <p class="room-unavailable hint" hidden></p>
+      <p class="hint">As opções valem após reiniciar o app.</p>
+      <p id="experimental-status" class="hint" role="status"></p>
+      <section class="card"><h2>Transporte dos comandos</h2>
+        <label class="check"><input id="experiment-binaryFast" type="checkbox" disabled> Movimentos e analógicos em formato binário</label><p class="hint">Ativado por padrão. Comandos menores quando os dois PCs suportam.</p>
+        <label class="check"><input id="experiment-smallFastQueue" type="checkbox" disabled> Fila menor para movimentos e analógicos</label><p class="hint">Descarta posições enquanto o canal está ocupado. O movimento pode ficar menos suave.</p>
+        <label class="check"><input id="experiment-expireFastPackets" type="checkbox" disabled> Expirar movimentos após 100 ms no canal WebRTC</label><p class="hint">Movimentos atrasados são descartados. Teclas e botões não mudam.</p>
+      </section>
+      <section class="card"><h2>Vídeo experimental</h2>
+        <label class="check"><input id="experiment-gpuBudget" type="checkbox" disabled> Ajustar envio à carga medida da GPU</label><p class="hint">Reduz resolução e FPS quando o codificador ou a memória de vídeo ficam sobrecarregados. Ative no PC que transmite.</p>
+        <label class="check"><input id="experiment-relaySelection" type="checkbox" disabled> Escolher relay pela latência dos participantes</label><p class="hint">Mede a latência de cada relay e usa o melhor para o grupo. Ative em todos os participantes.</p>
+        <label class="check"><input id="experiment-responsiveVideo" type="checkbox" disabled> Adaptação de bitrate mais rápida ao transmitir</label><p class="hint">Reage mais rápido a quedas de rede e pode reduzir a qualidade. Ative no PC que transmite.</p>
+        <label class="check"><input id="experiment-shortVideoBuffer" type="checkbox" disabled> Solicitar buffer de 50 ms ao assistir</label><p class="hint">Menos atraso, com mais risco de cortes em redes instáveis.</p>
+      </section>
+      <section class="card"><h2>Recuperação de vídeo</h2>
+        <label class="check"><input id="experiment-recoverDelayedVideo" type="checkbox" disabled> Renovar mídia com atraso persistente após congestionamento</label><p class="hint">Reabre a conexão de mídia quando o atraso persiste depois de um congestionamento. Causa uma pausa breve.</p>
+      </section>
+    </section>
   </main>
+  <footer class="sheet-foot">
+    <form id="settings-form" hidden></form>
+    <div id="save-bar" class="save-bar" hidden><span id="save-bar-text">Há alterações não salvas.</span><div class="save-bar-actions"><button id="save-undo" class="btn" type="button">Desfazer</button><button class="btn btn-primary" id="app-save" type="submit" form="settings-form">Salvar</button></div></div>
+    <button class="btn btn-primary" id="restart" type="button" hidden>Reiniciar e aplicar</button><p id="status" role="status" aria-live="polite"></p>
+  </footer>
+  </div>
+  </div>
   </div>
   <!-- No navegador (sem o app), liga esta página na sala e esconde o que é só do app. -->
   <script src="../shared/tips.js"></script>

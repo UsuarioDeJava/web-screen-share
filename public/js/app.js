@@ -1917,6 +1917,22 @@
     renderSelfTile(); renderCaptureSettings();
   }
   for (const field of Object.values(captureFields)) field.addEventListener('change', saveCaptureSettings);
+  // Configurações › Transmitir: as mesmas opções do botão Transmissão do topo, com as escolhas dele.
+  const fieldOptions = (select) => [...select.options].map((o) => ({ value: o.value, label: o.textContent }));
+  function captureSettingsSnapshot() {
+    return { ...captureOptions, sharing: Boolean(localStream), profiles: fieldOptions(captureFields.profile),
+      priorities: fieldOptions(captureFields.priority), codecs: fieldOptions(captureFields.codec) };
+  }
+  function setCaptureSettings(options = {}) {
+    if (options.profile !== undefined) captureFields.profile.value = options.profile;
+    if (options.priority !== undefined) captureFields.priority.value = options.priority;
+    if (options.codec !== undefined) captureFields.codec.value = options.codec;
+    if (options.uploadMbps !== undefined) captureFields.uploadMbps.value = String(options.uploadMbps);
+    if (options.adaptive !== undefined) captureFields.adaptive.checked = options.adaptive;
+    if (options.preview !== undefined) captureFields.preview.checked = options.preview;
+    saveCaptureSettings();
+    return captureSettingsSnapshot();
+  }
   $('capture-probe').addEventListener('click', async () => {
     if (localStream || capturePending || captureProbePending) return;
     captureProbePending = true; renderShareButton();
@@ -8599,6 +8615,19 @@
   // gain: quantos pontos da tela de lá o mouse anda por unidade de movimento mandada (a
   // velocidade do mouse do Windows de lá); aprendido com a posição que volta de lá.
   const clampGain = (v) => Math.min(20, Math.max(0.05, Number(v) || 1));
+  // Configurações › Controle remoto: o padrão das transmissões sem escolha própria.
+  function setMouseDefault({ mode, sens }) {
+    if (mode !== undefined) {
+      if (!['auto', 'game'].includes(mode)) throw new Error('Modo inválido.');
+      mouseDefault.mode = mode;
+      store('wss.mouseMode', mode);
+    }
+    if (sens !== undefined) {
+      mouseDefault.sens = clampSens(sens);
+      store('wss.mouseSens', String(mouseDefault.sens));
+    }
+    return { ...mouseDefault };
+  }
   function mouseFor(s) {
     const v = s && Object.hasOwn(mouseSaved, s.key) ? mouseSaved[s.key] : null;
     return { mode: MOUSE_MODES.includes(v?.mode) ? v.mode : mouseDefault.mode,
@@ -9190,7 +9219,10 @@
       const photo = profileAvatars.get(me.name) || null;
       // O que pode demorar (as cores da foto, a lista de microfones) não segura o resto: espera um
       // instante e, sem resposta, as Configurações pedem depois (section "extras").
-      if (section === 'extras') return { photoColors: await window.WssColor.loadPalette(photo), mics: await micsCached() };
+      if (section === 'extras') {
+        if (cameraAvailable && !cameraSelect.options.length) await fillCameraSelect().catch(() => {});
+        return { photoColors: await window.WssColor.loadPalette(photo), mics: await micsCached(), camera: cameraAvailable ? cameraSnapshot() : null };
+      }
       const quick = (promise) => Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), 150))]);
       const [photoColors, mics] = await Promise.all([quick(window.WssColor.loadPalette(photo)), micCache ? Promise.resolve(micCache) : quick(micsCached())]);
       if (micCache) micsCached(); // atualiza para a próxima vez
@@ -9206,6 +9238,10 @@
         notify: window.wssDesktop?.notify ? { ...notifyPrefs } : null,
         presence: window.wssDesktop?.gamePresence ? presenceOn : null,
         clips: replaySupported ? { seconds: replay.seconds, quality: replay.quality } : null,
+        autoJoin: desktop ? autoJoinWanted() : null,
+        mouseDefault: { ...mouseDefault },
+        capture: captureSettingsSnapshot(),
+        camera: cameraAvailable ? cameraSnapshot() : null,
         mic: micDevice, mics, extrasPending: photoColors === null || mics === null,
         gamepad: desktopCaps?.gamepad, gamepadOnly:Boolean(myControlStream() && myControlStream()===myObsStreamId() && !obsOverlay), controlNote: problem, controlPeople: [...users.values()].filter((u) => u.kind !== 'obs' && u.id !== me.id)
           .map((u) => ({ name: u.name, active: controlGrants.has(u.id), devices: controlGrants.get(u.id)?.devices || { keyboard: false, mouse: false, gamepad: false }, disabled: Boolean(problem) })),
@@ -9232,6 +9268,16 @@
       if (command.type === 'notify-set') return { ok: true, notify: setNotify(command.key, command.on) };
       if (command.type === 'presence-set') return { ok: true, presence: setPresence(command.on) };
       if (command.type === 'clip-settings-set') return { ok: true, clips: setClipSettings(command) };
+      if (command.type === 'auto-join-set') { setAutoJoin(command.on); return { ok: true, autoJoin: autoJoinWanted() }; }
+      if (command.type === 'mouse-default-set') return { ok: true, mouseDefault: setMouseDefault(command) };
+      if (command.type === 'capture-set') return { ok: true, capture: setCaptureSettings(command.options) };
+      if (command.type === 'camera-set') {
+        if (localCamera) throw new Error('Desligue a câmera para trocar.');
+        if (![...cameraSelect.options].some((o) => o.value === command.value)) throw new Error('Câmera não encontrada.');
+        cameraSelect.value = command.value;
+        cameraSelect.dispatchEvent(new Event('change'));
+        return { ok: true, camera: cameraSnapshot() };
+      }
       // Temas (THEMES.md): ficam neste navegador/app; a resposta traz a lista e o CSS do ativo.
       if (command.type === 'theme-add' || command.type === 'theme-use' || command.type === 'theme-remove') {
         if (!window.WssTheme) throw new Error('Atualize a página da sala para usar temas.');
@@ -9478,6 +9524,7 @@
     renderCamera();
   }
   cameraSelect.addEventListener('change', () => { try { localStorage.setItem('wss-camera', cameraSelect.value); } catch {} renderCamera(); });
+  const cameraSnapshot = () => ({ value: cameraSelect.value, on: Boolean(localCamera), options: fieldOptions(cameraSelect) });
 
   function renderCamera() {
     btnCamera.hidden = !cameraAvailable;
