@@ -37,8 +37,9 @@ else {
     current.to = starts[n + 1] ?? bytes.length;
   });
   const fps = Number(args[4]), duration = Math.round(1e7 / fps);
-  // Horário em 100 ns, sempre crescente entre um worker e o próximo (como o relógio do Windows).
-  let index = 0, sequence = 0, ticks = Number(process.hrtime.bigint() / 100n), stopping = false, waiting = null, acked = Buffer.alloc(0);
+  // Horário em 100 ns a partir de 1 s no primeiro quadro, como o worker de verdade: um worker
+  // novo (depois de mudar de tamanho) recomeça do mesmo ponto.
+  let index = 0, sequence = 0, ticks = 10000000, stopping = false, waiting = null, acked = Buffer.alloc(0);
   process.on('SIGTERM', () => { stopping = true; });
   process.stdin.on('data', (b) => {
     acked = Buffer.concat([acked, b]);

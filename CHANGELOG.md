@@ -5,6 +5,11 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.8.1 — 2026-12-07
+
+- Corrige clipes do replay com a tela cinza e o som travado na captura de jogo, depois que o jogo muda de tamanho.
+- Depois que o jogo muda de tamanho, quem assiste continua ouvindo o som da transmissão.
+
 ## 4.8.0 — 2026-12-07
 
 - **Replay pelo servidor:** o servidor guarda os últimos minutos das transmissões com replay ligado e recorta o clipe na hora. O clipe sai na qualidade original da transmissão e o seu PC não codifica mais nada: a transmissão não engasga mais enquanto o replay grava.

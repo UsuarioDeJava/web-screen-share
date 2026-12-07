@@ -76,7 +76,8 @@ function startAudio(ssrc){
   audioTimer=setInterval(()=>{
     if(!connected || !audio.isOpen())return;
     const due=Math.floor((performance.now()-audioStart)/20);
-    if(due-audioSent>25)audioSent=due-1; // ficou parado: não manda o atraso todo de uma vez
+    // Ficou parado: não manda o atraso todo de uma vez, mas o relógio do som conta o tempo parado.
+    if(due-audioSent>25){audioTs=(audioTs+960*(due-1-audioSent))>>>0;audioSent=due-1;}
     if(audioQueue.length>8)audioQueue.splice(0,audioQueue.length-3); // fila longa: corta o atraso
     while(audioSent<due){
       const payload=audioQueue.shift()||SILENCE;
@@ -87,6 +88,16 @@ function startAudio(ssrc){
       audioSeq=(audioSeq+1)&65535;audioTs=(audioTs+960)>>>0;audioSent++;
     }
   },5);
+}
+
+// Relógio do vídeo: cada worker conta a partir do primeiro quadro dele, e um worker novo (o jogo
+// mudou de tamanho) recomeça do mesmo ponto. Cada worker fica preso ao tempo real, como o som,
+// para o vídeo não voltar no tempo: o servidor descartava o vídeo da gravação do replay.
+let videoClock=null;
+function videoTimestamp(frame,proc){
+  const ticks=frame.sampleTimeTicks*0.009;
+  if(!videoClock || videoClock.proc!==proc)videoClock={proc,offset:performance.now()*90-ticks};
+  return Math.round(videoClock.offset+ticks)>>>0;
 }
 
 function keyAllowed(now){
@@ -123,7 +134,7 @@ function worker(){
       // Primeira imagem do jogo: só agora publica (o servidor derruba quem fica 2 s sem mandar nada).
       if(received++===0 && !pc && !closing)peer().then(sdp=>{if(!closing)post({type:'offer',sdp});},fatal);
       if(connected && !closing){
-        const ts=Math.round(frame.sampleTimeTicks*0.009)>>>0;
+        const ts=videoTimestamp(frame,proc);
         const packets=packer.pack(frame.payload,ts);
         if(packer.lastIsKey){lastKeySeen=performance.now();needKey=false;}
         if(video.isOpen()){
