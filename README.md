@@ -305,8 +305,8 @@ npm start
 
 No app do Windows, a tela, a janela e o jogo escolhidos no seletor vão pela captura nativa:
 a imagem fica na placa de vídeo, é codificada uma vez em H.264 e o servidor repassa o mesmo
-vídeo pra todo mundo que assiste, na qualidade escolhida em **Configurações → Aplicativo →
-Qualidade da transmissão** (1440p60 a 720p30). O som da tela é o do PC sem a voz da sala (sem
+vídeo pra todo mundo que assiste, na qualidade escolhida em **Configurações → Transmitir →
+Qualidade** (1440p60 a 720p30). O som da tela é o do PC sem a voz da sala (sem
 eco); o de uma janela pode ser só o do programa.
 
 - **Tela e janela**: pela Windows Graphics Capture (o mesmo método do OBS no Windows 10 e
@@ -318,7 +318,7 @@ eco); o de uma janela pode ser só o do programa.
   cheia exclusiva), com o som só do jogo. Onde o gancho não pega (anti-cheat, jogo da
   Microsoft Store), vai pela captura da janela.
 - Sem codificador na placa (ou com o OBS no ar), o app usa a captura do navegador. Em
-  **Configurações → Experimental**, **Usar a captura do navegador** volta tela e janela pro
+  **Configurações → Transmitir**, **Usar a captura do navegador** volta tela e janela pro
   jeito antigo.
 
 Na sala, a transmissão aparece como a da pessoa; a de jogo leva a etiqueta **Jogo**.
@@ -334,8 +334,8 @@ Nas Telas do seletor também tem:
   O app instala uma vez (pede permissão de administrador), deixa a tela desligada da área de
   trabalho e só liga enquanto transmite. A prévia dessa transmissão fica sempre ligada. Se a
   placa não codifica (vídeo integrado antigo), vai pela captura do navegador do próprio
-  monitor. Em **Configurações → Aplicativo → Drivers** dá pra ver o estado dele e do driver do
-  gamepad, instalar e reinstalar.
+  monitor. Em **Configurações → Transmitir** dá pra ver o estado dele, e em **Controle remoto**
+  o do driver do gamepad, com instalar e reinstalar.
 
 Usa, sem alteração, o gancho de captura de jogo do [OBS Studio](https://obsproject.com/)
 32.2.2 (`graphics-hook`, `inject-helper` e `get-graphics-offsets`, GPL-2.0), baixado do
@@ -358,7 +358,7 @@ Quando você libera o gamepad nessa transmissão, o WSS tenta ligar o player do 
 
 - **Serviço:** `WHIP`
 - **Servidor** e **Bearer Token:** entre na sala e clique em **OBS** no topo (abre
-  **Configurações > Conexão e testes**), que mostra os dois prontos pra copiar:
+  **Configurações > Transmitir**), que mostra os dois prontos pra copiar:
   - um endereço e um token individuais, gerados pro seu
     participante. O token é obrigatório nesse endereço, vale por até 8 horas e é
     encerrado quando você sai da sala;
@@ -401,7 +401,7 @@ ser validada.
 
 Depois é só **Iniciar transmissão**. Com a credencial individual vinculada à sala, a
 transmissão aparece na sua própria linha da lista (com a etiqueta OBS), sem criar outra
-pessoa. O botão **OBS** no topo da sala abre **Configurações > Conexão e testes**, com
+pessoa. O botão **OBS** no topo da sala abre **Configurações > Transmitir**, com
 esse endereço e o token prontos pra copiar, e testa se a porta UDP está liberada. Em
 **Configurações > Saída**, um codificador AV1 ou H.264, uns 6000 Kbps e intervalo de
 quadro-chave de 1 s funcionam bem (o intervalo curto faz quem entra no meio começar a
@@ -470,7 +470,7 @@ Ele também é a câmera do celular: com ele conectado, a câmera dele aparece n
 **Câmera e microfone** do PC e liga sem confirmar nada no celular.
 Ele só fala com o app do PC, pela rede local; nome, senha e configurações ficam no PC.
 
-No PC, abra **Configurações > Conexão e testes > Conectar celular**. No celular, leia o QR
+No PC, abra **Configurações > Conexão > Conectar celular**. No celular, leia o QR
 ou digite o IP mostrado; pelo IP, o PC pergunta se pode conectar. Os celulares pareados
 ficam na lista (com "· conectado" quando estão ligados) e com **Remover**.
 
@@ -528,7 +528,7 @@ contas continuam guardadas pra quando ligar de novo.
 
 Em **Servidor e contêiner**, o painel registra uma amostra a cada cinco segundos e mostra os últimos dez minutos, inclusive CPU e memória do processo WSS. No Docker Linux, apresenta também uso e limites informados pelos cgroups e tráfego das interfaces do contêiner.
 
-Em **Configurações → Log em tempo real → Relatar problema**, no app ou no navegador, o participante pode descrever uma falha, conferir os campos e enviar um único relato. A opção de análise automática começa desligada e fica salva por servidor neste navegador ou perfil do app. Na primeira vez que a pessoa entra na sala de um servidor com o painel ligado, uma tela grande pergunta se ela quer compartilhar, mostrando o que é e o que não é enviado: **Compartilhar dados** liga, **Agora não** guarda a escolha e Esc fecha sem decidir (a sala pergunta de novo na próxima vez). Sem o painel ligado, ninguém vê esses dados, e a sala não pergunta. Quando ativada, envia métricas das conexões a cada dez segundos (com o codificador e o decodificador usados), configurações de vídeo, o sistema, o navegador e as versões, e as falhas detectadas com a mensagem do erro e onde ele aconteceu (os endereços vão cortados, só com o nome do arquivo). Além dos erros de código, de captura e de interface travada, a tela preta vira falha: conectado há 15 segundos sem nenhum quadro, tanto em quem assiste quanto em quem transmite. Desligá-la remove as métricas ao vivo e cancela os próximos envios. Relatos já recebidos seguem o prazo do servidor.
+Em **Configurações → Diagnóstico → Relatar problema**, no app ou no navegador, o participante pode descrever uma falha, conferir os campos e enviar um único relato. A opção de análise automática começa desligada e fica salva por servidor neste navegador ou perfil do app. Na primeira vez que a pessoa entra na sala de um servidor com o painel ligado, uma tela grande pergunta se ela quer compartilhar, mostrando o que é e o que não é enviado: **Compartilhar dados** liga, **Agora não** guarda a escolha e Esc fecha sem decidir (a sala pergunta de novo na próxima vez). Sem o painel ligado, ninguém vê esses dados, e a sala não pergunta. Quando ativada, envia métricas das conexões a cada dez segundos (com o codificador e o decodificador usados), configurações de vídeo, o sistema, o navegador e as versões, e as falhas detectadas com a mensagem do erro e onde ele aconteceu (os endereços vão cortados, só com o nome do arquivo). Além dos erros de código, de captura e de interface travada, a tela preta vira falha: conectado há 15 segundos sem nenhum quadro, tanto em quem assiste quanto em quem transmite. Desligá-la remove as métricas ao vivo e cancela os próximos envios. Relatos já recebidos seguem o prazo do servidor.
 
 O administrador vê as conexões em **Transmissões** e consulta **Erros agrupados** por tipo, cliente e versão. Cada ocorrência traz as configurações e até um minuto de amostras disponíveis. O WSS guarda até 500 relatos em `diagnostics.json` na pasta de dados, por sete dias por padrão. O painel permite escolher 1, 7 ou 30 dias ou apagar o histórico. Descrições manuais incluem o texto digitado pelo participante.
 
@@ -584,7 +584,7 @@ leitura local de Ctrl+Shift+X continua como alternativa de emergência.
 
 ### Desempenho visual
 
-No aplicativo, **Configurações → Aplicativo → Desempenho visual** oferece os modos
+No aplicativo, **Configurações → Aparência → Interface** oferece os modos
 **Completo**, **Econômico** e **Automático**. O econômico reduz partículas,
 brilhos e desfoques na sala e nas marcações locais. O automático faz essa redução
 quando detecta atrasos repetidos da interface e restaura os efeitos após um período
@@ -667,8 +667,8 @@ da GPU. O padrão permanece Completo.
 7. **Sair** (ícone no rodapé da lista de pessoas) volta pra tela de nick. Do lado
    dele, o **sino** liga e desliga os sons da sala (alguém entrou ou saiu, começou a
    transmitir, mensagem nova no chat, alguém te marcou ou apontou na tela).
-8. **Testar conexão** (no rodapé da lista de pessoas; abre **Configurações > Conexão e
-   testes**, com o botão **Executar teste**): quando alguém não consegue
+8. **Testar conexão** (no rodapé da lista de pessoas; abre **Configurações > Conexão**,
+   com o botão **Executar teste**): quando alguém não consegue
    assistir, isso testa, no navegador dessa pessoa, o TURN do servidor por UDP e por
    TCP, uma conexão completa por ele, se o navegador decodifica H.264 (o formato do
    OBS) e a conexão com uma transmissão do OBS que estiver no ar. O botão **Copiar
@@ -702,7 +702,7 @@ da GPU. O padrão permanece Completo.
     carinhas de quem está na voz (acende verde em quem está falando) e, com você na
     voz, os botões de **microfone** (tecla **V**), **ensurdecer** (para de ouvir a voz
     e desliga o microfone) e **sair da voz**. O microfone se escolhe na setinha ao lado
-    deles ou, antes de entrar, em **Configurações › Aplicativo › Voz**. Na lista de pessoas, quem está na voz
+    deles ou, antes de entrar, em **Configurações › Voz e vídeo**. Na lista de pessoas, quem está na voz
     ganha o ícone do microfone (vermelho se estiver mudo); com você na voz, clicar
     nesse ícone abre ali mesmo o **volume da voz daquela pessoa** (só pra você; fica
     guardado neste navegador). Se a sua conexão cair (ou o app for atualizado), você
@@ -725,7 +725,7 @@ da GPU. O padrão permanece Completo.
     **R** ou **Salvar todos os clipes** salvam um MP4 na hora, sem gravar de novo. No app, dois
     atalhos globais sem tecla por padrão: salvar todos os clipes e salvar o da sua tela.
     Duração (15 s a 5 min), qualidade e as pastas dos clipes e dos prints ficam em
-    **Configurações > Clipes**; sem pasta, o app pergunta onde salvar a cada vez.
+    **Configurações > Clipes e prints**; sem pasta, o app pergunta onde salvar a cada vez.
 13. **Configurações** (a engrenagem ao lado do seu nome, a sua fotinha, o link **Perfil**
     ou **Ctrl+,**): são as **mesmas do app**, num popup por cima da sala (fecha no ×, no
     **Esc** ou clicando fora); no navegador só não aparecem as partes que existem só no
@@ -886,7 +886,7 @@ que o navegador não faz:
   não gastar internet à toa; pra ver como ela está chegando, clique em **Assistir** ao
   lado do seu nome, e o quadro "Você" mostra a etiqueta **na sua tela**.)
   Pra escolher o monitor que o OBS está capturando, ou desligar, use **Monitor das
-  marcações do OBS** em **Configurações > Aplicativo** (o botão **OBS** da sala abre
+  marcações do OBS** em **Configurações > Transmitir** (o botão **OBS** da sala abre
   ali), e o app lembra a escolha.
   As marcações caem no lugar certo quando a cena do OBS é a captura do monitor ocupando
   a tela toda (o normal); com a cena recortada ou montada, elas ficam na proporção da
@@ -917,12 +917,11 @@ que o navegador não faz:
   novo não apaga o anterior): um mini mouse com a parte apertada acesa (e, rolando,
   uma setinha pra cima, pra baixo ou pros lados, com Shift + rodinha ou o touchpad), ou
   o estilo que ela escolheu. Quem assiste liga
-  e desliga o próprio mouse em cada transmissão, no botão da setinha em cima dela; o
-  botão embaixo da lista de pessoas abre **Configurações > Aplicativo**, onde quem
-  transmite desliga o mouse de todo mundo.
+  e desliga o próprio mouse em cada transmissão, no botão da setinha em cima dela; em
+  **Configurações > Transmitir**, quem transmite desliga o mouse de todo mundo.
 - **Controle remoto** (desligado por padrão): enquanto você transmite, cada pessoa da
   lista da sala ganha um botão 🎮; clique nele e confirme em **Permitir?** (uma pessoa
-  por vez; dá também por **Configurações > Aplicativo**). A pessoa ganha o botão 🎮 em
+  por vez). A pessoa ganha o botão 🎮 em
   cima da sua transmissão, e o 🎮 dela na sua lista fica aceso (clicar nele tira o
   controle). Com ele ligado, o mouse dela mexe no seu mouse de verdade
   (clique, botão direito, rodinha) e, com o mouse dela em cima da transmissão, o

@@ -744,6 +744,8 @@ function renderNotify() {
   $('notify-live').checked = prefs.live !== false;
   $('notify-messages').checked = prefs.messages === true;
   $('notify-flash').checked = prefs.flash !== false;
+  // Servidor antigo: só menções e transmissões.
+  for (const id of ['notify-messages', 'notify-flash']) $(id).closest('.switch').hidden = !('messages' in prefs);
 }
 for (const [id, key] of [['notify-mentions', 'mentions'], ['notify-live', 'live'], ['notify-messages', 'messages'], ['notify-flash', 'flash']]) {
   $(id).addEventListener('change', async () => {
