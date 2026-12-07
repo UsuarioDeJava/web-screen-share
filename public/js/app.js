@@ -4685,7 +4685,10 @@
     // Mesma transmissão, mesmas faixas e o gravador de pé: continua. Senão, começa outro.
     for (const [id, rec] of clipRecorders) {
       const target = want.get(id);
-      if (target?.media === rec.stream && rec.alive() && window.WssClip.tracks(target.media) === rec.tracks) continue;
+      const sameTracks = target && window.WssClip.tracks(target.media) === rec.tracks;
+      if (target?.media === rec.stream && rec.alive() && sameTracks) continue;
+      // Recomeçar perde o que estava guardado: fica no log o motivo.
+      if (target) appLog(`Replay de ${target.name}: o gravador recomeçou (${!rec.alive() ? rec.why() || 'parou' : !sameTracks ? 'as faixas mudaram' : 'a transmissão mudou'}).`, rec.alive() ? 'info' : 'warn');
       rec.stop();
       clipRecorders.delete(id);
     }
@@ -4693,6 +4696,7 @@
       if (clipRecorders.has(id)) continue;
       const rec = window.WssClip.start(target.media, { seconds: replay.seconds, videoBitsPerSecond: CLIP_QUALITY[replay.quality] });
       if (rec) clipRecorders.set(id, rec);
+      else appLog(`Replay de ${target.name}: não foi possível começar a gravar.`, 'warn');
     }
     renderReplay();
   }
@@ -4833,8 +4837,12 @@
   async function saveClips(ids, { quiet = false } = {}) {
     const files = [];
     for (const id of ids) {
-      const result = clipRecorders.get(id)?.clip();
-      if (!result || result.seconds < 2) continue;
+      const rec = clipRecorders.get(id);
+      const result = rec?.clip();
+      if (!result || result.seconds < 2) {
+        if (rec) appLog(`Replay de ${replayTargets().get(id)?.name || id}: ainda sem clipe (${JSON.stringify(rec.stats())}).`, 'warn');
+        continue;
+      }
       const target = replayTargets().get(id);
       files.push({ name: clipFileName(target?.name), blob: result.blob, seconds: result.seconds, target: target?.s });
     }

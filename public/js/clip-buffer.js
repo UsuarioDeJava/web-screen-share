@@ -177,7 +177,14 @@
       });
       return { blob: new Blob([header, ...parts], { type: 'video/mp4' }), seconds: Math.max(1, Math.round(lastEnd - t0)) };
     }
-    return { push(bytes) { pending = join(pending, bytes); parse(); }, clip };
+    let received = 0;
+    return {
+      push(bytes) { received += bytes.length; pending = join(pending, bytes); parse(); },
+      clip,
+      // Para o log: quanto chegou do gravador e o que virou pedaço.
+      stats: () => ({ received, header: Boolean(header), fragments: fragments.length, keys: fragments.filter((f) => f.key).length,
+        seconds: fragments.length ? Math.round((fragments.at(-1).end - fragments[0].start) * 10) / 10 : 0 }),
+    };
   }
 
   const liveTracks = (stream) => stream.getTracks().filter((t) => t.readyState === 'live');
@@ -197,19 +204,23 @@
     } catch { return null; }
     let chain = Promise.resolve();
     let stopped = false;
-    let dead = false;
-    recorder.onerror = () => { dead = true; };
-    recorder.onstop = () => { if (!stopped) dead = true; };
+    let dead = null; // por que o gravador parou sozinho
+    recorder.onerror = (e) => { dead = dead || `erro: ${e?.error?.name || 'desconhecido'} ${e?.error?.message || ''}`.trim(); };
+    recorder.onstop = () => { if (!stopped) dead = dead || 'parou sozinho'; };
     recorder.ondataavailable = (e) => {
       if (!e.data || !e.data.size) return;
       chain = chain.then(() => e.data.arrayBuffer()).then((buf) => ring.push(new Uint8Array(buf))).catch(() => {});
     };
     try { recorder.start(1000); } catch { return null; }
+    const startedAt = Date.now();
     return {
       stream: source,
       tracks: tracksOf(source),
       clip: () => ring.clip(seconds),
       alive: () => !dead && recorder.state === 'recording',
+      why: () => dead || (recorder.state !== 'recording' ? `estado ${recorder.state}` : null),
+      stats: () => ({ ...ring.stats(), since: Math.round((Date.now() - startedAt) / 1000), mimeType }),
+      mimeType,
       stop() { stopped = true; try { if (recorder.state !== 'inactive') recorder.stop(); } catch {} },
     };
   }
