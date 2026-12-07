@@ -13,7 +13,8 @@
 const { app, BrowserWindow, Menu, Notification, desktopCapturer, dialog, globalShortcut, ipcMain, protocol, screen, session, shell } = require('electron');
 // Galeria: a sala toca os clipes e mostra os prints das pastas por wss-gallery:// (com Range,
 // para avançar e voltar). Tem que ser registrado antes do app ficar pronto.
-protocol.registerSchemesAsPrivileged([{ scheme: 'wss-gallery', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
+// (Os testes que carregam o main.js depois do app pronto seguem sem ele.)
+if (!app.isReady()) protocol.registerSchemesAsPrivileged([{ scheme: 'wss-gallery', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 const fs = require('fs');
 const path = require('path');
 // Primeiro de tudo: os ganchos do Velopack (instalar, atualizar, desinstalar) rodam o app só
