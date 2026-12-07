@@ -358,7 +358,7 @@ function createRoomSettings({ getContents, isServer }) {
   };
   return {
     read(section) {
-      const key = ['diagnostics', 'obs', 'obs-overlay', 'media'].includes(section) ? section : undefined;
+      const key = ['diagnostics', 'obs', 'obs-overlay', 'media', 'extras'].includes(section) ? section : undefined;
       if (reads.has(key)) return reads.get(key);
       const pending = run(readRoomSettings, key).finally(() => {
         if (reads.get(key) === pending) reads.delete(key);

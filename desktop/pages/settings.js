@@ -538,6 +538,16 @@ async function refreshRoom() {
   $('room-shortcuts').replaceChildren(keys);
   renderRoomKeys();
   renderNotify();
+  // As cores da foto e a lista de microfones, quando a sala ainda não tinha na hora.
+  if (roomState.extrasPending) {
+    api.readRoom('extras').then((extra) => {
+      if (request !== roomReadGeneration || !extra) return;
+      if (Array.isArray(extra.photoColors)) roomState.photoColors = extra.photoColors;
+      if (Array.isArray(extra.mics)) roomState.mics = extra.mics;
+      renderMics(roomState.mics, roomState.mic);
+      renderColor();
+    }).catch(() => {});
+  }
 }
 // Notificações do Windows (só no app): ficam na sala, como os atalhos.
 // Clipes: duração e qualidade ficam na sala (valem também no navegador); as pastas, no app.

@@ -9188,10 +9188,15 @@
           overlaySupported: Boolean(info?.overlay), displays: info?.displays || [], obsDisplay: info?.obsDisplay || 'off' };
       }
       const photo = profileAvatars.get(me.name) || null;
-      const photoColors = await window.WssColor.loadPalette(photo);
+      // O que pode demorar (as cores da foto, a lista de microfones) não segura o resto: espera um
+      // instante e, sem resposta, as Configurações pedem depois (section "extras").
+      if (section === 'extras') return { photoColors: await window.WssColor.loadPalette(photo), mics: await micsCached() };
+      const quick = (promise) => Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), 150))]);
+      const [photoColors, mics] = await Promise.all([quick(window.WssColor.loadPalette(photo)), micCache ? Promise.resolve(micCache) : quick(micsCached())]);
+      if (micCache) micsCached(); // atualiza para a próxima vez
       const problem = !desktopCaps?.control ? 'O controle remoto está indisponível ou as marcações estão desligadas.'
         : !myControlStream() ? 'Transmita a tela ou uma janela para permitir controle remoto.' : '';
-      return { available: true, name: me.name, photo: photo ? new URL(photo, location.href).href : null, photoColors, color: myColor, legacyHue: myHue, style: absoluteStyle(myFull), styleImages: true,
+      return { available: true, name: me.name, photo: photo ? new URL(photo, location.href).href : null, photoColors: photoColors || [], color: myColor, legacyHue: myHue, style: absoluteStyle(myFull), styleImages: true,
         look: myLookSettings, festiveFrame: window.WssFestiveRoom?.activeFrame() || null, nickColor: nameFill(toneOf(me.name), '75% 72%'), frameImages: true, frameImage: myImages.frame ? new URL(myImages.frame, location.href).href : null, autoFill: `hsl(${autoHue(me.name)} 45% 42%)`, markColor: markFill(toneOf(me.name)), recent: recentColors(),
         // shareCursor: o padrão das transmissões (o seu mouse agora liga em cada uma).
         shareCursor: cursorDefault, cursorPerStream: true, showCursors, sounds: sounds.enabled, nowPlayingPlace, presets: [...COLOR_PRESETS], controlsAvailable: true,
@@ -9201,7 +9206,7 @@
         notify: window.wssDesktop?.notify ? { ...notifyPrefs } : null,
         presence: window.wssDesktop?.gamePresence ? presenceOn : null,
         clips: replaySupported ? { seconds: replay.seconds, quality: replay.quality } : null,
-        mic: micDevice, mics: await micOptions(false),
+        mic: micDevice, mics, extrasPending: photoColors === null || mics === null,
         gamepad: desktopCaps?.gamepad, gamepadOnly:Boolean(myControlStream() && myControlStream()===myObsStreamId() && !obsOverlay), controlNote: problem, controlPeople: [...users.values()].filter((u) => u.kind !== 'obs' && u.id !== me.id)
           .map((u) => ({ name: u.name, active: controlGrants.has(u.id), devices: controlGrants.get(u.id)?.devices || { keyboard: false, mouse: false, gamepad: false }, disabled: Boolean(problem) })),
         // Com contas: o nick e se ela abre a administração.
@@ -9399,6 +9404,16 @@
 
   // Os microfones para as Configurações (com os ids desta página). ask: sem os nomes ainda
   // (o navegador não liberou), pede o microfone uma vez para eles aparecerem.
+  // A lista para as Configurações fica guardada: perguntar ao sistema pode levar segundos no
+  // Windows (vários dispositivos, Bluetooth, placas virtuais). Volta a perguntar quando algum
+  // dispositivo entra ou sai.
+  let micCache = null;
+  let micLoading = null;
+  function micsCached() {
+    if (!micLoading) micLoading = micOptions(false).then((list) => { micCache = list; return list; }).finally(() => { micLoading = null; });
+    return micLoading;
+  }
+  try { navigator.mediaDevices?.addEventListener?.('devicechange', () => { micCache = null; micsCached(); }); } catch {}
   async function micOptions(ask) {
     let list = [];
     if (ask) list = await listDevices('audioinput');
