@@ -1,8 +1,11 @@
-// Clipe dos últimos segundos, em MP4. Parte 1, no navegador: o gravador (clip-buffer.js) com um
-// canvas animado e som; o clipe de 3 s começa num quadro-chave, abre do zero e toca. Parte 2:
-// a Ana transmite pelo app (captura de jogo de mentira), a Bia assiste no navegador e salva um
-// clipe pelo botão e pela tecla R; cedo demais avisa. Na transmissão da própria Ana, sem botão.
-// Configurações › Aplicativo › Clipes desliga.
+// Replay e clipes, em MP4. Parte 1, no navegador: o gravador (clip-buffer.js) com um canvas
+// animado e som; o clipe de 3 s começa num quadro-chave, abre do zero e toca. Parte 2: a Ana
+// transmite pelo app (captura de jogo de mentira) e a Bia assiste no navegador. Tudo começa
+// desligado; a Bia liga o Replay no topo e o da transmissão (o botão por cima do vídeo), vê o
+// indicador na barra de baixo, salva pelo botão, pela tecla R e pelo "Salvar todos"; recarregou
+// ou a transmissão caiu e voltou: volta a gravar sozinho. Parte 3, no app da Ana: Configurações
+// › Clipes (duração, qualidade e as pastas), a própria tela gravando com a prévia fechada, os
+// atalhos globais (salvar tudo, salvar a minha tela) e o print na pasta escolhida.
 const { _electron: electron, chromium } = require('./playwright.cjs');
 const fs = require('fs'); const os = require('os'); const path = require('path');
 const { appSettings } = require('./settings-helper.js');
@@ -106,7 +109,7 @@ async function playable(page, bytes) {
   console.log('toca:', JSON.stringify(ringPlay));
   check(ringPlay.ok && ringPlay.start <= 0.1 && ringPlay.width === 640 && ringPlay.time > 0.5, 'o clipe abre do começo e toca');
 
-  // ---------- parte 2: na sala ----------
+  // ---------- parte 2: a Bia assiste e grava ----------
   const other = await chromium.launch({ headless: false, args: ['--no-proxy-server'] });
   const gamePage = await other.newPage();
   await gamePage.setContent('<title>Jogo de teste</title><body style="background:#36a">jogo</body>');
@@ -123,73 +126,204 @@ async function playable(page, bytes) {
   await win.fill('#nick', ana); await win.click('#login-btn');
   await win.waitForSelector('#app:not([hidden])'); await sleep(1200);
   await win.locator('#consent-no').click({ timeout: 1500 }).catch(() => {});
-  const pickerP = app.waitForEvent('window');
-  await win.click('#btn-share');
-  const picker = await pickerP;
-  await picker.waitForSelector('.group[data-kind="game"] .source', { timeout: 20000 });
-  await picker.locator('.group[data-kind="game"] .source', { hasText: 'Jogo de teste' }).click();
-  await picker.click('#share');
+  async function shareGame() {
+    const pickerP = app.waitForEvent('window');
+    await win.click('#btn-share');
+    const picker = await pickerP;
+    await picker.waitForSelector('.group[data-kind="game"] .source', { timeout: 20000 });
+    await picker.locator('.group[data-kind="game"] .source', { hasText: 'Jogo de teste' }).click();
+    await picker.click('#share');
+  }
+  await shareGame();
 
+  const biaNick = `Bia${Date.now() % 1000}`;
   const bia = await (await browser.newContext({ acceptDownloads: true, viewport: { width: 1360, height: 860 } })).newPage();
   bia.on('pageerror', (e) => errors.push(`bia: ${e.message}`));
+  const enter = async () => {
+    await bia.waitForSelector('#login-form, #app:not([hidden])');
+    if (await bia.isVisible('#login-form')) { await bia.fill('#nick', biaNick); await bia.click('#login-btn'); }
+    await bia.waitForSelector('#app:not([hidden])');
+    await bia.locator('#consent-no').click({ timeout: 1500 }).catch(() => {});
+  };
   await bia.goto(`${BASE}/`);
-  await bia.fill('#nick', `Bia${Date.now() % 1000}`); await bia.click('#login-btn');
-  await bia.waitForSelector('#app:not([hidden])');
-  await bia.locator('#consent-no').click({ timeout: 1500 }).catch(() => {});
-  const playing = await bia.waitForFunction(() => {
+  await enter();
+  const playingTile = () => bia.waitForFunction(() => {
     const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tag-obs'));
     const v = t && t.querySelector('video');
     return v && v.readyState >= 2 && v.currentTime > 0.3;
   }, null, { timeout: 25000 }).then(() => true, () => false);
-  check(playing, 'a Bia assiste a transmissão da Ana');
+  check(await playingTile(), 'a Bia assiste a transmissão da Ana');
   const tile = bia.locator('.tile', { has: bia.locator('.tag-obs') });
+  const state = () => bia.evaluate(() => {
+    const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tag-obs'));
+    const vis = (n) => Boolean(n && !n.hidden && n.getClientRects().length);
+    return { button: vis(document.getElementById('btn-replay')), on: document.getElementById('btn-replay').classList.contains('is-on'),
+      recording: document.getElementById('btn-replay').classList.contains('is-recording'),
+      tileBtn: Boolean(t && !t.querySelector('.replay-tile-btn').hidden), pressed: t?.querySelector('.replay-tile-btn')?.getAttribute('aria-pressed'),
+      tag: vis(t?.querySelector('.tag-replay')), tagInBar: Boolean(t?.querySelector('.tile-bar .tag-replay')), clipBtn: Boolean(t && !t.querySelector('.clip-btn').hidden) };
+  });
+  const toast = () => bia.textContent('#toast');
+  let st = await state();
+  check(st.button && !st.on && !st.tileBtn && !st.tag && !st.clipBtn, `tudo começa desligado: o Replay no topo, sem botão na transmissão, sem indicador (${JSON.stringify(st)})`);
+  await tile.hover(); await bia.keyboard.press('r');
+  check(await toast() === 'Ligue o Replay no topo das transmissões para gravar clipes.', `R sem o Replay: avisa (${await toast()})`);
+  await bia.click('#btn-replay');
+  check(await bia.isVisible('#replay-pop') && !(await bia.isChecked('#replay-on')) && await bia.isDisabled('#replay-own'), 'o popover do Replay: tudo desligado, "minha tela" depende do geral');
+  await bia.click('label:has(#replay-on)');
+  await bia.keyboard.press('Escape');
+  st = await state();
+  check(st.on && st.tileBtn && st.pressed === 'false' && !st.tag, `Replay ligado: o botão aparece em cada transmissão, ainda sem gravar (${JSON.stringify(st)})`);
+  await tile.hover(); await bia.keyboard.press('r');
+  check(await toast() === 'Ligue o replay desta transmissão no botão de gravação em cima do vídeo.', `R com a transmissão desligada: avisa (${await toast()})`);
+  await tile.hover(); await tile.locator('.replay-tile-btn').click();
+  await bia.waitForFunction(() => document.querySelector('.tile .tag-replay:not([hidden])'), null, { timeout: 5000 }).catch(() => {});
+  st = await state();
+  check(st.pressed === 'true' && st.tag && st.tagInBar && st.recording && st.clipBtn, `gravando: indicador na barra de baixo (fora do vídeo), botão de clipe (${JSON.stringify(st)})`);
+  await sleep(7000);
   await tile.hover();
-  await bia.locator('.tile .clip-btn').first().click();
-  const earlyToast = await bia.textContent('#toast');
-  check(/Ainda não há o bastante para um clipe/.test(earlyToast || '') || /Clipe de/.test(earlyToast || ''), `cedo: avisa (${earlyToast})`);
-  await sleep(9000);
-  await tile.hover();
-  const [download] = await Promise.all([bia.waitForEvent('download', { timeout: 8000 }), bia.locator('.tile .clip-btn').first().click()]);
+  const [download] = await Promise.all([bia.waitForEvent('download', { timeout: 8000 }), tile.locator('.clip-btn').click()]);
   const name = download.suggestedFilename();
   const file = path.join(userData, 'clip.mp4');
   await download.saveAs(file);
-  const toast = await bia.textContent('#toast');
   const bytes = fs.readFileSync(file);
-  console.log(`clipe: ${name}, ${Math.round(bytes.length / 1024)} KB, ${toast}`);
+  console.log(`clipe: ${name}, ${Math.round(bytes.length / 1024)} KB, ${await toast()}`);
   check(new RegExp(`^${ana} clipe \\d{4}-\\d\\d-\\d\\d \\d\\d\\.\\d\\d\\.\\d\\d\\.mp4$`).test(name), `nome do arquivo (${name})`);
-  check(/^Clipe de \d+ s salvo\.$/.test(toast || ''), `avisa o tamanho (${toast})`);
-  const roomPlay = await playable(bia, bytes);
-  console.log('toca:', JSON.stringify(roomPlay));
+  check(/^Clipe de \d+ s salvo\.$/.test(await toast() || ''), `avisa o tamanho (${await toast()})`);
   const roomFrags = fragments(bytes);
-  check(roomFrags.first === 'ftyp' && roomFrags.list[0].base === 0 && roomFrags.list[0].idr, 'o clipe da transmissão começa do zero num quadro-chave');
-  check(roomPlay.ok && roomPlay.start <= 0.1 && roomPlay.width > 0 && roomPlay.time > 0.5, 'o clipe da transmissão abre do começo e toca');
-  // Pela tecla.
-  await bia.locator('.tile video').first().click({ position: { x: 20, y: 60 } }).catch(() => {});
-  await bia.evaluate(() => document.activeElement && document.activeElement.blur());
+  check(roomFrags.first === 'ftyp' && roomFrags.list[0].base === 0 && roomFrags.list[0].idr, 'o clipe começa do zero num quadro-chave');
+  const roomPlay = await playable(bia, bytes);
+  check(roomPlay.ok && roomPlay.start <= 0.1 && roomPlay.width > 0 && roomPlay.time > 0.5, `o clipe abre do começo e toca (${JSON.stringify(roomPlay)})`);
+  await tile.hover();
   const viaKey = await Promise.all([bia.waitForEvent('download', { timeout: 5000 }), bia.keyboard.press('r')]).then(([d]) => d.suggestedFilename(), () => null);
   check(Boolean(viaKey && viaKey.endsWith('.mp4')), `a tecla R salva também (${viaKey})`);
-  // Na própria transmissão, sem botão.
-  check(!(await win.evaluate(() => [...document.querySelectorAll('.tile .clip-btn')].some((b) => !b.hidden))), 'na transmissão da própria Ana, sem botão de clipe');
-  // Desligar nas Configurações (da Ana; vale para a sala dela).
-  const panel = await appSettings(app, win, 'settings');
-  check(await panel.isVisible('#clips-card') && await panel.isChecked('#clips-on'), 'Configurações › Aplicativo › Clipes, ligado');
-  await panel.locator('label:has(#clips-on)').click(); await sleep(500);
-  check(await win.evaluate(() => localStorage.getItem('wss-clips')) === '0', 'desligou');
-  await panel.locator('label:has(#clips-on)').click(); await sleep(500);
-  check(await win.evaluate(() => localStorage.getItem('wss-clips')) === '1', 'ligou de novo');
-  await panel.keyboard.press('Escape');
-  // Na Bia, desligado: avisa e não baixa.
-  await bia.evaluate(() => localStorage.setItem('wss-clips', '0'));
+  await bia.click('#btn-replay');
+  const viaAll = await Promise.all([bia.waitForEvent('download', { timeout: 5000 }), bia.click('#replay-save-all')]).then(([d]) => d.suggestedFilename(), () => null);
+  check(Boolean(viaAll && viaAll.endsWith('.mp4')), `"Salvar todos os clipes" (${viaAll})`);
+  // Recarregou: continua ligado e volta a gravar sozinho.
   await bia.reload();
-  await bia.waitForSelector('#login-form, #app:not([hidden])');
-  if (await bia.isVisible('#login-form')) { await bia.fill('#nick', `Bia${Date.now() % 1000}`); await bia.click('#login-btn'); }
-  await bia.waitForSelector('#app:not([hidden])');
-  await bia.locator('#consent-no').click({ timeout: 1500 }).catch(() => {});
-  await bia.waitForFunction(() => [...document.querySelectorAll('.tile video')].some((v) => v.readyState >= 2), null, { timeout: 20000 }).catch(() => {});
-  await sleep(3000);
-  await bia.locator('.tile', { has: bia.locator('.tag-obs') }).hover();
-  await bia.locator('.tile .clip-btn').first().click();
-  check(await bia.textContent('#toast') === 'Os clipes estão desligados em Configurações › Aplicativo.', `desligado: avisa (${await bia.textContent('#toast')})`);
+  await enter();
+  check(await playingTile(), 'recarregou: assiste de novo');
+  await bia.waitForFunction(() => document.querySelector('.tile .tag-replay:not([hidden])'), null, { timeout: 6000 }).catch(() => {});
+  st = await state();
+  check(st.on && st.pressed === 'true' && st.tag, `recarregou: o Replay e o da transmissão continuam ligados e gravando (${JSON.stringify(st)})`);
+  const saved = await bia.evaluate(() => JSON.parse(localStorage.getItem('wss-replay')));
+  check(saved.on === true && saved.own === false && saved.streams.length === 1 && saved.streams[0] === `obs:${saved.streams[0].slice(4)}`, `fica salvo (${JSON.stringify(saved)})`);
+  // A transmissão cai e volta: grava de novo sozinho.
+  await win.click('#btn-share');
+  await bia.waitForFunction(() => ![...document.querySelectorAll('.tile')].some((x) => x.querySelector('.tag-obs') && !x.hidden), null, { timeout: 10000 }).catch(() => {});
+  check(!(await state()).recording, 'a transmissão acabou: para de gravar');
+  await shareGame();
+  check(await playingTile(), 'a transmissão voltou');
+  await bia.waitForFunction(() => document.querySelector('.tile .tag-replay:not([hidden])'), null, { timeout: 6000 }).catch(() => {});
+  st = await state();
+  check(st.pressed === 'true' && st.tag && st.recording, `voltou a gravar sozinho (${JSON.stringify(st)})`);
+  // Desligar o da transmissão: para.
+  await tile.hover(); await tile.locator('.replay-tile-btn').click(); await sleep(300);
+  st = await state();
+  check(st.pressed === 'false' && !st.tag && !st.recording && !st.clipBtn, `desligou a da transmissão: parou (${JSON.stringify(st)})`);
+
+  // ---------- parte 3: no app da Ana ----------
+  const clipDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-clipdir-'));
+  const printDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-printdir-'));
+  const askDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-askdir-'));
+  // As janelas de escolher pasta e salvar, de mentira.
+  await app.evaluate(({ dialog }, dirs) => {
+    globalThis.__nextFolder = dirs.clip;
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [globalThis.__nextFolder] });
+    dialog.showSaveDialog = async (_w, opts) => { globalThis.__saveAsked = (globalThis.__saveAsked || 0) + 1; return { canceled: false, filePath: `${dirs.ask}/${String(opts.defaultPath).split(/[\\/]/).pop()}` }; };
+  }, { clip: clipDir, ask: askDir });
+  let panel = await appSettings(app, win, 'clips');
+  check(await panel.inputValue('#clip-seconds') === '30' && await panel.inputValue('#clip-quality') === 'media', 'Configurações › Clipes: 30 s e qualidade média por padrão');
+  check(/^Cada transmissão gravando usa até \d+ MB de memória\.$/.test(await panel.textContent('#clip-memory')), `a memória que usa (${await panel.textContent('#clip-memory')})`);
+  check(await panel.textContent('#clip-dir') === 'Pergunta onde salvar a cada vez.' && !(await panel.isVisible('#clip-dir-clear')), 'sem pasta: pergunta a cada vez');
+  await panel.selectOption('#clip-seconds', '15'); await sleep(300);
+  check((await win.evaluate(() => JSON.parse(localStorage.getItem('wss-replay')))).seconds === 15, 'duração trocada para 15 s');
+  await panel.click('#clip-dir-choose'); await sleep(300);
+  check(await panel.textContent('#clip-dir') === clipDir && await panel.isVisible('#clip-dir-clear'), `pasta dos clipes escolhida (${await panel.textContent('#clip-dir')})`);
+  await app.evaluate(({}, dir) => { globalThis.__nextFolder = dir; }, printDir);
+  await panel.click('#print-dir-choose'); await sleep(300);
+  check(await panel.textContent('#print-dir') === printDir, 'pasta dos prints escolhida');
+  const cfg = JSON.parse(fs.readFileSync(path.join(userData, 'config.json'), 'utf8'));
+  check(cfg.captureDirs?.clip === clipDir && cfg.captureDirs?.print === printDir, 'as pastas ficam salvas no app');
+  // Os atalhos globais novos, sem tecla por padrão.
+  await panel.click('#tab-shortcuts'); await sleep(300);
+  const globals = await panel.evaluate(() => [...document.querySelectorAll('#global-shortcuts .key-row')].map((r) => r.textContent));
+  check(globals.some((t) => t.includes('Salvar todos os clipes')) && globals.some((t) => t.includes('Salvar o clipe da minha tela')), 'Atalhos globais: salvar todos e salvar a minha tela');
+  const binds = await panel.evaluate(() => window.desktopSettings.readShortcuts().then((v) => v.entries.filter((e) => /^clip/.test(e.id)).map((e) => `${e.id}:${e.binding}:${e.status}`)));
+  check(binds.join() === 'clipAll:null:off,clipOwn:null:off', `sem tecla por padrão (${binds})`);
+  const reg = await panel.evaluate(() => window.desktopSettings.shortcutAction({ type: 'set', id: 'clipAll', binding: 'Ctrl+Alt+KeyK' }).then((v) => v.entries.find((e) => e.id === 'clipAll').status));
+  check(reg === 'registered', `com tecla, registra no sistema na hora, sem estar na voz nem transmitindo (${reg})`);
+  await panel.evaluate(() => window.desktopSettings.shortcutAction({ type: 'set', id: 'clipAll', binding: null }));
+  await panel.keyboard.press('Escape'); await sleep(500);
+  // Print na pasta escolhida (da prévia da própria transmissão).
+  await win.evaluate(() => { const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tag-obs') && !x.hidden); t?.querySelector('.shot-btn')?.click(); });
+  await sleep(1500);
+  const prints = fs.readdirSync(printDir);
+  check(prints.length === 1 && prints[0].endsWith('.png'), `print salvo na pasta, sem perguntar (${prints})`);
+  // A própria tela: Replay + minha tela, com a prévia fechada.
+  await win.click('#btn-replay');
+  await win.click('label:has(#replay-on)');
+  await win.click('label:has(#replay-own)');
+  await win.keyboard.press('Escape');
+  await win.evaluate(() => { const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tag-obs') && !x.hidden); t?.querySelector('.tile-tools .icon-btn[aria-label="Parar de assistir"]')?.click(); });
+  await sleep(1000);
+  check(await win.evaluate(() => ![...document.querySelectorAll('.tile')].some((x) => x.querySelector('.tag-obs') && !x.hidden)), 'prévia da Ana fechada');
+  await win.waitForFunction(() => document.getElementById('btn-replay').classList.contains('is-recording'), null, { timeout: 8000 }).catch(() => {});
+  check(await win.evaluate(() => document.getElementById('btn-replay').classList.contains('is-recording')), 'gravando a própria tela mesmo sem a prévia');
+  await sleep(6000);
+  // O atalho global apertado (a tecla de verdade não dá para apertar aqui): o mesmo aviso que ele manda à sala.
+  const send = (type) => app.evaluate(({ BrowserWindow }, t) => {
+    BrowserWindow.getAllWindows().find((w) => /^http/.test(w.webContents.getURL())).webContents.send('desktop:clip-key', { type: t });
+  }, type);
+  await send('own');
+  await sleep(2000);
+  console.log('aviso da Ana:', await win.textContent('#toast'));
+  let clips = fs.readdirSync(clipDir);
+  check(clips.length === 1 && clips[0].startsWith(`${ana} clipe `) && clips[0].endsWith('.mp4'), `atalho "minha tela": salvo na pasta, sem perguntar (${clips})`);
+  if (clips[0]) {
+    const own = fs.readFileSync(path.join(clipDir, clips[0]));
+    const ownFrags = fragments(own);
+    check(ownFrags.list[0]?.base === 0 && ownFrags.list[0]?.idr && ownFrags.list.length > 3, `o clipe da própria tela é um MP4 bom (${ownFrags.list.length} pedaços)`);
+    check(own.length > 0 && (await playable(bia, own)).ok, 'e toca');
+  }
+  await send('all');
+  await sleep(2000);
+  clips = fs.readdirSync(clipDir);
+  check(clips.length === 2, `atalho "salvar todos": mais um na pasta (${clips})`);
+  // Sem pasta: pergunta onde salvar.
+  panel = await appSettings(app, win, 'clips');
+  await panel.click('#clip-dir-clear'); await sleep(300);
+  check(await panel.textContent('#clip-dir') === 'Pergunta onde salvar a cada vez.', 'tirou a pasta');
+  await panel.keyboard.press('Escape'); await sleep(500);
+  await send('own');
+  await sleep(2000);
+  console.log('aviso da Ana:', await win.textContent('#toast'));
+  check(await app.evaluate(() => globalThis.__saveAsked) === 1 && fs.readdirSync(askDir).length === 1, `sem pasta: perguntou onde salvar (${fs.readdirSync(askDir)})`);
+
+  // ---------- parte 4: a própria tela no navegador ----------
+  const carlaCtx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1280, height: 800 } });
+  await carlaCtx.addInitScript(require('./fake-capture.js'));
+  const carla = await carlaCtx.newPage();
+  carla.on('pageerror', (e) => errors.push(`carla: ${e.message}`));
+  await carla.goto(`${BASE}/`);
+  await carla.fill('#nick', `Carla${Date.now() % 1000}`); await carla.click('#login-btn');
+  await carla.waitForSelector('#app:not([hidden])');
+  await carla.locator('#consent-no').click({ timeout: 1500 }).catch(() => {});
+  await carla.click('#btn-share');
+  await carla.waitForSelector('.tile-self', { timeout: 10000 });
+  await carla.click('#btn-replay');
+  await carla.click('label:has(#replay-on)');
+  await carla.click('label:has(#replay-own)');
+  await carla.keyboard.press('Escape');
+  await carla.waitForFunction(() => document.querySelector('.tile-self .tag-replay:not([hidden])'), null, { timeout: 5000 }).catch(() => {});
+  check(await carla.isVisible('.tile-self .tile-bar .tag-replay'), 'no navegador: a prévia da própria tela mostra o indicador');
+  await carla.hover('.tile-self');
+  await carla.click('.tile-self .tile-tools .icon-btn[aria-label="Parar de assistir"]');
+  await sleep(5000);
+  check(await carla.evaluate(() => document.getElementById('btn-replay').classList.contains('is-recording')), 'prévia fechada: continua gravando a própria tela');
+  await carla.click('#btn-replay');
+  const own = await Promise.all([carla.waitForEvent('download', { timeout: 5000 }), carla.click('#replay-save-all')]).then(([d]) => d.suggestedFilename(), () => null);
+  check(Boolean(own && own.endsWith('.mp4')), `"Salvar todos" salva a própria tela (${own})`);
 
   await other.close();
   await browser.close();

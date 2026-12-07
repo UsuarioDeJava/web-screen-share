@@ -147,11 +147,15 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
 - `soundboard-test.js`: mesa de sons. A Ana, de microfone desligado, toca a Buzina e a Bia
   ouve pela voz; som próprio (WAV) adicionado, tocado e removido; som longo demais e
   arquivo que não é som dão erro; fora da voz, sem o botão.
-- `clip-test.js` (com `with-wm.sh`): clipe dos últimos 30 s. O gravador num canvas com som:
-  o clipe de 3 s é MP4, começa do zero num quadro-chave e toca. Na sala, a Ana transmite
-  pelo app (captura de jogo de mentira) e a Bia, no navegador, salva o clipe pelo botão e
-  pela tecla R; cedo demais avisa; na transmissão da própria Ana, sem botão; Configurações ›
-  Aplicativo › Clipes desliga.
+- `clip-test.js` (com `with-wm.sh`): replay e clipes, em MP4. O gravador num canvas com som:
+  o clipe de 3 s começa do zero num quadro-chave e toca. Na sala, a Ana transmite pelo app
+  (captura de jogo de mentira) e a Bia, no navegador, vê tudo desligado; liga o Replay no topo
+  e o da transmissão, vê o indicador na barra de baixo e salva pelo botão, pela tecla R e pelo
+  "Salvar todos"; recarregou ou a transmissão caiu e voltou: volta a gravar sozinho. No app da
+  Ana: Configurações › Clipes (duração, qualidade, pastas dos clipes e dos prints), os atalhos
+  globais sem tecla por padrão (com tecla, registram na hora), print na pasta, a própria tela
+  gravando com a prévia fechada e salva pelos atalhos, e sem pasta perguntando onde salvar. A
+  Carla, no navegador, grava a própria tela com a prévia fechada.
 - `virtual-follow-test.js`: os cartões Ativa e Monitor virtual, os avisos de troca de tela do
   worker (WSS_FAKE_FOLLOW_RECTS), a instalação e o ligar/desligar do monitor de mentira
   (WSS_FAKE_VDISPLAY=1) e a prévia sem "Parar de assistir".
