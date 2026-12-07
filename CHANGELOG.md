@@ -5,6 +5,20 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.6.0 — 2026-12-07
+
+- **Configurações de cara nova:** as abas ficam numa lista à esquerda, com ícone e nome, e o nome da aba aberta aparece embaixo do título. Cada opção foi para onde é mais fácil de achar.
+- As Configurações abrem na hora; as cores da foto e a lista de microfones chegam logo depois.
+- **Voz e vídeo:** saída de áudio, filtros do microfone, volume da mesa de sons, a câmera e a qualidade dela, e a tecla de apertar para falar.
+- **Notificações:** aviso de mensagem no chat, piscar o ícone na barra de tarefas, volume dos sons da sala e cada som ligado ou não.
+- **Assistir:** escolha se as transmissões novas abrem sozinhas, se começam sem som e a qualidade padrão.
+- **Controle remoto:** mandar ou não Win, Alt+Tab e outros atalhos do sistema, quantas pessoas usam gamepad ao mesmo tempo na sua transmissão, e o modo e a sensibilidade padrão do mouse.
+- **Aparência:** tamanho da interface e, no chat, tamanho do texto, imagens só ao clicar e GIFs animando só com o mouse em cima.
+- **Transmitir:** as opções de captura do botão Transmissão também ficam nas Configurações.
+- **Clipes e prints:** prints em PNG ou JPG e o aviso do Windows ao salvar um clipe.
+- **Aplicativo:** abrir com o Windows, começar minimizado na bandeja e entrar na sala sozinho.
+- **Perfil › Atividade:** a lista dos programas reconhecidos como jogo, para corrigir ou esquecer.
+
 ## 4.5.0 — 2026-12-07
 
 - **Replay:** tudo começa desligado. O botão **Replay**, no topo das transmissões, liga a gravação e a da sua própria tela, mesmo com a prévia fechada.
