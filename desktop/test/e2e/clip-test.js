@@ -224,6 +224,15 @@ async function playable(page, bytes) {
   await win.click('#btn-share');
   await bia.waitForFunction(() => ![...document.querySelectorAll('.tile')].some((x) => x.querySelector('.tag-obs') && !x.hidden), null, { timeout: 10000 }).catch(() => {});
   check(!(await state()).recording, 'a transmissão acabou: para de gravar');
+  // E o MediaMTX não guarda um caminho vazio da transmissão que acabou.
+  let leftover = null;
+  for (let i = 0; i < 15; i += 1) {
+    const res = await fetch('http://127.0.0.1:9997/v3/paths/list', { headers: { Authorization: 'Basic ' + Buffer.from('web-screen-share:testpass').toString('base64') } });
+    leftover = ((await res.json()).items || []).filter((p) => p.name.startsWith('pub_') && !p.ready).map((p) => p.name);
+    if (!leftover.length) break;
+    await sleep(200);
+  }
+  check(leftover.length === 0, `sem caminho vazio no MediaMTX (${leftover})`);
   await shareGame();
   check(await playingTile(), 'a transmissão voltou');
   await bia.waitForFunction(() => document.querySelector('.tile .tag-replay:not([hidden])'), null, { timeout: 6000 }).catch(() => {});

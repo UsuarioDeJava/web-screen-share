@@ -153,7 +153,8 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   transmite pelo app (captura de jogo de mentira) e a Bia, no navegador, vê tudo desligado,
   liga o Replay no topo e o da transmissão, vê o indicador e salva pelo botão, pela tecla R e
   pelo "Salvar todos" um MP4 inteiro, com índice, na resolução da transmissão, que abre e pula
-  para o fim; recarregou ou a transmissão caiu e voltou: volta a gravar sozinho. No app da
+  para o fim; recarregou ou a transmissão caiu e voltou: volta a gravar sozinho, sem deixar
+  caminho vazio no MediaMTX. No app da
   Ana: sem pasta, não salva e abre as Configurações; escolher a pasta mostra o aviso de que a
   sala vê; Configurações › Clipes e prints sem qualidade nem memória (o replay é pelo
   servidor), os atalhos globais, print na pasta, a própria tela gravando com a prévia fechada e
