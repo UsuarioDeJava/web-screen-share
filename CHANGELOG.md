@@ -5,6 +5,10 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.10.1 — 2026-12-08
+
+- Ajustes na voz e nas Configurações.
+
 ## 4.10.0 — 2026-12-08
 
 - **Galeria em janela própria:** abre ao lado da sala, como o editor de cenas.
