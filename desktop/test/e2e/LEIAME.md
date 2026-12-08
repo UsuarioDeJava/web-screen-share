@@ -34,6 +34,7 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     DISPLAY=:99 sh with-wm.sh node window-audio-test.js
     node self-preview-test.js                       # só navegador
     node chat-test.js                               # só navegador
+    node bot-commands-test.js                       # sobe um servidor próprio (não precisa do obs-env.sh)
     node room-chat-test.js                          # só navegador
     DISPLAY=:99 sh with-wm.sh node mic-settings-test.js
     DISPLAY=:99 sh with-wm.sh node image-editor-test.js
@@ -140,6 +141,13 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   sala ou em outra) e alguém começa a transmitir; com o app em foco, nada; cada aviso
   desliga em Configurações › Notificações; clicar numa menção abre o chat
   daquela sala.
+- `bot-commands-test.js`: comandos de bot com /. Um servidor próprio (com a senha da
+  administração para criar o bot) e o kit de bots: sem bot, o / não abre lista; o bot registra
+  os comandos e a Ana vê a lista com a descrição e o bot, filtra, completa com Tab, Enter,
+  setas e clique, passa pelas opções (escolhas entre aspas, a pessoa da sala), recebe o erro
+  de valor inválido sem mandar; o bot recebe as opções separadas; a Bia vê o /nome destacado;
+  a resposta só para a Ana aparece marcada, sem ações, e a Bia não vê; Esc fecha; o bot saiu:
+  a lista some.
 - `chat-image-test.js`: imagens no chat. Escolher pelo botão, colar e arrastar; a imagem vai
   junto da próxima mensagem, com ou sem texto; a Bia vê a miniatura no tamanho certo e abre
   ela inteira, que cabe no chat sem rolagem para o lado, mesmo estreito, e sem fundo depois de
