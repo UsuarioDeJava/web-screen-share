@@ -859,7 +859,6 @@ function renderPrefs() {
   for (const node of [$('voice-filters'), $('pref-camera'), document.querySelector('label[for="pref-camera"]')]) node.hidden = !prefs;
   if (!api.web) $('save-notify-field').hidden = $('clip-game-folder-field').hidden = !prefs || !('clipGameFolder' in prefs);
   $('audio-output-field').hidden = !prefs || !Array.isArray(roomState.outputs);
-  $('board-field').hidden = !prefs || !roomState.soundboard;
   if (!prefs) return;
   if (Array.isArray(roomState.outputs)) {
     const list = roomState.outputs;
@@ -872,15 +871,11 @@ function renderPrefs() {
     if (kind === 'check') $(id).checked = prefs[key] === true;
     else $(id).value = String(prefs[key]);
   }
-  if (document.activeElement !== $('pref-board')) $('pref-board').value = String(Math.round(prefs.board * 100));
-  $('pref-board-value').textContent = percent(Number($('pref-board').value) / 100);
 }
 const prefsSet = (change, statusId) => roomSet({ type: 'prefs-set', prefs: change }, 'prefs', renderPrefs, statusId);
 for (const [id, key, kind, statusId] of PREF_FIELDS) {
   $(id).addEventListener('change', () => prefsSet({ [key]: kind === 'check' ? $(id).checked : kind === 'number' ? Number($(id).value) : $(id).value }, statusId));
 }
-$('pref-board').addEventListener('input', () => { $('pref-board-value').textContent = percent(Number($('pref-board').value) / 100); });
-$('pref-board').addEventListener('change', () => prefsSet({ board: Number($('pref-board').value) / 100 }, 'voice-prefs-status'));
 // Microfone da voz: quem lista e troca é a sala (vale ao entrar na voz; na voz, troca na hora).
 function renderMics(list, current) {
   if (!Array.isArray(list)) return;

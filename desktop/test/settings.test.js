@@ -189,8 +189,8 @@ test('moldura personalizada: o filtro do app aceita PNG, WebP e GIF até 10 MB',
 });
 
 test('opções da sala e sons: só chaves e valores conhecidos', () => {
-  assert.deepEqual(validateRoomAction({ type: 'prefs-set', prefs: { echo: false, camera: '1080p', gamepadLimit: 2, board: 0.5 } }),
-    { type: 'prefs-set', prefs: { echo: false, camera: '1080p', gamepadLimit: 2, board: 0.5 } });
+  assert.deepEqual(validateRoomAction({ type: 'prefs-set', prefs: { echo: false, camera: '1080p', gamepadLimit: 2 } }),
+    { type: 'prefs-set', prefs: { echo: false, camera: '1080p', gamepadLimit: 2 } });
   assert.throws(() => validateRoomAction({ type: 'prefs-set', prefs: { camera: '4k' } }));
   assert.throws(() => validateRoomAction({ type: 'prefs-set', prefs: { gamepadLimit: 5 } }));
   assert.throws(() => validateRoomAction({ type: 'prefs-set', prefs: { qualquer: true } }));

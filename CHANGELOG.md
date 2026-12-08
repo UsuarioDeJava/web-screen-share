@@ -53,7 +53,7 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 
 - **Configurações de cara nova:** as abas ficam numa lista à esquerda, com ícone e nome, e o nome da aba aberta aparece embaixo do título. Cada opção foi para onde é mais fácil de achar.
 - As Configurações abrem na hora; as cores da foto e a lista de microfones chegam logo depois.
-- **Voz e vídeo:** saída de áudio, filtros do microfone, volume da mesa de sons, a câmera e a qualidade dela, e a tecla de apertar para falar.
+- **Voz e vídeo:** saída de áudio, filtros do microfone, a câmera e a qualidade dela, e a tecla de apertar para falar.
 - **Notificações:** aviso de mensagem no chat, piscar o ícone na barra de tarefas, volume dos sons da sala e cada som ligado ou não.
 - **Assistir:** escolha se as transmissões novas abrem sozinhas, se começam sem som e a qualidade padrão.
 - **Controle remoto:** mandar ou não Win, Alt+Tab e outros atalhos do sistema, quantas pessoas usam gamepad ao mesmo tempo na sua transmissão, e o modo e a sensibilidade padrão do mouse.
@@ -78,7 +78,6 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 - **Atalhos do seu jeito:** troque qualquer tecla da sala e os atalhos globais do app em **Configurações › Atalhos**.
 - **Apertar para falar:** escolha uma tecla ou um botão lateral do mouse; o microfone só abre enquanto você segura, mesmo com o app em segundo plano.
 - **Imagens no chat:** cole, arraste ou escolha uma imagem; clique nela para ver grande. GIFs ficam animados.
-- **Mesa de sons:** na voz, seis sons prontos e até 12 seus, que todo mundo na voz ouve.
 - **Jogando agora:** o jogo que você está jogando aparece embaixo do seu nome na lista. Desliga em **Configurações › Aplicativo › Jogo na lista**.
 - **Notificações:** o Windows avisa quando alguém marca você no chat ou começa a transmitir, com o app minimizado ou atrás de outra janela.
 - A câmera do app volta sozinha depois de uma queda da conexão com a sala.

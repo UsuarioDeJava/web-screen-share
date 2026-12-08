@@ -250,7 +250,6 @@ async function applyRoomAction(command) {
 const ROOM_PREFS = {
   echo: (v) => typeof v === 'boolean', noise: (v) => typeof v === 'boolean', agc: (v) => typeof v === 'boolean',
   output: (v) => typeof v === 'string' && v.length <= 300,
-  board: (v) => Number.isFinite(v) && v >= 0 && v <= 1,
   camera: (v) => ['480p', '720p', '1080p'].includes(v),
   autoWatch: (v) => typeof v === 'boolean', startMuted: (v) => typeof v === 'boolean',
   watchQuality: (v) => typeof v === 'string' && /^[a-z0-9]{1,20}$/i.test(v),

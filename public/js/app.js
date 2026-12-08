@@ -5552,7 +5552,7 @@
   // ---------- Configurações: o resto das escolhas (wss-prefs, neste navegador ou app) ----------
   // Os padrões repetem o comportamento de antes de cada opção existir.
   const PREF_DEFAULTS = {
-    echo: true, noise: true, agc: true, output: '', board: 1, camera: '720p', // Voz e vídeo
+    echo: true, noise: true, agc: true, output: '', camera: '720p', // Voz e vídeo
     autoWatch: true, startMuted: true, watchQuality: DEFAULT_QUALITY, // Assistir
     systemKeys: true, gamepadLimit: 4, // Controle remoto
     chatText: 'normal', chatImages: 'show', chatGifs: 'always', // Aparência › Chat
@@ -5572,7 +5572,6 @@
     for (const [key, def] of Object.entries(PREF_DEFAULTS)) {
       const v = value[key];
       if (typeof def === 'boolean') out[key] = typeof v === 'boolean' ? v : def;
-      else if (key === 'board') out[key] = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : def;
       else if (key === 'gamepadLimit') out[key] = Number.isInteger(v) && v >= 1 && v <= 4 ? v : def;
       else if (key === 'output') out[key] = typeof v === 'string' && v.length <= 300 ? v : def;
       else out[key] = PREF_CHOICES[key]?.includes(v) ? v : def;
@@ -5597,11 +5596,10 @@
     applyChatPrefs();
     return { ...userPrefs };
   }
-  // A saída de áudio escolhida: em todo som da sala (voz, transmissões, mesa de sons, avisos).
+  // A saída de áudio escolhida: em todo som da sala (voz, transmissões, avisos).
   function applySink(node) { if (typeof node.setSinkId === 'function') node.setSinkId(userPrefs.output || '').catch(() => {}); }
   function applySinkAll() {
     for (const node of document.querySelectorAll('audio, video')) applySink(node);
-    if (mixer.ctx?.setSinkId) mixer.ctx.setSinkId(userPrefs.output || '').catch(() => {});
     sounds.setSink?.(userPrefs.output);
   }
   new MutationObserver((records) => {
@@ -6530,65 +6528,11 @@
   const voiceState = () => ({ muted: voice.muted, deafened: voice.deafened });
   const shouldOffer = (peerId) => Boolean(me) && me.id < peerId;
   const micTrack = () => (voice.stream ? voice.stream.getAudioTracks()[0] || null : null);
-  // A voz que sai: o microfone direto; depois do primeiro som da mesa, a mistura dos dois
-  // (um AudioContext com o microfone e os sons), até sair da voz.
-  const mixer = { ctx: null, dest: null, mic: null, monitor: null, current: null, lastAt: 0 };
-  const outTrack = () => (mixer.dest ? mixer.dest.stream.getAudioTracks()[0] : micTrack());
-  const outStream = () => (mixer.dest ? mixer.dest.stream : voice.stream);
-  function mixerMic() {
-    if (!mixer.ctx) return;
-    try { mixer.mic?.disconnect(); } catch {}
-    mixer.mic = null;
-    if (voice.stream && voice.stream.getAudioTracks().length) {
-      mixer.mic = mixer.ctx.createMediaStreamSource(voice.stream);
-      mixer.mic.connect(mixer.dest);
-    }
-  }
   function sendTrackToPeers(track) {
     for (const peer of voicePeers.values()) {
       const sender = peer.pc.getSenders().find((x) => !x.track || x.track.kind === 'audio');
       if (sender) sender.replaceTrack(track).catch(() => {});
     }
-  }
-  function startMixer() {
-    if (mixer.ctx) return;
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    mixer.ctx = new AudioCtx();
-    mixer.dest = mixer.ctx.createMediaStreamDestination();
-    mixer.monitor = mixer.ctx.createGain();
-    mixer.monitor.gain.value = 0.6;
-    mixer.monitor.connect(mixer.ctx.destination);
-    if (userPrefs.output && mixer.ctx.setSinkId) mixer.ctx.setSinkId(userPrefs.output).catch(() => {});
-    mixerMic();
-    sendTrackToPeers(outTrack());
-  }
-  function stopMixer() {
-    if (!mixer.ctx) return;
-    try { mixer.current?.stop(); } catch {}
-    mixer.ctx.close().catch(() => {});
-    Object.assign(mixer, { ctx: null, dest: null, mic: null, monitor: null, current: null });
-  }
-  // Um som da mesa: vai para a voz (e você ouve, a não ser com a voz silenciada). Um por vez,
-  // até 10 s, e um novo a cada 1,5 s no máximo. Devolve uma promessa de quando acabar.
-  function playSound(buffer) {
-    if (!voice.joined || voice.phone) return null;
-    const now = performance.now();
-    if (now - mixer.lastAt < 1500) return null;
-    mixer.lastAt = now;
-    startMixer();
-    mixer.ctx.resume().catch(() => {});
-    try { mixer.current?.stop(); } catch {}
-    const src = mixer.ctx.createBufferSource();
-    src.buffer = buffer;
-    const level = mixer.ctx.createGain();
-    level.gain.value = userPrefs.board;
-    src.connect(level);
-    level.connect(mixer.dest);
-    if (!voice.deafened) level.connect(mixer.monitor);
-    src.start();
-    src.stop(mixer.ctx.currentTime + 10);
-    mixer.current = src;
-    return new Promise((resolve) => { src.onended = () => { if (mixer.current === src) mixer.current = null; resolve(); }; });
   }
   // ---------- Galeria (gallery.js) ----------
   // O botão aparece no app (a sua galeria) e no navegador quando alguém na sala tem galeria.
@@ -6671,8 +6615,6 @@
     });
     return b;
   }
-  const soundboard = window.WssSoundboard?.create({ button: $('btn-soundboard'), play: (buffer) => playSound(buffer),
-    canPlay: () => voice.joined && !voice.phone }) || null;
   // micEnabled: o que a pessoa escolheu (o botão do microfone); micOn: o que vai na voz agora
   // (com apertar para falar, só com a tecla apertada).
   const micEnabled = () => !voice.muted && !voice.deafened;
@@ -6800,8 +6742,6 @@
     }
     for (const id of [...voicePeers.keys()]) closeVoicePeer(id);
     stopMeter();
-    stopMixer();
-    soundboard?.close();
     if (voice.stream) voice.stream.getTracks().forEach((t) => t.stop());
     if (voice.ownStream) voice.ownStream.getTracks().forEach((t) => t.stop()); // o microfone do PC, guardado com a voz no celular
     voice.stream = null;
@@ -6924,8 +6864,8 @@
     const iceServers = await getIceServers();
     if (!voice.joined || !me || !users.has(id) || voicePeers.has(id)) return;
     const peer = createVoicePeer(id, ++sidCounter, iceServers);
-    const track = outTrack();
-    if (track) peer.pc.addTransceiver(track, { direction: 'sendrecv', streams: [outStream()] });
+    const track = micTrack();
+    if (track) peer.pc.addTransceiver(track, { direction: 'sendrecv', streams: [voice.stream] });
     else peer.pc.addTransceiver('audio', { direction: 'sendrecv' });
     const offer = await peer.pc.createOffer();
     if (voicePeers.get(id) !== peer) return;
@@ -6943,8 +6883,8 @@
       const peer = createVoicePeer(from, data.sid, iceServers);
       await peer.pc.setRemoteDescription(data.sdp);
       if (voicePeers.get(from) !== peer || !voice.joined) return;
-      const track = outTrack();
-      if (track) peer.pc.addTrack(track, outStream());
+      const track = micTrack();
+      if (track) peer.pc.addTrack(track, voice.stream);
       await flushPending(peer);
       if (voicePeers.get(from) !== peer || !voice.joined) return;
       const answer = await peer.pc.createAnswer();
@@ -7170,7 +7110,6 @@
 
   function renderVoice() {
     syncVoiceKeys();
-    $('btn-soundboard').hidden = voice.phone || !window.WssSoundboard;
     const members = me ? voiceMembers() : [];
     btnVoice.hidden = voice.joined;
     voiceControls.hidden = !voice.joined;
@@ -9764,7 +9703,7 @@
         mic: micDevice, mics, extrasPending: photoColors === null || mics === null,
         outputs: outputSupported ? outputCache || [] : null,
         prefs: { ...userPrefs }, qualities: Object.entries(PRESETS).map(([id, preset]) => ({ id, label: preset.label })),
-        soundPrefs: sounds.prefs ? sounds.prefs() : null, soundboard: Boolean(window.WssSoundboard), camerasAvailable: cameraAvailable,
+        soundPrefs: sounds.prefs ? sounds.prefs() : null, camerasAvailable: cameraAvailable,
         gamepad: desktopCaps?.gamepad, gamepadOnly:Boolean(myControlStream() && myControlStream()===myObsStreamId() && !obsOverlay), controlNote: problem, controlPeople: [...users.values()].filter((u) => u.kind !== 'obs' && u.id !== me.id)
           .map((u) => ({ name: u.name, active: controlGrants.has(u.id), devices: controlGrants.get(u.id)?.devices || { keyboard: false, mouse: false, gamepad: false }, disabled: Boolean(problem) })),
         // Com contas: o nick e se ela abre a administração.
@@ -10029,8 +9968,7 @@
     const old = voice.stream;
     voice.stream = stream;
     if (voice.noMic) { voice.noMic = false; voice.muted = false; }
-    if (mixer.ctx) mixerMic();
-    else sendTrackToPeers(micTrack());
+    sendTrackToPeers(micTrack());
     applyMic(); startMeter(); sendVoiceState();
     if (old) old.getTracks().forEach((t) => t.stop());
     renderUsers();
@@ -10259,8 +10197,7 @@
         if (!track) voice.ownStream = null;
         voice.stream = next && next.getAudioTracks().length ? next : null;
         if (track && voice.noMic) { voice.noMic = false; voice.muted = false; }
-        if (mixer.ctx) mixerMic();
-        else sendTrackToPeers(micTrack());
+        sendTrackToPeers(micTrack());
         applyMic(); startMeter(); sendVoiceState();
       },
     },
