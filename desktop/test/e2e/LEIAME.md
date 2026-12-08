@@ -155,9 +155,6 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
 - `presence-test.js`: "Jogando X" na lista. O app avisa o jogo na frente (de mentira: a
   detecção é do Windows) e a Bia vê embaixo do nick; saiu do jogo, some; Configurações ›
   Perfil › Atividade desliga e liga de novo.
-- `soundboard-test.js`: mesa de sons. A Ana, de microfone desligado, toca a Buzina e a Bia
-  ouve pela voz; som próprio (WAV) adicionado, tocado e removido; som longo demais e
-  arquivo que não é som dão erro; fora da voz, sem o botão.
 - `clip-test.js` (com `with-wm.sh`): replay e clipes, em MP4. O gravador local num canvas
   (clip-buffer.js, hoje desligado na sala): o clipe de 3 s começa do zero num quadro-chave e
   toca. Na sala, o replay é pelo servidor (o MediaMTX grava o original, `mtx-test.yml`): a Ana

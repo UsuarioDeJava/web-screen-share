@@ -137,7 +137,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await frame.locator('label:has(#pref-noise)').click(); await sleep(1500);
   mic = await bia.evaluate(() => ({ n: window.__mic.length, last: window.__mic.at(-1) }));
   check(mic.n >= 2 && mic.last.noiseSuppression === false && mic.last.echoCancellation === true, `desligar a supressão de ruído pega o microfone de novo sem ela (${JSON.stringify(mic)})`);
-  check(await frame.isVisible('#board-field') && await frame.inputValue('#pref-board') === '100', 'volume da mesa de sons em 100%');
 
   // ---------- controle e prints: só a escolha ----------
   await frame.click('#tab-control'); await sleep(300);
