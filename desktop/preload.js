@@ -173,6 +173,7 @@ if (receiverPage) {
     galleryLearn: (value) => ipcRenderer.send('desktop:gallery-learn', value),
     galleryReveal: (id) => ipcRenderer.invoke('desktop:gallery-reveal', String(id || '')),
     galleryRemove: (id) => ipcRenderer.invoke('desktop:gallery-remove', String(id || '')),
+    galleryTrim: (value) => ipcRenderer.invoke('desktop:gallery-trim', value),
     onGalleryChanged: (callback) => ipcRenderer.on('desktop:gallery-changed', () => callback()),
     onClipKey: (callback) => ipcRenderer.on('desktop:clip-key', (_event, value) => callback(value)),
     onNotificationClick: (callback) => ipcRenderer.on('desktop:notification-click', (_event, value) => callback(value)),

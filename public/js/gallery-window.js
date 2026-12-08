@@ -17,7 +17,7 @@
   const view = window.WssGallery.createView({ host, windowed: true, onClose: () => window.close() });
   window.wssGallery = view;
   const first = host.pending() || {};
-  view.open(first.ownerId ?? null, first.itemId ?? null, first.at || 0);
+  view.open(first.ownerId ?? null, first.itemId ?? null, first.at || 0, first.to || null);
 
   // O tamanho e o lugar da janela ficam para a próxima vez.
   let saveTimer = 0;

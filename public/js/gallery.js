@@ -17,6 +17,7 @@
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
     folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+    scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/>',
     trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     share: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6M9 10h6"/>',
   };
@@ -121,7 +122,8 @@
 
     // ---------- de onde vêm os arquivos ----------
     const isSelf = () => state.owner === SELF;
-    const mediaUrl = (item, download = false) => (isSelf() ? `wss-gallery://media/${item.id}` : `/gallery/${state.token}/${item.id}/media${download ? '?download=1' : ''}`);
+    // O tamanho no endereço: cortado, o arquivo muda e o player não usa o que já tinha guardado.
+    const mediaUrl = (item, download = false) => (isSelf() ? `wss-gallery://media/${item.id}?v=${item.size || 0}` : `/gallery/${state.token}/${item.id}/media${download ? '?download=1' : ''}`);
     const thumbUrl = (item) => (isSelf() ? `wss-gallery://thumb/${item.id}?v=${item.thumbV || 0}` : `/gallery/${state.token}/${item.id}/thumb`);
     const ownerName = () => (isSelf() ? me()?.name : users().get(state.owner)?.name) || '';
 
@@ -272,7 +274,8 @@
 
     // ---------- ver um item ----------
     // at: o momento do clipe para começar (o cartão do chat com o tempo).
-    function view(id, { at = 0 } = {}) {
+    // at: o momento do clipe para começar; to: o fim do trecho (o cartão do chat com A e B).
+    function view(id, { at = 0, to = null } = {}) {
       closeShareMenu();
       if (player) { player.destroy(); player = null; }
       const list = filtered();
@@ -292,6 +295,8 @@
         player = window.WssClipPlayer.create({
           src: mediaUrl(item),
           start: at,
+          range: to > at ? { a: at, b: to } : null,
+          onRange: () => paintRangeActions(),
           onError: () => { q('.gallery-viewer-status').textContent = isSelf() ? 'Não foi possível abrir este clipe.' : `Não foi possível tocar este clipe. Talvez ${ownerName()} tenha saído da sala.`; },
           // O quadro na tela vira um print na sua pasta (no navegador, baixa).
           onSaveFrame: (frame) => saveFrame(frame, item),
@@ -316,13 +321,14 @@
       if (share) {
         // Clipe: do começo ou deste momento (quem abrir o cartão começa a assistir dali, e a
         // miniatura é o quadro de agora). Print: direto.
-        const send = async (at) => {
+        const send = async (at, to = null) => {
           sh.disabled = true;
           closeShareMenu();
           try {
-            const frame = at ? await player?.thumb() : null;
-            await share(item, { name: ownerName(), thumbUrl: item.thumb ? thumbUrl(item) : null, ...(at ? { at, thumbBlob: frame } : {}) });
-            q('.gallery-viewer-status').textContent = at ? `Compartilhado no chat a partir de ${duration(at)}.` : 'Compartilhado no chat.';
+            if (to && player) { player.video.currentTime = at; await new Promise((r) => player.video.addEventListener('seeked', r, { once: true })); }
+            const frame = at || to ? await player?.thumb() : null;
+            await share(item, { name: ownerName(), thumbUrl: item.thumb ? thumbUrl(item) : null, ...(at || to ? { at, thumbBlob: frame } : {}), ...(to ? { to } : {}) });
+            q('.gallery-viewer-status').textContent = to ? `Compartilhado no chat: ${duration(at)} – ${duration(to)}.` : at ? `Compartilhado no chat a partir de ${duration(at)}.` : 'Compartilhado no chat.';
           } catch (err) {
             q('.gallery-viewer-status').textContent = err?.message || 'Não foi possível compartilhar.';
           }
@@ -338,10 +344,12 @@
             const b = el('button', 'gallery-share-item', label);
             b.type = 'button';
             b.setAttribute('role', 'menuitem');
-            b.addEventListener('click', () => send(value));
+            b.addEventListener('click', () => (Array.isArray(value) ? send(...value) : send(value)));
             return b;
           };
-          shareMenu.append(option('Do começo', 0), ...(at >= 1 ? [option(`A partir de ${duration(at)}`, at)] : []));
+          const r = player.range();
+          shareMenu.append(option('Do começo', 0), ...(at >= 1 ? [option(`A partir de ${duration(at)}`, at)] : []),
+            ...(r ? [option(`Trecho ${duration(r.a)} – ${duration(r.b)}`, [Math.round(r.a * 10) / 10, Math.round(r.b * 10) / 10])] : []));
           sh.after(shareMenu);
           sh.setAttribute('aria-expanded', 'true');
           shareMenu.querySelector('button').focus();
@@ -375,8 +383,105 @@
         a.append(iconEl('download'), el('span', 'btn-label', 'Baixar'));
         actions.append(a);
       }
+      // Com o trecho marcado: cortar o seu; salvar (app) ou baixar (navegador) o de outra pessoa.
+      if (item.kind === 'clip') {
+        rangeAction = isSelf()
+          ? action('scissors', 'Cortar', () => cutOwn(item))
+          : action('download', host.saveClip ? 'Salvar trecho' : 'Baixar trecho', () => saveRange(item));
+        rangeAction.classList.add('gallery-range-action');
+        rangeAction.hidden = true;
+        actions.append(rangeAction);
+        paintRangeActions();
+      }
       q('.gallery-prev').disabled = !neighbor(-1);
       q('.gallery-next').disabled = !neighbor(1);
+    }
+    let rangeAction = null;
+    let cutting = false;
+    function paintRangeActions() {
+      if (!rangeAction) return;
+      const r = player?.range();
+      rangeAction.hidden = !r || cutting;
+      if (!r && rangeAction.classList.contains('is-confirm')) resetConfirm(rangeAction, 'Cortar');
+    }
+    function resetConfirm(b, label) { b.classList.remove('is-confirm'); b.querySelector('.btn-label').textContent = label; }
+    const status = (text) => { q('.gallery-viewer-status').textContent = text; };
+    // O seu clipe: troca o arquivo pelo trecho (confirma antes: não dá para voltar).
+    async function cutOwn(item) {
+      const r = player?.range();
+      if (!r || !desktop?.trim) return;
+      const b = rangeAction;
+      if (!b.classList.contains('is-confirm')) {
+        b.classList.add('is-confirm');
+        b.querySelector('.btn-label').textContent = `Cortar para ${duration(r.b - r.a)}`;
+        setTimeout(() => { if (b.isConnected) resetConfirm(b, 'Cortar'); }, 5000);
+        return;
+      }
+      cutting = true;
+      b.hidden = true;
+      status('Cortando…');
+      // O player solta o arquivo antes de trocar.
+      if (player) { player.destroy(); player = null; }
+      media.replaceChildren();
+      const res = await desktop.trim(item.id, r.a, r.b).catch(() => ({ error: 'Não foi possível cortar esse clipe.' }));
+      cutting = false;
+      if (res?.error) { status(res.error); view(item.id, { at: r.a }); return; }
+      item.seconds = res.seconds;
+      item.size = res.size;
+      item.thumb = false;
+      stale = false;
+      await load();
+      if (state.items.some((i) => i.id === item.id)) view(item.id);
+      status(`Cortado: ${duration(res.seconds)}, ${bytes(res.size)}.`);
+    }
+    // O clipe de outra pessoa: só o trecho, vindo do PC dela por pedaços.
+    async function saveRange(item) {
+      const r = player?.range();
+      if (!r || !window.WssMp4Trim) return;
+      const b = rangeAction;
+      b.disabled = true;
+      status('Salvando o trecho…');
+      try {
+        const url = mediaUrl(item);
+        const read = async (offset, length) => {
+          const out = new Uint8Array(length);
+          let got = 0;
+          while (got < length) {
+            const res = await fetch(url, { headers: { Range: `bytes=${offset + got}-${offset + length - 1}` } });
+            if (!res.ok) throw new Error('read');
+            const part = new Uint8Array(await res.arrayBuffer());
+            if (res.status === 200) { out.set(part.subarray(offset + got, offset + length), got); got = length; break; }
+            if (!part.length) break;
+            out.set(part.subarray(0, length - got), got);
+            got += Math.min(part.length, length - got);
+          }
+          return out.subarray(0, got);
+        };
+        const parts = [];
+        const res = await window.WssMp4Trim.trim({ read, size: item.size, from: r.a, to: r.b, write: async (chunk) => { parts.push(chunk); } });
+        const blob = new Blob(parts, { type: 'video/mp4' });
+        const now = new Date();
+        const p2 = (n) => String(n).padStart(2, '0');
+        const who = ((item.people || [])[0] || ownerName() || 'Clipe').replace(/[\\/:*?"<>|]+/g, '_');
+        const name = `${who} clipe ${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}.${p2(now.getMinutes())}.${p2(now.getSeconds())}.mp4`;
+        if (host.saveClip) {
+          const thumb = await player?.thumb();
+          const saved = await host.saveClip({ name, blob, game: item.game || '', people: item.people || [], seconds: res.duration, thumb });
+          status(saved?.message || 'Trecho salvo nos seus clipes.');
+        } else {
+          const link = el('a');
+          link.href = URL.createObjectURL(blob);
+          link.download = name;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+          status(`Trecho baixado: ${duration(res.duration)}, ${bytes(blob.size)}.`);
+        }
+      } catch (err) {
+        status(err?.message === 'read' ? `Não foi possível ler o clipe. Talvez ${ownerName()} tenha saído da sala.` : err?.message || 'Não foi possível salvar o trecho.');
+      }
+      b.disabled = false;
     }
     // Salvar o quadro do clipe: no app, um print na sua pasta (com o jogo e quem aparece); no
     // navegador, baixa o PNG.
@@ -410,6 +515,7 @@
     }
     function closeViewer() {
       closeShareMenu();
+      rangeAction = null;
       if (player) { player.destroy(); player = null; }
       media.replaceChildren();
       state.viewing = null;
@@ -449,7 +555,7 @@
     ownerSel.addEventListener('change', () => { closeViewer(); state.owner = ownerSel.value; load(); });
 
     // ---------- abrir e fechar ----------
-    async function open(ownerId = null, itemId = null, at = 0) {
+    async function open(ownerId = null, itemId = null, at = 0, to = null) {
       const list = renderOwners();
       state.owner = ownerId && list.some((o) => o.id === ownerId) ? ownerId : state.owner && list.some((o) => o.id === state.owner) ? state.owner : list[0]?.id || null;
       if (ownerId === (me()?.id) && desktop) state.owner = SELF;
@@ -459,7 +565,7 @@
       body.focus({ preventScroll: true });
       await load();
       if (itemId) {
-        if (state.items.some((i) => i.id === itemId)) view(itemId, { at });
+        if (state.items.some((i) => i.id === itemId)) view(itemId, { at, to });
         else render('Esse item não está mais na galeria.');
       }
     }
@@ -483,13 +589,14 @@
   }
 
   // ---------- na sala: o que serve a Galeria e o que responde aos outros ----------
-  function create({ socket, me, users, button, showToast, openSettings, share, saveFrame }) {
+  function create({ socket, me, users, button, showToast, openSettings, share, saveFrame, saveClip }) {
     const bridge = window.wssDesktop && typeof window.wssDesktop.galleryList === 'function' ? window.wssDesktop : null;
     // A ponte do app vista pela janela da Galeria (as chamadas saem daqui, da sala).
     const desktop = bridge ? Object.freeze({
       list: () => bridge.galleryList(),
       reveal: (id) => bridge.galleryReveal(String(id)),
       remove: (id) => bridge.galleryRemove(String(id)),
+      trim: (id, from, to) => bridge.galleryTrim({ id: String(id), from: Number(from), to: Number(to) }),
       learn: (info) => bridge.galleryLearn({ id: String(info.id), seconds: Number(info.seconds), width: Number(info.width) || 0, height: Number(info.height) || 0 }),
     }) : null;
     // ---------- miniaturas que faltam (no seu app) ----------
@@ -578,7 +685,7 @@
     let inline = null;
     const setExpanded = (on) => { if (button) button.setAttribute('aria-expanded', String(on)); };
     const host = Object.freeze({
-      socket, me, users, desktop, showToast, openSettings, share, saveFrame, makeThumbs,
+      socket, me, users, desktop, showToast, openSettings, share, saveFrame, saveClip, makeThumbs,
       pending: () => { const p = pending; pending = null; return p; },
       closed: () => setExpanded(false),
     });
@@ -599,19 +706,19 @@
       return `popup,width=${w},height=${h},left=${left},top=${top}`;
     }
     // at: o momento do clipe (o cartão do chat com o tempo).
-    function open(ownerId = null, itemId = null, at = 0) {
+    function open(ownerId = null, itemId = null, at = 0, to = null) {
       const w = windowOpen();
       if (w) {
         // Aberta: troca para o que foi pedido (ainda carregando: abre nisso ao carregar).
-        if (w.wssGallery) { if (ownerId || itemId) w.wssGallery.open(ownerId, itemId, at); } else pending = { ownerId, itemId, at };
+        if (w.wssGallery) { if (ownerId || itemId) w.wssGallery.open(ownerId, itemId, at, to); } else pending = { ownerId, itemId, at, to };
         w.focus();
         return;
       }
       setExpanded(true);
-      if (inline?.isOpen || matchMedia('(hover: none) and (pointer: coarse)').matches) { inlineView().open(ownerId, itemId, at); return; }
-      pending = { ownerId, itemId, at };
+      if (inline?.isOpen || matchMedia('(hover: none) and (pointer: coarse)').matches) { inlineView().open(ownerId, itemId, at, to); return; }
+      pending = { ownerId, itemId, at, to };
       win = window.open('/gallery.html', 'wss-gallery', windowFeatures());
-      if (!win) { pending = null; inlineView().open(ownerId, itemId, at); }
+      if (!win) { pending = null; inlineView().open(ownerId, itemId, at, to); }
     }
     function close() {
       inline?.close();

@@ -1066,7 +1066,10 @@ function cleanShare(raw) {
   if (Number.isFinite(raw.seconds) && raw.seconds > 0 && raw.seconds < 86400) out.seconds = Math.round(raw.seconds * 10) / 10;
   if (Number.isFinite(raw.savedAt) && raw.savedAt > 0) out.savedAt = Math.round(raw.savedAt);
   // O momento do clipe (em segundos): quem abre o cartão começa a assistir dali.
-  if (raw.kind === 'clip' && Number.isFinite(raw.at) && raw.at > 0 && raw.at < 86400) out.at = Math.round(raw.at * 10) / 10;
+  if (raw.kind === 'clip' && Number.isFinite(raw.at) && raw.at >= 0 && raw.at < 86400) out.at = Math.round(raw.at * 10) / 10;
+  // E o fim do trecho (A e B): quem abre sabe até onde assistir.
+  if (out.at !== undefined && Number.isFinite(raw.to) && raw.to > out.at && raw.to <= 86400) out.to = Math.round(raw.to * 10) / 10;
+  if (out.at === 0 && out.to === undefined) delete out.at;
   if (Array.isArray(raw.people)) out.people = raw.people.map((p) => str(p, 80)).filter(Boolean).slice(0, 8);
   const thumb = raw.thumb !== undefined ? chatImages.clean(raw.thumb) : null;
   if (thumb) out.thumb = thumb;

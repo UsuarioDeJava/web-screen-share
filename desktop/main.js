@@ -2570,6 +2570,44 @@ ipcMain.handle('desktop:gallery-remove', async (event, id) => {
   return true;
 });
 
+// Cortar um clipe seu de A até B (shared/mp4-trim.js, sem codificar de novo): escreve ao lado
+// e troca o arquivo só no fim. { id, from, to } -> { ok, seconds, size } ou { error }.
+ipcMain.handle('desktop:gallery-trim', async (event, value) => {
+  if (!galleryOk(event)) return { error: 'Não foi possível cortar.' };
+  const item = await gallery().file(String(value?.id || ''));
+  if (!item || item.kind !== 'clip') return { error: 'Esse clipe não está mais na pasta.' };
+  const from = Number(value?.from), to = Number(value?.to);
+  if (!(Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= 0.5)) return { error: 'Escolha um trecho de pelo menos meio segundo.' };
+  const tmp = `${item.path}.corte.tmp`;
+  let input = null; let output = null;
+  try {
+    input = await fs.promises.open(item.path, 'r');
+    output = await fs.promises.open(tmp, 'w');
+    const read = async (offset, length) => { const b = Buffer.alloc(length); const { bytesRead } = await input.read(b, 0, length, offset); return b.subarray(0, bytesRead); };
+    const res = await require('./shared/mp4-trim').trim({ read, size: item.size, from, to, write: (chunk) => output.write(chunk) });
+    await output.close(); output = null;
+    await input.close(); input = null;
+    // No Windows, o player ainda pode estar soltando o arquivo: tenta de novo por um tempo.
+    for (let i = 0; ; i += 1) {
+      try { await fs.promises.rename(tmp, item.path); break; } catch (err) {
+        if (i >= 20 || !['EPERM', 'EBUSY', 'EACCES'].includes(err.code)) throw err;
+        await new Promise((r) => setTimeout(r, 150));
+      }
+    }
+    gallery().trimmed(String(value.id), res.duration);
+    log('system', `Galeria: clipe cortado (${res.duration.toFixed(1)} s, ${Math.round(res.bytes / 1024 / 1024)} MB).`);
+    toPage('desktop:gallery-changed', {});
+    return { ok: true, seconds: res.duration, size: res.bytes };
+  } catch (err) {
+    log('system', `Galeria: não foi possível cortar (${err.message}).`, 'warn');
+    return { error: /cortado|Trecho|quadro/.test(err.message) ? err.message : 'Não foi possível cortar esse clipe.' };
+  } finally {
+    await output?.close().catch(() => {});
+    await input?.close().catch(() => {});
+    fs.promises.unlink(tmp).catch(() => {});
+  }
+});
+
 // Configurações › Clipes e prints: escolher a pasta. Antes, o aviso: o que estiver nela fica
 // visível para a sala, na Galeria.
 async function captureDirAction(value) {

@@ -12,6 +12,10 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 - **Salvar quadro:** o quadro na tela vira um print na sua pasta.
 - **Compartilhar a partir de um momento:** quem abre o cartão no chat começa a assistir daquele ponto.
 - Shift+N e Shift+P passam para o próximo item da Galeria e voltam.
+- **Trecho com A e B:** marque o começo e o fim de um clipe com as teclas A e B ou pelos botões. Tocando, para no fim; com Repetir, volta para o começo.
+- **Cortar:** troca o seu clipe só pelo trecho marcado, sem perder qualidade, e libera espaço na pasta.
+- Do clipe de outra pessoa, **Salvar trecho** guarda só o pedaço nos seus clipes. No navegador, **Baixar trecho**.
+- **Compartilhar o trecho:** o cartão no chat mostra o começo e o fim, e quem abre assiste só aquele pedaço.
 - Os cartões da Galeria continuam no chat depois que o servidor reinicia.
 
 ## 4.9.0 — 2026-12-08

@@ -3,8 +3,11 @@
 // Atalhos como os do YouTube, com o player em foco:
 //   Espaço/K tocar e pausar · ←/→ 5 s · J/L 10 s · , e . um quadro · < e > velocidade
 //   Home/End começo e fim · 0 a 9 pula para 0% a 90% · M som · ↑/↓ volume · F tela cheia
-//   WssClipPlayer.create({ src, start, autoplay, onError, onSaveFrame({ blob, width, height, time }) })
-//     -> { el, video, focus(), handleKey(event), thumb(), destroy() }
+//   A e B marcam o começo e o fim de um trecho (Delete tira): tocando, para no B (com Repetir,
+//   volta para o A)
+//   WssClipPlayer.create({ src, start, range: { a, b }, autoplay, onError, onRange(range),
+//     onSaveFrame({ blob, width, height, time }) })
+//     -> { el, video, focus(), handleKey(event), thumb(), range(), setRange(a, b), destroy() }
 //   start: o segundo em que começa (o cartão do chat com o momento). thumb(): o quadro na tela
 //   em JPEG, até 480 px (a miniatura do cartão).
 (() => {
@@ -20,6 +23,9 @@
     volumeLow: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
     mute: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>',
     loop: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+    markA: '<path d="M9 4H6v16h3"/><path d="M14 12h6M17 9l3 3-3 3"/>',
+    markB: '<path d="M15 4h3v16h-3"/><path d="M10 12H4M7 9l-3 3 3 3"/>',
+    close: '<path d="M18 6 6 18M6 6l12 12"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
     full: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
     exitFull: '<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>',
@@ -51,7 +57,7 @@
   }
   function savePrefs(p) { try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch { /* sem armazenamento */ } }
 
-  function create({ src, start = 0, autoplay = true, onError, onSaveFrame } = {}) {
+  function create({ src, start = 0, range: initialRange = null, autoplay = true, onError, onRange, onSaveFrame } = {}) {
     const prefs = loadPrefs();
     const root = el('div', 'vp is-paused');
     root.tabIndex = 0;
@@ -86,7 +92,13 @@
     const played = el('div', 'vp-played');
     const hoverFill = el('div', 'vp-hover');
     const knob = el('div', 'vp-knob');
-    track.append(buffered, hoverFill, played, knob);
+    // O trecho marcado (A e B): a faixa na barra, com uma alça em cada ponta.
+    const rangeBar = el('div', 'vp-range');
+    rangeBar.hidden = true;
+    const handleA = el('div', 'vp-range-handle is-a');
+    const handleB = el('div', 'vp-range-handle is-b');
+    rangeBar.append(handleA, handleB);
+    track.append(buffered, hoverFill, played, rangeBar, knob);
     const preview = el('div', 'vp-preview');
     preview.hidden = true;
     const previewCanvas = el('canvas', 'vp-preview-frame');
@@ -140,15 +152,31 @@
     speedBtn.addEventListener('click', (e) => { e.stopPropagation(); speedMenu.hidden ? openSpeed() : closeSpeed(); });
     const speedBox = el('div', 'vp-speed-box');
     speedBox.append(speedBtn, speedMenu);
-    const loopBtn = button('loop', 'Repetir', null, () => setLoop(!video.loop));
+    const loopBtn = button('loop', 'Repetir', null, () => setLoop(!loopOn));
+    const markABtn = button('markA', 'Marcar o começo do trecho', 'A', () => markA(), 'vp-mark');
+    const markBBtn = button('markB', 'Marcar o fim do trecho', 'B', () => markB(), 'vp-mark');
+    const rangeChip = el('div', 'vp-range-chip');
+    rangeChip.hidden = true;
+    const rangeLabel = el('button', 'vp-range-label');
+    rangeLabel.type = 'button';
+    rangeLabel.setAttribute('aria-label', 'Ir para o começo do trecho');
+    rangeLabel.addEventListener('click', (e) => { e.stopPropagation(); if (rangeA != null) seekTo(rangeA); root.focus({ preventScroll: true }); });
+    const rangeClear = el('button', 'vp-range-clear');
+    rangeClear.type = 'button';
+    rangeClear.innerHTML = svg('close');
+    rangeClear.setAttribute('aria-label', 'Tirar o trecho');
+    rangeClear.dataset.tip = 'Tirar o trecho';
+    rangeClear.dataset.tipSub = 'Delete';
+    rangeClear.addEventListener('click', (e) => { e.stopPropagation(); setRange(null, null); root.focus({ preventScroll: true }); });
+    rangeChip.append(rangeLabel, rangeClear);
     const saveBtn = onSaveFrame ? button('camera', 'Salvar quadro', null, () => saveFrame()) : null;
     const fullBtn = button('full', 'Tela cheia', 'F', () => toggleFull());
 
     const row = el('div', 'vp-row');
     const left = el('div', 'vp-left');
-    left.append(playBtn, frameBackBtn, frameNextBtn, volumeBox, time);
+    left.append(playBtn, frameBackBtn, frameNextBtn, volumeBox, time, rangeChip);
     const right = el('div', 'vp-right');
-    right.append(speedBox, loopBtn, ...(saveBtn ? [saveBtn] : []), fullBtn);
+    right.append(markABtn, markBBtn, speedBox, loopBtn, ...(saveBtn ? [saveBtn] : []), fullBtn);
     row.append(left, right);
     const bar = el('div', 'vp-bar');
     bar.append(seek, row);
@@ -158,6 +186,9 @@
 
     // ---------- estado ----------
     let destroyed = false;
+    let loopOn = prefs.loop;
+    let rangeA = null; // o começo e o fim do trecho marcado (s), ou null
+    let rangeB = null;
     let fine = false; // depois do quadro a quadro: o tempo com centésimos até tocar de novo
     let frameDur = 1 / 30;
     let minStep = 1 / 60; // o menor intervalo entre quadros (o passo para a frente)
@@ -187,6 +218,7 @@
       }
       lastMedia = video.paused ? null : meta.mediaTime;
       if (fine) paintTime();
+      keepInRange(meta.mediaTime);
       video.requestVideoFrameCallback(onFrame);
     }
     if (rvfc) video.requestVideoFrameCallback(onFrame);
@@ -241,9 +273,9 @@
       for (const item of speedMenu.children) item.setAttribute('aria-checked', String(Number(item.dataset.rate) === video.playbackRate));
     }
     function paintLoop() {
-      loopBtn.classList.toggle('is-on', video.loop);
-      loopBtn.setAttribute('aria-pressed', String(video.loop));
-      prefs.loop = video.loop;
+      loopBtn.classList.toggle('is-on', loopOn);
+      loopBtn.setAttribute('aria-pressed', String(loopOn));
+      prefs.loop = loopOn;
       savePrefs(prefs);
     }
 
@@ -263,7 +295,8 @@
     // ---------- ações ----------
     function play() {
       fine = false;
-      if (video.ended) video.currentTime = 0;
+      if (rangeA != null && rangeB != null && (video.currentTime >= rangeB - 0.05 || video.currentTime < rangeA - 0.05)) video.currentTime = rangeA;
+      else if (video.ended) video.currentTime = 0;
       const p = video.play();
       if (p && p.catch) p.catch(() => paintPlay());
     }
@@ -362,9 +395,83 @@
       showControls();
     }
     function setLoop(on) {
-      video.loop = on;
+      loopOn = on;
+      video.loop = on && rangeB == null; // com trecho, o player mesmo volta para o A
       paintLoop();
       flash('loop', on ? 'Repetir' : 'Sem repetir');
+    }
+
+    // ---------- o trecho (A e B) ----------
+    const nowTime = () => (presented != null && Math.abs(presented - video.currentTime) < 0.5 ? presented : video.currentTime);
+    function paintRange() {
+      const d = video.duration;
+      const on = rangeA != null && rangeB != null && Number.isFinite(d) && d > 0;
+      rangeBar.hidden = !on && rangeA == null;
+      root.classList.toggle('has-range', on);
+      if (rangeA != null && Number.isFinite(d) && d > 0) {
+        const a = (rangeA / d) * 100;
+        const b = ((rangeB ?? rangeA) / d) * 100;
+        rangeBar.style.left = `${a}%`;
+        rangeBar.style.width = `${Math.max(0, b - a)}%`;
+        handleB.hidden = rangeB == null;
+      }
+      rangeChip.hidden = rangeA == null;
+      rangeLabel.textContent = rangeB != null ? `${clock(rangeA)} – ${clock(rangeB)}` : `${clock(rangeA)} –`;
+      markABtn.classList.toggle('is-on', rangeA != null);
+      markBBtn.classList.toggle('is-on', rangeB != null);
+      video.loop = loopOn && rangeB == null;
+    }
+    function setRange(a, b, { silent = false } = {}) {
+      const d = video.duration;
+      const clamp = (t) => (Number.isFinite(d) ? Math.min(d, Math.max(0, t)) : Math.max(0, t));
+      rangeA = a == null ? null : clamp(a);
+      rangeB = b == null ? null : clamp(b);
+      if (rangeA != null && rangeB != null && rangeB - rangeA < 0.1) rangeB = null;
+      paintRange();
+      if (!silent && onRange) onRange(rangeA != null && rangeB != null ? { a: rangeA, b: rangeB } : null);
+    }
+    function markA() {
+      const t = nowTime();
+      setRange(t, rangeB != null && rangeB > t + 0.1 ? rangeB : null);
+      flash('markA', `Começo ${clock(t)}`);
+      showControls();
+    }
+    function markB() {
+      const t = nowTime();
+      if (rangeA != null && t <= rangeA + 0.1) { flash(null, 'O fim vem depois do começo'); return; }
+      setRange(rangeA ?? 0, t);
+      flash('markB', `Fim ${clock(t)}`);
+      showControls();
+    }
+    // Tocando no trecho: no B, para (ou volta para o A, com Repetir).
+    let stopped = false;
+    function keepInRange(t) {
+      if (rangeA == null || rangeB == null || video.paused || scrubbing) return;
+      if (t >= rangeB - 0.01 && t < rangeB + 1) {
+        if (loopOn) { video.currentTime = rangeA; return; }
+        if (!stopped) { stopped = true; video.pause(); video.currentTime = rangeB; }
+      }
+    }
+    video.addEventListener('timeupdate', () => { if (!rvfc) keepInRange(video.currentTime); });
+    video.addEventListener('playing', () => { stopped = false; });
+    // Arrastar as alças muda o começo ou o fim.
+    for (const [handle, which] of [[handleA, 'a'], [handleB, 'b']]) {
+      handle.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        handle.setPointerCapture(e.pointerId);
+        const move = (ev) => {
+          const t = timeAt(ev.clientX);
+          if (which === 'a' && (rangeB == null || t < rangeB - 0.1)) setRange(t, rangeB, { silent: true });
+          if (which === 'b' && t > rangeA + 0.1) setRange(rangeA, t, { silent: true });
+          video.currentTime = which === 'a' ? rangeA : rangeB;
+        };
+        const up = () => { handle.removeEventListener('pointermove', move); setRange(rangeA, rangeB); };
+        handle.addEventListener('pointermove', move);
+        handle.addEventListener('pointerup', up, { once: true });
+        handle.addEventListener('pointercancel', up, { once: true });
+      });
     }
     // Tela cheia; sem permissão (uma janela pop-up, por exemplo), o player enche a janela.
     const fullElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
@@ -546,6 +653,9 @@
       else if (k === 'ArrowUp') stepVolume(1);
       else if (k === 'ArrowDown') stepVolume(-1);
       else if (lower === 'f') toggleFull();
+      else if (lower === 'a') markA();
+      else if (lower === 'b') markB();
+      else if (k === 'Delete' && rangeA != null) { setRange(null, null); flash(null, 'Sem trecho'); }
       else if (k === 'Escape' && windowFull) { windowFull = false; paintFull(); }
       else return false;
       e.preventDefault();
@@ -575,6 +685,10 @@
     video.addEventListener('error', () => { root.classList.add('is-error'); if (onError) onError(video.error); });
 
     paintPlay(); paintVolume(); paintRate(); paintLoop(); paintFull(); paintProgress();
+    video.addEventListener('durationchange', paintRange);
+    if (initialRange && Number.isFinite(initialRange.a)) {
+      video.addEventListener('loadedmetadata', () => setRange(initialRange.a, Number.isFinite(initialRange.b) ? initialRange.b : null), { once: true });
+    }
     if (start > 0) {
       video.addEventListener('loadedmetadata', () => {
         const d = video.duration;
@@ -588,6 +702,8 @@
       video,
       focus: () => root.focus({ preventScroll: true }),
       handleKey,
+      range: () => (rangeA != null && rangeB != null ? { a: rangeA, b: rangeB } : null),
+      setRange: (a, b) => setRange(a, b),
       thumb() {
         const w = video.videoWidth, h = video.videoHeight;
         if (!w || !h) return Promise.resolve(null);

@@ -156,6 +156,13 @@ function createGallery({ dirs, dataDir }) {
       meta[id] = { ...(meta[id] || {}), ...clean };
       saveMeta();
     },
+    // Cortado: a duração nova e a miniatura fora (a sala faz outra).
+    trimmed(id, seconds) {
+      if (typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id)) return;
+      meta[id] = { ...(meta[id] || {}), seconds: Math.round(seconds * 10) / 10 };
+      saveMeta();
+      fs.promises.unlink(path.join(thumbDir, `${id}.jpg`)).catch(() => {});
+    },
     async remove(id, trash) {
       const item = await this.file(id);
       if (!item) throw new Error('Arquivo não encontrado.');

@@ -6611,8 +6611,15 @@
     if (res?.canceled) throw new Error('Escolha a pasta dos prints em Configurações › Clipes e prints.');
     return { message: 'Quadro salvo nos prints' };
   }
+  // O trecho do clipe de outra pessoa (a Galeria corta): vai para a sua pasta dos clipes.
+  async function saveGalleryClip(clip) {
+    const info = { game: clip.game || '', people: clip.people || [], seconds: clip.seconds };
+    const res = await storeCaptures('clip', [{ name: clip.name, blob: clip.blob, info, thumb: clip.thumb || null }]);
+    if (res?.canceled) throw new Error('Escolha a pasta dos clipes em Configurações › Clipes e prints.');
+    return { message: 'Trecho salvo nos seus clipes.' };
+  }
   gallery = window.WssGallery?.create({ socket, me: () => me, users: () => users, button: $('btn-gallery'), showToast, openSettings, share: shareGalleryItem,
-    saveFrame: window.wssDesktop?.saveCaptures ? saveGalleryFrame : null }) || null;
+    saveFrame: window.wssDesktop?.saveCaptures ? saveGalleryFrame : null, saveClip: window.wssDesktop?.saveCaptures ? saveGalleryClip : null }) || null;
   function syncGalleryButton() {
     const btn = $('btn-gallery');
     if (!btn) return;
@@ -6630,7 +6637,7 @@
       if (blob && blob.size) { const up = await sendImageAsset('chat', blob); if (!up.error) thumb = { url: up.url, width: up.width, height: up.height }; }
     } catch {}
     const share = { owner: owner.name, id: item.id, kind: item.kind, game: item.game || '', seconds: item.seconds ?? undefined, savedAt: item.savedAt, people: item.people || [],
-      ...(owner.at > 0 ? { at: owner.at } : {}), ...(thumb ? { thumb } : {}) };
+      ...(owner.at > 0 || owner.to > 0 ? { at: owner.at || 0 } : {}), ...(owner.to > 0 ? { to: owner.to } : {}), ...(thumb ? { thumb } : {}) };
     const res = await new Promise((resolve) => socket.timeout(10000).emit('chat:send', { text: '', share, ...(chatRoom ? { room: chatRoom } : {}) }, (err, value) => resolve(err ? { error: 'Não foi possível compartilhar.' } : value)));
     if (res?.error) throw new Error(res.error);
     return true;
@@ -6646,19 +6653,20 @@
     const pad2 = (n) => String(n).padStart(2, '0');
     const mmss = (t) => `${Math.floor(t / 60)}:${pad2(Math.floor(t) % 60)}`;
     const len = Number.isFinite(sh.seconds) ? mmss(Math.round(sh.seconds)) : '';
-    // Com o momento: o tempo em cima da miniatura e "a partir de" no texto.
-    if (sh.at > 0) thumb.append(el('span', 'chat-share-at', mmss(sh.at)));
+    // Com o momento: o tempo em cima da miniatura e "a partir de" no texto; com o trecho, os dois.
+    const span = sh.to > 0 ? `${mmss(sh.at || 0)}–${mmss(sh.to)}` : '';
+    if (span || sh.at > 0) thumb.append(el('span', 'chat-share-at', span || mmss(sh.at)));
     const text = el('span', 'chat-share-text');
     text.append(el('b', null, sh.game || (sh.kind === 'clip' ? 'Clipe' : 'Print')),
-      el('small', null, [`${sh.kind === 'clip' ? 'Clipe' : 'Print'} de ${sh.owner}`, sh.at > 0 ? `a partir de ${mmss(sh.at)}` : len].filter(Boolean).join(' · ')));
+      el('small', null, [`${sh.kind === 'clip' ? 'Clipe' : 'Print'} de ${sh.owner}`, span ? `trecho ${span}` : sh.at > 0 ? `a partir de ${mmss(sh.at)}` : len].filter(Boolean).join(' · ')));
     b.append(thumb, text);
-    b.setAttribute('aria-label', `${sh.kind === 'clip' ? 'Assistir ao clipe' : 'Ver o print'} de ${sh.owner}${sh.at > 0 ? ` a partir de ${mmss(sh.at)}` : ''}`);
+    b.setAttribute('aria-label', `${sh.kind === 'clip' ? 'Assistir ao clipe' : 'Ver o print'} de ${sh.owner}${span ? `, trecho ${span}` : sh.at > 0 ? ` a partir de ${mmss(sh.at)}` : ''}`);
     b.addEventListener('click', () => {
       if (!gallery) return;
-      if (me && sh.owner === me.name && window.wssDesktop?.galleryList) { gallery.open(me.id, sh.id, sh.at || 0); return; }
+      if (me && sh.owner === me.name && window.wssDesktop?.galleryList) { gallery.open(me.id, sh.id, sh.at || 0, sh.to || null); return; }
       socket.timeout(5000).emit('gallery:find', { name: sh.owner }, (err, res) => {
         if (err || !res?.owner) { showToast(`${sh.owner} não está na sala agora.`); return; }
-        gallery.open(res.owner, sh.id, sh.at || 0);
+        gallery.open(res.owner, sh.id, sh.at || 0, sh.to || null);
       });
     });
     return b;
