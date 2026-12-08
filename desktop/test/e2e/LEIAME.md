@@ -172,11 +172,16 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   salva pelos atalhos, e o "Salvar todos" numa pasta com o nome do jogo. A Carla, no
   navegador, transmite pela captura do navegador, que não grava replay pelo servidor.
 - `gallery-test.js` (com `with-wm.sh`): a Galeria. Um clipe de verdade (com o índice para
-  pular) nas pastas da Ana, num momento do Salvar todos e solto, e um print. A Bia, no
-  navegador, vê o botão e o ícone da Ana na lista, abre a galeria dela pela sala (abas,
-  momentos, miniaturas feitas no app da Ana, filtros de jogo e pessoa), toca um clipe vindo do
-  PC da Ana em pedaços de até 1 MB, pula para o fim, baixa o arquivo inteiro e compartilha no
-  chat. A Ana abre o cartão na própria galeria (direto do disco) e apaga um print; com a Ana
+  pular e quadros de 33 e 66 ms) nas pastas da Ana, num momento do Salvar todos e solto, e um
+  print. A Bia, no navegador, vê o botão e o ícone da Ana na lista e abre a galeria dela numa
+  janela própria (abas, momentos, miniaturas feitas no app da Ana, filtros de jogo e pessoa),
+  toca um clipe vindo do PC da Ana em pedaços de até 1 MB e pula para o fim. O player: K pausa,
+  . e , andam exatamente um quadro, < e > e o menu mudam a velocidade, → pula 5 s, M tira o
+  som, Repetir, a prévia do quadro na barra, F enche a tela, Salvar quadro baixa o PNG e
+  Shift+N/Shift+P passam de clipe. Baixa o arquivo inteiro e compartilha no chat a partir de
+  0:07; o botão de novo usa a mesma janela e fechar a janela solta o botão. A Ana, no app,
+  abre o cartão (com o quadro do momento e o tempo) na janela da própria galeria, já em 0:07,
+  apaga um print e salva um quadro, que vira print na pasta e aparece na galeria; com a Ana
   fora, o cartão avisa e o botão some no navegador.
 - `prefs-test.js` (com `with-wm.sh`): as opções novas das Configurações. O nome da aba aberta
   embaixo do título. No navegador: texto grande no chat, imagem só ao clicar (chega sem

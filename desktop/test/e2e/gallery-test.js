@@ -8,6 +8,7 @@ const { chromium, _electron: electron } = require('./playwright.cjs');
 const { appSettings } = require('./settings-helper.js');
 const fs = require('fs'); const os = require('os'); const path = require('path');
 const BASE = 'http://localhost:3002';
+const SHOTS = process.env.WSS_SHOTS || null;
 const ROOT = path.resolve(__dirname, '..', '..');
 const ICON = fs.readFileSync(path.join(ROOT, 'pages', 'icon.png'));
 let failures = 0;
@@ -74,16 +75,18 @@ async function makeClip(browser, seconds) {
   const anaRowBtn = bia.locator('.user', { hasText: anaNick }).locator('.user-gallery-btn');
   check(await anaRowBtn.count() === 1, 'e a Ana tem o botão da galeria na lista');
 
-  // ---------- a Bia abre a galeria da Ana ----------
+  // ---------- a Bia abre a galeria da Ana: numa janela própria ----------
   const media = []; // o que a Bia baixou da Ana
-  bia.on('response', async (r) => {
+  ctx.on('response', async (r) => {
     if (!/\/gallery\/[^/]+\/[a-f0-9]{24}\/media/.test(r.url())) return;
     const len = Number(r.headers()['content-length'] || 0);
     media.push({ status: r.status(), len, range: r.headers()['content-range'] || '' });
   });
-  await anaRowBtn.click();
-  await bia.waitForSelector('#gallery-dialog[open] .gallery-item', { timeout: 15000 }).catch(() => {});
-  const listed = await bia.evaluate(() => ({
+  const [gw] = await Promise.all([bia.waitForEvent('popup', { timeout: 10000 }), anaRowBtn.click()]);
+  gw.on('pageerror', (e) => errors.push(`bia galeria: ${e.message}`));
+  await gw.waitForSelector('.gallery-page .gallery-item', { timeout: 15000 }).catch(() => {});
+  check(/\/gallery\.html$/.test(gw.url()) && await gw.title() === 'Galeria' && await bia.getAttribute('#btn-gallery', 'aria-expanded') === 'true', `a galeria abre numa janela própria (${gw.url()})`);
+  const listed = await gw.evaluate(() => ({
     tabs: [...document.querySelectorAll('.gallery-tabs [role=tab]')].map((t) => t.textContent.replace(/\s+/g, ' ').trim()),
     groups: [...document.querySelectorAll('.gallery-group-label')].map((s) => s.textContent),
     items: document.querySelectorAll('.gallery-item').length,
@@ -93,72 +96,186 @@ async function makeClip(browser, seconds) {
   check(listed.groups[0] === 'Fortnite · 07/12/26 10:42' && listed.groups.length === 2, `o momento do Salvar todos junto, o resto por dia (${listed.groups})`);
   // As miniaturas que faltavam: o app da Ana faz na hora em que alguém abre.
   await sleep(6000);
-  await bia.evaluate(() => document.getElementById('gallery-owner').dispatchEvent(new Event('change')));
-  await bia.waitForFunction(() => [...document.querySelectorAll('.gallery-item img')].filter((i) => i.complete && i.naturalWidth > 0).length >= 3, null, { timeout: 15000 }).catch(() => {});
-  const thumbs = await bia.evaluate(() => [...document.querySelectorAll('.gallery-item img')].filter((i) => i.complete && i.naturalWidth > 0).length);
+  await gw.evaluate(() => document.getElementById('gallery-owner').dispatchEvent(new Event('change')));
+  await gw.waitForFunction(() => [...document.querySelectorAll('.gallery-item img')].filter((i) => i.complete && i.naturalWidth > 0).length >= 3, null, { timeout: 15000 }).catch(() => {});
+  const thumbs = await gw.evaluate(() => [...document.querySelectorAll('.gallery-item img')].filter((i) => i.complete && i.naturalWidth > 0).length);
   check(thumbs >= 3, `miniaturas feitas no app da Ana e vistas pela Bia (${thumbs})`);
+  if (SHOTS) await gw.screenshot({ path: path.join(SHOTS, 'galeria-janela.png') });
   // Filtro por jogo.
-  await bia.selectOption('#gallery-game', 'Fortnite');
-  check(await bia.locator('.gallery-item').count() === 2, 'filtro Fortnite: só os do momento');
-  await bia.selectOption('#gallery-game', '');
-  await bia.selectOption('#gallery-person', 'Cid');
-  check(await bia.locator('.gallery-item').count() === 1, 'filtro de quem aparece: o Cid');
-  await bia.selectOption('#gallery-person', '');
+  await gw.selectOption('#gallery-game', 'Fortnite');
+  check(await gw.locator('.gallery-item').count() === 2, 'filtro Fortnite: só os do momento');
+  await gw.selectOption('#gallery-game', '');
+  await gw.selectOption('#gallery-person', 'Cid');
+  check(await gw.locator('.gallery-item').count() === 1, 'filtro de quem aparece: o Cid');
+  await gw.selectOption('#gallery-person', '');
 
   // Assistir, vindo do PC da Ana; pular para o fim.
-  await bia.locator('.gallery-group').first().locator('.gallery-item').first().click();
-  await bia.waitForFunction(() => { const v = document.querySelector('.gallery-media video'); return v && v.readyState >= 2 && v.currentTime > 0.5; }, null, { timeout: 20000 }).catch(() => {});
-  let v = await bia.evaluate(() => { const x = document.querySelector('.gallery-media video'); return x ? { t: x.currentTime, d: x.duration, rs: x.readyState, err: x.error?.code || null } : null; });
+  await gw.locator('.gallery-group').first().locator('.gallery-item').first().click();
+  await gw.waitForFunction(() => { const v = document.querySelector('.gallery-media video'); return v && v.readyState >= 2 && v.currentTime > 0.5; }, null, { timeout: 20000 }).catch(() => {});
+  let v = await gw.evaluate(() => { const x = document.querySelector('.gallery-media video'); return x ? { t: x.currentTime, d: x.duration, rs: x.readyState, err: x.error?.code || null, controls: x.controls } : null; });
   check(v && v.t > 0.5 && v.d > 10 && !v.err, `toca o clipe da Ana pela sala (${JSON.stringify(v)})`);
+  check(v && !v.controls && await gw.isVisible('.vp-bar .vp-seek') && await gw.evaluate(() => document.activeElement?.classList.contains('vp')), 'com o player próprio, já com o foco');
   const before = media.reduce((a, m) => a + m.len, 0);
-  await bia.evaluate(() => { const x = document.querySelector('.gallery-media video'); x.currentTime = x.duration - 1.5; });
-  await bia.waitForFunction(() => { const x = document.querySelector('.gallery-media video'); return x.currentTime > x.duration - 1.6 && x.readyState >= 2; }, null, { timeout: 15000 }).catch(() => {});
-  v = await bia.evaluate(() => { const x = document.querySelector('.gallery-media video'); return { t: x.currentTime, d: x.duration }; });
+  await gw.evaluate(() => { const x = document.querySelector('.gallery-media video'); x.currentTime = x.duration - 1.5; });
+  await gw.waitForFunction(() => { const x = document.querySelector('.gallery-media video'); return x.currentTime > x.duration - 1.6 && x.readyState >= 2; }, null, { timeout: 15000 }).catch(() => {});
+  v = await gw.evaluate(() => { const x = document.querySelector('.gallery-media video'); return { t: x.currentTime, d: x.duration }; });
   const total = media.reduce((a, m) => a + m.len, 0);
   check(v.t > v.d - 1.6, `pulou para o fim (${v.t.toFixed(1)} de ${v.d.toFixed(1)} s)`);
   check(media.every((m) => m.status === 206 && m.len <= 1024 * 1024), `só pedaços de até 1 MB (${media.length} pedidos)`);
   console.log(`baixado: ${Math.round(before / 1024)} KB antes de pular, ${Math.round(total / 1024)} KB no total, clipe de ${Math.round(clip.length / 1024)} KB`);
+
+  // ---------- o player ----------
+  const pv = () => gw.evaluate(() => { const x = document.querySelector('.gallery-media video'); const cp = document.querySelector('.vp');
+    return { t: x.currentTime, paused: x.paused, rate: x.playbackRate, muted: x.muted, loop: x.loop, time: cp.querySelector('.vp-time').textContent,
+      play: cp.querySelector('.vp-play').getAttribute('aria-label'), speed: cp.querySelector('.vp-speed').textContent }; });
+  await gw.keyboard.press('Home');
+  await sleep(400);
+  await gw.keyboard.press('k');
+  await sleep(300);
+  let st = await pv();
+  check(st.paused && st.play === 'Reproduzir', `K pausa (${JSON.stringify(st)})`);
+  await gw.keyboard.press('k');
+  await sleep(1500);
+  await gw.keyboard.press('k');
+  await sleep(300);
+  // Quadro a quadro: cada . vai para o quadro seguinte (o clipe de teste tem quadros de 33 e
+  // 66 ms: nenhum pulado nem repetido); a , volta exatamente para o anterior.
+  const frameAt = () => gw.evaluate(() => Number(document.querySelector('.vp').dataset.frame));
+  const stepped = [];
+  for (let i = 0; i < 3; i += 1) { await gw.keyboard.press('.'); await gw.waitForFunction((n) => document.querySelector('.vp').dataset.frame && !document.querySelector('.vp').classList.contains('is-stepping'), i, { timeout: 5000 }).catch(() => {}); await sleep(450); stepped.push(await frameAt()); }
+  st = await pv();
+  const gaps = stepped.slice(1).map((f, i) => f - stepped[i]);
+  check(st.paused && gaps.every((g) => g > 0.012 && g < 0.075) && /^\d+:\d\d,\d\d \/ /.test(st.time), `. avança um quadro por vez (${gaps.map((g) => `${(g * 1000).toFixed(0)} ms`).join(', ')}), com centésimos (${st.time})`);
+  await gw.keyboard.press(',');
+  await sleep(600);
+  const backTo = await frameAt();
+  check(Math.abs(backTo - stepped[1]) < 0.002, `, volta exatamente um quadro (${stepped[2].toFixed(3)} -> ${backTo.toFixed(3)}, o anterior era ${stepped[1].toFixed(3)})`);
+  await gw.keyboard.press('>');
+  await gw.keyboard.press('>');
+  st = await pv();
+  check(st.rate === 1.5 && st.speed === '1,5x', `> acelera (${st.rate}, ${st.speed})`);
+  await gw.keyboard.press('<'); await gw.keyboard.press('<');
+  check((await pv()).rate === 1, '< volta ao normal');
+  await gw.click('.vp-speed');
+  await gw.click('.vp-speed-item[data-rate="0.5"]');
+  check((await pv()).rate === 0.5, 'o menu da velocidade escolhe 0,5x');
+  await gw.click('.vp-speed'); await gw.click('.vp-speed-item[data-rate="1"]');
+  const t1 = (await pv()).t;
+  await gw.keyboard.press('ArrowRight');
+  await sleep(300);
+  check(Math.abs((await pv()).t - t1 - 5) < 0.3, '→ pula 5 s');
+  await gw.keyboard.press('m');
+  check((await pv()).muted, 'M tira o som');
+  await gw.keyboard.press('m');
+  await gw.click('.vp-btn[aria-label="Repetir"]');
+  check((await pv()).loop, 'Repetir liga');
+  await gw.click('.vp-btn[aria-label="Repetir"]');
+  // A prévia na barra: o tempo e o quadro daquele ponto.
+  const bar = await gw.locator('.vp-seek').boundingBox();
+  await gw.mouse.move(bar.x + bar.width * 0.3, bar.y + bar.height / 2);
+  await gw.waitForFunction(() => document.querySelector('.vp-preview.has-frame') && !document.querySelector('.vp-preview').hidden, null, { timeout: 8000 }).catch(() => {});
+  const prev = await gw.evaluate(() => ({ shown: !document.querySelector('.vp-preview').hidden, frame: document.querySelector('.vp-preview').classList.contains('has-frame'), time: document.querySelector('.vp-preview-time').textContent }));
+  check(prev.shown && prev.frame && /^0:0\d$/.test(prev.time), `passar o mouse na barra mostra o quadro e o tempo (${JSON.stringify(prev)})`);
+  if (SHOTS) await gw.screenshot({ path: path.join(SHOTS, 'galeria-player.png') });
+  await gw.mouse.move(10, 10);
+  // Tela cheia (F) e de volta. Na janela pop-up de teste a tela cheia de verdade não tem
+  // permissão: o player enche a janela.
+  await gw.locator('.vp').focus();
+  await gw.keyboard.press('f');
+  await gw.waitForFunction(() => document.querySelector('.vp').classList.contains('is-full'), null, { timeout: 3000 }).catch(() => {});
+  const full = await gw.evaluate(() => { const r = document.querySelector('.vp').getBoundingClientRect(); return { on: document.querySelector('.vp').classList.contains('is-full'), w: Math.round(r.width), h: Math.round(r.height), vw: innerWidth, vh: innerHeight }; });
+  if (SHOTS) await gw.screenshot({ path: path.join(SHOTS, 'galeria-tela-cheia.png') });
+  await gw.keyboard.press('f');
+  await sleep(400);
+  const left = await gw.evaluate(() => document.querySelector('.vp').classList.contains('is-full'));
+  check(full.on && full.w === full.vw && full.h === full.vh && !left, `F enche a tela e volta (${JSON.stringify(full)} -> ${left})`);
+  // Salvar o quadro: no navegador, baixa o PNG.
+  const [frameDl] = await Promise.all([gw.waitForEvent('download', { timeout: 8000 }).catch(() => null), gw.click('.vp-btn[aria-label="Salvar quadro"]')]);
+  check(frameDl && /\.png$/.test(frameDl.suggestedFilename()), `Salvar quadro no navegador baixa o PNG (${frameDl && frameDl.suggestedFilename()})`);
+  // Shift+N: o próximo clipe; Shift+P: volta.
+  const firstTitle = await gw.textContent('.gallery-viewer-title span');
+  await gw.keyboard.press('Shift+N');
+  await sleep(500);
+  const secondTitle = await gw.textContent('.gallery-viewer-title span');
+  await gw.keyboard.press('Shift+P');
+  await sleep(500);
+  check(secondTitle !== firstTitle && await gw.textContent('.gallery-viewer-title span') === firstTitle, 'Shift+N e Shift+P passam de clipe');
+
   // O viewer: título, ações.
-  const viewer = await bia.evaluate(() => ({ title: document.querySelector('.gallery-viewer-title b').textContent, sub: document.querySelector('.gallery-viewer-title span').textContent,
+  const viewer = await gw.evaluate(() => ({ title: document.querySelector('.gallery-viewer-title b').textContent, sub: document.querySelector('.gallery-viewer-title span').textContent,
     actions: [...document.querySelectorAll('.gallery-viewer-actions .gallery-action')].map((a) => a.textContent.trim()) }));
   check(viewer.title === 'Fortnite' && viewer.actions.join('|') === 'Compartilhar no chat|Baixar', `o clipe aberto: jogo e ações de quem vê (${JSON.stringify(viewer)})`);
   // Baixar: o arquivo inteiro.
-  const href = await bia.getAttribute('.gallery-viewer-actions a', 'href');
-  const got = await bia.evaluate(async (url) => { const r = await fetch(url); const b = await r.arrayBuffer(); return { status: r.status, size: b.byteLength, disp: r.headers.get('content-disposition') }; }, href);
+  const href = await gw.getAttribute('.gallery-viewer-actions a', 'href');
+  const got = await gw.evaluate(async (url) => { const r = await fetch(url); const b = await r.arrayBuffer(); return { status: r.status, size: b.byteLength, disp: r.headers.get('content-disposition') }; }, href);
   check(got.status === 200 && got.size === clip.length && /attachment/.test(got.disp || ''), `Baixar: o arquivo inteiro (${JSON.stringify(got)})`);
-  // Compartilhar no chat.
+  // Compartilhar no chat (pela conexão da sala).
   await bia.evaluate(() => { if (!document.getElementById('chat').classList.contains('open')) document.getElementById('btn-chat')?.click(); });
-  await bia.click('.gallery-viewer-actions .gallery-action:has-text("Compartilhar no chat")');
-  await bia.waitForFunction(() => /Compartilhado/.test(document.querySelector('.gallery-viewer-status').textContent), null, { timeout: 10000 }).catch(() => {});
-  check(/Compartilhado no chat/.test(await bia.textContent('.gallery-viewer-status')), 'compartilhou no chat');
-  await bia.keyboard.press('Escape'); await sleep(200);
-  await bia.keyboard.press('Escape'); await sleep(300);
-  check(!(await bia.evaluate(() => document.getElementById('gallery-dialog').open)), 'Esc fecha o clipe e depois a galeria');
+  // Deste momento: vai para 50% (0:07) e compartilha a partir dali.
+  await gw.locator('.vp').focus();
+  await gw.keyboard.press('5');
+  await gw.keyboard.press('k');
+  await sleep(500);
+  await gw.click('.gallery-viewer-actions .gallery-action:has-text("Compartilhar no chat")');
+  const menu = await gw.evaluate(() => [...document.querySelectorAll('.gallery-share-menu .gallery-share-item')].map((b) => b.textContent));
+  check(menu.join('|') === 'Do começo|A partir de 0:07', `compartilhar: do começo ou deste momento (${menu})`);
+  await gw.click('.gallery-share-item:has-text("A partir de")');
+  await gw.waitForFunction(() => /Compartilhado/.test(document.querySelector('.gallery-viewer-status').textContent), null, { timeout: 10000 }).catch(() => {});
+  check(/Compartilhado no chat a partir de 0:07/.test(await gw.textContent('.gallery-viewer-status')), `compartilhou no chat a partir do momento (${await gw.textContent('.gallery-viewer-status')})`);
+  await gw.keyboard.press('Escape'); await sleep(300);
+  check(await gw.isHidden('.gallery-viewer') && await gw.isVisible('.gallery-body'), 'Esc volta para a lista');
+  // De novo pela sala: a mesma janela, na galeria pedida.
+  await bia.click('#btn-gallery');
+  await sleep(300);
+  check(ctx.pages().filter((p) => /gallery\.html/.test(p.url())).length === 1, 'o botão de novo usa a mesma janela');
+  await gw.close();
+  await sleep(300);
+  check(await bia.getAttribute('#btn-gallery', 'aria-expanded') === 'false', 'fechou a janela: o botão volta');
 
-  // ---------- no app da Ana ----------
+  // ---------- no app da Ana: a janela da Galeria no app ----------
   await ana.evaluate(() => { if (!document.getElementById('chat').classList.contains('open')) document.getElementById('btn-chat')?.click(); });
   await ana.waitForSelector('#chat-list .chat-share', { timeout: 8000 }).catch(() => {});
   await ana.waitForFunction(() => [...document.querySelectorAll('#chat-list .chat-share')].at(-1)?.querySelector('img')?.naturalWidth > 0, null, { timeout: 8000 }).catch(() => {});
   const cardInfo = await ana.evaluate(() => { const c = [...document.querySelectorAll('#chat-list .chat-share')].at(-1); return c ? { text: c.textContent, img: c.querySelector('img')?.naturalWidth || 0, src: c.querySelector('img')?.getAttribute('src') || null } : null; });
-  check(cardInfo && /Fortnite/.test(cardInfo.text) && /Clipe de Ana/.test(cardInfo.text) && cardInfo.img > 0, `a Ana vê o cartão no chat, com a miniatura (${JSON.stringify(cardInfo)})`);
-  await ana.locator('#chat-list .chat-share').last().click();
-  await ana.waitForFunction(() => { const v = document.querySelector('#gallery-dialog[open] .gallery-media video'); return v && v.readyState >= 2; }, null, { timeout: 15000 }).catch(() => {});
-  const own = await ana.evaluate(() => ({ owner: document.getElementById('gallery-owner').value, src: document.querySelector('.gallery-media video')?.getAttribute('src') || '',
+  check(cardInfo && /Fortnite/.test(cardInfo.text) && /Clipe de Ana\S* · a partir de 0:07/.test(cardInfo.text) && /^▶0:07/.test(cardInfo.text) && cardInfo.img > 0,
+    `a Ana vê o cartão no chat, com o quadro do momento e o tempo (${JSON.stringify(cardInfo)})`);
+  if (SHOTS) await ana.screenshot({ path: path.join(SHOTS, 'galeria-cartao.png') });
+  const [ag] = await Promise.all([app.waitForEvent('window', { timeout: 10000 }), ana.locator('#chat-list .chat-share').last().click()]);
+  ag.on('pageerror', (e) => errors.push(`ana galeria: ${e.message}`));
+  await ag.waitForFunction(() => { const v = document.querySelector('.gallery-media video'); return v && v.readyState >= 2 && v.currentTime > 0; }, null, { timeout: 15000 }).catch(() => {});
+  const startedAt = await ag.evaluate(() => document.querySelector('.gallery-media video')?.currentTime || 0);
+  check(startedAt >= 6.9 && startedAt < 9.5, `o cartão abre o clipe no momento compartilhado (${startedAt.toFixed(2)} s)`);
+  const own = await ag.evaluate(() => ({ owner: document.getElementById('gallery-owner').value, src: document.querySelector('.gallery-media video')?.getAttribute('src') || '',
     actions: [...document.querySelectorAll('.gallery-viewer-actions .gallery-action')].map((a) => a.textContent.trim()) }));
-  check(own.owner === 'self' && own.src.startsWith('wss-gallery://media/') && own.actions.join('|') === 'Compartilhar no chat|Abrir na pasta|Apagar', `clicar no cartão abre a própria galeria naquele clipe, direto do disco (${JSON.stringify(own)})`);
+  check(/gallery\.html$/.test(ag.url()) && own.owner === 'self' && own.src.startsWith('wss-gallery://media/') && own.actions.join('|') === 'Compartilhar no chat|Abrir na pasta|Apagar',
+    `no app, o cartão abre a janela da própria galeria naquele clipe, direto do disco (${JSON.stringify(own)})`);
   // Apagar um print (duas vezes: confirmar).
-  await ana.click('.gallery-viewer-close');
-  await ana.click('.gallery-tabs [data-kind=print]');
-  await ana.locator('.gallery-item').first().click();
-  await ana.click('.gallery-viewer-actions .gallery-action:has-text("Apagar")');
-  await ana.click('.gallery-viewer-actions .gallery-action:has-text("Confirmar")');
+  await ag.click('.gallery-viewer-close');
+  await ag.click('.gallery-tabs [data-kind=print]');
+  await ag.locator('.gallery-item').first().click();
+  await ag.click('.gallery-viewer-actions .gallery-action:has-text("Apagar")');
+  await ag.click('.gallery-viewer-actions .gallery-action:has-text("Confirmar")');
   await sleep(1000);
   check(fs.readdirSync(printDir).length === 0, `apagou o print (${fs.readdirSync(printDir)})`);
-  check(/Nenhum print ainda/.test(await ana.textContent('.gallery-body')), 'a aba fica vazia');
-  await ana.keyboard.press('Escape'); await sleep(300);
+  check(/Nenhum print ainda/.test(await ag.textContent('.gallery-body')), 'a aba fica vazia');
+  // Salvar o quadro de um clipe: vira um print na pasta, e a galeria mostra.
+  await ag.click('.gallery-tabs [data-kind=clip]');
+  await ag.locator('.gallery-item').first().click();
+  await ag.waitForFunction(() => { const v = document.querySelector('.gallery-media video'); return v && v.readyState >= 2 && v.videoWidth > 0; }, null, { timeout: 15000 }).catch(() => {});
+  await ag.click('.vp-btn[aria-label="Salvar quadro"]');
+  for (let i = 0; i < 30 && !fs.readdirSync(printDir).length; i += 1) await sleep(200);
+  const frames = fs.readdirSync(printDir);
+  check(frames.length === 1 && /^Ana\S* \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.png$/.test(frames[0]), `Salvar quadro no app: um print na pasta (${frames})`);
+  await ag.click('.gallery-viewer-close');
+  await ag.click('.gallery-tabs [data-kind=print]');
+  await ag.waitForFunction(() => document.querySelectorAll('.gallery-item').length === 1, null, { timeout: 8000 }).catch(() => {});
+  check(await ag.locator('.gallery-item').count() === 1, 'e aparece nos prints da galeria');
   // A Ana sai: o cartão avisa.
   await app.close();
   await sleep(1500);
+  // O chat recolhe sozinho com o mouse fora: liga de novo (aparece uns segundos).
+  await bia.evaluate(() => { const btn = document.getElementById('btn-chat'); if (document.getElementById('app').classList.contains('show-chat')) btn.click(); btn.click(); });
+  await sleep(300);
   await bia.locator('#chat-list .chat-share').last().click();
   await sleep(1200);
   check(/não está na sala agora/.test(await bia.textContent('#toast')), `com a Ana fora, o cartão avisa (${await bia.textContent('#toast')})`);
