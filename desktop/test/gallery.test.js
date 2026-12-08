@@ -18,6 +18,18 @@ test('galeria: quem e quando pelo nome, o jogo pela pasta do momento', () => {
   assert.equal(fromName('clip', 'qualquer.mp4', '').savedAt, null);
 });
 
+test('galeria: o nome novo dos clipes traz o que aparece, quem e quando', () => {
+  const a = fromName('clip', 'Google Chrome_Ana_08-12-26_17-03-48.mp4', 'Fortnite_08-12-26_17-03');
+  assert.deepEqual(a.people, ['Ana']);
+  assert.equal(a.game, 'Google Chrome');
+  assert.equal(new Date(a.savedAt).getFullYear(), 2026);
+  assert.equal(new Date(a.savedAt).getSeconds(), 48);
+  const b = fromName('clip', 'Bia_08-12-26_17-03-48 (2).mp4', 'Fortnite_08-12-26_17-03');
+  assert.deepEqual(b.people, ['Bia']);
+  assert.equal(b.game, 'Fortnite');
+  assert.deepEqual(fromName('clip', 'Tela-1_Cid_08-12-26_17-03-48.mp4', '').people, ['Cid']);
+});
+
 test('galeria: lê as pastas e um nível de subpastas, só vídeos e imagens', async () => {
   const clip = tmp(); const print = tmp(); const data = tmp();
   fs.writeFileSync(path.join(clip, 'Ana clipe 2026-12-07 10.42.15.mp4'), 'a');

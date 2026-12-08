@@ -1993,7 +1993,7 @@
     if (value.type === 'display') { followDirectPreview(); return; }
     if (value.type === 'started') {
       localGame = { token: value.token, name: value.name || '', kind: value.kind || 'game', live: false,
-        virtual: value.virtual === true, follow: value.follow === true };
+        virtual: value.virtual === true, follow: value.follow === true, title: typeof value.title === 'string' ? value.title : '' };
       if (localGame.kind === 'game') showToast('Ligando a captura de jogo…');
       else if (localGame.virtual) showToast('Monitor virtual ligado à direita das suas telas.', 9000);
       else if (localGame.follow) showToast('Captura Ativa: a transmissão segue o mouse entre as telas.', 7000);
@@ -4638,7 +4638,7 @@
     const jpg = userPrefs.printFormat === 'jpg';
     const name = `${s.name.replace(/[\\/:*?"<>|]+/g, '_')} ${fileStamp(new Date())}.${jpg ? 'jpg' : 'png'}`;
     const own = s.mine || s === selfTile;
-    const info = { game: clipGame(own ? 'own:print' : s.id), people: [own ? me?.name || s.name : s.name].filter(Boolean), width: canvas.width, height: canvas.height };
+    const info = { game: clipTitle(own ? 'own:print' : s.id, own), people: [own ? me?.name || s.name : s.name].filter(Boolean), width: canvas.width, height: canvas.height };
     canvas.toBlob(async (blob) => {
       if (!blob) return;
       const thumb = await frameThumb(canvas);
@@ -4906,7 +4906,8 @@
   document.fonts?.ready.then(queueFit);
 
   // ---------- salvar ----------
-  const clipFileName = (name) => `${String(name || 'Clipe').replace(/[\\/:*?"<>|]+/g, '_')} clipe ${fileStamp(new Date())}.mp4`;
+  // "Fortnite_Ana_08-12-26_17-03-48.mp4": o que aparece no clipe, quem e quando (clip-names.js).
+  const clipFileName = (title, nick) => window.wssClipNames.file(title, nick);
   // No app: a pasta das Configurações › Clipes (sem pasta, pergunta onde salvar). No navegador,
   // o download dele.
   // folder: no app, uma pasta nova dentro da escolhida para juntar os arquivos (o jogo e a hora).
@@ -4944,13 +4945,19 @@
     target.fx.append(flash);
   }
   // ids: as gravações a salvar. Avisa numa frase (e o app, com a janela atrás, no Windows).
-  // O jogo de quem aparece no clipe: o "Jogando X" da pessoa (a transmissão do OBS ou do app é
-  // da dona); a própria tela, o jogo que este app vê.
-  function clipGame(id) {
-    if (id.startsWith('own:')) return (localGame && localGame.kind === 'game' && localGame.live ? localGame.name : '') || gameInFront?.name || users.get(me?.id)?.playing || '';
-    const u = users.get(id);
+  // O seu nome nos clipes (e na pasta do Salvar todos): o que você transmite pelo app (o jogo,
+  // o programa ou a tela); sem transmitir, o jogo que o app vê.
+  const myClipTitle = () => localGame?.title || (localGame && localGame.kind === 'game' && localGame.live ? localGame.name : '') || gameInFront?.name || users.get(me?.id)?.playing || '';
+  // O nome de um clipe: o que vai na transmissão (o app de quem transmite manda escondido); a
+  // câmera, "Camera"; o OBS e o app antigo, o "Jogando X" da pessoa (sem jogo, o OBS é "OBS").
+  function clipTitle(id, own = false) {
+    if (id.startsWith('own:') && !users.has(id.slice(4))) return myClipTitle();
+    const u = users.get(id.startsWith('own:') ? id.slice(4) : id);
+    if (u?.source === 'camera') return 'Camera';
+    if (u?.title) return u.title;
+    if (own && u?.source) return myClipTitle();
     const person = u?.kind === 'obs' ? users.get(u.ownerId) : u;
-    return person?.playing || '';
+    return person?.playing || (u?.kind === 'obs' && !u.source ? 'OBS' : '');
   }
   function mediaDuration(blob) {
     return new Promise((resolve) => {
@@ -4978,8 +4985,8 @@
     const blob = new Blob([await res.blob()], { type: 'video/mp4' });
     // A duração de verdade do arquivo (a gravação começa no primeiro quadro-chave).
     const seconds = Math.max(1, Math.round((await mediaDuration(blob)) ?? r.seconds));
-    const game = clipGame(target?.own ? 'own:server' : id);
-    return { name: clipFileName(target?.name), blob, seconds, target: target?.s, game,
+    const game = clipTitle(id, Boolean(target?.own));
+    return { name: clipFileName(game, target?.name), blob, seconds, target: target?.s, game,
       info: { game, people: target?.name ? [target.name] : [], seconds }, thumb: await frameThumb(target?.s?.video) };
   }
   async function saveClips(ids, { quiet = false, group = false } = {}) {
@@ -4998,16 +5005,17 @@
         continue;
       }
       const target = replayTargets().get(id);
-      const game = clipGame(id);
-      files.push({ name: clipFileName(target?.name), blob: result.blob, seconds: result.seconds, target: target?.s, game,
+      const game = clipTitle(id, Boolean(target?.own));
+      files.push({ name: clipFileName(game, target?.name), blob: result.blob, seconds: result.seconds, target: target?.s, game,
         info: { game, people: target?.name ? [target.name] : [], seconds: result.seconds }, thumb: await frameThumb(target?.s?.video) });
     }
     if (!files.length) {
       if (!quiet) showToast(problem || 'Ainda não há o bastante para um clipe. Tente daqui a pouco.');
       return;
     }
-    // "Salvar todos" com a pasta ligada: uma pasta para o momento (com o jogo, se todos jogam o mesmo).
-    const folder = group && userPrefs.clipGameFolder && window.wssDesktop?.saveCaptures && window.wssClipFolder ? window.wssClipFolder(files.map((f) => f.game)) : null;
+    // "Salvar todos" com a pasta ligada: uma pasta para o momento, com o seu nome (o que você
+    // transmite ou joga); cada arquivo com o nome do dele.
+    const folder = group && userPrefs.clipGameFolder && window.wssDesktop?.saveCaptures ? window.wssClipNames.folder(myClipTitle()) : null;
     let result;
     try { result = await storeCaptures('clip', files, folder); }
     catch { showToast('Não foi possível salvar o clipe; confira a pasta em Configurações › Clipes e prints.'); return; }

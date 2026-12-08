@@ -153,6 +153,9 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
     // De onde vem (a sala mostra "Jogo", "Câmera" ou nada no lugar de "OBS"); o OBS não manda.
     const headers={Authorization:'Bearer '+token,'Content-Type':'application/sdp'};
     if(row.source!=='obs')headers['X-WSS-Source']=row.source;
+    // O nome do que vai na transmissão (o jogo, o programa ou a tela): a sala não mostra, é o
+    // nome dos clipes de quem assiste.
+    if(row.title)headers['X-WSS-Title']=encodeURIComponent(row.title);
     const res=await fetch(url,{method:'POST',headers,body:sdp,redirect:'error',signal:AbortSignal.timeout(15000)});
     if(res.status!==201)throw Object.assign(Error('Servidor recusou a publicação OBS ('+res.status+').'),{status:res.status});
     const location=new URL(res.headers.get('location'),url);
@@ -194,7 +197,7 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
   }
   // Recebe a oferta (do OBS ou da câmera do celular) e republica na sala. Uma publicação por
   // vez: com outra no ar, devolve null. input: opções da conexão de entrada (endereço/portas).
-  async function start(body,input,info=settings,source='obs'){
+  async function start(body,input,info=settings,source='obs',title=''){
     if(current || !info)return null;
     if(renew && Date.now()+30000>=info.expiresAt) {
       const fresh=await renew();
@@ -203,7 +206,7 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
     }
     const tracks=formats(body);
     const pc=new (rtc().PeerConnection)(source+'-input',{iceServers:[],disableAutoNegotiation:true,forceMediaTransport:true,...input});
-    const row=current={pc,info,id:crypto.randomUUID(),source,formats:tracks,inputs:[],outputs:new Map()};
+    const row=current={pc,info,id:crypto.randomUUID(),source,title:String(title||'').slice(0,80),formats:tracks,inputs:[],outputs:new Map()};
     try {
       pc.onStateChange(state=>{if(state==='failed' || state==='closed')setImmediate(()=>end(row));});
       for(const f of tracks){
@@ -308,8 +311,8 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
     ready:()=>Boolean(settings),
     start:(body,input)=>start(body,input,settings,'camera'),
     // Captura nativa (game-capture.js): o mesmo caminho, vindo do próprio app. kind: game (jogo)
-    // ou screen/window (vai como "app").
-    game:(body,kind='game')=>start(body,{bindAddress:'127.0.0.1'},settings,kind==='game'?'game':'app'),
+    // ou screen/window (vai como "app"). title: o nome do que vai na transmissão.
+    game:(body,kind='game',title='')=>start(body,{bindAddress:'127.0.0.1'},settings,kind==='game'?'game':'app',title),
     session:()=>current?{id:current.id,source:current.source}:null,
     endSession:(id)=>{if(current && current.id===id){end(current);return true;}return false;}};
 }

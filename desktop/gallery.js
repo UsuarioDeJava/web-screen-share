@@ -20,6 +20,8 @@ const THUMB_MAX = 400 * 1024;
 
 // "Ana clipe 2026-12-07 10.42.15.mp4" e "Ana 2026-12-07 10.42.15.png": quem e quando.
 const STAMP = /^(.*?)(?: clipe)? (\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2})\.(\d{2})(?: \(\d+\))?$/;
+// "Fortnite_Ana_08-12-26_17-03-48.mp4" (clip-names.js): o que aparece, quem e quando.
+const CLIP = /^(?:(.*)_)?([^_]+)_(\d{2})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})(?: \(\d+\))?$/;
 // "Fortnite_07-12-26_10-42" ou "07-12-26_10-42": o jogo e o momento do Salvar todos.
 const MOMENT = /^(?:(.*)_)?(\d{2})-(\d{2})-(\d{2})_(\d{2})-(\d{2})$/;
 
@@ -27,12 +29,17 @@ function fromName(kind, file, folder) {
   const stem = file.slice(0, file.length - path.extname(file).length);
   const out = { people: [], savedAt: null, game: '' };
   const m = STAMP.exec(stem);
+  const c = m ? null : CLIP.exec(stem);
   if (m) {
     if (m[1]) out.people = [m[1]];
     out.savedAt = new Date(Number(m[2]), Number(m[3]) - 1, Number(m[4]), Number(m[5]), Number(m[6]), Number(m[7])).getTime();
+  } else if (c) {
+    out.people = [c[2]];
+    if (c[1]) out.game = c[1];
+    out.savedAt = new Date(2000 + Number(c[5]), Number(c[4]) - 1, Number(c[3]), Number(c[6]), Number(c[7]), Number(c[8])).getTime();
   }
   const f = folder ? MOMENT.exec(folder) : null;
-  if (f && f[1]) out.game = f[1];
+  if (!out.game && f && f[1]) out.game = f[1];
   return out;
 }
 

@@ -443,11 +443,14 @@ function uniqueName(name) {
 // cursorImg/pingImg/frameImg: as imagens próprias da setinha, do ping e da moldura (no mesmo
 // lugar das fotos).
 const profileLook = require('../desktop/shared/profile-look');
-const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, since, startedAt, voice, hue, color, avatar, style, look, cursorImg, pingImg, frameImg, bot, nowPlaying, playing, gallery }) => {
+const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, title, since, startedAt, voice, hue, color, avatar, style, look, cursorImg, pingImg, frameImg, bot, nowPlaying, playing, gallery }) => {
   const user = kind ? { id, name, sharing, kind, stream } : { id, name, sharing };
   if (kind === 'obs') user.ownerId = ownerId || null;
   // Publicação pelo repasse do app: captura nativa (app), jogo ou câmera, no lugar de "OBS".
   if (kind === 'obs' && ['app', 'game', 'camera'].includes(source)) user.source = source;
+  // O que vai na captura do app (o jogo, o programa ou a tela): a sala não mostra, é o nome
+  // dos clipes.
+  if (kind === 'obs' && title && ['app', 'game'].includes(source)) user.title = title;
   if (bot) user.bot = true;
   if (nowPlaying) user.nowPlaying = nowPlaying;
   if (playing) user.playing = playing;

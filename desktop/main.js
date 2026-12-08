@@ -28,6 +28,7 @@ const { createInput } = require('./input');
 const { createSystemCursor } = require('./system-cursor');
 const { createWindowAudio } = require('./window-audio');
 const { createGamepads } = require('./gamepad');
+const { programName } = require('./program-name');
 const { createGamepadSetup } = require('./gamepad-setup');
 const gamepadModel = require('./shared/gamepad');
 const controlWire = require('./shared/control-wire');
@@ -1111,6 +1112,21 @@ function displayLabel(display, displays) {
   return `Tela ${displays.indexOf(display) + 1} (${width}×${height}${primary})`;
 }
 
+// O nome do que vai na transmissão (vai escondido para a sala: é o nome dos clipes de quem
+// assiste). Jogo: o título da janela. Outro programa: o nome dele, sem o título da aba. Tela:
+// "Tela-1"; a Ativa, "Mouse"; o monitor virtual, "Virtual".
+function captureTitle(choice, kind, display) {
+  if (choice.virtual) return 'Virtual';
+  if (choice.follow) return 'Mouse';
+  if (kind === 'screen') {
+    const index = display ? screen.getAllDisplays().findIndex((d) => d.id === display.id) : -1;
+    return `Tela-${index >= 0 ? index + 1 : 1}`;
+  }
+  const title = String(choice.source?.name || '').trim();
+  if (kind === 'game') return title || programName(choice.programPath);
+  return programName(choice.programPath) || title.split(' - ').pop().trim();
+}
+
 function screenLabel(source, displays) {
   if (displays.length <= 1) return 'Tela inteira';
   const display = displays.find((d) => String(d.id) === String(source.display_id));
@@ -1247,7 +1263,8 @@ ipcMain.on('picker:choose', (event, choice) => {
   const game = kind === 'window' && !picker.nativeWindow && gameOffered() && picker.kinds.get(source.id) === 'game';
   const hwnd = /^window:(\d+):/.exec(source.id)?.[1];
   picker.finish({ source, kind, displayId: source.display_id, audio: Boolean(choice.audio), windowAudio: kind === 'window' && choice.windowAudio === true && !picker.nativeWindow,
-    gameCapture: game, native: game || nativeOffered(), exePath: game ? picker.games.get(hwnd)?.path || null : null });
+    gameCapture: game, native: game || nativeOffered(), exePath: game ? picker.games.get(hwnd)?.path || null : null,
+    programPath: hwnd ? picker.games.get(hwnd)?.path || null : null });
 });
 
 // A engrenagem do seletor: abre o "Perfil e qualidade da transmissão" da sala (pelo botão
@@ -2856,7 +2873,7 @@ if (!gotLock) {
             const target = await displayForRect({ x: monitor.left, y: monitor.top, width: monitor.width, height: monitor.height });
             if (!target) throw Error('O monitor virtual ligou, mas o Windows não exibiu a tela.');
             picked = { kind: 'screen', displayId: String(target.id), virtual: true };
-            started = gameCapture.start({ sourceId: 'special:virtual', kind: 'screen', point: screenCenter(target), name: 'o monitor virtual', sound });
+            started = gameCapture.start({ sourceId: 'special:virtual', kind: 'screen', point: screenCenter(target), name: 'o monitor virtual', sound, title: captureTitle(choice, 'screen', target) });
             virtualToken = started.token;
             nativeChoice = null;
           } else {
@@ -2864,7 +2881,7 @@ if (!gotLock) {
             const here = displayMatching({ x: cursor.x, y: cursor.y, width: 1, height: 1 }) || screen.getDisplayNearestPoint(cursor);
             const physical = process.platform === 'win32' && screen.dipToScreenPoint ? screen.dipToScreenPoint(cursor) : cursor;
             picked = { kind: 'screen', displayId: String(here.id), follow: true };
-            started = gameCapture.start({ sourceId: 'special:follow', kind: 'follow', point: { x: Math.round(physical.x), y: Math.round(physical.y) }, name: 'a tela ativa', sound });
+            started = gameCapture.start({ sourceId: 'special:follow', kind: 'follow', point: { x: Math.round(physical.x), y: Math.round(physical.y) }, name: 'a tela ativa', sound, title: captureTitle(choice, 'screen', here) });
             // Se a captura nativa não ligar: a tela onde o mouse está, pela captura do navegador.
             const screenSource = [...lastSources.values()].find((s) => String(s.id).startsWith('screen:') && String(s.display_id) === String(here.id));
             nativeChoice = screenSource ? { source: screenSource, kind: 'screen', displayId: String(here.id), audio: choice.audio, windowAudio: false, native: false, gameCapture: false } : null;
@@ -2886,7 +2903,7 @@ if (!gotLock) {
           if (busy && !['game', 'app'].includes(busy.source)) throw Error(busy.source === 'camera' ? 'A câmera do celular já está transmitindo.' : 'O OBS já está transmitindo.');
           const sound = choice.windowAudio ? 'window' : choice.audio ? 'system' : null;
           const started = gameCapture.start({ sourceId: choice.source.id, kind, point: kind === 'screen' ? screenCenter(display) : null,
-            name: kind === 'screen' ? 'a tela' : choice.source.name, sound });
+            name: kind === 'screen' ? 'a tela' : choice.source.name, sound, title: captureTitle(choice, kind, display) });
           nativeChoice = { ...choice, native: false, gameCapture: false };
           toPage('desktop:game-capture', { type: 'started', ...started });
         } catch (e) {

@@ -432,6 +432,7 @@ Respostas:
   nowPlaying: { ... },        // só em bots, com o "tocando agora"
   playing: 'Fortnite',        // só se a pessoa mostra o jogo que está jogando
   kind: 'obs', stream: 'bot_...', ownerId: '...',  // transmissão do OBS ou de bot (entrada à parte)
+  source: 'game', title: 'Fortnite',  // transmissão pelo app: app, game ou camera; title é o que vai nela
   // e ainda: since, hue, color, avatar, style, look (aparência na sala)
 }
 ```

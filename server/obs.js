@@ -82,10 +82,18 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
     forward(req, res, `/${pathIdFor(nick)}/whip`, { Link: turnLink(req) });
   });
   // O app manda de onde vem a publicação (X-WSS-Source: app, game ou camera); o OBS não manda.
+  // Da captura do app vem também o nome do que vai nela (X-WSS-Title: o jogo, o programa ou a
+  // tela), que a sala não mostra: é o nome dos clipes de quem assiste.
   const publishSources = new Map();
+  const cleanTitle = (raw) => {
+    let text = '';
+    try { text = decodeURIComponent(String(raw || '')); } catch { return ''; }
+    return text.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  };
   app.post('/obs-publish/:publisherId([a-f0-9]{32})', credentialLimit, publisherAuth, sdpBody, (req, res) => {
     const pathId = `pub_${req.params.publisherId}`, source = req.get('x-wss-source');
-    if (['app', 'game', 'camera'].includes(source)) publishSources.set(pathId, source);
+    const title = ['app', 'game'].includes(source) ? cleanTitle(req.get('x-wss-title')) : '';
+    if (['app', 'game', 'camera'].includes(source)) publishSources.set(pathId, { source, ...(title ? { title } : {}) });
     else publishSources.delete(pathId);
     forward(req, res, `/${pathId}/whip`, { Link: turnLink(req) });
   });
@@ -201,10 +209,10 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
     for (const pathId of live) {
       if (streams.has(pathId)) continue;
       const info = ownerInfo(pathId);
-      const source = publishSources.get(pathId);
+      const from = publishSources.get(pathId);
       const stream = { id: `obs:${pathId}`, name: info?.name || (pathId.startsWith('obs_') ? cleanName(nickFor(pathId)) : '') || 'OBS',
         ownerId: info?.ownerId || null, sharing: true, kind: 'obs', stream: pathId, startedAt: Date.now(), ...(info?.bot ? { bot: true } : {}),
-        ...(source ? { source } : {}) };
+        ...(from ? { source: from.source } : {}), ...(from?.title ? { title: from.title } : {}) };
       streams.set(pathId, stream);
       added.push(stream);
     }

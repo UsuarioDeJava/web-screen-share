@@ -88,7 +88,8 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
   // kind: game | window (sourceId "window:<hwnd>:0" do seletor) | screen (point: o centro da
   // tela, em pixels de verdade) | follow (a "Ativa": a tela onde está o mouse; point: onde o
   // mouse está agora). sound: 'window' (o som do programa), 'system' (o do PC menos o app) ou nada.
-  function start({ sourceId, kind = 'game', point = null, name, sound = null }) {
+  // title: o nome que vai escondido para a sala (o dos clipes de quem assiste).
+  function start({ sourceId, kind = 'game', point = null, name, sound = null, title = '' }) {
     let source;
     if (kind === 'screen' || kind === 'follow') {
       if (!point || !Number.isSafeInteger(point.x) || !Number.isSafeInteger(point.y)) throw Error('A tela não foi encontrada.');
@@ -105,7 +106,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
     const child = fork(path.join(__dirname, 'game-capture-host.cjs'), [], {
       execPath: process.execPath, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
       windowsHide: true, stdio: ['ignore', 'ignore', 'pipe', 'ipc'], serialization: 'advanced' });
-    const row = { child, token: crypto.randomUUID(), name: String(name || ''), kind, sourceId, session: null, cleaned: false };
+    const row = { child, token: crypto.randomUUID(), name: String(name || ''), title: String(title || ''), kind, sourceId, session: null, cleaned: false };
     active = row;
     const tell = (value) => notify({ ...value, token: row.token });
     let stderr = '';
@@ -123,7 +124,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
       if (row.cleaned) return;
       if (msg.type === 'offer') {
         try {
-          const started = await obs.game(String(msg.sdp || ''), kind);
+          const started = await obs.game(String(msg.sdp || ''), kind, row.title);
           if (row.cleaned) { if (started) obs.endSession(started.row.id); return; }
           if (!started) throw Error('Já tem uma transmissão pelo OBS ou pela câmera.');
           row.session = started.row.id;
@@ -143,7 +144,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
     child.send({ type: 'initialize', executable, hookDir, source, ...settings });
     if (sound === 'window' && kind !== 'screen' && kind !== 'follow') startAudio(row, { window: sourceId });
     else if (sound === 'system') startAudio(row, { system: true });
-    return { token: row.token, name: row.name, kind };
+    return { token: row.token, name: row.name, kind, title: row.title };
   }
 
   function stop(token) {

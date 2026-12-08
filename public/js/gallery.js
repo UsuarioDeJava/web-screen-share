@@ -460,10 +460,7 @@
         const parts = [];
         const res = await window.WssMp4Trim.trim({ read, size: item.size, from: r.a, to: r.b, write: async (chunk) => { parts.push(chunk); } });
         const blob = new Blob(parts, { type: 'video/mp4' });
-        const now = new Date();
-        const p2 = (n) => String(n).padStart(2, '0');
-        const who = ((item.people || [])[0] || ownerName() || 'Clipe').replace(/[\\/:*?"<>|]+/g, '_');
-        const name = `${who} clipe ${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}.${p2(now.getMinutes())}.${p2(now.getSeconds())}.mp4`;
+        const name = window.wssClipNames.file(item.game || '', (item.people || [])[0] || ownerName());
         if (host.saveClip) {
           const thumb = await player?.thumb();
           const saved = await host.saveClip({ name, blob, game: item.game || '', people: item.people || [], seconds: res.duration, thumb });
