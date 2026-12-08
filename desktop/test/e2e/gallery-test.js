@@ -203,7 +203,7 @@ async function makeClip(browser, seconds) {
 
   // O viewer: título, ações.
   const viewer = await gw.evaluate(() => ({ title: document.querySelector('.gallery-viewer-title b').textContent, sub: document.querySelector('.gallery-viewer-title span').textContent,
-    actions: [...document.querySelectorAll('.gallery-viewer-actions .gallery-action')].map((a) => a.textContent.trim()) }));
+    actions: [...document.querySelectorAll('.gallery-viewer-actions .gallery-action:not([hidden])')].map((a) => a.textContent.trim()) }));
   check(viewer.title === 'Fortnite' && viewer.actions.join('|') === 'Compartilhar no chat|Baixar', `o clipe aberto: jogo e ações de quem vê (${JSON.stringify(viewer)})`);
   // Baixar: o arquivo inteiro.
   const href = await gw.getAttribute('.gallery-viewer-actions a', 'href');
@@ -222,6 +222,43 @@ async function makeClip(browser, seconds) {
   await gw.click('.gallery-share-item:has-text("A partir de")');
   await gw.waitForFunction(() => /Compartilhado/.test(document.querySelector('.gallery-viewer-status').textContent), null, { timeout: 10000 }).catch(() => {});
   check(/Compartilhado no chat a partir de 0:07/.test(await gw.textContent('.gallery-viewer-status')), `compartilhou no chat a partir do momento (${await gw.textContent('.gallery-viewer-status')})`);
+
+  // ---------- o trecho: A e B ----------
+  await gw.locator('.vp').focus();
+  await gw.keyboard.press('2'); await sleep(400); await gw.keyboard.press('a');
+  await gw.keyboard.press('4'); await sleep(400); await gw.keyboard.press('b');
+  const marked = await gw.evaluate(() => ({ chip: document.querySelector('.vp-range-label')?.textContent, bar: !document.querySelector('.vp-range').hidden,
+    action: [...document.querySelectorAll('.gallery-viewer-actions .gallery-action:not([hidden])')].map((a) => a.textContent.trim()) }));
+  check(marked.chip === '0:03 – 0:06' && marked.bar && marked.action.includes('Baixar trecho'), `A e B marcam o trecho na barra, com o tempo e Baixar trecho (${JSON.stringify(marked)})`);
+  if (SHOTS) await gw.screenshot({ path: path.join(SHOTS, 'galeria-trecho.png') });
+  // Tocando: começa no A e para no B.
+  await gw.keyboard.press('k');
+  await gw.waitForFunction(() => { const v = document.querySelector('.gallery-media video'); return v.paused && v.currentTime > 5; }, null, { timeout: 8000 }).catch(() => {});
+  const stopAt = await gw.evaluate(() => { const v = document.querySelector('.gallery-media video'); return { paused: v.paused, t: v.currentTime }; });
+  check(stopAt.paused && Math.abs(stopAt.t - 6.28) < 0.2, `tocando, para no B (${stopAt.t.toFixed(2)} s)`);
+  // Baixar só o trecho (no navegador): um MP4 menor, que toca do A ao B.
+  const [cutDl] = await Promise.all([gw.waitForEvent('download', { timeout: 20000 }).catch(() => null), gw.click('.gallery-action:has-text("Baixar trecho")')]);
+  const cutFile = cutDl && await cutDl.path();
+  const cutSize = cutFile ? fs.statSync(cutFile).size : 0;
+  let cutPlay = null;
+  if (cutFile) {
+    await gw.route('**/teste-trecho.mp4', (r) => r.fulfill({ status: 200, contentType: 'video/mp4', body: fs.readFileSync(cutFile) }));
+    cutPlay = await gw.evaluate(() => new Promise((ok) => { const v = document.createElement('video'); v.muted = true; v.src = '/teste-trecho.mp4';
+      v.onloadeddata = () => { v.play(); setTimeout(() => ok({ d: v.duration, t: v.currentTime, w: v.videoWidth }), 800); }; v.onerror = () => ok({ err: v.error?.code }); }));
+  }
+  check(cutDl && /^Ana\S* clipe .*\.mp4$/.test(cutDl.suggestedFilename()) && cutSize > 50000 && cutSize < clip.length * 0.4 && cutPlay && Math.abs(cutPlay.d - 3.2) < 0.25 && cutPlay.t > 0.3 && cutPlay.w > 0,
+    `Baixar trecho: só o trecho, que toca (${cutDl && cutDl.suggestedFilename()}, ${Math.round(cutSize / 1024)} KB de ${Math.round(clip.length / 1024)} KB, ${JSON.stringify(cutPlay)})`);
+  // Compartilhar o trecho.
+  await gw.click('.gallery-viewer-actions .gallery-action:has-text("Compartilhar no chat")');
+  const menu2 = await gw.evaluate(() => [...document.querySelectorAll('.gallery-share-menu .gallery-share-item')].map((b) => b.textContent));
+  check(menu2.includes('Trecho 0:03 – 0:06'), `com o trecho marcado, dá para compartilhar o trecho (${menu2})`);
+  await gw.click('.gallery-share-item:has-text("Trecho")');
+  await gw.waitForFunction(() => /Compartilhado no chat: /.test(document.querySelector('.gallery-viewer-status').textContent), null, { timeout: 10000 }).catch(() => {});
+  check(/Compartilhado no chat: 0:03 – 0:06\./.test(await gw.textContent('.gallery-viewer-status')), `compartilhou o trecho (${await gw.textContent('.gallery-viewer-status')})`);
+  // Delete tira o trecho.
+  await gw.locator('.vp').focus();
+  await gw.keyboard.press('Delete');
+  check(await gw.isHidden('.vp-range-chip') && await gw.isHidden('.gallery-action:has-text("Baixar trecho")'), 'Delete tira o trecho');
   await gw.keyboard.press('Escape'); await sleep(300);
   check(await gw.isHidden('.gallery-viewer') && await gw.isVisible('.gallery-body'), 'Esc volta para a lista');
   // De novo pela sala: a mesma janela, na galeria pedida.
@@ -236,19 +273,46 @@ async function makeClip(browser, seconds) {
   await ana.evaluate(() => { if (!document.getElementById('chat').classList.contains('open')) document.getElementById('btn-chat')?.click(); });
   await ana.waitForSelector('#chat-list .chat-share', { timeout: 8000 }).catch(() => {});
   await ana.waitForFunction(() => [...document.querySelectorAll('#chat-list .chat-share')].at(-1)?.querySelector('img')?.naturalWidth > 0, null, { timeout: 8000 }).catch(() => {});
-  const cardInfo = await ana.evaluate(() => { const c = [...document.querySelectorAll('#chat-list .chat-share')].at(-1); return c ? { text: c.textContent, img: c.querySelector('img')?.naturalWidth || 0, src: c.querySelector('img')?.getAttribute('src') || null } : null; });
+  const cardInfo = await ana.evaluate(() => { const c = [...document.querySelectorAll('#chat-list .chat-share')].at(-2); return c ? { text: c.textContent, img: c.querySelector('img')?.naturalWidth || 0, src: c.querySelector('img')?.getAttribute('src') || null } : null; });
+  const rangeCard = await ana.evaluate(() => [...document.querySelectorAll('#chat-list .chat-share')].at(-1)?.textContent || '');
+  check(/Clipe de Ana\S* · trecho 0:03–0:06/.test(rangeCard) && /^▶0:03–0:06/.test(rangeCard), `e o cartão do trecho, com o começo e o fim (${rangeCard})`);
   check(cardInfo && /Fortnite/.test(cardInfo.text) && /Clipe de Ana\S* · a partir de 0:07/.test(cardInfo.text) && /^▶0:07/.test(cardInfo.text) && cardInfo.img > 0,
     `a Ana vê o cartão no chat, com o quadro do momento e o tempo (${JSON.stringify(cardInfo)})`);
   if (SHOTS) await ana.screenshot({ path: path.join(SHOTS, 'galeria-cartao.png') });
-  const [ag] = await Promise.all([app.waitForEvent('window', { timeout: 10000 }), ana.locator('#chat-list .chat-share').last().click()]);
+  const [ag] = await Promise.all([app.waitForEvent('window', { timeout: 10000 }), ana.locator('#chat-list .chat-share').nth(-2).click()]);
   ag.on('pageerror', (e) => errors.push(`ana galeria: ${e.message}`));
   await ag.waitForFunction(() => { const v = document.querySelector('.gallery-media video'); return v && v.readyState >= 2 && v.currentTime > 0; }, null, { timeout: 15000 }).catch(() => {});
   const startedAt = await ag.evaluate(() => document.querySelector('.gallery-media video')?.currentTime || 0);
   check(startedAt >= 6.9 && startedAt < 9.5, `o cartão abre o clipe no momento compartilhado (${startedAt.toFixed(2)} s)`);
   const own = await ag.evaluate(() => ({ owner: document.getElementById('gallery-owner').value, src: document.querySelector('.gallery-media video')?.getAttribute('src') || '',
-    actions: [...document.querySelectorAll('.gallery-viewer-actions .gallery-action')].map((a) => a.textContent.trim()) }));
+    actions: [...document.querySelectorAll('.gallery-viewer-actions .gallery-action:not([hidden])')].map((a) => a.textContent.trim()) }));
   check(/gallery\.html$/.test(ag.url()) && own.owner === 'self' && own.src.startsWith('wss-gallery://media/') && own.actions.join('|') === 'Compartilhar no chat|Abrir na pasta|Apagar',
     `no app, o cartão abre a janela da própria galeria naquele clipe, direto do disco (${JSON.stringify(own)})`);
+  // O cartão do trecho: abre na mesma janela, com o trecho marcado, e para no B.
+  await ana.locator('#chat-list .chat-share').last().click();
+  await ag.waitForFunction(() => document.querySelector('.vp-range-label')?.textContent === '0:03 – 0:06', null, { timeout: 10000 }).catch(() => {});
+  await ag.waitForFunction(() => { const v = document.querySelector('.gallery-media video'); return v && v.paused && v.currentTime > 5; }, null, { timeout: 12000 }).catch(() => {});
+  const fromCard = await ag.evaluate(() => { const v = document.querySelector('.gallery-media video'); return { chip: document.querySelector('.vp-range-label')?.textContent, paused: v.paused, t: v.currentTime }; });
+  check(fromCard.chip === '0:03 – 0:06' && fromCard.paused && Math.abs(fromCard.t - 6.3) < 0.25, `o cartão do trecho abre com o trecho marcado e para no fim (${JSON.stringify(fromCard)})`);
+  // Cortar o próprio clipe para o trecho: confirma e o arquivo fica menor.
+  const ownFile = path.join(clipDir, moment, 'Ana clipe 2026-12-07 10.42.05.mp4');
+  const ownBefore = fs.statSync(ownFile).size;
+  await ag.click('.gallery-action:has-text("Cortar")');
+  const confirmLabel = await ag.textContent('.gallery-range-action');
+  await ag.click('.gallery-range-action');
+  await ag.waitForFunction(() => /Cortado/.test(document.querySelector('.gallery-viewer-status').textContent), null, { timeout: 20000 }).catch(() => {});
+  const cutStatus = await ag.textContent('.gallery-viewer-status');
+  const ownAfter = fs.statSync(ownFile).size;
+  const { inspect } = require(path.join(ROOT, 'shared', 'mp4-trim.js'));
+  const fd = fs.openSync(ownFile, 'r');
+  const cutInfo = await inspect({ size: ownAfter, read: async (o, n) => { const b = Buffer.alloc(n); const r = fs.readSync(fd, b, 0, n, o); return new Uint8Array(b.buffer, 0, r); } });
+  fs.closeSync(fd);
+  check(confirmLabel.trim() === 'Cortar para 0:03' && /^Cortado: 0:03, \d+ (KB|MB)\.$/.test(cutStatus) && ownAfter < ownBefore * 0.4 && Math.abs(cutInfo.duration - 3.2) < 0.25,
+    `Cortar: confirma e troca o arquivo pelo trecho (${confirmLabel.trim()}; ${cutStatus} ${Math.round(ownBefore / 1024)} KB -> ${Math.round(ownAfter / 1024)} KB, ${cutInfo.duration.toFixed(2)} s)`);
+  await ag.waitForFunction(() => { const v = document.querySelector('.gallery-media video'); return v && v.readyState >= 2 && v.duration > 0; }, null, { timeout: 10000 }).catch(() => {});
+  const replay = await ag.evaluate(() => { const v = document.querySelector('.gallery-media video'); return { d: v?.duration || 0, sub: document.querySelector('.gallery-viewer-title span').textContent }; });
+  check(Math.abs(replay.d - 3.2) < 0.25 && /· 0:03 ·/.test(replay.sub), `e toca o clipe cortado, com a duração nova (${JSON.stringify(replay)})`);
+  if (SHOTS) await ag.screenshot({ path: path.join(SHOTS, 'galeria-cortado.png') });
   // Apagar um print (duas vezes: confirmar).
   await ag.click('.gallery-viewer-close');
   await ag.click('.gallery-tabs [data-kind=print]');

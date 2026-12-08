@@ -179,10 +179,13 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   . e , andam exatamente um quadro, < e > e o menu mudam a velocidade, → pula 5 s, M tira o
   som, Repetir, a prévia do quadro na barra, F enche a tela, Salvar quadro baixa o PNG e
   Shift+N/Shift+P passam de clipe. Baixa o arquivo inteiro e compartilha no chat a partir de
-  0:07; o botão de novo usa a mesma janela e fechar a janela solta o botão. A Ana, no app,
-  abre o cartão (com o quadro do momento e o tempo) na janela da própria galeria, já em 0:07,
-  apaga um print e salva um quadro, que vira print na pasta e aparece na galeria; com a Ana
-  fora, o cartão avisa e o botão some no navegador.
+  0:07. O trecho: A e B marcam 0:03 a 0:06 na barra, tocando para no B, Baixar trecho baixa só
+  o pedaço (um MP4 menor, que toca), compartilha o trecho e Delete tira; o botão de novo usa a
+  mesma janela e fechar a janela solta o botão. A Ana, no app, abre o cartão (com o quadro do
+  momento e o tempo) na janela da própria galeria, já em 0:07; o cartão do trecho abre com o
+  trecho marcado e para no fim; Cortar (com confirmação) troca o arquivo pelo trecho, que toca
+  com a duração nova; apaga um print e salva um quadro, que vira print na pasta e aparece na
+  galeria; com a Ana fora, o cartão avisa e o botão some no navegador.
 - `prefs-test.js` (com `with-wm.sh`): as opções novas das Configurações. O nome da aba aberta
   embaixo do título. No navegador: texto grande no chat, imagem só ao clicar (chega sem
   baixar, o primeiro clique mostra, o segundo abre), GIF parado até o mouse passar por cima,
