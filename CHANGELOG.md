@@ -5,6 +5,15 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.10.0 — 2026-12-08
+
+- **Galeria em janela própria:** abre ao lado da sala, como o editor de cenas.
+- **Player novo nos clipes:** quadro a quadro com `,` e `.`, prévia do quadro ao passar o mouse na barra, velocidade, repetir, tela cheia e os atalhos do YouTube: K, J, L, setas, M, F e de 0 a 9.
+- **Salvar quadro:** o quadro na tela vira um print na sua pasta.
+- **Compartilhar a partir de um momento:** quem abre o cartão no chat começa a assistir daquele ponto.
+- Shift+N e Shift+P passam para o próximo item da Galeria e voltam.
+- Os cartões da Galeria continuam no chat depois que o servidor reinicia.
+
 ## 4.9.0 — 2026-12-08
 
 - **Comandos de bot:** digite `/` no chat para ver os comandos dos bots da sala, com a descrição de cada um. Setas, Tab, Enter ou clique completam o comando e depois as opções.
