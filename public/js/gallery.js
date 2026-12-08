@@ -3,8 +3,11 @@
 // ao app da pessoa só o pedaço que o player vai tocar (nada fica guardado no servidor).
 // No app, também responde à sala quando alguém abre a sua galeria (gallery:list e
 // gallery:read) e faz as miniaturas que faltam.
-//   WssGallery.create({ socket, me(), users(), button, showToast, openSettings, share(item, owner) })
-//     -> { open(ownerId?, itemId?), announce(), close() }
+// A Galeria abre numa janela própria (gallery.html, como o editor de cenas), que usa a conexão
+// da sala (window.wssGalleryHost). Sem pop-up (bloqueado ou tela de toque), abre por cima da sala.
+//   WssGallery.create({ socket, me(), users(), button, showToast, openSettings, share(item, owner), saveFrame(frame) })
+//     -> { open(ownerId?, itemId?, at?), announce(), usersChanged(), close(), isOpen }
+//   WssGallery.createView({ host, windowed, onClose }) -> a tela (na sala ou na janela)
 (() => {
   const ICON = {
     clip: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16M17 4v16M2 9h5M2 15h5M17 9h5M17 15h5"/>',
@@ -55,13 +58,14 @@
     return `${m[1] ? `${m[1]} · ` : ''}${m[2]}/${m[3]}/${m[4]} ${m[5]}:${m[6]}`;
   }
 
-  function create({ socket, me, users, button, showToast, openSettings, share }) {
-    const desktop = window.wssDesktop && typeof window.wssDesktop.galleryList === 'function' ? window.wssDesktop : null;
-
-    // ---------- a janela ----------
-    const dialog = el('dialog', 'dialog gallery-dialog');
+  // A tela: lista, filtros e o item aberto. host: o que vem da sala (conexão, quem está nela,
+  // a ponte do app, compartilhar, salvar o quadro...).
+  function createView({ host, windowed = false, onClose = null }) {
+    const { socket, me, users, desktop, openSettings, share } = host;
+    const dialog = el(windowed ? 'div' : 'dialog', windowed ? 'gallery-page' : 'dialog gallery-dialog');
     dialog.id = 'gallery-dialog';
-    dialog.setAttribute('aria-labelledby', 'gallery-title');
+    if (!windowed) dialog.setAttribute('aria-labelledby', 'gallery-title');
+    const isShown = () => (windowed ? true : dialog.open);
     dialog.innerHTML = `
       <div class="gallery-card">
         <div class="gallery-head">
@@ -79,16 +83,16 @@
           <select id="gallery-person" aria-label="Quem aparece"></select>
         </div>
         <div class="gallery-body" tabindex="-1"></div>
-        <div class="gallery-viewer" hidden>
+        <div class="gallery-viewer" tabindex="-1" hidden>
           <div class="gallery-viewer-head">
             <div class="gallery-viewer-title"><b></b><span></span></div>
             <div class="gallery-viewer-actions"></div>
             <button type="button" class="icon-btn gallery-viewer-close" aria-label="Voltar para a galeria" data-tip="Voltar">${svg('close')}</button>
           </div>
           <div class="gallery-stage">
-            <button type="button" class="icon-btn gallery-prev" aria-label="Anterior" data-tip="Anterior">${svg('left')}</button>
+            <button type="button" class="icon-btn gallery-prev" aria-label="Anterior" data-tip="Anterior" data-tip-sub="Shift+P">${svg('left')}</button>
             <div class="gallery-media"></div>
-            <button type="button" class="icon-btn gallery-next" aria-label="Próximo" data-tip="Próximo">${svg('right')}</button>
+            <button type="button" class="icon-btn gallery-next" aria-label="Próximo" data-tip="Próximo" data-tip-sub="Shift+N">${svg('right')}</button>
           </div>
           <p class="gallery-viewer-status" role="status"></p>
         </div>
@@ -104,6 +108,16 @@
     const media = q('.gallery-media');
 
     const state = { owner: null, kind: 'clip', items: [], token: null, loading: 0, viewing: null, ownFolders: null };
+    let player = null; // o player do clipe aberto (clip-player.js)
+    let stale = false; // a sua pasta mudou com um item aberto: lê de novo ao voltar
+    let shareMenu = null; // compartilhar do começo ou do momento
+    function closeShareMenu() {
+      if (!shareMenu) return;
+      shareMenu.previousElementSibling?.setAttribute('aria-expanded', 'false');
+      shareMenu.remove();
+      shareMenu = null;
+    }
+    document.addEventListener('pointerdown', (e) => { if (shareMenu && !shareMenu.contains(e.target) && !shareMenu.previousElementSibling?.contains(e.target)) closeShareMenu(); }, true);
 
     // ---------- de onde vêm os arquivos ----------
     const isSelf = () => state.owner === SELF;
@@ -134,12 +148,12 @@
       if (!state.owner) return render(desktop ? '' : 'Ninguém na sala com galeria agora.');
       try {
         if (isSelf()) {
-          const r = await desktop.galleryList();
+          const r = await desktop.list();
           if (ticket !== state.loading) return;
           state.ownFolders = r?.folders || null;
           state.items = r?.items || [];
           render();
-          makeThumbs(state.items, true);
+          host.makeThumbs?.(state.items, (it) => { if (isSelf() && isShown()) { const old = body.querySelector(`.gallery-item[data-id="${it.id}"]`); if (old) old.replaceWith(card(it)); } });
         } else {
           const r = await new Promise((resolve) => socket.timeout(15000).emit('gallery:list', { owner: state.owner }, (err, value) => resolve(err ? { error: 'Não foi possível abrir essa galeria agora.' } : value)));
           if (ticket !== state.loading) return;
@@ -257,7 +271,10 @@
     }
 
     // ---------- ver um item ----------
-    function view(id) {
+    // at: o momento do clipe para começar (o cartão do chat com o tempo).
+    function view(id, { at = 0 } = {}) {
+      closeShareMenu();
+      if (player) { player.destroy(); player = null; }
       const list = filtered();
       const item = list.find((i) => i.id === id) || state.items.find((i) => i.id === id);
       if (!item) return;
@@ -272,42 +289,68 @@
       q('.gallery-viewer-status').textContent = '';
       media.replaceChildren();
       if (item.kind === 'clip') {
-        const v = el('video');
-        v.controls = true;
-        v.autoplay = true;
-        v.playsInline = true;
-        v.preload = 'metadata';
-        v.src = mediaUrl(item);
-        v.addEventListener('loadedmetadata', () => {
-          if (isSelf() && Number.isFinite(v.duration) && !Number.isFinite(item.seconds)) { item.seconds = v.duration; desktop.galleryLearn({ id: item.id, seconds: v.duration, width: v.videoWidth, height: v.videoHeight }); }
+        player = window.WssClipPlayer.create({
+          src: mediaUrl(item),
+          start: at,
+          onError: () => { q('.gallery-viewer-status').textContent = isSelf() ? 'Não foi possível abrir este clipe.' : `Não foi possível tocar este clipe. Talvez ${ownerName()} tenha saído da sala.`; },
+          // O quadro na tela vira um print na sua pasta (no navegador, baixa).
+          onSaveFrame: (frame) => saveFrame(frame, item),
         });
-        v.addEventListener('error', () => { q('.gallery-viewer-status').textContent = isSelf() ? 'Não foi possível abrir este clipe.' : `Não foi possível tocar este clipe. Talvez ${ownerName()} tenha saído da sala.`; });
-        media.append(v);
+        const v = player.video;
+        v.addEventListener('loadedmetadata', () => {
+          if (isSelf() && Number.isFinite(v.duration) && !Number.isFinite(item.seconds)) { item.seconds = v.duration; desktop.learn({ id: item.id, seconds: v.duration, width: v.videoWidth, height: v.videoHeight }); }
+        });
+        media.append(player.el);
+        player.focus();
       } else {
         const img = el('img');
         img.alt = '';
         img.src = mediaUrl(item);
         img.addEventListener('error', () => { q('.gallery-viewer-status').textContent = 'Não foi possível abrir este print.'; });
         media.append(img);
+        viewer.focus({ preventScroll: true });
       }
       // As ações: compartilhar no chat; a sua: abrir na pasta e apagar; de outra pessoa: baixar.
       const actions = q('.gallery-viewer-actions');
       actions.replaceChildren();
       if (share) {
-        const sh = action('share', 'Compartilhar no chat', async () => {
+        // Clipe: do começo ou deste momento (quem abrir o cartão começa a assistir dali, e a
+        // miniatura é o quadro de agora). Print: direto.
+        const send = async (at) => {
           sh.disabled = true;
+          closeShareMenu();
           try {
-            await share(item, { name: ownerName(), thumbUrl: item.thumb ? thumbUrl(item) : null });
-            q('.gallery-viewer-status').textContent = 'Compartilhado no chat.';
+            const frame = at ? await player?.thumb() : null;
+            await share(item, { name: ownerName(), thumbUrl: item.thumb ? thumbUrl(item) : null, ...(at ? { at, thumbBlob: frame } : {}) });
+            q('.gallery-viewer-status').textContent = at ? `Compartilhado no chat a partir de ${duration(at)}.` : 'Compartilhado no chat.';
           } catch (err) {
             q('.gallery-viewer-status').textContent = err?.message || 'Não foi possível compartilhar.';
-            sh.disabled = false;
           }
+          sh.disabled = false;
+        };
+        const sh = action('share', 'Compartilhar no chat', () => {
+          if (item.kind !== 'clip' || !player) { send(0); return; }
+          if (shareMenu) { closeShareMenu(); return; }
+          const at = Math.floor(player.video.currentTime);
+          shareMenu = el('div', 'gallery-share-menu');
+          shareMenu.setAttribute('role', 'menu');
+          const option = (label, value) => {
+            const b = el('button', 'gallery-share-item', label);
+            b.type = 'button';
+            b.setAttribute('role', 'menuitem');
+            b.addEventListener('click', () => send(value));
+            return b;
+          };
+          shareMenu.append(option('Do começo', 0), ...(at >= 1 ? [option(`A partir de ${duration(at)}`, at)] : []));
+          sh.after(shareMenu);
+          sh.setAttribute('aria-expanded', 'true');
+          shareMenu.querySelector('button').focus();
         });
+        sh.setAttribute('aria-haspopup', 'menu');
         actions.append(sh);
       }
       if (isSelf()) {
-        actions.append(action('folder', 'Abrir na pasta', () => desktop.galleryReveal(item.id)));
+        actions.append(action('folder', 'Abrir na pasta', () => desktop.reveal(item.id)));
         const del = action('trash', 'Apagar', async () => {
           if (!del.classList.contains('is-confirm')) {
             del.classList.add('is-confirm');
@@ -316,7 +359,7 @@
             return;
           }
           try {
-            await desktop.galleryRemove(item.id);
+            await desktop.remove(item.id);
             const next = neighbor(1) || neighbor(-1);
             state.items = state.items.filter((i) => i.id !== item.id);
             render();
@@ -335,6 +378,24 @@
       q('.gallery-prev').disabled = !neighbor(-1);
       q('.gallery-next').disabled = !neighbor(1);
     }
+    // Salvar o quadro do clipe: no app, um print na sua pasta (com o jogo e quem aparece); no
+    // navegador, baixa o PNG.
+    async function saveFrame(frame, item) {
+      const stamp = new Date();
+      const p2 = (n) => String(n).padStart(2, '0');
+      const who = (ownerName() || 'Clipe').replace(/[\\/:*?"<>|]+/g, '_');
+      const name = `${who} ${stamp.getFullYear()}-${p2(stamp.getMonth() + 1)}-${p2(stamp.getDate())} ${p2(stamp.getHours())}.${p2(stamp.getMinutes())}.${p2(stamp.getSeconds())}.png`;
+      if (host.saveFrame) return host.saveFrame({ name, blob: frame.blob, width: frame.width, height: frame.height, game: item.game || '', people: item.people || [] });
+      const url = URL.createObjectURL(frame.blob);
+      const a = el('a');
+      a.href = url;
+      a.download = name;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      return { message: 'Quadro baixado' };
+    }
     function action(iconName, label, onClick) {
       const b = el('button', 'btn gallery-action');
       b.type = 'button';
@@ -348,23 +409,38 @@
       return at < 0 ? null : list[at + step] || null;
     }
     function closeViewer() {
-      for (const v of media.querySelectorAll('video')) { v.pause(); v.removeAttribute('src'); v.load(); }
+      closeShareMenu();
+      if (player) { player.destroy(); player = null; }
       media.replaceChildren();
       state.viewing = null;
       viewer.hidden = true;
       body.hidden = false;
       q('.gallery-filters').classList.remove('is-viewing');
+      if (stale) { stale = false; load(); }
     }
     q('.gallery-prev').addEventListener('click', () => { const n = neighbor(-1); if (n) view(n.id); });
     q('.gallery-next').addEventListener('click', () => { const n = neighbor(1); if (n) view(n.id); });
     q('.gallery-viewer-close').addEventListener('click', closeViewer);
     q('.gallery-close').addEventListener('click', () => close());
-    dialog.addEventListener('cancel', (e) => { if (state.viewing) { e.preventDefault(); closeViewer(); } });
-    dialog.addEventListener('close', () => { closeViewer(); if (button) button.setAttribute('aria-expanded', 'false'); });
-    dialog.addEventListener('keydown', (e) => {
-      if (!state.viewing || e.target.closest('select, input')) return;
-      if (e.key === 'ArrowLeft') { const n = neighbor(-1); if (n) { e.preventDefault(); view(n.id); } }
-      if (e.key === 'ArrowRight') { const n = neighbor(1); if (n) { e.preventDefault(); view(n.id); } }
+    if (!windowed) {
+      dialog.addEventListener('cancel', (e) => { if (state.viewing) { e.preventDefault(); closeViewer(); } });
+      dialog.addEventListener('close', () => { closeViewer(); onClose?.(); });
+    }
+    // Com um item aberto: Shift+N e Shift+P passam de item (as setas também, nos prints); no
+    // clipe, as teclas do player (espaço, setas, , e . ...); Esc volta para a lista.
+    // Na janela própria, vale a página toda (o foco pode estar fora da Galeria, num botão que
+    // ficou desligado, por exemplo).
+    (windowed ? document : dialog).addEventListener('keydown', (e) => {
+      if (!state.viewing || e.target.closest?.('select, input, .vp-speed-menu')) return;
+      if (e.key === 'Escape' && shareMenu) { e.preventDefault(); e.stopPropagation(); const b = shareMenu.previousElementSibling; closeShareMenu(); b?.focus(); return; }
+      if (e.key === 'Escape' && windowed && !document.fullscreenElement) { e.preventDefault(); closeViewer(); body.focus({ preventScroll: true }); return; }
+      if (shareMenu && shareMenu.contains(e.target)) return;
+      const step = e.shiftKey && (e.key === 'N' || e.key === 'n') ? 1 : e.shiftKey && (e.key === 'P' || e.key === 'p') ? -1
+        : !player && e.key === 'ArrowRight' ? 1 : !player && e.key === 'ArrowLeft' ? -1 : 0;
+      if (step) { const n = neighbor(step); if (n) { e.preventDefault(); view(n.id); } return; }
+      if (!player || player.el.contains(e.target)) return; // dentro do player, ele mesmo cuida
+      if (e.target.closest('button, a') && (e.key === ' ' || e.key === 'Enter')) return;
+      player.handleKey(e);
     });
     for (const tab of dialog.querySelectorAll('.gallery-tabs [role=tab]')) {
       tab.addEventListener('click', () => { closeViewer(); state.kind = tab.dataset.kind; render(); });
@@ -373,41 +449,65 @@
     ownerSel.addEventListener('change', () => { closeViewer(); state.owner = ownerSel.value; load(); });
 
     // ---------- abrir e fechar ----------
-    async function open(ownerId = null, itemId = null) {
+    async function open(ownerId = null, itemId = null, at = 0) {
       const list = renderOwners();
       state.owner = ownerId && list.some((o) => o.id === ownerId) ? ownerId : state.owner && list.some((o) => o.id === state.owner) ? state.owner : list[0]?.id || null;
       if (ownerId === (me()?.id) && desktop) state.owner = SELF;
       renderOwners();
-      if (!dialog.open) { dialog.showModal(); body.focus({ preventScroll: true }); }
-      if (button) button.setAttribute('aria-expanded', 'true');
+      if (!windowed && !dialog.open) dialog.showModal();
       closeViewer();
+      body.focus({ preventScroll: true });
       await load();
       if (itemId) {
-        if (state.items.some((i) => i.id === itemId)) view(itemId);
+        if (state.items.some((i) => i.id === itemId)) view(itemId, { at });
         else render('Esse item não está mais na galeria.');
       }
     }
-    function close() { if (dialog.open) dialog.close(); }
-    if (button) button.addEventListener('click', () => (dialog.open ? close() : open()));
+    function close() {
+      if (windowed) { closeViewer(); onClose?.(); return; }
+      if (dialog.open) dialog.close();
+    }
+    // Quem tem galeria mudou: atualiza a lista de pessoas.
+    function usersChanged() {
+      if (!isShown()) return;
+      const list = renderOwners();
+      if (state.owner && state.owner !== SELF && !list.some((o) => o.id === state.owner) && !state.viewing) { state.owner = list[0]?.id || null; renderOwners(); load(); }
+    }
+    // A sua pasta mudou (no app): lê de novo, se está nela.
+    // Com um item aberto, lê ao voltar para a lista.
+    function ownChanged() {
+      if (!isShown() || !isSelf()) return;
+      if (state.viewing) stale = true; else load();
+    }
+    return { open, close, usersChanged, ownChanged, get isOpen() { return isShown(); } };
+  }
 
+  // ---------- na sala: o que serve a Galeria e o que responde aos outros ----------
+  function create({ socket, me, users, button, showToast, openSettings, share, saveFrame }) {
+    const bridge = window.wssDesktop && typeof window.wssDesktop.galleryList === 'function' ? window.wssDesktop : null;
+    // A ponte do app vista pela janela da Galeria (as chamadas saem daqui, da sala).
+    const desktop = bridge ? Object.freeze({
+      list: () => bridge.galleryList(),
+      reveal: (id) => bridge.galleryReveal(String(id)),
+      remove: (id) => bridge.galleryRemove(String(id)),
+      learn: (info) => bridge.galleryLearn({ id: String(info.id), seconds: Number(info.seconds), width: Number(info.width) || 0, height: Number(info.height) || 0 }),
+    }) : null;
     // ---------- miniaturas que faltam (no seu app) ----------
+    // onThumb(item): a tela troca o cartão quando a miniatura fica pronta.
     let thumbRun = null;
-    function makeThumbs(items, refresh) {
-      if (!desktop || thumbRun) return;
+    function makeThumbs(items, onThumb) {
+      if (!bridge || thumbRun) return;
       const todo = items.filter((i) => !i.thumb).slice(0, 40);
       if (!todo.length) return;
       thumbRun = (async () => {
         for (const item of todo) {
           const blob = await thumbOf(item).catch(() => null);
           if (!blob) continue;
-          const ok = await desktop.galleryThumb({ id: item.id, data: new Uint8Array(await blob.arrayBuffer()) }).catch(() => false);
+          const ok = await bridge.galleryThumb({ id: item.id, data: new Uint8Array(await blob.arrayBuffer()) }).catch(() => false);
           if (!ok) continue;
           item.thumb = true;
           item.thumbV = Date.now();
-          if (refresh && isSelf() && dialog.open) {
-            const old = body.querySelector(`.gallery-item[data-id="${item.id}"]`);
-            if (old) old.replaceWith(card(item));
-          }
+          try { onThumb?.(item); } catch { /* a janela fechou */ }
         }
       })().finally(() => { thumbRun = null; });
     }
@@ -437,7 +537,7 @@
         v.muted = true;
         v.preload = 'auto';
         v.onloadedmetadata = () => {
-          if (Number.isFinite(v.duration)) desktop.galleryLearn({ id: item.id, seconds: v.duration, width: v.videoWidth, height: v.videoHeight });
+          if (Number.isFinite(v.duration)) bridge.galleryLearn({ id: item.id, seconds: v.duration, width: v.videoWidth, height: v.videoHeight });
           if (Number.isFinite(v.duration) && !Number.isFinite(item.seconds)) item.seconds = v.duration;
           v.currentTime = Math.min(1, (Number.isFinite(v.duration) ? v.duration : 2) / 3);
         };
@@ -449,36 +549,85 @@
 
     // ---------- a sua galeria para a sala (no app) ----------
     async function announce() {
-      if (!desktop || !socket.connected) return;
-      const f = await window.wssDesktop.captureFolders?.().catch(() => null);
+      if (!bridge || !socket.connected) return;
+      const f = await bridge.captureFolders?.().catch(() => null);
       socket.emit('gallery:state', { on: Boolean(f && (f.clip || f.print)) });
     }
-    if (desktop) {
+    if (bridge) {
       socket.on('gallery:list', async (_req, ack) => {
         if (typeof ack !== 'function') return;
-        const r = await desktop.galleryList().catch(() => null);
+        const r = await bridge.galleryList().catch(() => null);
         ack({ items: r?.items || [] });
-        if (r?.items) makeThumbs(r.items, false);
+        if (r?.items) makeThumbs(r.items);
       });
       socket.on('gallery:read', async (req, ack) => {
         if (typeof ack !== 'function') return;
-        const r = await desktop.galleryRead(req || {}).catch(() => null);
+        const r = await bridge.galleryRead(req || {}).catch(() => null);
         ack(r || { error: 'not-found' });
       });
-      window.wssDesktop.onGalleryChanged?.(() => {
+      bridge.onGalleryChanged?.(() => {
         announce();
-        if (dialog.open && isSelf()) load();
+        inline?.ownChanged();
+        try { windowOpen()?.wssGallery?.ownChanged(); } catch { /* fechando */ }
       });
     }
-    // Quem tem galeria mudou: atualiza a lista de pessoas da janela.
+
+    // ---------- abrir: na janela própria ou por cima da sala ----------
+    let pending = null; // o que a janela abre ao carregar: { ownerId, itemId }
+    let win = null;
+    let inline = null;
+    const setExpanded = (on) => { if (button) button.setAttribute('aria-expanded', String(on)); };
+    const host = Object.freeze({
+      socket, me, users, desktop, showToast, openSettings, share, saveFrame, makeThumbs,
+      pending: () => { const p = pending; pending = null; return p; },
+      closed: () => setExpanded(false),
+    });
+    window.wssGalleryHost = host;
+    const windowOpen = () => (win && !win.closed ? win : null);
+    const inlineView = () => inline || (inline = createView({ host, onClose: () => setExpanded(false) }));
+    window.addEventListener('pagehide', () => { const w = windowOpen(); if (w) w.close(); });
+    function windowFeatures() {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem('wss-gallery-window') || 'null'); } catch { /* sem armazenamento */ }
+      const sw = screen.availWidth || 1600;
+      const sh = screen.availHeight || 900;
+      const ok = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi;
+      const w = saved && ok(saved.w, 720, sw + 40) ? saved.w : Math.round(Math.min(1320, sw * 0.86));
+      const h = saved && ok(saved.h, 480, sh + 40) ? saved.h : Math.round(Math.min(900, sh * 0.88));
+      const left = saved && Number.isFinite(saved.x) ? saved.x : Math.round((screen.availLeft || 0) + (sw - w) / 2);
+      const top = saved && Number.isFinite(saved.y) ? saved.y : Math.round((screen.availTop || 0) + (sh - h) / 2);
+      return `popup,width=${w},height=${h},left=${left},top=${top}`;
+    }
+    // at: o momento do clipe (o cartão do chat com o tempo).
+    function open(ownerId = null, itemId = null, at = 0) {
+      const w = windowOpen();
+      if (w) {
+        // Aberta: troca para o que foi pedido (ainda carregando: abre nisso ao carregar).
+        if (w.wssGallery) { if (ownerId || itemId) w.wssGallery.open(ownerId, itemId, at); } else pending = { ownerId, itemId, at };
+        w.focus();
+        return;
+      }
+      setExpanded(true);
+      if (inline?.isOpen || matchMedia('(hover: none) and (pointer: coarse)').matches) { inlineView().open(ownerId, itemId, at); return; }
+      pending = { ownerId, itemId, at };
+      win = window.open('/gallery.html', 'wss-gallery', windowFeatures());
+      if (!win) { pending = null; inlineView().open(ownerId, itemId, at); }
+    }
+    function close() {
+      inline?.close();
+      const w = windowOpen();
+      if (w) w.close();
+      setExpanded(false);
+    }
+    if (button) button.addEventListener('click', () => (inline?.isOpen ? close() : open()));
+    // Quem tem galeria mudou: atualiza a lista de pessoas da tela aberta.
     function usersChanged() {
-      if (!dialog.open) return;
-      const list = renderOwners();
-      if (state.owner && state.owner !== SELF && !list.some((o) => o.id === state.owner) && !state.viewing) { state.owner = list[0]?.id || null; renderOwners(); load(); }
+      inline?.usersChanged();
+      try { windowOpen()?.wssGallery?.usersChanged(); } catch { /* fechando */ }
     }
 
-    return { open, close, announce, usersChanged, get isOpen() { return dialog.open; } };
+    return { open, close, announce, usersChanged, get isOpen() { return Boolean(windowOpen() || inline?.isOpen); } };
   }
 
-  window.WssGallery = Object.freeze({ create });
+  window.WssGallery = Object.freeze({ create, createView });
 })();

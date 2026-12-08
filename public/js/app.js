@@ -6592,7 +6592,27 @@
   }
   // ---------- Galeria (gallery.js) ----------
   // O botão aparece no app (a sua galeria) e no navegador quando alguém na sala tem galeria.
-  gallery = window.WssGallery?.create({ socket, me: () => me, users: () => users, button: $('btn-gallery'), showToast, openSettings, share: shareGalleryItem }) || null;
+  // Salvar o quadro de um clipe (o player da Galeria): no app, vira um print na sua pasta.
+  async function saveGalleryFrame(frame) {
+    if (!window.wssDesktop?.saveCaptures) return null;
+    let { blob, name } = frame;
+    if (userPrefs.printFormat === 'jpg') {
+      const bitmap = await createImageBitmap(blob);
+      const c = document.createElement('canvas');
+      c.width = bitmap.width; c.height = bitmap.height;
+      c.getContext('2d').drawImage(bitmap, 0, 0);
+      bitmap.close?.();
+      blob = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.92));
+      name = name.replace(/\.png$/, '.jpg');
+    }
+    const thumb = await frameThumb(await createImageBitmap(blob).catch(() => null));
+    const info = { game: frame.game || '', people: frame.people || [], width: frame.width, height: frame.height };
+    const res = await storeCaptures('print', [{ name, blob, info, thumb }]);
+    if (res?.canceled) throw new Error('Escolha a pasta dos prints em Configurações › Clipes e prints.');
+    return { message: 'Quadro salvo nos prints' };
+  }
+  gallery = window.WssGallery?.create({ socket, me: () => me, users: () => users, button: $('btn-gallery'), showToast, openSettings, share: shareGalleryItem,
+    saveFrame: window.wssDesktop?.saveCaptures ? saveGalleryFrame : null }) || null;
   function syncGalleryButton() {
     const btn = $('btn-gallery');
     if (!btn) return;
@@ -6601,16 +6621,16 @@
   }
   // Compartilhar no chat: o cartão leva quem salvou, o id e a miniatura (vira imagem do chat,
   // para aparecer mesmo com a pessoa fora).
+  // owner.at: o momento do clipe (com owner.thumbBlob, o quadro de agora como miniatura).
   async function shareGalleryItem(item, owner) {
     let thumb = null;
     try {
       const url = owner.thumbUrl;
-      if (url) {
-        const blob = await (await fetch(url)).blob();
-        if (blob.size) { const up = await sendImageAsset('chat', blob); if (!up.error) thumb = { url: up.url, width: up.width, height: up.height }; }
-      }
+      const blob = owner.thumbBlob || (url ? await (await fetch(url)).blob() : null);
+      if (blob && blob.size) { const up = await sendImageAsset('chat', blob); if (!up.error) thumb = { url: up.url, width: up.width, height: up.height }; }
     } catch {}
-    const share = { owner: owner.name, id: item.id, kind: item.kind, game: item.game || '', seconds: item.seconds ?? undefined, savedAt: item.savedAt, people: item.people || [], ...(thumb ? { thumb } : {}) };
+    const share = { owner: owner.name, id: item.id, kind: item.kind, game: item.game || '', seconds: item.seconds ?? undefined, savedAt: item.savedAt, people: item.people || [],
+      ...(owner.at > 0 ? { at: owner.at } : {}), ...(thumb ? { thumb } : {}) };
     const res = await new Promise((resolve) => socket.timeout(10000).emit('chat:send', { text: '', share, ...(chatRoom ? { room: chatRoom } : {}) }, (err, value) => resolve(err ? { error: 'Não foi possível compartilhar.' } : value)));
     if (res?.error) throw new Error(res.error);
     return true;
@@ -6624,18 +6644,21 @@
     else thumb.append(icon('gallery'));
     if (sh.kind === 'clip') thumb.append(el('span', 'chat-share-play', '▶'));
     const pad2 = (n) => String(n).padStart(2, '0');
-    const len = Number.isFinite(sh.seconds) ? `${Math.floor(sh.seconds / 60)}:${pad2(Math.round(sh.seconds) % 60)}` : '';
+    const mmss = (t) => `${Math.floor(t / 60)}:${pad2(Math.floor(t) % 60)}`;
+    const len = Number.isFinite(sh.seconds) ? mmss(Math.round(sh.seconds)) : '';
+    // Com o momento: o tempo em cima da miniatura e "a partir de" no texto.
+    if (sh.at > 0) thumb.append(el('span', 'chat-share-at', mmss(sh.at)));
     const text = el('span', 'chat-share-text');
     text.append(el('b', null, sh.game || (sh.kind === 'clip' ? 'Clipe' : 'Print')),
-      el('small', null, [`${sh.kind === 'clip' ? 'Clipe' : 'Print'} de ${sh.owner}`, len].filter(Boolean).join(' · ')));
+      el('small', null, [`${sh.kind === 'clip' ? 'Clipe' : 'Print'} de ${sh.owner}`, sh.at > 0 ? `a partir de ${mmss(sh.at)}` : len].filter(Boolean).join(' · ')));
     b.append(thumb, text);
-    b.setAttribute('aria-label', `${sh.kind === 'clip' ? 'Assistir ao clipe' : 'Ver o print'} de ${sh.owner}`);
+    b.setAttribute('aria-label', `${sh.kind === 'clip' ? 'Assistir ao clipe' : 'Ver o print'} de ${sh.owner}${sh.at > 0 ? ` a partir de ${mmss(sh.at)}` : ''}`);
     b.addEventListener('click', () => {
       if (!gallery) return;
-      if (me && sh.owner === me.name && window.wssDesktop?.galleryList) { gallery.open(me.id, sh.id); return; }
+      if (me && sh.owner === me.name && window.wssDesktop?.galleryList) { gallery.open(me.id, sh.id, sh.at || 0); return; }
       socket.timeout(5000).emit('gallery:find', { name: sh.owner }, (err, res) => {
         if (err || !res?.owner) { showToast(`${sh.owner} não está na sala agora.`); return; }
-        gallery.open(res.owner, sh.id);
+        gallery.open(res.owner, sh.id, sh.at || 0);
       });
     });
     return b;

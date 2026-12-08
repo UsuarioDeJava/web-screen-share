@@ -1,0 +1,35 @@
+// A janela própria da Galeria (gallery.html). A sala abre esta página e deixa em
+// window.wssGalleryHost o que a Galeria precisa (a conexão, quem está na sala, a ponte do app,
+// compartilhar, salvar o quadro...); a Galeria ocupa a janela toda. A sala fecha a janela
+// quando sai.
+(() => {
+  const SIZE_KEY = 'wss-gallery-window';
+  const host = (() => {
+    try { return window.opener && window.opener.wssGalleryHost; } catch { return null; }
+  })();
+  if (!host || !window.WssGallery) {
+    const note = document.createElement('p');
+    note.className = 'gallery-alone';
+    note.textContent = 'Abra a Galeria pela sala.';
+    document.body.append(note);
+    return;
+  }
+  const view = window.WssGallery.createView({ host, windowed: true, onClose: () => window.close() });
+  window.wssGallery = view;
+  const first = host.pending() || {};
+  view.open(first.ownerId ?? null, first.itemId ?? null, first.at || 0);
+
+  // O tamanho e o lugar da janela ficam para a próxima vez.
+  let saveTimer = 0;
+  const saveSize = () => {
+    clearTimeout(saveTimer);
+    try {
+      localStorage.setItem(SIZE_KEY, JSON.stringify({ w: window.outerWidth, h: window.outerHeight, x: window.screenX, y: window.screenY }));
+    } catch { /* sem armazenamento: abre no tamanho padrão */ }
+  };
+  window.addEventListener('resize', () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveSize, 400); });
+  window.addEventListener('pagehide', () => {
+    saveSize();
+    try { host.closed(); } catch { /* a sala já saiu */ }
+  });
+})();

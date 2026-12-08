@@ -387,20 +387,22 @@ async function rememberTheme() {
     else await fs.promises.rm(themeCacheFile(), { force: true });
   } catch { /* fica para a próxima */ }
 }
-// O editor de cenas (scene-editor.html do servidor): a única página que a sala abre numa janela.
-function isSceneEditorUrl(url) {
-  if (!isServerUrl(url)) return false;
-  try { return new URL(url).pathname === '/scene-editor.html'; } catch { return false; }
+// As páginas do servidor que a sala abre numa janela própria: o editor de cenas e a Galeria.
+const APP_WINDOWS = { '/scene-editor.html': 'scene', '/gallery.html': 'gallery' };
+function appWindowOf(url) {
+  if (!isServerUrl(url)) return null;
+  try { return APP_WINDOWS[new URL(url).pathname] || null; } catch { return null; }
 }
-function sceneWindowOptions() {
+function appWindowOptions(kind) {
+  const gallery = kind === 'gallery';
   return {
-    title: 'Cenas',
+    title: gallery ? 'Galeria' : 'Cenas',
     icon: ICON,
-    minWidth: 900,
-    minHeight: 560,
+    minWidth: gallery ? 720 : 900,
+    minHeight: gallery ? 480 : 560,
     backgroundColor: '#0f121c',
     autoHideMenuBar: true,
-    // Sem a ponte da sala: a página do editor usa a da janela principal (window.opener).
+    // Sem a ponte da sala: a página usa a da janela principal (window.opener).
     webPreferences: {
       preload: path.join(__dirname, 'scene-window-preload.js'),
       contextIsolation: true,
@@ -499,21 +501,23 @@ function createMainWindow() {
     mainWindow.on('maximize', () => borderlessFullscreen.publish());
     mainWindow.on('unmaximize', () => borderlessFullscreen.publish());
   }
-  // Links (do chat, do README...) abrem no navegador; nada sai do servidor aqui dentro. A
-  // exceção é o editor de cenas, que abre numa janela própria do app.
+  // Links (do chat, do README...) abrem no navegador; nada sai do servidor aqui dentro. As
+  // exceções são o editor de cenas e a Galeria, que abrem numa janela própria do app.
   webContents.setWindowOpenHandler(({ url }) => {
-    if (isSceneEditorUrl(url)) return { action: 'allow', overrideBrowserWindowOptions: sceneWindowOptions() };
+    const kind = appWindowOf(url);
+    if (kind) return { action: 'allow', overrideBrowserWindowOptions: appWindowOptions(kind) };
     if (/^https?:/i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
   webContents.on('did-create-window', (win, { url }) => {
-    if (!isSceneEditorUrl(url)) { win.destroy(); return; }
+    const kind = appWindowOf(url);
+    if (!kind) { win.destroy(); return; }
     win.setMenu(null);
     win.webContents.setWindowOpenHandler(({ url: link }) => {
       if (/^https?:/i.test(link) && !isServerUrl(link)) shell.openExternal(link);
       return { action: 'deny' };
     });
-    win.webContents.on('will-navigate', (event, link) => { if (!isSceneEditorUrl(link)) event.preventDefault(); });
+    win.webContents.on('will-navigate', (event, link) => { if (appWindowOf(link) !== kind) event.preventDefault(); });
   });
   webContents.on('will-navigate', (event, url) => {
     if (isServerUrl(url)) return;

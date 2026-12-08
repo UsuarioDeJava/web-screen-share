@@ -598,9 +598,11 @@ function loadChatHistory() {
         const name = cleanName(m.name);
         const text = cleanChatText(m.text);
         const image = m.image ? chatImages.clean(m.image) : null;
-        if (!name || (!text && !image)) continue;
+        const share = m.share ? cleanShare(m.share) : null; // o cartão da Galeria
+        if (!name || (!text && !image && !share)) continue;
         const message = { id: m.id, name, text, at: m.at };
         if (image) message.image = image;
+        if (share) message.share = share;
         for (const key of ['hue', 'color', 'bot']) if (m[key] !== undefined) message[key] = m[key];
         if (!Number.isInteger(message.hue)) delete message.hue;
         if (!/^#[0-9a-f]{6}$/i.test(message.color || '')) delete message.color;
@@ -1063,6 +1065,8 @@ function cleanShare(raw) {
   if (game) out.game = game;
   if (Number.isFinite(raw.seconds) && raw.seconds > 0 && raw.seconds < 86400) out.seconds = Math.round(raw.seconds * 10) / 10;
   if (Number.isFinite(raw.savedAt) && raw.savedAt > 0) out.savedAt = Math.round(raw.savedAt);
+  // O momento do clipe (em segundos): quem abre o cartão começa a assistir dali.
+  if (raw.kind === 'clip' && Number.isFinite(raw.at) && raw.at > 0 && raw.at < 86400) out.at = Math.round(raw.at * 10) / 10;
   if (Array.isArray(raw.people)) out.people = raw.people.map((p) => str(p, 80)).filter(Boolean).slice(0, 8);
   const thumb = raw.thumb !== undefined ? chatImages.clean(raw.thumb) : null;
   if (thumb) out.thumb = thumb;
