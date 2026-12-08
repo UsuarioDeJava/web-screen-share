@@ -5,6 +5,13 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.9.0 — 2026-12-08
+
+- **Comandos de bot:** digite `/` no chat para ver os comandos dos bots da sala, com a descrição de cada um. Setas, Tab, Enter ou clique completam o comando e depois as opções.
+- Opção que falta ou valor que não vale avisa antes de mandar, e o texto fica no campo para corrigir.
+- Os bots podem responder só para quem usou o comando.
+- Para quem faz bots: os comandos e as respostas privadas estão no API.md, e o bot de música de exemplo já usa os comandos.
+
 ## 4.8.1 — 2026-12-07
 
 - Corrige clipes do replay com a tela cinza e o som travado na captura de jogo, depois que o jogo muda de tamanho.

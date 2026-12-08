@@ -5375,7 +5375,10 @@
   function renderChatBody(li, msg) {
     const body = li.querySelector('.chat-text');
     body.replaceChildren();
-    if (msg.text) linkify(body, msg.text, mentionPattern());
+    // O comando de um bot: o /nome destacado, e o resto como texto.
+    const command = msg.command && new RegExp(`^/${msg.command.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=\\s|$)`, 'iu').exec(msg.text || '');
+    if (command) body.append(el('span', 'chat-command', command[0]));
+    if (msg.text) linkify(body, command ? msg.text.slice(command[0].length) : msg.text, mentionPattern());
     li.querySelector('.chat-image')?.remove();
     li.querySelector('.chat-share')?.remove();
     if (msg.image) body.after(chatImageNode(msg.image));
@@ -5407,10 +5410,11 @@
     chatById.set(msg.id, msg);
     while (chatById.size > 400) chatById.delete(chatById.keys().next().value);
     const mine = Boolean(me) && msg.name === me.name;
-    const grouped = !msg.replyTo && chatLast && chatLast.name === msg.name && msg.at - chatLast.at < 300000;
+    const grouped = !msg.replyTo && !msg.private && chatLast && !chatLast.private && chatLast.name === msg.name && msg.at - chatLast.at < 300000;
     const li = el('li', 'chat-msg');
     li.dataset.id = String(msg.id);
     li.classList.toggle('grouped', Boolean(grouped));
+    li.classList.toggle('private', Boolean(msg.private));
     if (msg.replyTo) li.append(replyQuote(msg.replyTo));
     if (!grouped) {
       const meta = el('div', 'chat-meta');
@@ -5418,6 +5422,7 @@
       paintName(name, msg, '75% 72%');
       meta.append(avatar(msg.name), name);
       if (msg.bot) meta.append(el('span', 'tag tag-bot', 'BOT'));
+      if (msg.private) meta.append(el('span', 'chat-private', 'Só você vê'));
       meta.append(el('time', 'chat-time', chatTime(msg.at)));
       li.append(meta);
     } else {
@@ -5427,7 +5432,7 @@
     renderChatBody(li, msg);
     renderReactions(li, msg);
     pushChatLine(li, { stick: mine });
-    chatLast = { name: msg.name, at: msg.at };
+    chatLast = { name: msg.name, at: msg.at, private: Boolean(msg.private) };
     chatLastId = Math.max(chatLastId, msg.id);
   }
 
@@ -5735,9 +5740,9 @@
 
   function showChatActions(li) {
     const msg = li && chatById.get(Number(li.dataset.id));
-    if (!msg) return;
+    if (!msg || msg.private) return; // a resposta só para você não fica no chat: sem ações
     actionsFor = msg;
-    btnMsgEdit.hidden = !(me && msg.name === me.name);
+    btnMsgEdit.hidden = !(me && msg.name === me.name) || Boolean(msg.command);
     li.append(chatActions);
   }
   function hideChatActions() {
@@ -5902,7 +5907,195 @@
     });
   }
   // No chat de outra sala, quem está nela (o que a lista das salas traz).
-  attachMentions(chatInput, chatForm, () => (chatRoom ? (roomList.find((r) => r.id === chatRoom)?.members || []) : [...users.values()]));
+  const chatPeople = () => (chatRoom ? (roomList.find((r) => r.id === chatRoom)?.members || []) : [...users.values()]);
+  attachMentions(chatInput, chatForm, chatPeople);
+
+  // ---------- / no campo do chat: os comandos dos bots da sala ----------
+  // A lista vem do servidor (chat:commands) e fica guardada por sala até mudar
+  // (chat:commands-changed). Primeiro os comandos; escolhido um, as opções dele, com as
+  // escolhas de cada uma (clique, setas e Tab ou Enter completam).
+  const commandCache = new Map(); // sala -> lista, ou a promessa enquanto pede
+  const commandInputs = new Set(); // os campos com a lista, para atualizar quando muda
+  function roomCommands(room) {
+    const cached = commandCache.get(room);
+    if (Array.isArray(cached)) return cached;
+    if (!cached && room) {
+      commandCache.set(room, new Promise((resolve) => socket.emit('chat:commands', { room }, resolve)).then((res) => {
+        if (commandCache.get(room) instanceof Promise) commandCache.set(room, Array.isArray(res?.commands) ? res.commands : []);
+        for (const refresh of commandInputs) refresh();
+      }));
+    }
+    return null;
+  }
+  socket.on('chat:commands-changed', (data) => {
+    commandCache.delete(roomOfChat(data));
+    for (const refresh of commandInputs) refresh(true);
+  });
+  socket.on('connect', () => commandCache.clear());
+
+  const commandUsage = (c) => [`/${c.name}`, ...c.options.map((o) => (o.required ? `<${o.name}>` : `[${o.name}]`))].join(' ');
+  // Onde o cursor está nas opções: a opção (index), o que já foi digitado nela e onde começa.
+  function commandArgsState(command, text) {
+    let rest = text, pos = 0;
+    for (let i = 0; i < command.options.length; i += 1) {
+      const option = command.options[i];
+      if (i === command.options.length - 1 && ['string', 'user'].includes(option.type) && !option.choices) return { index: i, partial: rest, start: pos };
+      if (rest.startsWith('"')) {
+        const end = rest.indexOf('"', 1);
+        const after = end < 0 ? '' : rest.slice(end + 1);
+        if (end < 0 || !/^\s/.test(after)) return { index: i, partial: rest.slice(1, end < 0 ? undefined : end), start: pos };
+        const gap = /^\s+/.exec(after)[0].length;
+        pos += end + 1 + gap; rest = after.slice(gap);
+        continue;
+      }
+      const m = /^(\S*)(\s+)?/.exec(rest);
+      if (!m[2]) return { index: i, partial: m[1], start: pos };
+      pos += m[0].length; rest = rest.slice(m[0].length);
+    }
+    return { index: command.options.length, partial: rest, start: pos };
+  }
+
+  function attachCommands(input, host, roomOf, people) {
+    const list = el('ul', 'mention-list command-list');
+    list.setAttribute('role', 'listbox');
+    list.hidden = true;
+    host.append(list);
+    let found = []; // [{ label, insert, command? }]
+    let active = 0;
+    let range = null; // o trecho que a escolha troca
+    let lastKey = null;
+    let shown = null; // o comando da linha de uso
+
+    function close() {
+      list.hidden = true;
+      found = []; range = null; lastKey = null; shown = null;
+    }
+    function usageRow(command, current) {
+      const row = el('li', 'command-usage');
+      row.setAttribute('role', 'presentation');
+      const line = el('div', 'command-usage-line');
+      line.append(el('span', 'command-name', `/${command.name}`));
+      command.options.forEach((o, i) => {
+        const chip = el('span', 'command-opt', o.name);
+        chip.classList.toggle('optional', !o.required);
+        chip.classList.toggle('current', i === current);
+        line.append(chip);
+      });
+      const option = command.options[current];
+      row.append(line, el('div', 'command-desc', option ? option.description : command.description));
+      return row;
+    }
+    function render() {
+      const items = found.map((f, i) => {
+        const item = el('li', 'mention-item command-item');
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', String(i === active));
+        item.classList.toggle('active', i === active);
+        if (f.command) {
+          item.append(el('span', 'command-name', `/${f.command.name}`), el('span', 'command-desc', f.command.description), el('span', 'command-bot', f.command.bot));
+        } else {
+          if (f.user) item.append(avatar(f.label));
+          item.append(el('span', 'mention-name', f.label));
+        }
+        item.addEventListener('pointerdown', (e) => e.preventDefault());
+        item.addEventListener('click', () => pick(f));
+        return item;
+      });
+      list.replaceChildren(...(shown ? [usageRow(shown.command, shown.index)] : []), ...items);
+      list.hidden = false;
+      list.children[active + (shown ? 1 : 0)]?.scrollIntoView({ block: 'nearest' });
+    }
+    function update() {
+      const caret = input.selectionStart ?? input.value.length;
+      if (input.selectionEnd !== caret || !input.value.startsWith('/')) return close();
+      const before = input.value.slice(0, caret);
+      if (/(?:^|\s)@[^@\n]{0,24}$/u.test(before) && !/^\/\S*$/.test(before)) return close(); // a lista do @ cuida
+      const commands = roomCommands(roomOf());
+      if (!commands || !commands.length) return close();
+      const typing = /^\/(\S*)$/.exec(before);
+      if (typing) {
+        const q = foldName(typing[1]);
+        const next = commands.filter((c) => foldName(c.name).startsWith(q)).slice(0, 25).map((c) => ({ label: c.name, command: c }));
+        if (!next.length) return close();
+        if (lastKey !== `c:${q}`) active = 0;
+        lastKey = `c:${q}`;
+        found = next; shown = null;
+        active = Math.min(active, found.length - 1);
+        range = [0, caret];
+        return render();
+      }
+      const head = /^\/(\S+)(\s+)/.exec(before);
+      if (!head) return close();
+      const name = head[1].toLowerCase();
+      const matches = commands.filter((c) => c.name === name || foldName(c.name) === foldName(name));
+      if (!matches.length) return close();
+      const command = matches.find((c) => c.to === input.commandTo) || matches[0];
+      const argsAt = head[0].length;
+      const state = commandArgsState(command, before.slice(argsAt));
+      const option = command.options[state.index];
+      const q = foldName(state.partial.replace(/^"/, '').replace(/^@/, ''));
+      let next = [];
+      if (option && (option.choices || option.type === 'boolean')) {
+        const choices = option.choices || [{ name: 'sim' }, { name: 'não' }];
+        next = choices.filter((c) => foldName(c.name).includes(q)).map((c) => ({ label: c.name, insert: c.name }));
+      } else if (option && option.type === 'user') {
+        next = people().filter((u) => u.kind !== 'obs').filter((u) => foldName(u.name).startsWith(q))
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).slice(0, 8).map((u) => ({ label: u.name, insert: u.name, user: true }));
+      }
+      const last = state.index === command.options.length - 1;
+      for (const f of next) {
+        if (f.user && last) f.insert = `@${f.insert}`;
+        else if (/\s/.test(f.insert) && !(last && option.type === 'string' && !option.choices)) f.insert = `"${f.insert}"`;
+      }
+      const key = `o:${command.name}:${state.index}:${q}`;
+      if (lastKey !== key) active = 0;
+      lastKey = key;
+      found = next;
+      shown = { command, index: state.index };
+      active = Math.min(active, Math.max(0, found.length - 1));
+      range = [argsAt + state.start, caret];
+      render();
+    }
+    function pick(f) {
+      if (!range) return;
+      const [from, to] = range;
+      const rest = input.value.slice(to).replace(/^\S*\s?/, '');
+      const text = f.command ? `/${f.command.name}` : f.insert;
+      input.value = `${input.value.slice(0, from)}${text} ${rest}`;
+      if (f.command) input.commandTo = f.command.to;
+      const at = from + text.length + 1;
+      input.focus();
+      input.setSelectionRange(at, at);
+      lastKey = null;
+      update();
+    }
+    commandInputs.add((changed) => { if (changed || !list.hidden || document.activeElement === input) update(); });
+    input.addEventListener('input', () => { if (!input.value.startsWith('/')) input.commandTo = null; update(); });
+    input.addEventListener('click', update);
+    input.addEventListener('keyup', (e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) update(); });
+    input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) close(); }, 120));
+    input.addEventListener('keydown', (e) => {
+      if (list.hidden || e.isComposing) return;
+      if (e.key === 'Escape') { close(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (!found.length) return;
+      const f = found[active];
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        active = (active + (e.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length;
+        render();
+      } else if (e.key === 'Tab') pick(f);
+      else if (e.key === 'Enter') {
+        // Já digitado por inteiro: o Enter manda (o comando sem opção obrigatória, ou a escolha).
+        const caret = input.selectionStart ?? input.value.length;
+        const typed = input.value.slice(range[0], caret).replace(/^\//, '').replace(/^"|"$/g, '').replace(/^@/, '');
+        const whole = foldName(typed) === foldName(f.label) && (f.command ? !f.command.options.some((o) => o.required) : true);
+        if (whole) { if (f.command) input.commandTo = f.command.to; close(); return; }
+        pick(f);
+      } else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    });
+  }
+  attachCommands(chatInput, chatForm, chatRoomId, chatPeople);
 
   function sendChat(input) {
     const text = input.value.trim();
@@ -5924,9 +6117,13 @@
     const replyTo = mode && mode.mode === 'reply' ? mode.msg.id : null;
     if (replyTo) setCompose(null);
     const other = input === chatInput && chatRoom;
-    socket.emit('chat:send', replyTo || other ? { text, ...(replyTo ? { replyTo } : {}), ...(other ? { room: chatRoom } : {}) } : text, (res) => {
+    // O comando escolhido na lista vai para aquele bot (dois bots com o mesmo comando).
+    const commandTo = text.startsWith('/') ? input.commandTo : null;
+    input.commandTo = null;
+    socket.emit('chat:send', replyTo || other || commandTo ? { text, ...(replyTo ? { replyTo } : {}), ...(other ? { room: chatRoom } : {}),
+      ...(commandTo ? { command: { to: commandTo } } : {}) } : text, (res) => {
       if (!res || !res.error) return;
-      if (!input.value) input.value = text;
+      if (!input.value) { input.value = text; input.commandTo = commandTo; }
       showChatError(res.error);
     });
   }
@@ -6146,6 +6343,7 @@
   fsForm.append(fsInput);
   fsChat.append(fsFeed, fsForm);
   attachMentions(fsInput, fsForm);
+  attachCommands(fsInput, fsForm, () => currentRoom?.id || null, () => [...users.values()]);
 
   function fsChatLine(msg) {
     if (!fullscreenTile()) return;

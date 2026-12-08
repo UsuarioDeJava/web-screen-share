@@ -1,7 +1,8 @@
 # Bots
 
-Um bot é um programa que entra na sala com um token: fala, responde e reage no chat, entra na voz com áudio,
-transmite vídeo e mostra o que está tocando (capa, nome, artista e o tempo) pra todo mundo.
+Um bot é um programa que entra na sala com um token: fala, responde e reage no chat, registra
+comandos com `/` (a sala completa enquanto a pessoa digita), entra na voz com áudio, transmite
+vídeo e mostra o que está tocando (capa, nome, artista e o tempo) pra todo mundo.
 O exemplo pronto é um bot de música (`bots/exemplos/musica.js`). A referência completa
 está no [API.md](API.md).
 
@@ -27,8 +28,10 @@ WSS_SERVER=https://sua-sala:3000 WSS_BOT_TOKEN=wssbot_... node exemplos/musica.j
 Tailscale). `WSS_VISUALIZER=0` desliga o vídeo (só a voz). `WSS_MUSICAS` é a pasta dos
 arquivos (padrão: `./musicas`); fora dela o bot não abre nada.
 
-No chat da sala: `!tocar <link ou arquivo>`, `!pular`, `!parar`, `!fila`, `!pausar`,
-`!continuar`. O bot reage ao comando (▶️, ⏭️, ⏸️...) ou responde a ele. Quem está na voz ouve a música (com o volume de cada um, como as pessoas), o
+No chat da sala, digite `/`: aparecem `/tocar`, `/pular`, `/parar`, `/fila`, `/pausar` e
+`/continuar`, com a descrição de cada um. Setas, clique ou Tab completam; `/tocar` pede a
+`musica` (o link ou o nome do arquivo). O bot reage ao comando (▶️, ⏭️, ⏸️...) ou responde a
+ele; `/fila` responde só pra quem pediu. Quem está na voz ouve a música (com o volume de cada um, como as pessoas), o
 visualizador aparece como uma transmissão e a barra de cima mostra a música atual (o
 lugar muda em Configurações > Aplicativo > Tocando agora).
 No app do PC, com você na voz junto com o bot, a música também vai para o controle de mídia do
@@ -42,6 +45,12 @@ const { WssBot } = require('./wss-bot');
 const bot = new WssBot({ server: 'https://sua-sala:3000', token: process.env.WSS_BOT_TOKEN });
 await bot.connect();                         // entra na sala (etiqueta BOT na lista)
 bot.on('chat', (msg) => {});                 // mensagens do chat: { id, name, text, replyTo... }
+await bot.commands([{ name: 'dado', description: 'Rola um dado',
+  options: [{ name: 'lados', description: 'Quantos lados', type: 'integer', min: 2, max: 100 }] }]);
+bot.on('command', (cmd) => {                 // /dado 20: { name: 'dado', options: { lados: 20 }, user }
+  bot.reply(cmd, `🎲 ${1 + Math.floor(Math.random() * (cmd.options.lados || 6))}`);
+});
+await bot.reply(cmd, 'Só você vê', { private: true }); // resposta só pra quem usou o comando
 await bot.say('Oi!');
 await bot.reply(msg, 'Oi!');                 // responde à mensagem
 await bot.react(msg, '👍');                  // reage (de novo: tira a reação)
@@ -81,7 +90,8 @@ bot.nowPlaying({ title, artist, cover: thumbnail, duration, position: posicao })
 ```
 
 Serve com `@discordjs/voice` ou com Lavalink (aí a `url` é a da faixa que o Lavalink está
-tocando). Os comandos podem vir dos dois chats: o do Discord e o da sala (`bot.on('chat')`).
+tocando). Os comandos podem vir dos dois chats: os do Discord e os da sala (`bot.commands` e
+`bot.on('command')`, com os mesmos nomes).
 
 ## Referência
 

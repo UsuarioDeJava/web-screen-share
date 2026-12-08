@@ -4,7 +4,9 @@
 //   responde, edita as suas e reage com emoji;
 // - entra na voz com áudio (todo mundo que está na voz ouve, com o volume de cada um);
 // - transmite vídeo (ex.: um visualizador de áudio), como uma transmissão da sala;
-// - mostra o que está tocando (capa, nome, artista e o tempo) pra todo mundo.
+// - mostra o que está tocando (capa, nome, artista e o tempo) pra todo mundo;
+// - registra comandos com / (a sala completa enquanto a pessoa digita) e recebe cada uso
+//   já com as opções separadas; responde pra todos ou só pra quem usou.
 //
 // Áudio e vídeo entram por RTP numa porta local: o ffmpeg (ou outro programa) manda pra
 // 127.0.0.1:<porta> e o kit repassa pro servidor por WebRTC (WHIP), como o OBS.
@@ -61,6 +63,8 @@ class WssBot extends EventEmitter {
     this.sessions = { voice: null, stream: null };
     this.lastNowPlaying = null; // { info, at }: o bot reenvia ao reconectar
     this.boot = null; // id do início do servidor (bot:ready)
+    this.room = null; // { id, name }: a sala do bot
+    this.registered = null; // os comandos (o kit registra de novo a cada volta)
   }
 
   request(method, route, { body, type, json = false } = {}) {
@@ -99,6 +103,7 @@ class WssBot extends EventEmitter {
         this.me = { id: ready.id, name: ready.name };
         if (Number.isFinite(ready.now)) this.serverOffset = ready.now - Date.now();
         this.users = new Map((ready.users || []).map((u) => [u.id, u]));
+        this.room = ready.room || null;
         const restarted = Boolean(this.boot) && ready.boot !== this.boot;
         this.boot = ready.boot;
         if (first) {
@@ -110,6 +115,15 @@ class WssBot extends EventEmitter {
           for (const kind of ['voice', 'stream']) if (this.sessions[kind]) this.sessions[kind].reconnect(restarted);
           if (this.lastNowPlaying) this.nowPlaying(this.currentNowPlaying());
         }
+        // A cada entrada (a primeira e as voltas): os comandos vão de novo.
+        const waiting = this.commandWaiters || [];
+        this.commandWaiters = [];
+        if (this.registered) {
+          this.ack('bot:commands', this.registered).then((res) => {
+            for (const done of waiting) done(res);
+            if (res.error && !waiting.length && this.listenerCount('error')) this.emit('error', new WssBotError(res.error));
+          });
+        } else for (const done of waiting) done({ ok: true, commands: [] });
         this.emit('ready', this.me);
       });
       socket.on('connect_error', (err) => {
@@ -123,6 +137,13 @@ class WssBot extends EventEmitter {
         if (this.listenerCount('error')) this.emit('error', err);
       });
       socket.on('chat:message', (msg) => { if (msg && msg.name !== (this.me && this.me.name)) this.emit('chat', msg); });
+      socket.on('bot:command', (command) => { if (command && command.name) this.emit('command', command); });
+      socket.on('room:moved', (snap) => {
+        if (!snap || !snap.room) return;
+        this.room = snap.room;
+        this.users = new Map((snap.users || []).filter((u) => u && u.id !== (this.me && this.me.id)).map((u) => [u.id, u]));
+        this.emit('room-moved', { room: snap.room, users: [...this.users.values()], chat: snap.chat || [] });
+      });
       socket.on('chat:edited', (edit) => { if (edit) this.emit('chat-edited', edit); });
       socket.on('chat:reaction', (reaction) => { if (reaction) this.emit('reaction', reaction); });
       socket.on('user:joined', (u) => { if (u && u.id) { this.users.set(u.id, u); this.emit('user-joined', u); } });
@@ -161,18 +182,30 @@ class WssBot extends EventEmitter {
     return [...this.users.values()].filter((u) => u.voice && !u.bot);
   }
 
-  // Manda no chat. { replyTo: id } responde a uma mensagem. Resolve { ok: true, id } ou
-  // { error } (nunca rejeita).
-  say(text, { replyTo } = {}) {
+  // Manda no chat. { replyTo: id } responde a uma mensagem; { private: true } (com o replyTo
+  // de um comando) mostra só pra quem usou o comando. Resolve { ok: true, id } ou { error }
+  // (nunca rejeita).
+  say(text, { replyTo, private: only = false } = {}) {
     if (!this.socket || !this.socket.connected) return Promise.resolve({ error: 'Sem conexão com a sala.' });
     const clean = String(text ?? '').trim().slice(0, CHAT_MAX);
     if (!clean) return Promise.resolve({ error: 'Mensagem vazia.' });
+    if (only) return this.ack('chat:send', { text: clean, replyTo, private: true });
     return this.ack('chat:send', Number.isFinite(replyTo) ? { text: clean, replyTo } : clean);
   }
 
-  // Responde à mensagem (a do evento 'chat' ou o id dela).
-  reply(message, text) {
-    return this.say(text, { replyTo: message && typeof message === 'object' ? message.id : message });
+  // Responde à mensagem ou ao comando (o objeto do evento ou o id). { private: true }: só
+  // quem usou o comando vê.
+  reply(message, text, options = {}) {
+    return this.say(text, { ...options, replyTo: message && typeof message === 'object' ? message.id : message });
+  }
+
+  // Registra os comandos do bot (a lista inteira; [] tira todos). Resolve { ok: true, commands }
+  // ou { error } (nunca rejeita). O kit registra de novo sozinho a cada volta.
+  commands(list) {
+    this.registered = Array.isArray(list) && list.length ? list : null;
+    // Antes de entrar (ou sem conexão): registra ao entrar e resolve com a resposta de lá.
+    if (!this.socket || !this.socket.connected || !this.me) return new Promise((resolve) => (this.commandWaiters || (this.commandWaiters = [])).push(resolve));
+    return this.ack('bot:commands', Array.isArray(list) ? list : []);
   }
 
   // Reage com um emoji. Sem on: liga ou desliga; on true/false força. Resolve { ok, on } ou { error }.

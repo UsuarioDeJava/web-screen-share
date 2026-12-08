@@ -195,3 +195,72 @@ test('chat de outra sala: lê o histórico, manda, responde e reage; o bot só v
   assert.equal(botMsg.room, home);
   await bot.close();
 });
+
+test('comandos de bot: registrar, completar, usar, resposta só para quem usou', async () => {
+  const ana = await join('Ana3');
+  const bia = await join('Bia3');
+  cookie = '';
+  assert.ok((await admin('login', { password: 'segredo123' })).ok);
+  const { token } = await admin('bot-create', { name: 'DJ3' });
+  const { WssBot } = require('../../bots/wss-bot');
+  const bot = new WssBot({ server: base, token });
+  // Registrar antes de entrar: vai ao entrar, e a resposta vem de lá.
+  const early = bot.commands([{ name: 'erro' }]);
+  await bot.connect();
+  sockets.push(bot.socket); // fecha junto no fim, mesmo se o teste falhar
+  assert.equal((await early).error, 'Falta a descrição de /erro.');
+  const calls = [];
+  bot.on('command', (c) => calls.push(c));
+  const res = await bot.commands([
+    { name: 'tocar', description: 'Toca uma música', options: [{ name: 'musica', description: 'Nome ou link', required: true }] },
+    { name: 'volume', description: 'Muda o volume', options: [{ name: 'nivel', description: 'De 0 a 100', type: 'integer', required: true, min: 0, max: 100 }] },
+    { name: 'fila', description: 'Mostra a fila' },
+  ]);
+  assert.ok(res.ok, JSON.stringify(res));
+  await until(() => got(ana, 'chat:commands-changed').length, 'a sala sabe que mudou');
+
+  // A lista para completar o /.
+  const list = await ask(ana, 'chat:commands', {});
+  assert.deepEqual(list.commands.map((c) => `${c.name}:${c.bot}`), ['fila:DJ3', 'tocar:DJ3', 'volume:DJ3']);
+  assert.equal(list.commands[1].to, bot.me.id);
+  assert.deepEqual(list.commands[2].options[0], { name: 'nivel', description: 'De 0 a 100', type: 'integer', required: true, min: 0, max: 100 });
+
+  // Usar: vai para o chat, com o comando; o bot recebe as opções separadas.
+  const sent = await ask(ana, 'chat:send', { text: '/tocar never gonna give you up', command: { to: bot.me.id } });
+  assert.ok(sent.ok, JSON.stringify(sent));
+  const inChat = await until(() => got(bia, 'chat:message').find((m) => m.id === sent.id), 'a Bia vê o comando');
+  assert.deepEqual(inChat.command, { name: 'tocar', bot: 'DJ3', to: bot.me.id });
+  const call = await until(() => calls.find((c) => c.id === sent.id), 'o bot recebe');
+  assert.deepEqual({ name: call.name, options: call.options, args: call.args, user: call.user.name },
+    { name: 'tocar', options: { musica: 'never gonna give you up' }, args: 'never gonna give you up', user: 'Ana3' });
+  // Opção errada: não vai para o chat, e o erro diz o que fazer.
+  assert.equal((await ask(ana, 'chat:send', '/volume 300')).error, 'nivel vai de 0 a 100.');
+  assert.equal((await ask(ana, 'chat:send', '/tocar')).error, 'Falta musica. Use /tocar <musica>.');
+  assert.equal(calls.length, 1);
+  // Comando não se edita.
+  assert.equal((await ask(ana, 'chat:edit', { id: sent.id, text: '/tocar outra' })).error, 'Não é possível editar um comando.');
+
+  // Resposta só para quem usou: a Ana recebe, a Bia não, e não fica no histórico.
+  const secret = await bot.reply(call, 'Na fila: 1', { private: true });
+  assert.ok(secret.ok && secret.private, JSON.stringify(secret));
+  const mine = await until(() => got(ana, 'chat:message').find((m) => m.id === secret.id), 'a Ana vê');
+  assert.equal(mine.private, true);
+  assert.equal(mine.replyTo.id, sent.id);
+  await sleep(200);
+  assert.equal(got(bia, 'chat:message').some((m) => m.id === secret.id), false, 'a Bia não vê');
+  assert.equal((await ask(ana, 'chat:history', { room: ana.joined.room.id })).chat.some((m) => m.id === secret.id), false);
+  // Só para um comando deste bot.
+  const plain = await ask(bia, 'chat:send', 'oi');
+  assert.match((await bot.say('x', { replyTo: plain.id, private: true })).error, /^A resposta privada só vale/);
+  const pub = await bot.reply(call, 'Tocando agora');
+  assert.ok(pub.ok);
+
+  // O bot saiu: os comandos somem e /tocar vira mensagem comum.
+  const before = got(ana, 'chat:commands-changed').length;
+  await bot.close();
+  await until(() => got(ana, 'chat:commands-changed').length > before, 'a sala sabe que saiu');
+  assert.deepEqual((await ask(ana, 'chat:commands', {})).commands, []);
+  const after = await ask(ana, 'chat:send', '/tocar outra');
+  const normal = await until(() => got(bia, 'chat:message').find((m) => m.id === after.id), 'mensagem comum');
+  assert.equal(normal.command, undefined);
+});

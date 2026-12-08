@@ -1777,6 +1777,9 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .chat-edited { margin-left: 6px; color: var(--faint); font-size: 10.5px; }
 .chat-mention { padding: 0 3px; border-radius: 4px; background: rgb(var(--accent-2-rgb) / 0.15); color: var(--accent-2); font-weight: 600; }
 .chat-mention.is-me { background: rgb(var(--warn-rgb) / 0.2); color: var(--warn); }
+.chat-command { padding: 0 4px; border-radius: 4px; background: rgb(var(--accent-2-rgb) / 0.12); color: var(--accent-2); font-weight: 700; }
+.chat-private { color: var(--faint); font-size: 10.5px; }
+.chat-msg.private .chat-text { color: var(--muted); }
 .chat-reply {
   position: relative;
   display: flex;
@@ -1905,6 +1908,20 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .mention-item .avatar { width: 22px; height: 22px; font-size: 10px; }
 .mention-name { min-width: 0; overflow: hidden; color: var(--name, var(--text)); text-overflow: ellipsis; white-space: nowrap; }
 .mention-item .tag-bot { padding: 0 5px; border-radius: 4px; font-size: 9.5px; line-height: 14px; }
+.fs-chat-form .command-list { width: 340px; }
+/* / no campo do chat: os comandos dos bots e, escolhido um, as opções. */
+.command-item { gap: 10px; font-weight: 500; }
+.command-item .command-name { flex: none; font-weight: 700; }
+.command-item .command-desc { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.command-bot { flex: none; max-width: 40%; overflow: hidden; color: var(--faint); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.command-usage { display: grid; gap: 3px; padding: 6px 8px 7px; }
+.command-usage + .mention-item { margin-top: 2px; }
+.command-usage-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 13px; }
+.command-usage .command-name { font-weight: 700; }
+.command-opt { padding: 0 6px; border: 1px solid rgb(var(--ink-rgb) / 0.14); border-radius: 5px; font-size: 12px; line-height: 18px; }
+.command-opt.optional { color: var(--muted); border-style: dashed; }
+.command-opt.current { border-color: var(--accent-2); background: rgb(var(--accent-2-rgb) / 0.15); color: var(--accent-2); }
+.command-usage .command-desc { color: var(--muted); font-size: 12px; }
 
 .sidebar-links { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 

@@ -450,7 +450,8 @@ e `ROOM_ACCOUNT_KEYS` deixam de controlar a entrada.
 
 ### Bots
 
-Bots entram na sala com um token criado no painel (aba **Bots**): falam, respondem e reagem no chat, tocam na
+Bots entram na sala com um token criado no painel (aba **Bots**): falam, respondem e reagem no chat, registram
+comandos com `/` (quem digita `/` no chat vê a lista e completa com setas, Tab ou clique), tocam na
 voz, transmitem e mostram o que está tocando. Tem um bot de música pronto em `bots/`. Veja o
 [BOTS.md](BOTS.md) (guia) e o [API.md](API.md) (referência).
 No app do PC, com você na voz junto com o bot, o que ele está tocando aparece no controle de

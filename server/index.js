@@ -540,6 +540,11 @@ function cleanStoredExtras(m, message) {
     message.replyTo = { id: reply.id, name: cleanName(reply.name), text: replyExcerpt(cleanChatText(reply.text)) };
   }
   if (Number.isFinite(m.edited)) message.edited = m.edited;
+  const command = m.command && typeof m.command === 'object' && typeof m.command.name === 'string' ? m.command.name.toLowerCase() : '';
+  if (/^\S{1,32}$/.test(command)) {
+    message.command = { name: command };
+    if (cleanName(m.command.bot)) message.command.bot = cleanName(m.command.bot);
+  }
   if (Array.isArray(m.reactions)) {
     const reactions = [];
     for (const r of m.reactions.slice(0, CHAT_REACTIONS_MAX)) {
@@ -818,6 +823,7 @@ function moveUser(socket, to, how = 'switch') {
   toRoom(to).emit('user:joined', publicUser(user));
   socket.join(roomKey(to));
   socket.emit('room:moved', { ...snapshotOf(to), how });
+  if (user.commands) { commandsChanged(from); commandsChanged(to); }
   scenes.onMove(socket, user, from);
   if (obs) for (const stream of obs.list()) if (stream.ownerId === user.id) placeStream(stream);
   rooms.vacated(from);
@@ -979,9 +985,32 @@ function sendChat(socket, raw, ack) {
   if (!text && !image && !share) return reply({ error: 'Mensagem vazia.' });
   const room = chatRoomFor(user, raw);
   if (!room) return reply({ error: 'Essa sala não existe mais.' });
+  // /comando de um bot da sala: confere as opções antes de mandar (bots não chamam comandos).
+  const call = !user.bot && text && !image && !share && text.startsWith('/')
+    ? botCommands.parseCommand(text, commandCatalog(room), { prefer: raw && typeof raw === 'object' && raw.command ? raw.command.to : null, findUser: (name) => personIn(room, name) })
+    : null;
+  if (call && call.error) return reply({ error: call.error });
+  // Resposta do bot só para quem usou o comando: não fica no histórico.
+  const wantsPrivate = raw && typeof raw === 'object' && raw.private === true;
+  const privateTo = wantsPrivate ? commandCalls.get(raw.replyTo) || null : null;
+  if (wantsPrivate && (!user.bot || !privateTo || privateTo.botId !== user.botId || Date.now() - privateTo.at > COMMAND_REPLY_MS)) {
+    return reply({ error: 'A resposta privada só vale para um comando deste bot, em até 15 minutos.' });
+  }
+  const privateUsers = privateTo ? [...users.values()].filter((u) => authorOf(u) === privateTo.author) : null;
+  if (privateUsers && !privateUsers.length) return reply({ error: 'Quem usou o comando saiu da sala.' });
   if (!allow(socket, 'chat', 5, 5000)) return reply({ error: 'Aguarde um instante para mandar mais mensagens.' });
   lastChatId = Math.max(lastChatId + 1, Date.now());
   const message = { id: lastChatId, name: user.name, text, at: Date.now() };
+  if (privateTo) {
+    if (Number.isInteger(user.hue)) message.hue = user.hue;
+    if (user.color) message.color = user.color;
+    message.bot = true;
+    message.replyTo = privateTo.quote;
+    message.private = true;
+    for (const u of privateUsers) io.to(u.id).emit('chat:message', { ...message, room: privateTo.room });
+    return reply({ ok: true, id: message.id, private: true });
+  }
+  if (call) message.command = { name: call.command.name, bot: call.entry.bot, to: call.entry.to };
   if (image) message.image = image;
   if (share) message.share = share;
   if (Number.isInteger(user.hue)) message.hue = user.hue; // a cor fica no histórico
@@ -995,8 +1024,34 @@ function sendChat(socket, raw, ack) {
   while (history.length > chatLimit()) history.shift();
   chatChanged(room);
   emitChat(room, 'chat:message', message);
+  if (call) {
+    commandCalls.set(message.id, { botId: users.get(call.entry.to)?.botId, author: authorOf(user), room, at: message.at,
+      quote: { id: message.id, name: message.name, text: replyExcerpt(text) } });
+    while (commandCalls.size > 500) commandCalls.delete(commandCalls.keys().next().value);
+    io.to(call.entry.to).emit('bot:command', { id: message.id, name: call.command.name, options: call.options, args: call.args,
+      text, user: { id: user.id, name: user.name }, at: message.at, room });
+  }
   reply({ ok: true, id: message.id });
 }
+
+// ---------- comandos de bot (API.md, "Comandos") ----------
+const botCommands = require('./bot-commands');
+const COMMAND_REPLY_MS = 15 * 60000; // a resposta privada vale até 15 min depois do comando
+const commandCalls = new Map(); // id da mensagem do comando -> { botId, author, room, at, quote }
+// Os comandos dos bots de uma sala: [{ to (id do bot na sala), bot (nome), command }].
+function commandCatalog(room) {
+  const out = [];
+  for (const u of users.values()) if (u.bot && u.room === room && u.commands) for (const command of u.commands) out.push({ to: u.id, bot: u.name, command });
+  return out;
+}
+// Uma pessoa da sala pelo nome (opção do tipo user).
+function personIn(room, name) {
+  const people = usersIn(room);
+  const lower = name.toLowerCase();
+  return people.find((u) => u.name.toLowerCase() === lower) || people.find((u) => botCommands.fold(u.name) === botCommands.fold(name)) || null;
+}
+// A lista mudou (bot registrou, entrou, saiu ou mudou de sala): a sala pede de novo.
+const commandsChanged = (room) => emitChat(room, 'chat:commands-changed', {});
 
 function cleanShare(raw) {
   if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !/^[a-f0-9]{24}$/.test(raw.id) || !['clip', 'print'].includes(raw.kind)) return null;
@@ -1039,6 +1094,7 @@ function editChat(socket, raw, ack) {
   const message = room ? findChat(room, raw && raw.id) : null;
   if (!message) return reply({ error: 'Essa mensagem não está mais no chat.' });
   if (chatAuthors.get(message) !== authorOf(user)) return reply({ error: 'Você só pode editar as suas mensagens.' });
+  if (message.command) return reply({ error: 'Não é possível editar um comando.' });
   const text = cleanChatText(raw.text);
   if (!text && !message.image && !message.share) return reply({ error: 'Mensagem vazia.' });
   if (text === message.text) return reply({ ok: true });
@@ -1088,6 +1144,17 @@ function chatEvents(socket) {
   socket.on('chat:send', (raw, ack) => sendChat(socket, raw, ack));
   socket.on('chat:edit', (raw, ack) => editChat(socket, raw, ack));
   socket.on('chat:react', (raw, ack) => reactChat(socket, raw, ack));
+  // Os comandos dos bots de uma sala, para completar o /: { room } -> { room, commands }.
+  socket.on('chat:commands', (raw, ack) => {
+    if (typeof ack !== 'function') return;
+    const user = users.get(socket.id);
+    if (!user) return ack({ error: 'Você não está na sala.' });
+    const room = raw && raw.room !== undefined ? chatRoomFor(user, raw) : user.room;
+    if (!room) return ack({ error: 'Essa sala não existe mais.' });
+    const commands = commandCatalog(room).map(({ to, bot, command }) => ({ ...command, bot, to }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.bot.localeCompare(b.bot, 'pt-BR'));
+    ack({ room, commands });
+  });
   // O histórico do chat de outra sala (gente; o bot só tem a dele): { room } -> { room, chat }.
   socket.on('chat:history', (raw, ack) => {
     if (typeof ack !== 'function') return;
@@ -1208,6 +1275,18 @@ function connectBot(socket) {
   const everyone = everyoneIn(room).filter((u) => u.id !== socket.id);
   socket.emit('bot:ready', { id: socket.id, name: user.name, users: everyone.map(publicUser), now: Date.now(), boot: BOOT_ID, room: rooms.get(room) });
   chatEvents(socket);
+  // Os comandos do bot (a lista inteira; [] tira todos): { ok: true, commands } ou { error }.
+  socket.on('bot:commands', (raw, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    if (!users.has(socket.id)) return reply({ error: 'O bot não está na sala.' });
+    if (!allow(socket, 'bot-commands', 5, 10000)) return reply({ error: 'Aguarde um instante para registrar os comandos de novo.' });
+    const res = botCommands.cleanCommands(raw);
+    if (res.error) return reply({ error: res.error });
+    const had = Boolean(user.commands && user.commands.length);
+    user.commands = res.commands.length ? res.commands : null;
+    if (had || user.commands) commandsChanged(user.room);
+    reply({ ok: true, commands: res.commands });
+  });
   // Resposta: { ok: true, nowPlaying } (o que a sala mostra) ou { error }.
   socket.on('bot:now-playing', (info, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
@@ -1248,6 +1327,7 @@ function removeUser(socket, revokePublication = true) {
   socket.leave(MEMBERS);
   socket.leave(CHAT_WATCHERS);
   toRoom(user.room).emit('user:left', { id: socket.id });
+  if (user.commands) commandsChanged(user.room);
   scenes.onLeave(user);
   // Caiu a conexão (revokePublication falso): a temporária espera um pouco a volta.
   rooms.vacated(user.room, { grace: !revokePublication });

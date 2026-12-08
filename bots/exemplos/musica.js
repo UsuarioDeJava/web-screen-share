@@ -1,10 +1,11 @@
-// Bot de música de exemplo: comandos no chat da sala, toca na voz e transmite um
-// visualizador. Precisa do ffmpeg (e do yt-dlp pra links do YouTube etc.) no PATH.
+// Bot de música de exemplo: comandos com / no chat da sala (a sala completa enquanto a
+// pessoa digita), toca na voz e transmite um visualizador. Precisa do ffmpeg (e do yt-dlp
+// pra links do YouTube etc.) no PATH.
 //
 //   WSS_SERVER=https://sala:3000 WSS_BOT_TOKEN=wssbot_... node exemplos/musica.js
 //   (WSS_INSECURE=1 se o servidor usa o certificado autoassinado da imagem Docker)
 //
-// No chat: !tocar <link ou arquivo>, !pular, !parar, !fila, !pausar, !continuar.
+// No chat: /tocar <musica>, /pular, /parar, /fila (só quem pediu vê), /pausar, /continuar.
 // Arquivos só da pasta WSS_MUSICAS (padrão: ./musicas): quem está na sala não abre
 // outros arquivos do seu PC.
 const { spawn, execFile } = require('node:child_process');
@@ -84,34 +85,44 @@ async function play(info) {
 async function next() {
   current = null;
   const info = queue.shift();
-  if (info) { await play(info).catch((e) => bot.say(`Não deu pra tocar: ${e.message}`)); return; }
+  if (info) { await play(info).catch((e) => bot.say(`Não foi possível tocar: ${e.message}`)); return; }
   publishNowPlaying();
   await bot.leaveVoice(); voice = null;
   await bot.stopStream(); stream = null;
 }
 
-const commands = {
-  // msg: a mensagem do comando (o bot reage nela ou responde a ela).
-  async tocar(arg, msg) {
-    if (!arg) return bot.reply(msg, 'Use: !tocar <link ou arquivo>');
-    const info = await describe(arg);
-    if (current) { queue.push(info); return bot.reply(msg, `Na fila (${queue.length}): ${info.title}`); }
+// Os comandos que a sala mostra ao digitar / (nome, descrição e opções).
+const COMMANDS = [
+  { name: 'tocar', description: 'Toca uma música ou põe na fila', options: [
+    { name: 'musica', description: 'Link ou arquivo da pasta de músicas', type: 'string', required: true }] },
+  { name: 'pular', description: 'Pula para a próxima da fila' },
+  { name: 'parar', description: 'Para e limpa a fila' },
+  { name: 'fila', description: 'Mostra a fila só para você' },
+  { name: 'pausar', description: 'Pausa a música' },
+  { name: 'continuar', description: 'Continua de onde parou' },
+];
+
+const handlers = {
+  // cmd: o comando (bot.reply e bot.react respondem e reagem na mensagem dele).
+  async tocar(cmd) {
+    const info = await describe(cmd.options.musica);
+    if (current) { queue.push(info); return bot.reply(cmd, `Na fila (${queue.length}): ${info.title}`); }
     await play(info);
-    bot.react(msg, '▶️');
+    bot.react(cmd, '▶️');
   },
-  async pular(_arg, msg) {
-    if (!current) return;
+  async pular(cmd) {
+    if (!current) return bot.reply(cmd, 'Nada tocando.', { private: true });
     const f = current.ffmpeg;
     current.ffmpeg = null;
     if (f) f.kill('SIGKILL');
-    bot.react(msg, '⏭️');
+    bot.react(cmd, '⏭️');
     await next();
   },
-  async parar(_arg, msg) { queue.length = 0; if (current) { const f = current.ffmpeg; current = null; if (f) f.kill('SIGKILL'); } bot.react(msg, '⏹️'); await next(); },
-  fila(_arg, msg) { bot.reply(msg, queue.length ? queue.map((q, i) => `${i + 1}. ${q.title}`).join(' · ') : 'A fila está vazia.'); },
-  pausar(_arg, msg) {
-    if (!current || current.pausedAt) return;
-    bot.react(msg, '⏸️');
+  async parar(cmd) { queue.length = 0; if (current) { const f = current.ffmpeg; current = null; if (f) f.kill('SIGKILL'); } bot.react(cmd, '⏹️'); await next(); },
+  fila(cmd) { bot.reply(cmd, queue.length ? queue.map((q, i) => `${i + 1}. ${q.title}`).join(' · ') : 'A fila está vazia.', { private: true }); },
+  pausar(cmd) {
+    if (!current || current.pausedAt) return bot.reply(cmd, 'Nada tocando.', { private: true });
+    bot.react(cmd, '⏸️');
     const f = current.ffmpeg;
     current.ffmpeg = null;
     f.kill('SIGKILL');
@@ -119,9 +130,9 @@ const commands = {
     current.pausedAt = Date.now();
     publishNowPlaying();
   },
-  continuar(_arg, msg) {
-    if (!current || !current.pausedAt) return;
-    bot.react(msg, '▶️');
+  continuar(cmd) {
+    if (!current || !current.pausedAt) return bot.reply(cmd, 'Nada pausado.', { private: true });
+    bot.react(cmd, '▶️');
     current.ffmpeg = spawnFfmpeg(current.info, current.offset);
     current.startedAt = Date.now();
     current.pausedAt = 0;
@@ -129,10 +140,8 @@ const commands = {
   },
 };
 
-bot.on('chat', async (msg) => {
-  const m = /^!(\w+)\s*(.*)$/.exec(String(msg.text || '').trim());
-  if (!m || !commands[m[1]]) return;
-  try { await commands[m[1]](m[2].trim(), msg); } catch (e) { bot.reply(msg, `Erro: ${e.message}`); }
+bot.on('command', async (cmd) => {
+  try { await handlers[cmd.name](cmd); } catch (e) { bot.reply(cmd, `Erro: ${e.message}`, { private: true }); }
 });
 // Caiu e voltou: o kit refaz a voz, a transmissão e o "tocando agora" sozinho.
 bot.on('media', ({ kind, state, error }) => { if (state !== 'connected') console.log(`${kind}: ${state}${error ? ` (${error.message})` : ''}`); });
@@ -142,5 +151,6 @@ bot.on('removed', (reason) => {
   process.exit(1);
 });
 
+bot.commands(COMMANDS).then((res) => { if (res.error) console.error(`Comandos: ${res.error}`); });
 bot.connect().then((me) => console.log(`Na sala como ${me.name}.`), (e) => { console.error(e.message); process.exit(1); });
 process.on('SIGINT', async () => { if (current && current.ffmpeg) current.ffmpeg.kill('SIGKILL'); await bot.close(); process.exit(0); });
