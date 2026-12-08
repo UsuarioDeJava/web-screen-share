@@ -8,6 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
+const { io } = require(path.resolve(ROOT, '..', 'bots', 'node_modules', 'socket.io-client'));
 const H264 = path.join(__dirname, 'game/test.h264');
 let failures = 0;
 const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); if (!ok) failures += 1; };
@@ -98,6 +99,17 @@ async function stop(win) {
   await bruno.click('#login-btn');
   await bruno.waitForSelector('#app:not([hidden])');
 
+  // A Cris, por fora (um cliente da sala): o nome que vai escondido em cada transmissão (o dos
+  // clipes de quem assiste). A sala não mostra.
+  const cris = io('http://localhost:3002', { transports: ['websocket'] });
+  const relays = new Map();
+  const track = (u) => { if (u && u.kind === 'obs') relays.set(u.id, u); };
+  cris.on('user:joined', track); cris.on('user:updated', track); cris.on('user:left', ({ id }) => relays.delete(id));
+  await new Promise((r) => cris.on('connect', r));
+  const crisIn = await new Promise((r) => cris.emit('join', { name: 'Cris' }, r));
+  for (const u of crisIn?.users || []) track(u);
+  const relayTitles = () => [...relays.values()].filter((u) => u.source === 'app' || u.source === 'game').map((u) => u.title ?? null);
+
   // ---- 1) tela inteira pela captura nativa, qualidade 720p30, som do PC menos o app
   let { app, win, userData } = await openApp({ captureQuality: '720p30' });
   win.on('pageerror', (e) => errors.push(`app: ${e.message}`));
@@ -110,6 +122,8 @@ async function stop(win) {
       list: [...document.querySelectorAll('.tag-obs')].map((x) => x.textContent) };
   });
   check(labels.source === 'app' && labels.tile.length === 0 && labels.list.length === 0, `tela: aparece como a transmissão da Ana, sem a etiqueta OBS ${JSON.stringify(labels)}`);
+  check(JSON.stringify(relayTitles()) === '["Tela-1"]', `tela: vai escondido o nome "Tela-1" (${JSON.stringify(relayTitles())})`);
+  check(!(await bruno.evaluate(() => document.body.innerText.includes('Tela-1'))), 'e a sala não mostra');
   const t1 = await tone(bruno);
   check(t1 && Math.abs(t1.hz - 440) < 15 && t1.rms > 0.05, `tela: e ouve o som do PC (o tom de 440 Hz) ${JSON.stringify(t1)}`);
   // A prévia da própria transmissão vem direto da tela (o navegador captura a mesma fonte, sem
@@ -171,6 +185,8 @@ async function stop(win) {
   // ---- 2) uma janela comum, sem o "só o som deste programa": window:<hwnd>, som do PC menos o app
   await pick(app, win, 'window', 'Janela comum');
   check(await tileOf(bruno, true), 'janela: o Bruno vê a transmissão (pelo repasse)');
+  // O programa da janela (o de mentira fica em C:\Jogos\<título>.exe, sem versão: o nome do .exe).
+  check(relayTitles().length === 1 && /^Janela comum/.test(relayTitles()[0] || ''), `janela: vai escondido o nome do programa (${JSON.stringify(relayTitles())})`);
   await win.waitForTimeout(2500);
   const hiddenStart = await win.evaluate(() => { const t = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay'); return t ? t.hidden : null; });
   check(hiddenStart === true, `com as prévias escondidas, a próxima transmissão começa sem a prévia (${hiddenStart})`);
@@ -226,6 +242,7 @@ async function stop(win) {
   await stop(win);
   await app.close();
 
+  cris.close();
   check(errors.length === 0, `sem erros nas páginas ${JSON.stringify(errors)}`);
   await browser.close();
   await other.close();

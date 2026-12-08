@@ -197,7 +197,8 @@ async function playable(page, bytes) {
   await download.saveAs(file);
   const bytes = fs.readFileSync(file);
   console.log(`clipe: ${name}, ${Math.round(bytes.length / 1024)} KB, ${await toast()}`);
-  check(new RegExp(`^${ana} clipe \\d{4}-\\d\\d-\\d\\d \\d\\d\\.\\d\\d\\.\\d\\d\\.mp4$`).test(name), `nome do arquivo (${name})`);
+  // O nome do que vai na transmissão (o app da Ana manda escondido): o jogo, quem e quando.
+  check(new RegExp(`^Jogo de teste[^_]*_${ana}_\\d\\d-\\d\\d-\\d\\d_\\d\\d-\\d\\d-\\d\\d\\.mp4$`).test(name), `nome do arquivo: o jogo, quem e quando (${name})`);
   check(/^Clipe de \d+ s salvo\.$/.test(await toast() || ''), `avisa o tamanho (${await toast()})`);
   // Replay pelo servidor: o vídeo original, recortado lá (MP4 inteiro, com índice).
   check(wholeMp4(bytes), 'o clipe é um MP4 inteiro, com índice');
@@ -309,7 +310,7 @@ async function playable(page, bytes) {
   await sleep(2000);
   console.log('aviso da Ana:', await win.textContent('#toast'));
   let clips = fs.readdirSync(clipDir);
-  check(clips.length === 1 && clips[0].startsWith(`${ana} clipe `) && clips[0].endsWith('.mp4'), `atalho "minha tela": salvo na pasta, sem perguntar (${clips})`);
+  check(clips.length === 1 && /^Jogo de teste[^_]*_/.test(clips[0]) && clips[0].includes(`_${ana}_`) && clips[0].endsWith('.mp4'), `atalho "minha tela": salvo na pasta, sem perguntar (${clips})`);
   if (clips[0]) {
     const own = fs.readFileSync(path.join(clipDir, clips[0]));
     check(wholeMp4(own), 'o clipe da própria tela é um MP4 inteiro, com índice');
@@ -320,7 +321,7 @@ async function playable(page, bytes) {
   await sleep(2000);
   clips = fs.readdirSync(clipDir);
   check(clips.length === 2, `atalho "salvar todos": mais um na pasta (${clips})`);
-  // Com a pasta do jogo ligada e todo mundo no mesmo jogo: "Jogo de teste_07-12-26_10-42".
+  // Com a pasta ligada: o nome do que a Ana transmite, "Jogo de teste_07-12-26_10-42".
   panel = await appSettings(app, win, 'clips');
   check(await panel.isVisible('#pref-clip-game-folder') && !(await panel.isChecked('#pref-clip-game-folder')), 'Clipes e prints: pasta com o nome do jogo, desligada');
   await panel.locator('label:has(#pref-clip-game-folder)').click(); await sleep(300);
@@ -330,7 +331,7 @@ async function playable(page, bytes) {
   console.log('aviso da Ana:', await win.textContent('#toast'));
   const gameDir = fs.readdirSync(clipDir).find((c) => /^Jogo de teste.*_\d{2}-\d{2}-\d{2}_\d{2}-\d{2}$/.test(c));
   const inGame = gameDir ? fs.readdirSync(path.join(clipDir, gameDir)) : [];
-  check(gameDir && inGame.length === 1 && inGame[0].endsWith('.mp4') && fs.readdirSync(clipDir).length === 3, `"salvar todos" no mesmo jogo: numa pasta com o nome dele (${gameDir}: ${inGame})`);
+  check(gameDir && inGame.length === 1 && inGame[0].endsWith('.mp4') && fs.readdirSync(clipDir).length === 3, `"salvar todos": numa pasta com o nome do que a Ana transmite (${gameDir}: ${inGame})`);
   check(!(await app.evaluate(() => globalThis.__saveAsked)), 'nunca perguntou onde salvar');
 
   // ---------- parte 4: a própria tela no navegador ----------

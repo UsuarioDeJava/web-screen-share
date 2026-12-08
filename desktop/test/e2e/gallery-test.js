@@ -246,7 +246,7 @@ async function makeClip(browser, seconds) {
     cutPlay = await gw.evaluate(() => new Promise((ok) => { const v = document.createElement('video'); v.muted = true; v.src = '/teste-trecho.mp4';
       v.onloadeddata = () => { v.play(); setTimeout(() => ok({ d: v.duration, t: v.currentTime, w: v.videoWidth }), 800); }; v.onerror = () => ok({ err: v.error?.code }); }));
   }
-  check(cutDl && /^Ana\S* clipe .*\.mp4$/.test(cutDl.suggestedFilename()) && cutSize > 50000 && cutSize < clip.length * 0.4 && cutPlay && Math.abs(cutPlay.d - 3.2) < 0.25 && cutPlay.t > 0.3 && cutPlay.w > 0,
+  check(cutDl && /^Fortnite_Ana\S*_\d\d-\d\d-\d\d_\d\d-\d\d-\d\d\.mp4$/.test(cutDl.suggestedFilename()) && cutSize > 50000 && cutSize < clip.length * 0.4 && cutPlay && Math.abs(cutPlay.d - 3.2) < 0.25 && cutPlay.t > 0.3 && cutPlay.w > 0,
     `Baixar trecho: só o trecho, que toca (${cutDl && cutDl.suggestedFilename()}, ${Math.round(cutSize / 1024)} KB de ${Math.round(clip.length / 1024)} KB, ${JSON.stringify(cutPlay)})`);
   // Compartilhar o trecho.
   await gw.click('.gallery-viewer-actions .gallery-action:has-text("Compartilhar no chat")');

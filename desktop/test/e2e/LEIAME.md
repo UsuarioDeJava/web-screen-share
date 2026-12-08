@@ -56,6 +56,8 @@ testes de unidade: `node --test desktop/test/*.test.js`, da raiz.
 - `native-capture-test.js`: tela e janela pela captura nativa, som do PC sem a sala, qualidade
   chegando no worker, prévia direto da tela (o servidor só com quem assiste), × e
   Assistir, volta pra captura do navegador, sem codificador, captura antiga no Experimental.
+  A Cris, um cliente da sala por fora, confere o nome escondido de cada transmissão (o dos
+  clipes): "Tela-1" na tela e o programa na janela, que a sala não mostra.
 - `game-capture-test.js`: jogo pelo seletor, etiqueta Jogo, som do jogo, quem entra depois, o
   gancho que não pega, o jogo que muda de tamanho (o worker novo recomeça o relógio dele, como
   o de verdade: com o MediaMTX gravando, o vídeo não volta no tempo e o som continua), "É
@@ -160,13 +162,14 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   toca. Na sala, o replay é pelo servidor (o MediaMTX grava o original, `mtx-test.yml`): a Ana
   transmite pelo app (captura de jogo de mentira) e a Bia, no navegador, vê tudo desligado,
   liga o Replay no topo e o da transmissão, vê o indicador e salva pelo botão, pela tecla R e
-  pelo "Salvar todos" um MP4 inteiro, com índice, na resolução da transmissão, que abre e pula
+  pelo "Salvar todos" um MP4 inteiro, com índice, com o nome do jogo que a Ana transmite
+  ("Jogo de teste…_Ana_08-12-26_17-03-48.mp4"), na resolução da transmissão, que abre e pula
   para o fim; recarregou ou a transmissão caiu e voltou: volta a gravar sozinho, sem deixar
   caminho vazio no MediaMTX. No app da
   Ana: sem pasta, não salva e abre as Configurações; escolher a pasta mostra o aviso de que a
   sala vê; Configurações › Clipes e prints sem qualidade nem memória (o replay é pelo
   servidor), os atalhos globais, print na pasta, a própria tela gravando com a prévia fechada e
-  salva pelos atalhos, e o "Salvar todos" numa pasta com o nome do jogo. A Carla, no
+  salva pelos atalhos, e o "Salvar todos" numa pasta com o nome do que ela transmite. A Carla, no
   navegador, transmite pela captura do navegador, que não grava replay pelo servidor.
 - `gallery-test.js` (com `with-wm.sh`): a Galeria. Um clipe de verdade (com o índice para
   pular e quadros de 33 e 66 ms) nas pastas da Ana, num momento do Salvar todos e solto, e um
