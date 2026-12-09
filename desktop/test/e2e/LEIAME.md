@@ -36,6 +36,7 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     node chat-test.js                               # só navegador
     node bot-commands-test.js                       # sobe um servidor próprio (não precisa do obs-env.sh)
     node room-chat-test.js                          # só navegador
+    node own-cursor-fx-test.js                      # só navegador
     DISPLAY=:99 sh with-wm.sh node mic-settings-test.js
     DISPLAY=:99 sh with-wm.sh node image-editor-test.js
     node fx-editor-test.js                          # só navegador
@@ -122,6 +123,9 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
 - `cursor-frames-test.js`: o mouse de quem assiste, com a moldura do perfil, na sala de quem
   transmite e na camada de marcações (captura nativa). Com `WSS_FRAME_PNG`, também a
   moldura personalizada.
+- `own-cursor-fx-test.js` (só navegador): o efeito animado na sua própria setinha. O Bruno,
+  com "Pulsando", assiste a Ana e o cursor dele troca de quadro sozinho, com o mesmo tamanho
+  e a mesma ponta; com "reduzir movimento", fica parado; o Arco-íris dos outros muda de cor.
 - `obs-whip-test.js`: um publicador WHIP que faz como o OBS (cada quadro de uma vez) no
   repasse do app, com o vídeo de teste do x264: a prévia toca, a sala avisa do Tune
   zerolatency, e perda e pausa entre o OBS e o app vão pro log.
