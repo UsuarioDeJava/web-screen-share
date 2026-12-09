@@ -18,12 +18,6 @@ Coisas pedidas que ainda não foram feitas.
   da captura e o seu fica com o formato dele (seta, texto, mãozinha...).
 - **Galeria** (4.7.0): os clipes e prints das pastas de quem está na sala, tocando direto
   do PC de quem salvou, com os momentos do Salvar todos, filtros e compartilhar no chat.
-- **Só o som do programa da janela** (app 2.0, experimental, Windows 10 2004+): quando o
-  Electron tiver isso pronto (electron/electron#54628), trocar a captura própria pela
-  dele.
-
-## Talvez depois
-
-- Som no clique, além do ping.
-- Efeito animado também na sua própria setinha (hoje ela é o cursor do sistema, sem
-  atraso, e a animação só os outros veem).
+- **Só o som do programa da janela** (app 2.0, experimental, Windows 10 2004+).
+- **Efeito animado na sua própria setinha** (4.12.0): arco-íris, pulsando, pulinho e
+  balançando também no seu mouse, que continua o cursor do sistema, sem atraso.

@@ -813,9 +813,9 @@ da GPU. O padrão permanece Completo.
     Todo mundo vê do seu jeito: quem assiste junto, nos quadros, e quem transmite, na
     tela de verdade (pelo app 1.8 ou mais novo pras novidades). Fica salvo como a cor e
     a foto (as imagens próprias também, e vão de novo sozinhas quando você entra). No
-    seu próprio mouse, a setinha é o cursor do sistema (sem atraso; a imagem própria
-    animada troca de quadro também) e o resto vem junto logo atrás; o efeito animado na
-    setinha (arco-íris, pulsando...) só os outros veem.
+    seu próprio mouse, a setinha é o cursor do sistema, sem atraso: a imagem própria
+    animada troca de quadro e o efeito animado (arco-íris, pulsando...) também anda; o
+    resto vem junto logo atrás.
 15. **Cena da transmissão** (botão **Cena** no topo; nas transmissões que você pode
     editar, o botão de camadas): um editor no estilo do OBS para o que aparece por
     cima da transmissão, preso ao quadro do vídeo (cresce junto, sem as faixas pretas).

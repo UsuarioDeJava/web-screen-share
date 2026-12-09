@@ -5,6 +5,11 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.12.0 — 2026-12-09
+
+- **Efeito na sua setinha:** arco-íris, pulsando, pulinho e balançando agora aparecem também no seu próprio mouse, sem atraso.
+- O efeito Arco-íris da setinha agora muda de cor, em vez de pulsar.
+
 ## 4.11.0 — 2026-12-08
 
 - **Clipes com o nome do que aparece:** cada clipe leva o nome do jogo, do programa ou da tela que a pessoa transmite, mais o nick e a hora: `Fortnite_Ana_08-12-26_17-03-48.mp4`.

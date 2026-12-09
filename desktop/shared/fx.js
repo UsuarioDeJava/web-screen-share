@@ -388,74 +388,133 @@
     return style;
   }
 
+  // O efeito animado da setinha (o mesmo do fx.css) num instante do ciclo: pro seu próprio
+  // mouse, a setinha vira uma sequência de cursores do sistema, trocados no tempo (o mouse
+  // continua sem atraso; só o desenho muda). cursorAnim: quantos quadros e de quanto em quanto
+  // tempo; null pros efeitos parados. As Estrelinhas ficam em volta, desenhadas pela página.
+  const CURSOR_ANIMS = { rainbow: 2400, pulse: 1100, bounce: 900, wiggle: 1200 };
+  function cursorAnim(rawStyle) {
+    const period = CURSOR_ANIMS[normalize(rawStyle).aura];
+    if (!period) return null;
+    const frames = Math.round(period / 70);
+    return { frames, period, step: period / frames };
+  }
+  // Pontos [instante, valor] de 0 a 1, com ease-in-out entre eles (como os keyframes).
+  function keyed(points, t) {
+    for (let i = 1; i < points.length; i += 1) {
+      const [t0, v0] = points[i - 1];
+      const [t1, v1] = points[i];
+      if (t <= t1) return v0 + (v1 - v0) * ((1 - Math.cos(Math.PI * ((t - t0) / (t1 - t0 || 1)))) / 2);
+    }
+    return points[points.length - 1][1];
+  }
+  function auraAt(aura, phase) {
+    const t = ((phase % 1) + 1) % 1;
+    if (aura === 'rainbow') return { hue: t * 360 };
+    if (aura === 'pulse') return { scale: keyed([[0, 1], [0.5, 1.2], [1, 1]], t) };
+    if (aura === 'bounce') return { dy: keyed([[0, 0], [0.45, -4], [0.6, 0], [0.75, -1.5], [1, 0]], t) };
+    if (aura === 'wiggle') return { rot: keyed([[0, 0], [0.25, -12], [0.75, 12], [1, 0]], t) };
+    return {};
+  }
+  // A folga em volta pro desenho caber em todo o ciclo (crescer, pular, balançar).
+  function auraMargin(aura, side) {
+    if (aura === 'pulse') return Math.ceil(side * 0.2) + 1;
+    if (aura === 'bounce') return 5;
+    if (aura === 'wiggle') return Math.ceil(side * 0.3) + 1;
+    return 0;
+  }
   // A setinha como imagem (o cursor de verdade do sistema, pro seu próprio mouse). Devolve
   // a imagem (data URL), o tamanho e a ponta, em pixels CSS. frame: pra imagem própria, o
   // desenho já carregado (uma <img>, ImageBitmap ou canvas; um quadro, se for animada).
-  function cursorImage(rawStyle, color, scale = 1, frame = null) {
+  // phase: com efeito animado, o instante do ciclo (de 0 a 1; veja cursorAnim).
+  function cursorImage(rawStyle, color, scale = 1, frame = null, phase = null) {
     const style = normalize(rawStyle);
     const pad = 4;
     const canvas = document.createElement('canvas');
+    let w; let h; let hotX; let hotY; let draw;
     if (style.skin === 'custom') {
       const natural = frame ? [frame.naturalWidth || frame.width || 1, frame.naturalHeight || frame.height || 1] : null;
       if (natural && style.img) imageSizes.set(style.img, natural);
       const box = customBox(style, 1, natural);
-      const w = Math.ceil(box.w + pad * 2);
-      const h = Math.ceil(box.h + pad * 2);
-      canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(h * scale);
-      const ctx = canvas.getContext('2d');
-      ctx.scale(scale, scale);
-      if (frame) {
+      w = Math.ceil(box.w + pad * 2);
+      h = Math.ceil(box.h + pad * 2);
+      hotX = pad + box.hotX;
+      hotY = pad + box.hotY;
+      draw = (ctx) => {
+        if (!frame) return;
         if (style.aura === 'glow') {
           ctx.shadowColor = color;
           ctx.shadowBlur = 6 * scale;
         }
         ctx.drawImage(frame, pad, pad, box.w, box.h);
-      }
-      return { url: canvas.toDataURL('image/png'), box: Math.max(w, h), w, h, hotX: Math.round(pad + box.hotX), hotY: Math.round(pad + box.hotY) };
+      };
+    } else {
+      const skin = skinOf(style);
+      const outline = outlineHex(style.outline);
+      const size = SIZES[style.size].px;
+      const k = size / 24;
+      w = h = Math.ceil(size + pad * 2);
+      hotX = pad + skin.hot[0] * k;
+      hotY = pad + skin.hot[1] * k;
+      const colorOf = (value) => (value === 'c' ? color : value === 'w' ? outline : value);
+      draw = (ctx) => {
+        ctx.translate(pad, pad);
+        ctx.scale(k, k);
+        if (skin.rot) {
+          ctx.translate(12, 12);
+          ctx.rotate((skin.rot * Math.PI) / 180);
+          ctx.translate(-12, -12);
+        }
+        skin.layers.forEach((layer, i) => {
+          const path = new Path2D(layer.d);
+          ctx.save();
+          if (i === 0) {
+            // Sombra (e o brilho na cor, se escolheu): não seguem a escala do desenho.
+            ctx.shadowColor = style.aura === 'glow' ? color : 'rgba(0, 0, 0, 0.6)';
+            ctx.shadowBlur = (style.aura === 'glow' ? 6 : 4) * scale;
+            ctx.shadowOffsetY = style.aura === 'glow' ? 0 : 2 * scale;
+          }
+          const fill = colorOf(layer.fill);
+          if (fill && fill !== 'none') {
+            ctx.fillStyle = fill;
+            ctx.fill(path);
+          }
+          if (layer.stroke) {
+            ctx.shadowColor = 'transparent';
+            ctx.lineWidth = layer.width || 1;
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = colorOf(layer.stroke);
+            ctx.stroke(path);
+          }
+          ctx.restore();
+        });
+      };
     }
-    const skin = skinOf(style);
-    const outline = outlineHex(style.outline);
-    const size = SIZES[style.size].px;
-    const k = size / 24;
-    const box = Math.ceil(size + pad * 2);
-    canvas.width = Math.round(box * scale);
-    canvas.height = Math.round(box * scale);
+    const animated = phase !== null && Boolean(CURSOR_ANIMS[style.aura]);
+    const m = animated ? auraMargin(style.aura, Math.max(w, h)) : 0;
+    const W = w + m * 2;
+    const H = h + m * 2;
+    canvas.width = Math.round(W * scale);
+    canvas.height = Math.round(H * scale);
     const ctx = canvas.getContext('2d');
     ctx.scale(scale, scale);
-    ctx.translate(pad, pad);
-    ctx.scale(k, k);
-    if (skin.rot) {
-      ctx.translate(12, 12);
-      ctx.rotate((skin.rot * Math.PI) / 180);
-      ctx.translate(-12, -12);
-    }
-    const colorOf = (value) => (value === 'c' ? color : value === 'w' ? outline : value);
-    skin.layers.forEach((layer, i) => {
-      const path = new Path2D(layer.d);
+    ctx.translate(m, m);
+    if (animated) {
+      // Em volta da ponta, como no fx.css (a origem do efeito é o ponto do mouse).
+      const a = auraAt(style.aura, phase);
+      if (a.hue) ctx.filter = `hue-rotate(${a.hue}deg)`;
       ctx.save();
-      if (i === 0) {
-        // Sombra (e o brilho na cor, se escolheu): não seguem a escala do desenho.
-        ctx.shadowColor = style.aura === 'glow' ? color : 'rgba(0, 0, 0, 0.6)';
-        ctx.shadowBlur = (style.aura === 'glow' ? 6 : 4) * scale;
-        ctx.shadowOffsetY = style.aura === 'glow' ? 0 : 2 * scale;
-      }
-      const fill = colorOf(layer.fill);
-      if (fill && fill !== 'none') {
-        ctx.fillStyle = fill;
-        ctx.fill(path);
-      }
-      if (layer.stroke) {
-        ctx.shadowColor = 'transparent';
-        ctx.lineWidth = layer.width || 1;
-        ctx.lineJoin = 'round';
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = colorOf(layer.stroke);
-        ctx.stroke(path);
-      }
+      ctx.translate(hotX, hotY + (a.dy || 0));
+      if (a.rot) ctx.rotate((a.rot * Math.PI) / 180);
+      if (a.scale) ctx.scale(a.scale, a.scale);
+      ctx.translate(-hotX, -hotY);
+      draw(ctx);
       ctx.restore();
-    });
-    return { url: canvas.toDataURL('image/png'), box, w: box, h: box, hotX: Math.round(pad + skin.hot[0] * k), hotY: Math.round(pad + skin.hot[1] * k) };
+    } else {
+      draw(ctx);
+    }
+    return { url: canvas.toDataURL('image/png'), box: Math.max(W, H), w: W, h: H, hotX: Math.round(m + hotX), hotY: Math.round(m + hotY) };
   }
 
   // ---------- rastro ----------
@@ -1825,7 +1884,7 @@
   const api = {
     DEFAULTS, SKINS, SIZES, AURAS, TRAILS, CLICKS, PINGS, EMOJIS, PING_SOUNDS, BRUSHES, WIDTHS, PACKS, OUTLINES, OUTLINE_COLORS,
     PING_ANIMS, PING_RINGS, PING_PLACE, PING_LIMITS, pingPlace, pingImage,
-    normalize, isDefault, outlineHex, scrollKind, skinMarkup, applyCursor, cursorImage, customBox, trail, click, ping, playPing, brush, editor,
+    normalize, isDefault, outlineHex, scrollKind, skinMarkup, applyCursor, cursorImage, cursorAnim, customBox, trail, click, ping, playPing, brush, editor,
     setVoice, voiceLevel, createVoiceSmoother,
   };
   if (typeof window !== 'undefined') window.WssFx = api;

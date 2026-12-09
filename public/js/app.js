@@ -8435,31 +8435,32 @@
   // personalizado maior que 32 px se ele couber inteiro na janela: colado na borda, ele
   // voltaria pro mouse normal. Ali o cursor de verdade some e a página desenha a mesma
   // imagem no lugar (edge), até o mouse voltar pra dentro.
-  // frames: com imagem própria animada (GIF, .ani...), um cursor por quadro; troca de
-  // quadro só enquanto o seu mouse está numa transmissão ativa.
+  // frames: com imagem própria animada (GIF, .ani...) ou com efeito animado (arco-íris,
+  // pulsando...), um cursor por quadro; troca de quadro só enquanto o seu mouse está numa
+  // transmissão ativa. O mouse continua o do sistema, sem atraso: só o desenho muda.
   const myCursor = { key: '', css: null, image: null, frames: null, frame: 0, timer: null, load: 0 };
   const cursorImages = new Map(); // css -> { set, w, h, hotX, hotY } (o desenho pra borda)
   const CHROMIUM_CURSOR_MAX = 32;
 
-  function cursorCss(style, color, frame = null) {
+  function cursorCss(style, color, frame = null, phase = null) {
     const scales = [1, 2];
     if (window.devicePixelRatio > 2) scales.push(3);
     let hot = null;
     let base = null;
     const images = scales.map((scale) => {
-      hot = Fx.cursorImage(style, color, scale, frame);
+      hot = Fx.cursorImage(style, color, scale, frame, phase);
       if (scale === 1) base = hot;
       return `url("${hot.url}") ${scale}x`;
     });
     const css = `image-set(${images.join(', ')}) ${hot.hotX} ${hot.hotY}, auto`;
-    if (cursorImages.size > 64) cursorImages.clear();
+    if (cursorImages.size > 160) cursorImages.clear();
     cursorImages.set(css, { set: `image-set(${images.join(', ')})`, w: base.w || base.box, h: base.h || base.box, hotX: hot.hotX, hotY: hot.hotY });
     return css;
   }
 
-  function setMyCursorCss(css) {
+  function setMyCursorCss(css, image = cursorImages.get(css)) {
     myCursor.css = css;
-    myCursor.image = cursorImages.get(css) || null;
+    myCursor.image = image || null;
     for (const s of streams.values()) {
       if (!s.mirrorOn) continue;
       s.mirrorCss = css;
@@ -8509,12 +8510,19 @@
     if (!me) return;
     const style = myFull;
     const color = markFill(toneOf(me.name));
-    const key = [color, style.skin, style.size, style.aura, style.outline, style.img || '', style.hx, style.hy].join('|');
+    // Efeito animado: parado com "reduzir movimento" no sistema ou no modo econômico.
+    const anim = matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.hasAttribute('data-wss-economy') ? null : Fx.cursorAnim(style);
+    const key = [color, style.skin, style.size, style.aura, style.outline, style.img || '', style.hx, style.hy, anim ? 'anim' : ''].join('|');
     if (key === myCursor.key) return;
     myCursor.key = key;
     stopCursorFrames();
+    const frame = (css, duration) => ({ css, image: cursorImages.get(css) || null, duration });
     if (style.skin !== 'custom') {
-      setMyCursorCss(cursorCss(style, color));
+      if (!anim) { setMyCursorCss(cursorCss(style, color)); return; }
+      myCursor.frames = Array.from({ length: anim.frames }, (_, i) => frame(cursorCss(style, color, null, i / anim.frames), anim.step));
+      myCursor.frame = 0;
+      setMyCursorCss(myCursor.frames[0].css, myCursor.frames[0].image);
+      tickCursorFrames();
       return;
     }
     // Imagem própria: enquanto ela carrega, a setinha clássica.
@@ -8522,9 +8530,22 @@
     const load = ++myCursor.load;
     loadCursorFrames(style.img).then((frames) => {
       if (load !== myCursor.load || !frames || !frames.length) return;
-      myCursor.frames = frames.map((f) => ({ css: cursorCss(style, color, f.canvas), duration: f.duration }));
+      if (!anim) {
+        myCursor.frames = frames.map((f) => frame(cursorCss(style, color, f.canvas), f.duration));
+      } else if (frames.length === 1) {
+        // Imagem parada com efeito: os quadros do efeito.
+        myCursor.frames = Array.from({ length: anim.frames }, (_, i) => frame(cursorCss(style, color, frames[0].canvas, i / anim.frames), anim.step));
+      } else {
+        // Animada com efeito: o efeito no instante de cada quadro da imagem.
+        let at = 0;
+        myCursor.frames = frames.map((f) => {
+          const out = frame(cursorCss(style, color, f.canvas, at / anim.period), f.duration);
+          at += Math.max(20, f.duration || 100);
+          return out;
+        });
+      }
       myCursor.frame = 0;
-      setMyCursorCss(myCursor.frames[0].css);
+      setMyCursorCss(myCursor.frames[0].css, myCursor.frames[0].image);
       tickCursorFrames();
     });
   }
@@ -8559,7 +8580,7 @@
     if (document.hidden || !frames || frames.length < 2 || ![...streams.values()].some((s) => s.mirrorOn)) return;
     myCursor.timer = setTimeout(() => {
       myCursor.frame = (myCursor.frame + 1) % frames.length;
-      setMyCursorCss(frames[myCursor.frame].css);
+      setMyCursorCss(frames[myCursor.frame].css, frames[myCursor.frame].image);
       tickCursorFrames();
     }, Math.max(20, frames[myCursor.frame].duration || 100));
   }
