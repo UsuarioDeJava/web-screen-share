@@ -1,12 +1,14 @@
 // WSS Mobile de ponta a ponta: o app do PC (Electron) na sala com a Ana, o Bruno transmitindo
 // pelo navegador, e um "celular" de mentira: o lado nativo é este Node (HTTP na porta 38218,
 // como o PcLink.kt) e o WebView é uma página do Chromium (WebRTC). Pareia pelo QR, recebe o
-// estado e o chat, manda mensagem (sai como a Ana), assiste a transmissão do Bruno e põe a
-// voz no celular.
+// estado e o chat, manda mensagem (sai como a Ana), responde o Bruno, recebe os erros de editar
+// e reagir, assiste a transmissão do Bruno e põe a voz no celular (com "Apertar para falar"
+// configurado no PC: o celular não tem tecla, a voz passa mesmo assim).
 const { _electron: electron, chromium } = require('./playwright.cjs');
 const fs = require('fs'); const os = require('os'); const path = require('path'); const http = require('http');
 const fakeCapture = require('./fake-capture.js');
 const ROOT = path.resolve(__dirname, '..', '..');
+const { io } = require(path.resolve(ROOT, '..', 'bots', 'node_modules', 'socket.io-client'));
 let failures = 0;
 const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); if (!ok) failures += 1; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -54,6 +56,9 @@ function events(token, onMsg) {
     env: { ...process.env, WSS_USER_DATA: userData, WSS_SERVER: 'http://localhost:3002' } });
   const win = await app.firstWindow();
   await win.waitForSelector('#login-form', { timeout: 20000 });
+  // Apertar para falar no T, no PC.
+  await win.evaluate(() => localStorage.setItem('wss-keys', JSON.stringify({ ptt: 'KeyT' })));
+  await win.reload(); await win.waitForSelector('#login-form', { timeout: 20000 });
   await win.fill('#nick', 'Ana'); await win.click('#login-btn');
   await win.waitForSelector('#app:not([hidden])'); await sleep(1500);
   check((await call('/mobile').catch(() => ({ status: 0 }))).status === 0, 'sem celular pareado nem QR, a porta fica fechada');
@@ -115,6 +120,8 @@ function events(token, onMsg) {
   await toPc({ type: 'hello' });
   const state = await wait(() => got.find((m) => m.type === 'state'));
   check(state && state.me && state.me.name === 'Ana', 'estado: é a Ana');
+  check(state && state.room && state.room.name && (state.features || []).includes('chat-reply'),
+    `estado: a sala e o responder (${JSON.stringify(state && { room: state.room, features: state.features })})`);
   const brunoStream = state && state.streams.find((s) => s.name === 'Bruno');
   check(Boolean(brunoStream), `estado: a transmissão do Bruno (${JSON.stringify(state && state.streams)})`);
   check(Boolean(await wait(() => got.find((m) => m.type === 'chat'))), 'chat: o histórico');
@@ -131,6 +138,30 @@ function events(token, onMsg) {
   check(Boolean(await wait(() => got.find((m) => m.type === 'room' && m.event === 'chat:message' && m.data.text === 'oi do celular' && m.data.name === 'Ana'))), 'o celular recebe a mensagem da sala');
   check(await bruno.waitForFunction(() => [...document.querySelectorAll('#chat-list li')].some((li) => li.textContent.includes('oi do celular') && li.textContent.includes('Ana')), null, { timeout: 8000 }).then(() => true, () => false),
     'o Bruno vê a mensagem como da Ana');
+
+  // Responder pelo celular; os erros de editar e reagir chegam a ele. A Cris (um cliente da
+  // sala por fora) pergunta.
+  const cris = io('http://localhost:3002', { transports: ['websocket'] });
+  await new Promise((r) => cris.on('connect', r));
+  await new Promise((r) => cris.emit('join', { name: 'Cris' }, r));
+  await new Promise((r) => cris.emit('chat:send', 'pergunta da Cris', r));
+  const asked = await wait(() => got.find((m) => m.type === 'room' && m.event === 'chat:message' && m.data.text === 'pergunta da Cris'));
+  check(Boolean(asked), 'o celular recebe a mensagem da Cris');
+  if (asked) {
+    await toPc({ type: 'emit', event: 'chat:send', data: { text: 'resposta do celular', replyTo: asked.data.id }, ref: 'r2' });
+    const answered = await wait(() => got.find((m) => m.type === 'room' && m.event === 'chat:message' && m.data.text === 'resposta do celular'));
+    check(answered && answered.data.replyTo && answered.data.replyTo.id === asked.data.id, `responder: a resposta sai presa à mensagem da Cris (${JSON.stringify(answered && answered.data.replyTo)})`);
+    await toPc({ type: 'emit', event: 'chat:edit', data: { id: asked.data.id, text: 'mudei' }, ref: 'r3' });
+    const edit = await wait(() => got.find((m) => m.type === 'reply' && m.ref === 'r3'));
+    check(edit && edit.error === 'Você só pode editar as suas mensagens.', `editar a mensagem da Cris: o erro chega ao celular (${JSON.stringify(edit)})`);
+    await toPc({ type: 'emit', event: 'chat:react', data: { id: asked.data.id, emoji: '👍' }, ref: 'r4' });
+    const react = await wait(() => got.find((m) => m.type === 'reply' && m.ref === 'r4'));
+    check(react && react.ok === true && react.on === true, `reagir: a resposta do servidor chega ao celular (${JSON.stringify(react)})`);
+    await toPc({ type: 'emit', event: 'chat:react', data: { id: 999999999, emoji: '👍' }, ref: 'r5' });
+    const gone = await wait(() => got.find((m) => m.type === 'reply' && m.ref === 'r5'));
+    check(gone && gone.error === 'Essa mensagem não está mais no chat.', `reagir numa mensagem que não existe: o erro chega ao celular (${JSON.stringify(gone)})`);
+  }
+  cris.close();
 
   // Assistir a transmissão do Bruno pelo celular.
   if (brunoStream) {
@@ -163,7 +194,7 @@ function events(token, onMsg) {
     let best = 1; for (let i = 1; i < bins.length; i += 1) if (bins[i] > bins[best]) best = i;
     return Math.round((best * ctx.sampleRate) / an.fftSize);
   });
-  check(heard && Math.abs(heard - 440) < 15, `o Bruno ouve o microfone do celular (${heard} Hz)`);
+  check(heard && Math.abs(heard - 440) < 15, `com "Apertar para falar" no PC, o Bruno ouve o microfone do celular (${heard} Hz)`);
   if (!heard) console.log('debug bruno', JSON.stringify(await bruno.evaluate(() => ({ audios: [...document.querySelectorAll('audio')].map((x) => ({ src: Boolean(x.srcObject), tracks: x.srcObject ? x.srcObject.getTracks().map((t) => t.kind + ':' + t.readyState) : [] })), voiceUsers: [...document.querySelectorAll('#user-list li')].map((li) => li.textContent.trim().slice(0, 40)) }))),
     'ana', JSON.stringify(await win.evaluate(() => ({ audios: document.querySelectorAll('audio').length, voiceBtn: document.getElementById('btn-voice').textContent }))));
   const pcQuiet = await win.evaluate(() => [...document.querySelectorAll('audio')].filter((a) => a.srcObject).every((a) => a.muted));

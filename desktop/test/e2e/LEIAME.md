@@ -69,14 +69,17 @@ testes de unidade: `node --test desktop/test/*.test.js`, da raiz.
 - `picker-settings-test.js`: o seletor de telas em popup, a engrenagem do perfil (o seletor
   some e volta), o perfil liberado com o seletor aberto, clique fora fecha.
 - `mobile-test.js`: WSS Mobile com um celular de mentira (o lado nativo é o Node, o WebView é
-  uma página): pareia pelo QR, estado e chat, mensagem saindo como a pessoa do PC, transmissão
-  por WebRTC com som, voz nos dois sentidos com o PC calado, Remover derruba.
+  uma página): pareia pelo QR, estado (com a sala e o "responder") e chat, mensagem saindo como
+  a pessoa do PC, resposta presa à mensagem de outra pessoa, os erros de editar e reagir chegando
+  ao celular, transmissão por WebRTC com som, voz nos dois sentidos com o PC calado (com
+  "Apertar para falar" configurado no PC, a voz do celular passa), Remover derruba.
 - `changelog-test.js`: a tela de novidades depois de atualizar (WSS_CHANGELOG_FROM), as
   versões puladas, "Ver todas", a ideia abrindo o GitHub preenchido, não abre de novo, "Ver
   novidades" nas Configurações e instalação nova sem tela.
 - `camera-test.js`: câmera do PC (vista por outra pessoa com a etiqueta Câmera), câmera e tela
   juntas, troca do microfone com a voz ligada, câmera do celular de mentira (de trás, sem
-  confirmar) e desligada por ele.
+  confirmar), girando no meio (1280 × 720 para 720 × 1280 e de volta, sem travar nem esticar)
+  e desligada por ele.
 
 O app abre com `--use-fake-device-for-media-stream` (câmera e microfone de mentira). Sem
 microfone liberado, o Chromium esconde o IP atrás de um nome `.local`, que no contêiner nem

@@ -1,7 +1,8 @@
 // Câmera e microfone no app do PC, de ponta a ponta: a Ana (app, câmera e microfone de mentira
 // do Chromium) liga a câmera do PC e o Bruno (navegador) vê, com a etiqueta Câmera; a tela
 // (captura nativa) e a câmera no ar juntas; troca o microfone com a voz ligada; e a câmera do
-// celular (WSS Mobile de mentira, que abre a câmera sem perguntar).
+// celular (WSS Mobile de mentira, que abre a câmera sem perguntar), que gira no meio: de
+// 1280 × 720 para 720 × 1280 pelo replaceTrack, como o celular de verdade.
 const { _electron: electron, chromium } = require('./playwright.cjs');
 const fs = require('fs'); const os = require('os'); const path = require('path'); const http = require('http');
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -155,6 +156,37 @@ const waitTiles = async (bruno, fn, ms = 25000) => { const t = Date.now(); let l
   tiles = await waitTiles(bruno, (t) => t.some((x) => /Câmera/.test(x.tags) && x.playing));
   check(tiles.some((x) => x.name.includes('Ana') && /Câmera/.test(x.tags) && x.playing), 'o Bruno vê a câmera do celular da Ana');
   check(await phone.evaluate(() => window.facing) === 'environment', 'o celular abriu a câmera de trás, sem perguntar');
+  // O celular gira: troca a faixa por outra de outro tamanho, no meio da conexão.
+  const rotate = (w, h) => phone.evaluate(async ([w, h]) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+    let n = 0; clearInterval(window.paint);
+    window.paint = setInterval(() => { n += 1; g.fillStyle = `hsl(${(n * 7) % 360} 70% 45%)`; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect((n * 9) % (w - 40), h / 2 - 20, 40, 40); }, 33);
+    const tr = window.peers.camera.getTransceivers().find((t) => t.receiver.track.kind === 'video');
+    await tr.sender.replaceTrack(c.captureStream(30).getVideoTracks()[0]);
+  }, [w, h]);
+  // A câmera num quadro da página: o tamanho, se anda e como encaixa.
+  const camSize = (page) => page.evaluate(async () => {
+    const t = [...document.querySelectorAll('.tile')].find((x) => !x.hidden && /Câmera/.test([...x.querySelectorAll('.tag')].map((y) => y.textContent).join(',')));
+    const v = t && t.querySelector('video');
+    if (!v) return null;
+    const t0 = v.currentTime;
+    await new Promise((r) => setTimeout(r, 1200));
+    return { w: v.videoWidth, h: v.videoHeight, moving: v.currentTime - t0 > 0.5, fit: getComputedStyle(v).objectFit };
+  });
+  const camWait = async (page, fn, ms = 20000) => { const t = Date.now(); let last = null; while (Date.now() - t < ms) { last = await camSize(page); if (last && fn(last)) return last; await sleep(300); } return last; };
+  await rotate(1280, 720);
+  let size = await camWait(bruno, (x) => x.w === 1280 && x.moving);
+  check(size && size.w === 1280 && size.h === 720 && size.moving, `celular deitado: o Bruno vê 1280 × 720, andando (${JSON.stringify(size)})`);
+  await rotate(720, 1280);
+  size = await camWait(bruno, (x) => x.h > x.w && x.moving);
+  check(size && size.w === 720 && size.h === 1280 && size.moving, `celular em pé: a imagem gira no meio e continua andando (${JSON.stringify(size)})`);
+  check(size && size.fit === 'contain', `e cabe no quadro sem esticar (${size && size.fit})`);
+  const ownCam = await camWait(win, (x) => x.h > x.w && x.moving, 8000);
+  if (ownCam) check(ownCam.h > ownCam.w && ownCam.fit === 'contain', `no PC da Ana, a câmera em pé, sem esticar (${JSON.stringify(ownCam)})`);
+  else console.log('(sem quadro da própria câmera no PC da Ana)');
+  await rotate(1280, 720);
+  size = await camWait(bruno, (x) => x.w > x.h && x.moving);
+  check(size && size.w === 1280 && size.moving, `deitou de novo: volta a 1280 × 720 (${JSON.stringify(size)})`);
   const state = got.filter((m) => m.type === 'state').at(-1);
   check(state && state.camera && state.camera.on && state.camera.phone === client, 'estado pro celular: câmera dele no ar');
   // O celular desliga a câmera: a do PC para junto.
