@@ -19,5 +19,5 @@ Coisas pedidas que ainda não foram feitas.
 - **Galeria** (4.7.0): os clipes e prints das pastas de quem está na sala, tocando direto
   do PC de quem salvou, com os momentos do Salvar todos, filtros e compartilhar no chat.
 - **Só o som do programa da janela** (app 2.0, experimental, Windows 10 2004+).
-- **Efeito animado na sua própria setinha** (4.12.0): arco-íris, pulsando, pulinho e
+- **Efeito animado na sua própria setinha** (4.11.1): arco-íris, pulsando, pulinho e
   balançando também no seu mouse, que continua o cursor do sistema, sem atraso.
