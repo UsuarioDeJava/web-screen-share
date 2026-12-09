@@ -1009,12 +1009,13 @@
     }
     if (Array.isArray(list)) roomList = list;
     renderRooms();
+    window.WssMobileHost?.changed();
   }
   socket.on('rooms:list', (list) => {
     if (!me || !Array.isArray(list)) return;
     roomList = list;
     const mine = list.find((r) => r.id === currentRoom?.id);
-    if (mine && mine.name !== currentRoom.name) currentRoom.name = mine.name; // renomeada
+    if (mine && mine.name !== currentRoom.name) { currentRoom.name = mine.name; window.WssMobileHost?.changed(); } // renomeada
     // O chat de uma sala que sumiu: volta para o da sua.
     for (const room of roomUnread.keys()) if (!list.some((r) => r.id === room)) roomUnread.delete(room);
     if (chatRoom && !list.some((r) => r.id === chatRoom)) showRoomChat(null);
@@ -6626,7 +6627,8 @@
   // micEnabled: o que a pessoa escolheu (o botão do microfone); micOn: o que vai na voz agora
   // (com apertar para falar, só com a tecla apertada).
   const micEnabled = () => !voice.muted && !voice.deafened;
-  const micOn = () => micEnabled() && (!pttKey() || pttHeld);
+  // Com a voz no celular, a tecla de apertar para falar não vale: o celular não tem tecla.
+  const micOn = () => micEnabled() && (voice.phone || !pttKey() || pttHeld);
   let pttHeld = false;
   let pttGlobal = false; // o app lê a tecla direto do Windows (vale com o jogo na frente)
   const pttKey = () => bindingOf('ptt');
@@ -10170,9 +10172,13 @@
   window.WssMobileHost?.attach({
     snapshot: () => ({
       me: me ? { id: me.id, name: me.name } : null,
+      room: currentRoom ? { id: currentRoom.id, name: currentRoom.name } : null,
+      // O que este PC já sabe fazer pelo celular (o celular só mostra o que estiver aqui).
+      features: ['chat-reply'],
       users: [...users.values()].map((u) => ({ id: u.id, name: u.name, kind: u.kind || null, source: u.source || null, bot: Boolean(u.bot),
         sharing: Boolean(u.sharing), voice: u.voice ? { muted: Boolean(u.voice.muted), deafened: Boolean(u.voice.deafened) } : null,
-        color: u.color || null, hue: Number.isFinite(u.hue) ? u.hue : null, ownerId: u.ownerId || null })),
+        color: u.color || null, hue: Number.isFinite(u.hue) ? u.hue : null, ownerId: u.ownerId || null,
+        playing: typeof u.playing === 'string' ? u.playing : null })),
       streams: [
         ...(me && localStream ? [{ id: me.id, name: me.name, kind: 'web', source: null, mine: true, watching: true }] : []),
         ...[...streams.values()].map((s) => ({ id: s.id, name: s.name, kind: s.kind, source: users.get(s.id)?.source || null, mine: s.mine, watching: s.watching })),
@@ -10195,7 +10201,13 @@
     },
     emit(event, data, ack) {
       if (!me) return ack({ error: 'Fora da sala.' });
-      if (event === 'chat:send') return socket.emit('chat:send', String(data || '').slice(0, 2000), ack);
+      if (event === 'chat:send') {
+        const text = String((data && typeof data === 'object' ? data.text : data) || '').slice(0, 2000);
+        const replyTo = data && typeof data === 'object' && Number.isInteger(data.replyTo) ? data.replyTo : null;
+        return socket.emit('chat:send', replyTo ? { text, replyTo } : text, ack);
+      }
+      // Editar e reagir: a resposta do servidor (os erros) volta para o celular.
+      if (event === 'chat:edit' || event === 'chat:react') return socket.emit(event, data, ack);
       if (event === 'draw' || event === 'ping') flushStyle();
       // Os traços do celular ganham o prefixo m (não batem com os traços deste PC).
       if (event === 'draw' && data && typeof data.id === 'string') data = { ...data, id: `m${data.id}`.slice(0, 32) };
@@ -10217,7 +10229,7 @@
       toggleMic: () => toggleMic(),
       toggleDeafen: () => toggleDeafen(),
       output: () => [...voicePeers.values()].map((p) => p.audio && p.audio.srcObject).filter(Boolean),
-      phone(on) { voice.phone = Boolean(on); for (const id of voicePeers.keys()) applyPeerVolume(id); renderUsers(); },
+      phone(on) { voice.phone = Boolean(on); applyMic(); for (const id of voicePeers.keys()) applyPeerVolume(id); renderUsers(); },
       // O microfone do celular entra no lugar do microfone do PC (e volta ao soltar).
       useInput(track) {
         if (!voice.joined) return;
