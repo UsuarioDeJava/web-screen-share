@@ -5,7 +5,8 @@
 // Roda num processo separado (filho do app): se algo der errado aqui, o app
 // continua e a transmissão fica com o som do PC. Conversa com o app por mensagens:
 //   recebe { start: { hwnd } } (o som do programa da janela), { start: { excludePid } } (o som
-//   do PC menos o desse processo e dos filhos: a tela sem a voz da sala) e { stop: true }
+//   do PC menos o desse processo e dos filhos: a tela sem a voz da sala), { start: { includePid } }
+//   (só o som desse processo e dos filhos: o próprio app, para o wallpaper) e { stop: true }
 //   manda  { ready: { rate, channels } }, { error: '...' } e { pcm } (PCM 16 bits, estéreo
 //   intercalado, em pedaços de ~20 ms)
 // Com WSS_FAKE_WINDOW_AUDIO=1 (testes fora do Windows), manda um tom de 440 Hz; com
@@ -103,10 +104,11 @@ async function windowsCapture(target) {
     return hr;
   };
 
-  // O processo dono da janela (o som dele e dos filhos dele), ou o que fica de fora.
+  // O processo dono da janela (o som dele e dos filhos dele), o que fica de fora, ou o próprio
+  // processo dado (o app).
   const exclude = Boolean(target.excludePid);
-  let pid = exclude ? Number(target.excludePid) : 0;
-  if (!exclude) {
+  let pid = exclude ? Number(target.excludePid) : Number(target.includePid) || 0;
+  if (!exclude && !pid) {
     const pidOut = [0];
     GetWindowThreadProcessId(BigInt(target.hwnd), pidOut);
     pid = pidOut[0];
@@ -245,6 +247,7 @@ port.on('message', async (event) => {
       else if (process.env.WSS_FAKE_WINDOW_AUDIO === 'error') throw new Error('teste: o Windows recusou');
       else if (process.platform === 'win32' && /^\d+$/.test(String(msg.start.hwnd))) running = await windowsCapture({ hwnd: String(msg.start.hwnd) });
       else if (process.platform === 'win32' && Number.isSafeInteger(msg.start.excludePid) && msg.start.excludePid > 0) running = await windowsCapture({ excludePid: msg.start.excludePid });
+      else if (process.platform === 'win32' && Number.isSafeInteger(msg.start.includePid) && msg.start.includePid > 0) running = await windowsCapture({ includePid: msg.start.includePid });
       else throw new Error('só no Windows');
     } catch (err) {
       send({ error: err.message || String(err) });

@@ -229,6 +229,20 @@ if (receiverPage) {
       ipcRenderer.on('desktop:window-audio-pcm', listener);
       return () => ipcRenderer.removeListener('desktop:window-audio-pcm', listener);
     },
+    // Wallpapers (wallpapers.js): a lista ({ dir, items }), abrir a pasta, escolher um arquivo ou
+    // uma pasta para uma opção ({ path } ou null), o que tem numa pasta escolhida, o endereço de
+    // um arquivo escolhido, e o som de tudo o que sai do app (ligar/desligar e o PCM).
+    wallpapers: () => ipcRenderer.invoke('desktop:wallpapers'),
+    wallpapersOpen: () => ipcRenderer.invoke('desktop:wallpapers-open'),
+    wallpaperPick: (value) => ipcRenderer.invoke('desktop:wallpaper-pick', { kind: value && value.kind === 'directory' ? 'directory' : 'file', fileType: String((value && value.fileType) || '') }),
+    wallpaperFolder: (dir) => ipcRenderer.invoke('desktop:wallpaper-folder', { path: String(dir || '') }),
+    wallpaperFile: (file) => ipcRenderer.invoke('desktop:wallpaper-file', { path: String(file || '') }),
+    appAudio: (on) => ipcRenderer.invoke('desktop:app-audio', Boolean(on)),
+    onAppAudio: (callback) => {
+      const listener = (_event, pcm) => callback(pcm);
+      ipcRenderer.on('desktop:app-audio-pcm', listener);
+      return () => ipcRenderer.removeListener('desktop:app-audio-pcm', listener);
+    },
     // Um mouse só: quem controla entrou/saiu do modo controle; o formato do seu mouse.
     controlMode: (data) => ipcRenderer.send('desktop:control-mode', { from: String((data && data.from) || ''), on: Boolean(data && data.on === true),
       relative: Boolean(data && data.on === true && data.relative === true),

@@ -48,6 +48,7 @@
       "system-cursor.js",
       "window-rect.js",
       "window-audio.js",
+      "wallpapers.js",
       "window-audio-worker.js",
       "xdotool-input.js",
       "keyhook.js",

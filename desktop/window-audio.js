@@ -35,6 +35,11 @@ function createWindowAudio({ send, log = () => {} }) {
     return launch({ excludePid: Number(excludePid) });
   }
 
+  // Só o som deste processo e dos filhos: tudo o que sai do app (o wallpaper reage a ele).
+  function startApp(includePid = process.pid) {
+    return launch({ includePid: Number(includePid) });
+  }
+
   function launch(target) {
     stop();
     if (!SUPPORTED) return false;
@@ -83,6 +88,7 @@ function createWindowAudio({ send, log = () => {} }) {
     supported: SUPPORTED,
     start,
     startSystem,
+    startApp,
     stop,
     // Pra página: o som do programa está vindo? { wanted: false } quando não foi pedido.
     async status() {

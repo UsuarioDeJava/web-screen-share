@@ -14,7 +14,11 @@ const { app, BrowserWindow, Menu, Notification, desktopCapturer, dialog, globalS
 // Galeria: a sala toca os clipes e mostra os prints das pastas por wss-gallery:// (com Range,
 // para avançar e voltar). Tem que ser registrado antes do app ficar pronto.
 // (Os testes que carregam o main.js depois do app pronto seguem sem ele.)
-if (!app.isReady()) protocol.registerSchemesAsPrivileged([{ scheme: 'wss-gallery', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
+// Wallpapers: a sala e os wallpapers carregam os arquivos da pasta por wss-wallpaper:// (wallpapers.js).
+if (!app.isReady()) protocol.registerSchemesAsPrivileged([
+  { scheme: 'wss-gallery', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
+  { scheme: 'wss-wallpaper', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
+]);
 const fs = require('fs');
 const path = require('path');
 // Primeiro de tudo: os ganchos do Velopack (instalar, atualizar, desinstalar) rodam o app só
@@ -163,6 +167,11 @@ let picker = null; // seletor de tela aberto: { win, finish }
 const windowAudio = createWindowAudio({
   send: (pcm) => toPage('desktop:window-audio-pcm', pcm),
   log: (message) => log('error', message, 'warn'),
+});
+// O som de tudo o que sai do app, para o wallpaper que reage ao som (só enquanto ele pede).
+const appAudio = createWindowAudio({
+  send: (pcm) => toPage('desktop:app-audio-pcm', pcm),
+  log: (message) => log('error', `Som do app para o wallpaper: ${message}`, 'warn'),
 });
 let keyHook; // gancho de teclado (Windows): undefined até a primeira vez, null se não tem
 let keysWanted = false; // você está controlando alguém, com o mouse em cima da transmissão
@@ -2061,6 +2070,41 @@ ipcMain.on('desktop:control-state', (event, data) => {
 ipcMain.handle('desktop:window-audio', (event) => (fromServer(event) ? windowAudio.status() : { wanted: false }));
 ipcMain.on('desktop:window-audio-stop', (event) => { if (fromServer(event)) windowAudio.stop(); });
 
+// Wallpapers (wallpapers.js): a pasta fixa nos dados do app, a lista, os arquivos que você escolhe
+// nas opções de cada um e o som do app para os que reagem ao som.
+const wallpapers = require('./wallpapers').createWallpapers({ dir: path.join(app.getPath('userData'), 'wallpapers'),
+  picks: { get: () => config.wallpaperPicks, set: (list) => { config.wallpaperPicks = list; saveConfig(); } } });
+ipcMain.handle('desktop:wallpapers', (event) => (fromServer(event) ? { dir: wallpapers.ensure(), items: wallpapers.catalog() } : null));
+ipcMain.handle('desktop:wallpapers-open', async (event) => {
+  if (!fromServer(event)) return { ok: false };
+  const error = await shell.openPath(wallpapers.ensure());
+  return error ? { ok: false, error: 'Não foi possível abrir a pasta.' } : { ok: true };
+});
+// Uma opção de arquivo ou de pasta de um wallpaper: a janela do Windows; o escolhido fica liberado.
+ipcMain.handle('desktop:wallpaper-pick', async (event, value) => {
+  if (!fromServer(event)) return null;
+  const folder = value?.kind === 'directory';
+  const type = String(value?.fileType || '').toLowerCase();
+  const filters = folder ? [] : type === 'video' ? [{ name: 'Vídeos', extensions: ['mp4', 'webm', 'm4v', 'ogv', 'mov'] }]
+    : type === 'image' ? [{ name: 'Imagens', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'] }]
+      : [{ name: 'Imagens e vídeos', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'mp4', 'webm', 'm4v', 'ogv', 'mov'] }];
+  const res = await dialog.showOpenDialog(mainWindow, { properties: [folder ? 'openDirectory' : 'openFile'], filters });
+  if (res.canceled || !res.filePaths[0]) return null;
+  return { path: wallpapers.addPick(res.filePaths[0], folder ? 'directory' : 'file') };
+});
+ipcMain.handle('desktop:wallpaper-folder', (event, value) => (fromServer(event) ? wallpapers.folder(value?.path) : null));
+ipcMain.handle('desktop:wallpaper-file', (event, value) => {
+  if (!fromServer(event) || typeof value?.path !== 'string' || !wallpapers.allowed(value.path)) return null;
+  return { url: wallpapers.pickUrl(value.path) };
+});
+ipcMain.handle('desktop:app-audio', async (event, on) => {
+  if (!fromServer(event)) return { ok: false };
+  if (!on) { appAudio.stop(); return { ok: true }; }
+  if (!appAudio.supported) return { error: 'Disponível no Windows 10 2004 ou mais novo.' };
+  appAudio.startApp(process.pid);
+  return appAudio.status();
+});
+
 // Quem controla ligou/desligou o modo controle em cima da sua transmissão.
 ipcMain.on('desktop:control-mode', (event, data) => {
   if (!fromServer(event) || !data || typeof data.from !== 'string') return;
@@ -2512,8 +2556,11 @@ let galleryStore = null;
 const gallery = () => (galleryStore ||= require('./gallery').createGallery({
   dirs: () => ({ clip: captureDir('clip'), print: captureDir('print') }), dataDir: app.getPath('userData') }));
 // wss-gallery://media/<id> (o arquivo, com Range) e wss-gallery://thumb/<id> (a miniatura).
+// Só a sala lê (fetch, com Origin): um wallpaper, que roda isolado (origem "null"), não.
 async function galleryProtocol(request) {
-  const cors = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
+  const origin = request.headers.get('origin');
+  if (origin && !isServerUrl(origin)) return new Response(null, { status: 403 });
+  const cors = { 'Access-Control-Allow-Origin': origin || '*', Vary: 'Origin', 'Cache-Control': 'no-store' };
   try {
     const url = new URL(request.url);
     const id = url.pathname.replace(/^\/+/, '');
@@ -2809,6 +2856,7 @@ if (!gotLock) {
 
     const ses = session.defaultSession;
     ses.protocol.handle('wss-gallery', galleryProtocol);
+    ses.protocol.handle('wss-wallpaper', (request) => wallpapers.protocol(request));
     const removeAssetBridge = installNativeRoomAssets({ session: ses, getServer: () => config.server,
       getContents: id => BrowserWindow.getAllWindows().find(win => win.webContents.id === id)?.webContents,
       pages: ['settings.html', 'overlay.html'].map(file => pathToFileURL(path.join(PAGES, file)).href) });
