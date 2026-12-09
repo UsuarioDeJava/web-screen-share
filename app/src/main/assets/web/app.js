@@ -11,6 +11,7 @@
     chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     people: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     menu: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
+    close: '<path d="M18 6 6 18M6 6l12 12"/>',
     send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
     back: '<path d="m15 18-6-6 6-6"/>',
     maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M16 21h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>',
@@ -27,7 +28,7 @@
     broadcast: '<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/>',
   };
   const svg = (name, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${ICONS[name] || ''}</svg>`;
-  const setIcon = (node, name, label) => { node.innerHTML = svg(name); if (label) { node.setAttribute('aria-label', label); node.title = label; } };
+  const setIcon = (node, name, label) => { node.innerHTML = svg(name); if (label) node.setAttribute('aria-label', label); };
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 
   // ---------- estado ----------
@@ -116,7 +117,8 @@
   function renderConn() {
     const dot = $('conn-dot');
     dot.className = 'dot' + (app.conn === 'open' && app.room ? ' ok' : app.conn === 'waiting' ? ' err' : '');
-    $('conn-text').textContent = app.conn === 'open' ? (app.room ? 'Conectado' : 'Entrando…')
+    const roomName = app.room && app.room.room && app.room.room.name;
+    $('conn-text').textContent = app.conn === 'open' ? (app.room ? roomName || 'Conectado' : 'Entrando…')
       : app.conn === 'waiting' ? (app.connError || 'Sem conexão') : 'Conectando…';
   }
 
@@ -145,7 +147,8 @@
         break;
       case 'state': {
         const before = app.room;
-        app.room = { me: m.me, users: m.users || [], streams: m.streams || [], voice: m.voice || {}, reactions: m.reactions || [], camera: m.camera || null };
+        app.room = { me: m.me, users: m.users || [], streams: m.streams || [], voice: m.voice || {}, reactions: m.reactions || [], camera: m.camera || null,
+          room: m.room || null, features: Array.isArray(m.features) ? m.features : [] };
         if (!before) renderConn();
         syncVoice();
         render();
@@ -154,7 +157,9 @@
         break;
       }
       case 'chat':
+        // Também quando o PC troca de sala: o chat é o da sala nova.
         app.chat = (m.history || []).slice(-200);
+        setCompose(null);
         if (!app.seenId) app.seenId = app.chat.length ? app.chat[app.chat.length - 1].id : 0;
         renderChat(true);
         break;
@@ -172,11 +177,16 @@
       app.chat.push(d);
       if (app.chat.length > 200) app.chat.shift();
       appendChat(d);
-      if (viewer && d.name !== myName()) viewerChatLine(d);
+      if (viewer && d.name !== myName() && chatSummary(d)) viewerChatLine(d);
       if (app.tab !== 'chat' && d.name !== myName()) { app.unread++; renderBadges(); }
       else app.seenId = d.id;
+    } else if (event === 'chat:edited') {
+      onChatEdited(d);
+    } else if (event === 'chat:reaction') {
+      onChatReaction(d);
     } else if (event === 'chat:cleared') {
       app.chat = [];
+      setCompose(null);
       renderChat(true);
     } else if (event === 'react') {
       if (viewer && d.stream === viewer.id) floatReaction(d.emoji, d.name);
@@ -274,6 +284,7 @@
         const sub = [];
         const live = app.room.streams.find((s) => s.id === u.id || app.room.users.some((o) => o.kind === 'obs' && o.ownerId === u.id && o.id === s.id));
         if (u.bot) sub.push('bot');
+        if (u.playing) sub.push(`Jogando ${u.playing}`);
         if (sub.length) info.append(el('small', null, sub.join(' · ')));
         li.append(avatar(u.name), info);
         if (live) {
@@ -317,37 +328,121 @@
   $('streams-empty').querySelector('.empty-icon').innerHTML = svg('broadcast');
 
   // ---------- chat ----------
+  // Como no PC: respostas, edição, reações, imagens e clipes (só o cartão: a imagem fica no
+  // servidor, e o celular só fala com o PC), comandos de bot e mensagens só para você.
+  const CHAT_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎉', '💀', '🤔', '👀', '✅'];
   const chatTime = (at) => new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const excerpt = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+  const canReply = () => Boolean(app.room && Array.isArray(app.room.features) && app.room.features.includes('chat-reply'));
   let chatLast = null;
-  function mentionsMe(text) {
+  const chatLines = new Map(); // id -> <li>
+  let compose = null; // { mode: 'reply' | 'edit', msg }
+
+  // Te citaram: @seu nick no texto ou uma resposta a uma mensagem sua.
+  function mentionsMe(msg) {
     const me = myName();
-    return Boolean(me) && String(text || '').toLowerCase().includes(`@${me.toLowerCase()}`);
+    if (!me || !msg || msg.name === me) return false;
+    if (msg.replyTo && msg.replyTo.name === me) return true;
+    return new RegExp(`@${escapeRe(me)}(?![\\p{L}\\p{N}_])`, 'iu').test(msg.text || '');
   }
-  function appendChat(msg) {
-    const grouped = chatLast && chatLast.name === msg.name && msg.at - chatLast.at < 300000;
+
+  function mmss(t) { return `${Math.floor(t / 60)}:${String(Math.floor(t) % 60).padStart(2, '0')}`; }
+  function shareLabel(sh) {
+    const kind = sh.kind === 'clip' ? 'Clipe' : 'Print';
+    const span = sh.to > 0 ? `trecho ${mmss(sh.at || 0)}–${mmss(sh.to)}` : sh.at > 0 ? `a partir de ${mmss(sh.at)}` : '';
+    return [`${kind} de ${sh.owner}`, sh.game, span].filter(Boolean).join(' · ');
+  }
+  // O que a mensagem diz, numa linha (avisos e o chat por cima da transmissão).
+  const chatSummary = (msg) => msg.text || (msg.image ? 'Imagem' : msg.share ? shareLabel(msg.share) : '');
+
+  function renderMsgBody(body, msg) {
+    body.replaceChildren();
+    const text = el('div', 'msg-text');
+    const command = msg.command && msg.command.name && new RegExp(`^/${escapeRe(msg.command.name)}(?=\\s|$)`, 'iu').exec(msg.text || '');
+    if (command) text.append(el('span', 'msg-command', command[0]), document.createTextNode(msg.text.slice(command[0].length)));
+    else if (msg.text) text.textContent = msg.text;
+    if (msg.edited) text.append(el('span', 'msg-edited', 'editado'));
+    if (msg.text || msg.edited) body.append(text);
+    if (msg.image) body.append(el('div', 'msg-card', 'Imagem · veja no PC'));
+    if (msg.share) body.append(el('div', 'msg-card', shareLabel(msg.share)));
+    const list = Array.isArray(msg.reactions) ? msg.reactions : [];
+    if (list.length) {
+      const row = el('div', 'msg-reactions');
+      for (const r of list) {
+        const chip = el('button', 'msg-reaction', `${r.emoji} ${r.names.length}`);
+        chip.type = 'button';
+        chip.classList.toggle('mine', r.names.includes(myName()));
+        chip.setAttribute('aria-label', `${r.emoji} ${r.names.join(', ')}`);
+        chip.addEventListener('click', (e) => { e.stopPropagation(); reactTo(msg, r.emoji); });
+        row.append(chip);
+      }
+      body.append(row);
+    }
+  }
+
+  function buildChatLine(msg, grouped) {
     const li = el('li', 'msg');
     li.classList.toggle('grouped', Boolean(grouped));
-    li.classList.toggle('mention', msg.name !== myName() && mentionsMe(msg.text));
+    li.classList.toggle('mention', mentionsMe(msg));
+    li.classList.toggle('private', Boolean(msg.private));
     li.append(avatar(msg.name));
-    const body = el('div', 'msg-body');
+    const main = el('div', 'msg-body');
+    if (msg.replyTo) {
+      const quote = el('div', 'msg-quote');
+      const qn = el('b', null, msg.replyTo.name);
+      qn.style.color = colorOf(msg.replyTo.name);
+      quote.append(qn, el('span', null, msg.replyTo.text || ''));
+      main.append(quote);
+    }
     if (!grouped) {
       const meta = el('div', 'msg-meta');
       const name = el('b', null, msg.name);
       name.style.color = colorOf(msg.name);
-      meta.append(name, el('time', null, chatTime(msg.at)));
-      body.append(meta);
+      meta.append(name);
+      if (msg.bot) meta.append(el('span', 'tag', 'BOT'));
+      if (msg.private) meta.append(el('span', 'tag', 'Só você vê'));
+      meta.append(el('time', null, chatTime(msg.at)));
+      main.append(meta);
     }
-    body.append(el('div', 'msg-text', msg.text));
-    li.append(body);
+    const body = el('div');
+    renderMsgBody(body, msg);
+    body.dataset.role = 'body';
+    main.append(body);
+    li.append(main);
+    li.addEventListener('contextmenu', (e) => { e.preventDefault(); openMsgMenu(msg); });
+    let pressTimer = null;
+    li.addEventListener('pointerdown', () => { pressTimer = setTimeout(() => openMsgMenu(msg), 450); });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) li.addEventListener(ev, () => clearTimeout(pressTimer));
+    return li;
+  }
+
+  function appendChat(msg) {
+    const grouped = !msg.replyTo && !msg.private && chatLast && !chatLast.private && chatLast.name === msg.name && msg.at - chatLast.at < 300000;
+    const li = buildChatLine(msg, grouped);
+    chatLines.set(msg.id, li);
     const list = $('chat-list');
     const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 80 || msg.name === myName();
     list.append(li);
     $('chat-empty').hidden = true;
-    chatLast = { name: msg.name, at: msg.at };
+    chatLast = { name: msg.name, at: msg.at, private: Boolean(msg.private) };
     if (stick) scrollChat();
   }
+
+  // Mudou o texto ou as reações de uma mensagem: só a linha dela.
+  function refreshChatLine(msg) {
+    const li = chatLines.get(msg.id);
+    if (!li) return;
+    const list = $('chat-list');
+    const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+    renderMsgBody(li.querySelector('[data-role="body"]'), msg);
+    li.classList.toggle('mention', mentionsMe(msg));
+    if (atEnd) scrollChat();
+  }
+
   function renderChat() {
     $('chat-list').replaceChildren();
+    chatLines.clear();
     chatLast = null;
     for (const m of app.chat) appendChat(m);
     $('chat-empty').hidden = app.chat.length > 0;
@@ -355,6 +450,33 @@
     renderBadges();
     scrollChat();
   }
+
+  function onChatEdited(d) {
+    const msg = app.chat.find((m) => m.id === d.id);
+    if (!msg || typeof d.text !== 'string') return;
+    msg.text = d.text;
+    msg.edited = d.edited;
+    refreshChatLine(msg);
+    for (const m of app.chat) {
+      if (!m.replyTo || m.replyTo.id !== d.id) continue;
+      m.replyTo.text = excerpt(d.text);
+      const q = chatLines.get(m.id)?.querySelector('.msg-quote span');
+      if (q) q.textContent = m.replyTo.text;
+    }
+  }
+
+  function onChatReaction(d) {
+    const msg = app.chat.find((m) => m.id === d.id);
+    if (!msg || !Array.isArray(d.reactions)) return;
+    if (d.reactions.length) msg.reactions = d.reactions;
+    else delete msg.reactions;
+    refreshChatLine(msg);
+  }
+
+  function reactTo(msg, emoji) {
+    emit('chat:react', { id: msg.id, emoji }, (res) => { if (res && res.error) chatError(res.error); });
+  }
+
   function scrollChat() { const l = $('chat-list'); l.scrollTop = l.scrollHeight; }
   let chatErrTimer = null;
   function chatError(text) {
@@ -364,15 +486,68 @@
     clearTimeout(chatErrTimer);
     chatErrTimer = setTimeout(() => { e.hidden = true; }, 4000);
   }
+
+  // Segurar uma mensagem: reagir, responder, editar (a sua) e copiar.
+  let menuMsg = null;
+  function openMsgMenu(msg) {
+    if (!app.room) return;
+    menuMsg = msg;
+    const emojis = $('msg-emojis');
+    emojis.replaceChildren(...CHAT_EMOJIS.map((emoji) => {
+      const b = el('button', null, emoji);
+      b.type = 'button';
+      b.classList.toggle('mine', Boolean(msg.reactions && msg.reactions.some((r) => r.emoji === emoji && r.names.includes(myName()))));
+      b.addEventListener('click', () => { closeMsgMenu(); reactTo(msg, emoji); });
+      return b;
+    }));
+    $('btn-msg-reply').hidden = !canReply();
+    $('btn-msg-edit').hidden = msg.name !== myName() || Boolean(msg.command) || Boolean(msg.bot);
+    $('btn-msg-copy').hidden = !msg.text;
+    $('msg-menu').hidden = false;
+  }
+  function closeMsgMenu() { $('msg-menu').hidden = true; menuMsg = null; }
+  $('msg-menu').addEventListener('click', (e) => { if (e.target === $('msg-menu')) closeMsgMenu(); });
+  $('btn-msg-reply').addEventListener('click', () => { const m = menuMsg; closeMsgMenu(); setCompose({ mode: 'reply', msg: m }); });
+  $('btn-msg-edit').addEventListener('click', () => { const m = menuMsg; closeMsgMenu(); setCompose({ mode: 'edit', msg: m }); });
+  $('btn-msg-copy').addEventListener('click', () => {
+    const m = menuMsg;
+    closeMsgMenu();
+    navigator.clipboard?.writeText(m.text || '').then(() => toast('Mensagem copiada.'), () => {});
+  });
+
+  function setCompose(next) {
+    const wasEdit = compose && compose.mode === 'edit';
+    compose = next && next.msg ? next : null;
+    $('chat-compose').hidden = !compose;
+    const input = $('chat-input');
+    if (!compose) { if (wasEdit) input.value = ''; return; }
+    const label = $('chat-compose-text');
+    if (compose.mode === 'reply') label.replaceChildren('Respondendo a ', el('b', null, compose.msg.name));
+    else { label.textContent = 'Editando mensagem'; input.value = compose.msg.text || ''; }
+    input.focus();
+  }
+  setIcon($('btn-compose-close'), 'close', 'Cancelar');
+  $('btn-compose-close').addEventListener('click', () => setCompose(null));
+
   setIcon($('btn-send'), 'send', 'Enviar');
   $('chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const input = $('chat-input');
     const text = input.value.trim();
-    if (!text) return;
     if (!app.room) return chatError('Sem conexão com o PC.');
+    const mode = compose;
+    if (mode && mode.mode === 'edit') {
+      if (!text) return;
+      setCompose(null);
+      input.value = '';
+      emit('chat:edit', { id: mode.msg.id, text }, (res) => { if (res && res.error) chatError(res.error); });
+      return;
+    }
+    if (!text) return;
     input.value = '';
-    emit('chat:send', text, (res) => {
+    const replyTo = mode && mode.mode === 'reply' ? mode.msg.id : null;
+    if (replyTo) setCompose(null);
+    emit('chat:send', replyTo ? { text, replyTo } : text, (res) => {
       if (!res || !res.error) return;
       if (!input.value) input.value = text;
       chatError(res.error);
@@ -405,7 +580,7 @@
     }
     const info = el('span', 'grow');
     // Onde está a voz: no celular (com o mic dele, ou só ouvindo) ou no PC.
-    const where = !v.phone ? 'pelo PC' : !voicePeer ? 'passando pro celular…' : voicePeer.mic ? 'no celular' : 'no celular · só ouvindo';
+    const where = !v.phone ? 'pelo PC' : !voicePeer ? 'passando para o celular…' : voicePeer.mic ? 'no celular' : 'no celular · só ouvindo';
     info.innerHTML = `<b>Na voz</b> · ${where}`;
     const btn = (icon, label, cls, fn) => {
       const b = el('button', `icon-btn ${cls}`);
@@ -416,7 +591,7 @@
     };
     const micOn = !v.muted && !v.deafened && !v.noMic;
     bar.append(info,
-      btn('phone', v.phone ? 'Voltar a voz pro PC' : 'Passar a voz pro celular', v.phone ? 'on' : '', togglePhoneVoice),
+      btn('phone', v.phone ? 'Voltar a voz para o PC' : 'Passar a voz para o celular', v.phone ? 'on' : '', togglePhoneVoice),
       btn(micOn ? 'mic' : 'micOff', micOn ? 'Silenciar' : 'Ligar o microfone', micOn ? '' : 'off', () => sendRoom({ type: 'voice', action: 'mic' })),
       btn(v.deafened ? 'headphonesOff' : 'headphones', v.deafened ? 'Voltar a ouvir' : 'Não ouvir', v.deafened ? 'off' : '', () => sendRoom({ type: 'voice', action: 'deafen' })),
       btn('phoneOff', 'Sair da voz', 'leave', () => { wantPhoneVoice = false; sendRoom({ type: 'voice', action: 'leave' }); }));
@@ -707,7 +882,7 @@
     const line = el('div');
     const name = el('b', null, `${msg.name}: `);
     name.style.color = colorOf(msg.name);
-    line.append(name, document.createTextNode(msg.text.slice(0, 140)));
+    line.append(name, document.createTextNode(chatSummary(msg).slice(0, 140)));
     line.addEventListener('animationend', () => line.remove());
     box.append(line);
     while (box.children.length > 4) box.firstChild.remove();
@@ -1057,6 +1232,8 @@
     // Botão voltar do Android: fecha o que estiver aberto; false = o app vai pro fundo.
     back() {
       if (!$('sheet').hidden) { $('sheet').hidden = true; return true; }
+      if (!$('msg-menu').hidden) { closeMsgMenu(); return true; }
+      if (compose) { setCompose(null); return true; }
       if (!$('camera-ask').hidden) { $('camera-ask').hidden = true; N && N.cameraAskedDone(); return true; }
       if (full) { setFull(false); return true; }
       if (viewer) { closeViewer(); return true; }

@@ -172,3 +172,26 @@ h1 { margin: 0; font-size: 26px; }
 .camera-bar .btn { min-height: 32px; padding: 0 12px; font-size: 13px; }
 body.watching .camera-bar { position: fixed; left: 50%; top: calc(var(--safe-top) + 62px); transform: translateX(-50%); z-index: 15; border: 1px solid var(--line); border-radius: 14px; background: rgba(16,19,29,.92); }
 @keyframes blink { 50% { opacity: .3; } }
+
+/* chat: respostas, edição, reações, cartões */
+.msg { user-select: none; -webkit-user-select: none; }
+.msg.private { opacity: .85; }
+.msg.private .msg-body { border-left: 2px dashed var(--line); padding-left: 8px; }
+.msg-quote { display: flex; gap: 6px; font-size: 12px; color: var(--muted); margin-bottom: 2px; min-width: 0; }
+.msg-quote::before { content: ''; width: 2px; border-radius: 2px; background: var(--line); flex: none; }
+.msg-quote span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msg-command { color: var(--accent-2); font-weight: 600; }
+.msg-edited { margin-left: 6px; font-size: 11px; color: var(--muted); }
+.msg-card { display: inline-block; margin-top: 4px; padding: 6px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.msg-reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.msg-reaction { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 2px 8px; font-size: 13px; }
+.msg-reaction.mine { border-color: var(--accent); background: rgba(88,101,242,.2); }
+.msg-meta .tag { font-size: 10px; }
+.msg-emojis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 4px; }
+.msg-emojis button { border: 0; background: var(--panel-2); border-radius: 12px; height: 46px; font-size: 22px; }
+.msg-emojis button.mine { background: rgba(88,101,242,.3); }
+.chat-compose { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 0 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.chat-compose b { color: var(--text); }
+.chat-compose .icon-btn { width: 36px; height: 36px; }
+.chat-compose + .chat-form { border-top: 0; }
+.person-info small { display: block; }

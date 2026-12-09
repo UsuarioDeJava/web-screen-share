@@ -30,10 +30,15 @@ base64url, uso único, 10 min).
 ### PC → celular (`/mobile/events`)
 
 - `hello` — da porta, ao conectar.
-- `state` — `{me:{id,name}, users:[{id,name,kind,source,bot,sharing,voice:{muted,deafened}|null,color,hue,ownerId}], streams:[{id,name,kind,source,mine,watching}], voice:{joined,joining,muted,deafened,noMic,phone}, camera:{on,phone}, reactions:[…]}`. Na resposta ao `hello` e a cada mudança. `camera.phone` é o `client` (do `hello`) quando a câmera no ar é a **deste** celular; senão `null`.
-- `chat` — `{history:[{id,name,text,at,bot?}]}` (últimas 200), na resposta ao `hello`.
+- `state` — `{me:{id,name}, users:[{id,name,kind,source,bot,sharing,voice:{muted,deafened}|null,color,hue,ownerId,playing?}], streams:[{id,name,kind,source,mine,watching}], voice:{joined,joining,muted,deafened,noMic,phone}, camera:{on,phone}, room?:{id,name}, features?:["chat-reply"], reactions:[…]}`. Na resposta ao `hello` e a cada mudança. `camera.phone` é o `client` (do `hello`) quando a câmera no ar é a **deste** celular; senão `null`.
+- `chat` — `{history:[mensagem]}` (últimas 200), na resposta ao `hello` e quando o PC troca
+  de sala. Mensagem: `{id,name,text,at,bot?,private?,edited?,replyTo?:{id,name,text},
+  reactions?:[{emoji,names}],command?:{name},image?:{url,width,height},share?:{kind,owner,game?,at?,to?}}`.
+  Imagem e clipe aparecem só como cartão: o arquivo fica no servidor.
 - `room` — `{event, data}`: os eventos da sala como vieram do servidor, só estes:
-  `chat:message`, `chat:cleared`, `react`, `draw`, `draw:undo`, `draw:clear`, `draw:release`, `ping`.
+  `chat:message`, `chat:edited` `{id,text,edited}`, `chat:reaction` `{id,emoji,name,on,reactions}`,
+  `chat:cleared`, `react`, `draw`, `draw:undo`, `draw:clear`, `draw:release`, `ping`. Só os
+  da sala em que o PC está.
 - `rtc` — `{id, sdp}` (oferta) · `{id, candidate}` · `{id, close:true, error?}`. `id` é
   `stream:<id da transmissão>`, `voice` ou `camera`. **O PC sempre oferece.**
 - `camera` — `{on:true, facing:"user"|"environment"}`: abrir a câmera **sem perguntar**
@@ -55,7 +60,9 @@ base64url, uso único, 10 min).
   para de novo quando o celular sai. Assistida pelo celular, ela não congela com o app na bandeja.
 - `rtc` — `{id, sdp}` (resposta) · `{id, candidate}` · `{id, close:true}`.
 - `emit` — `{event, data, ref?}`, emitido no socket da sala como se fosse do PC. Só:
-  `chat:send` (texto; o ack volta em `reply`), `react` `{stream,emoji}`,
+  `chat:send` (texto, ou `{text, replyTo}` quando o estado tem `features: ["chat-reply"]`;
+  o ack volta em `reply`), `chat:edit` `{id,text}` (as suas), `chat:react` `{id,emoji}`
+  (liga ou desliga), `react` `{stream,emoji}`,
   `draw` `{stream,id,points,end}`, `ping` `{stream,x,y}`, `draw:release`.
 - `voice` — `{action}`: `join`, `leave`, `mic` (liga/desliga), `deafen`, e
   `phone` `{on}`: a voz vai pro celular. O PC oferece `rtc` `voice` com um áudio

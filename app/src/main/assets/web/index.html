@@ -15,7 +15,7 @@
       <p class="muted">No PC: Configurações › Conexão › Conectar celular</p>
       <button id="btn-scan" class="btn primary big" type="button">Ler QR do PC</button>
       <form id="pair-form" class="pair-ip">
-        <input id="pair-ip" inputmode="decimal" autocomplete="off" placeholder="IP do PC (ex.: 192.168.0.10)" aria-label="IP do PC">
+        <input id="pair-ip" inputmode="decimal" autocomplete="off" placeholder="IP do PC, ex.: 192.168.0.10" aria-label="IP do PC">
         <button id="btn-pair" class="btn" type="submit">Conectar</button>
       </form>
       <p id="pair-status" class="status" role="status"></p>
@@ -51,6 +51,10 @@
       <section id="view-chat" class="view" hidden>
         <ul id="chat-list" class="chat-list"></ul>
         <p id="chat-empty" class="empty small muted">Sem mensagens ainda.</p>
+        <div id="chat-compose" class="chat-compose" hidden>
+          <span id="chat-compose-text"></span>
+          <button id="btn-compose-close" class="icon-btn" type="button" aria-label="Cancelar"></button>
+        </div>
         <form id="chat-form" class="chat-form">
           <input id="chat-input" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Mensagem" aria-label="Mensagem">
           <button class="icon-btn primary" id="btn-send" type="submit" aria-label="Enviar"></button>
@@ -91,7 +95,7 @@
       </div>
       <div id="reactions" class="reactions"></div>
     </div>
-    <div id="draw-hint" class="draw-hint" hidden>Toque pra apontar · arraste pra desenhar</div>
+    <div id="draw-hint" class="draw-hint" hidden>Toque para apontar · arraste para desenhar</div>
   </section>
 
   <div id="sheet" class="sheet" hidden>
@@ -107,9 +111,18 @@
   <div id="camera-ask" class="sheet" hidden>
     <div class="sheet-box">
       <p class="sheet-title">Câmera do celular</p>
-      <p class="muted">Pra o PC poder ligar a câmera do celular.</p>
+      <p class="muted">Para o PC ligar a câmera do celular.</p>
       <button id="btn-camera-allow" class="btn primary" type="button">Permitir</button>
       <button id="btn-camera-later" class="btn ghost" type="button">Agora não</button>
+    </div>
+  </div>
+
+  <div id="msg-menu" class="sheet" hidden>
+    <div class="sheet-box">
+      <div id="msg-emojis" class="msg-emojis"></div>
+      <button id="btn-msg-reply" class="btn" type="button">Responder</button>
+      <button id="btn-msg-edit" class="btn" type="button">Editar</button>
+      <button id="btn-msg-copy" class="btn" type="button">Copiar</button>
     </div>
   </div>
 
