@@ -8,6 +8,8 @@ name: Velopack check
 #   sem a janela da instalação; a pasta trocada é igual à que o Setup da B instala;
 # - ao fechar o app, troca sem reabrir; no Reiniciar, troca e abre de novo;
 # - sem a versão preparada, o Velopack aplica do jeito dele (com a janela da instalação);
+# - aberto pelo Windows com "começar na bandeja" (--hidden), pelas duas formas: abre de novo
+#   escondido, com --hidden, sem a janela da instalação e sem janela visível;
 # - a passagem do instalador antigo (NSIS) para o Velopack: na mesma versão (baixa quieto e
 #   passa ao fechar) e com versão nova (Reiniciar pela janela de início).
 # Guarda os prints e os logs.
@@ -276,6 +278,40 @@ jobs:
           if (-not $splashSeen) { throw '4: a janela da instalação não apareceu' }
           Start-Sleep -Seconds 6
           Running | Stop-Process -Force
+
+          # 5 e 6. Aberto pelo Windows com "começar na bandeja" (--hidden) e a B esperando: pela
+          # troca das pastas (5) e pelo Velopack, sem a versão preparada (6), abre de novo
+          # escondido, com --hidden, sem a janela da instalação e sem janela visível.
+          function Hidden($label, [bool]$dropStaged) {
+            BackToA $label
+            $before = Swaps
+            Start-Process -FilePath $app
+            WaitStaged $label
+            Running | Stop-Process -Force
+            Start-Sleep -Seconds 2
+            if ($dropStaged) { Remove-Item -LiteralPath $staging -Recurse -Force }
+            Start-Process -FilePath $app -ArgumentList '--hidden'
+            $splashSeen = $false
+            $updated = $false
+            for ($i = 0; $i -lt 480 -and -not $updated; $i++) {
+              if (Splash) { if (-not $splashSeen) { Shot "$label-janela" }; $splashSeen = $true }
+              $updated = ((Version) -eq $vb) -and (Running).Count -gt 0
+              Start-Sleep -Milliseconds 125
+            }
+            for ($i = 0; $i -lt 40; $i++) { if (Splash) { $splashSeen = $true }; Start-Sleep -Milliseconds 125 }
+            Shot "$label-bandeja"
+            $lines = @(Get-CimInstance Win32_Process -Filter "Name = 'Web Screen Share.exe'" | Where-Object { $_.ExecutablePath -eq $app -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { $_.CommandLine })
+            $visible = @(Running | Where-Object { $_.MainWindowHandle -ne 0 }).Count
+            "${label}: trocou: $updated; janela da instalação: $splashSeen; janelas visíveis: $visible; $($lines -join ' | ')"
+            if (-not $updated) { throw "${label}: não trocou para a B" }
+            if (-not $dropStaged -and (Swaps) -le $before) { throw "${label}: não foi pela troca das pastas" }
+            if ($splashSeen) { throw "${label}: a janela da instalação apareceu" }
+            if (-not ($lines | Where-Object { $_ -match '--hidden' })) { throw "${label}: abriu de novo sem --hidden" }
+            if ($visible -gt 0) { throw "${label}: abriu com a janela visível" }
+            Running | Stop-Process -Force
+          }
+          Hidden '5' $false
+          Hidden '6' $true
           "tudo certo"
 
       - name: Logs

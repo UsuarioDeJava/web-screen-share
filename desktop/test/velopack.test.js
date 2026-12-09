@@ -25,7 +25,7 @@ function fakeVelopack({ latest = null, pending = null, current = '4.2.0' } = {})
     }
     getUpdatePendingRestart() { return calls.pending; }
     getCurrentVersion() { return calls.current; }
-    waitExitThenApplyUpdate(asset, silent, restart) { calls.applied.push([asset.Version, silent, restart]); }
+    waitExitThenApplyUpdate(asset, silent, restart, restartArgs) { calls.applied.push([asset.Version, silent, restart]); calls.restartArgs = restartArgs; }
   }
   const VelopackApp = { build: () => ({ setAutoApplyOnStartup(v) { calls.autoApply = v; return this; }, run() { calls.ran = true; } }) };
   return { module: { FileSource, HttpSource, UpdateManager, VelopackApp }, calls };
@@ -154,6 +154,17 @@ test('ao abrir: versão baixada e não aplicada é aplicada antes de tudo', (t) 
   const old = fakeVelopack({ pending: { Version: '4.2.0' } });
   assert.equal(vp.applyAtStartup({ version: '4.2.0', layout, load: () => old.module, show: () => {} }), false, 'a mesma versão não conta');
   assert.equal(vp.applyAtStartup({ version: '4.2.0', layout: null }), false, 'fora do Velopack: nada');
+});
+
+test('ao abrir pelo Windows com "começar na bandeja": aplica sem a janela da instalação e abre escondido', (t) => {
+  const layout = velopackInstall(t);
+  const fake = fakeVelopack({ pending: { Version: '4.2.1' } });
+  assert.equal(vp.applyAtStartup({ version: '4.2.0', layout, load: () => fake.module, show: () => assert.fail('janela da instalação'), hidden: true }), true);
+  assert.deepEqual(fake.calls.applied, [['4.2.1', true, true]]);
+  assert.deepEqual(fake.calls.restartArgs, ['--hidden']);
+  const shown = fakeVelopack({ pending: { Version: '4.2.1' } });
+  vp.applyAtStartup({ version: '4.2.0', layout, load: () => shown.module, show: () => {}, hidden: false });
+  assert.deepEqual(shown.calls.restartArgs, [], 'aberto por alguém: abre normal');
 });
 
 test('ao abrir: fechou e abriu enquanto o Velopack troca a versão, espera e abre a nova (uma vez só)', (t) => {
@@ -613,4 +624,11 @@ test('ao abrir com a versão preparada: troca antes de carregar o resto, só a p
   const args = [];
   assert.equal(vp.startSwap({ layout, staged: started[0].staged, show: (a) => { args.push(a); return true; } }), true);
   assert.deepEqual(args, [['--swap', process.pid, layout.root, '4.2.1']]);
+  // Aberto pelo Windows com "começar na bandeja": troca e abre de novo escondido.
+  assert.equal(started[0].hidden, false);
+  assert.equal(vp.swapAtStartup({ ...base, argv: ['app', '--hidden'], lock: () => true }), true);
+  assert.equal(started[1].hidden, true);
+  args.length = 0;
+  vp.startSwap({ layout, staged: started[1].staged, exe: started[1].exe, hidden: true, show: (a) => { args.push(a); return true; } });
+  assert.deepEqual(args, [['--swap', process.pid, layout.root, '4.2.1', layout.exe, '--hidden']]);
 });

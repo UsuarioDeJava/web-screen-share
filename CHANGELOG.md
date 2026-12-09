@@ -9,6 +9,7 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 
 - **Efeito na sua setinha:** arco-íris, pulsando, pulinho e balançando agora aparecem também no seu próprio mouse, sem atraso.
 - O efeito Arco-íris da setinha agora muda de cor, em vez de pulsar.
+- Com **Começar na bandeja**, o app abre escondido também quando aplica uma atualização ao ligar o PC.
 
 ## 4.11.0 — 2026-12-08
 

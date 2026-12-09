@@ -337,22 +337,25 @@ async function stageUpdate({ layout, version, packageFile, progress = () => {} }
 // Abre a troca: o install-splash.exe (copiado para a pasta temporária) espera este processo
 // fechar e troca as pastas; com exe, abre o app novo em seguida (e mostra a janela da
 // instalação só se demorar).
-function startSwap({ layout, staged, exe = null, pid = process.pid, show = showInstallWindow }) {
+// hidden: aberto pelo Windows com "começar na bandeja": abre de novo com --hidden, e a
+// janela da instalação não aparece.
+function startSwap({ layout, staged, exe = null, hidden = false, pid = process.pid, show = showInstallWindow }) {
   const args = ['--swap', pid, layout.root, staged.version];
   if (exe) args.push(exe);
+  if (exe && hidden) args.push('--hidden');
   const ok = show(args);
-  stagedNote(layout, ok ? `trocando para a ${staged.version}${exe ? ' e abrindo' : ' ao fechar'} (app aberto há ${Math.round(process.uptime() * 1000)} ms)` : 'não abriu a troca');
+  stagedNote(layout, ok ? `trocando para a ${staged.version}${exe ? (hidden ? ' e abrindo na bandeja' : ' e abrindo') : ' ao fechar'} (app aberto há ${Math.round(process.uptime() * 1000)} ms)` : 'não abriu a troca');
   return ok;
 }
 
 // Primeira coisa do app (antes de carregar o resto): com uma versão preparada, troca agora
-// e abre de novo. Só a primeira instância (com o app já aberto, a troca fica para quando ele
-// fechar). Devolve true quando o app tem que sair já.
+// e abre de novo (escondido, se o Windows abriu com --hidden). Só a primeira instância (com o
+// app já aberto, a troca fica para quando ele fechar). Devolve true quando o app tem que sair já.
 function swapAtStartup({ platform = process.platform, packaged, argv = process.argv, layout = platform === 'win32' ? velopackLayout() : null, lock, start = startSwap } = {}) {
   if (platform !== 'win32' || !packaged || !layout || argv.includes('--self-test')) return false;
   const staged = readStaged(layout);
   if (!staged || !lock()) return false;
-  return start({ layout, staged, exe: layout.exe });
+  return start({ layout, staged, exe: layout.exe, hidden: argv.includes('--hidden') });
 }
 
 // --- Primeira coisa do app ------------------------------------------------------------
@@ -375,8 +378,9 @@ function runVelopackHooks({ argv = process.argv, env = process.env, platform = p
 // --- Ao abrir ---------------------------------------------------------------------------
 // Antes de abrir qualquer janela. Devolve true quando o app tem que fechar já: o Velopack
 // está trocando a versão (fechou e abriu de novo em seguida) ou há uma versão baixada e
-// ainda não aplicada (aplica agora e abre de novo).
-function applyAtStartup({ version: appVersion, load = () => require('velopack'), layout = velopackLayout(), show = showInstallWindow, now = Date.now } = {}) {
+// ainda não aplicada (aplica agora e abre de novo). hidden: aberto pelo Windows com "começar
+// na bandeja": aplica sem a janela da instalação e abre de novo com --hidden.
+function applyAtStartup({ version: appVersion, load = () => require('velopack'), layout = velopackLayout(), show = showInstallWindow, now = Date.now, hidden = process.argv.includes('--hidden') } = {}) {
   if (!layout) return false;
   // A versão instalada pelo Velopack (a do app é a mesma, mas quem troca a pasta é ele).
   let manager = null;
@@ -402,8 +406,8 @@ function applyAtStartup({ version: appVersion, load = () => require('velopack'),
   try {
     const pending = manager.getUpdatePendingRestart();
     if (!pending || !isNewer(pending.Version, version)) return false;
-    show(['--update', pending.Version, layout.root, dirSizeKb(layout.current)]);
-    manager.waitExitThenApplyUpdate(pending, true, true);
+    if (!hidden) show(['--update', pending.Version, layout.root, dirSizeKb(layout.current)]);
+    manager.waitExitThenApplyUpdate(pending, true, true, hidden ? ['--hidden'] : []);
     return true;
   } catch (err) {
     console.error('Velopack ao abrir:', err && err.message);

@@ -298,13 +298,16 @@ function prepareChangelog() {
   }
   changelogFrom = before;
 }
-// Entrou na sala (a página mostra a sala: #app visível): abre as novidades uma vez.
+// Entrou na sala (a página mostra a sala: #app visível): abre as novidades uma vez. Com o app
+// escondido na bandeja (aberto pelo Windows), espera a janela aparecer.
 let changelogWatch = null;
 function watchRoomForChangelog(webContents) {
   clearInterval(changelogWatch);
   if (!changelogFrom || !isServerUrl(webContents.getURL())) return;
   changelogWatch = setInterval(async () => {
     if (!changelogFrom || webContents.isDestroyed()) { clearInterval(changelogWatch); return; }
+    const win = BrowserWindow.fromWebContents(webContents);
+    if (!win || !win.isVisible() || win.isMinimized()) return;
     const inRoom = await webContents.executeJavaScript('(() => { const a = document.getElementById("app"); return Boolean(a && !a.hidden); })()').catch(() => false);
     if (!inRoom || !changelogFrom || settingsPanel?.isOpen?.()) return;
     clearInterval(changelogWatch);

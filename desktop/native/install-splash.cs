@@ -387,13 +387,15 @@ sealed class InstallSplash : Form
     }
 }
 
-// --swap <pid> <raiz> <versão> [<exe>]: troca a pasta current pela versão que o app deixou
-// extraída em <raiz>\wss-staged\<versão> enquanto rodava (velopack.js). Espera o app fechar,
-// renomeia as duas pastas, acerta a versão em Aplicativos instalados e, com o exe, abre o app
-// (o novo, ou o de antes se não deu). Normalmente leva menos de um segundo; com alguém
-// esperando, mostra a janela da instalação só se a troca passar de 1,5 s depois que o app
-// fechou (ou se o app levar mais de 8 s para fechar). Não deu: volta a pasta antiga
-// e, com alguém esperando, apaga o ready.json (o app abre e o Velopack aplica do jeito dele).
+// --swap <pid> <raiz> <versão> [<exe> [--hidden]]: troca a pasta current pela versão que o app
+// deixou extraída em <raiz>\wss-staged\<versão> enquanto rodava (velopack.js). Espera o app
+// fechar, renomeia as duas pastas, acerta a versão em Aplicativos instalados e, com o exe, abre
+// o app (o novo, ou o de antes se não deu). Com --hidden (o Windows abriu o app com "começar na
+// bandeja"), abre ele com --hidden de novo e a janela da instalação nunca aparece.
+// Normalmente leva menos de um segundo; com alguém esperando, mostra a janela da instalação só
+// se a troca passar de 1,5 s depois que o app fechou (ou se o app levar mais de 8 s para fechar).
+// Não deu: volta a pasta antiga e, com alguém esperando, apaga o ready.json (o app abre e o
+// Velopack aplica do jeito dele).
 // Fechando o app sem ninguém esperando, não força nada: a troca fica para a próxima abertura.
 static class Swap
 {
@@ -422,6 +424,7 @@ static class Swap
         string root = args.Length > 2 ? args[2] : "";
         string version = args.Length > 3 ? args[3] : "";
         string exe = args.Length > 4 ? args[4] : "";
+        bool hidden = args.Length > 5 && args[5] == "--hidden";
         bool restart = exe.Length > 0;
         log = Path.Combine(Path.Combine(root, "wss-staged"), "swap.log");
         int result = 1;
@@ -431,12 +434,12 @@ static class Swap
             catch (Exception e) { Note("falhou: " + e.Message); }
             if (restart)
             {
-                try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) }); }
+                try { Process.Start(new ProcessStartInfo(exe, hidden ? "--hidden" : "") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) }); }
                 catch (Exception e) { Note("não abriu o app: " + e.Message); }
             }
         });
         worker.Start();
-        if (restart && !Quick(worker))
+        if (restart && !hidden && !Quick(worker))
         {
             var form = new InstallSplash(version, 0, "", 0);
             form.FollowThread(worker);
