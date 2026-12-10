@@ -97,3 +97,11 @@ test('wallpapers: arquivos das opções, só os escolhidos', async (t) => {
   for (let i = 0; i < 120; i += 1) w.addPick(path.join(pics, `x${i}.jpg`), 'file');
   assert.equal(saved.length, 100, 'até 100 escolhas guardadas');
 });
+
+test('ações de wallpaper da sala', () => {
+  const { validateRoomAction } = require('../room-settings');
+  for (const type of ['wallpaper-list', 'wallpaper-folder', 'wallpaper-customize']) assert.deepEqual(validateRoomAction({ type, extra: 1 }), { type });
+  assert.deepEqual(validateRoomAction({ type: 'wallpaper-use', id: null }), { type: 'wallpaper-use', id: null });
+  assert.deepEqual(validateRoomAction({ type: 'wallpaper-use', id: 'Ondas (azul).mp4' }), { type: 'wallpaper-use', id: 'Ondas (azul).mp4' });
+  for (const id of ['', '..', '.', 'a/b', 'a\\b', 'a\0', 'x'.repeat(256), 5]) assert.throws(() => validateRoomAction({ type: 'wallpaper-use', id }), /Configuração inválida/);
+});

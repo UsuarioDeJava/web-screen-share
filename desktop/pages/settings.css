@@ -313,3 +313,18 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 #clip-game-folder-field { padding: 12px 0; border-bottom: 1px solid var(--border); }
 #mouse-sens { width: 100%; height: auto; padding: 0; border: 0; background: none; accent-color: var(--accent); }
 #mouse-sens-value { margin-left: 6px; color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* Wallpaper (só no app): as miniaturas da pasta, como os temas. */
+.wallpaper-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.wallpaper-option { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; padding: 8px 8px 10px; border: 1px solid var(--line); border-radius: calc(12px * var(--radius-scale)); background: var(--field-bg); color: var(--text); text-align: left; transition: border-color .15s, background .15s; }
+.wallpaper-option:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover-bg); }
+.wallpaper-option[aria-checked="true"] { border-color: var(--accent-2); box-shadow: inset 0 0 0 1px var(--accent-2); background: rgb(var(--accent-2-rgb) / .08); }
+.wallpaper-option:disabled { cursor: not-allowed; opacity: .7; }
+.wallpaper-thumb { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: calc(8px * var(--radius-scale)); background: linear-gradient(135deg, rgb(var(--accent-rgb) / .35), rgb(var(--shade-rgb) / .5)); box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .1); }
+.wallpaper-thumb img, .wallpaper-thumb video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.wallpaper-option:disabled .wallpaper-thumb img, .wallpaper-option:disabled .wallpaper-thumb video { filter: grayscale(1) brightness(.6); }
+.wallpaper-thumb-none { display: grid; place-items: center; color: var(--muted); background: var(--field-bg); }
+.wallpaper-thumb-none svg { width: 22px; height: 22px; }
+.wallpaper-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.wallpaper-why { max-width: 100%; margin-top: -4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.wallpaper-card .actions { margin-bottom: 4px; }

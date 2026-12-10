@@ -566,6 +566,7 @@ async function refreshRoom() {
   renderMics(roomState.mics, roomState.mic);
   $('now-playing-place').value = roomState.nowPlayingPlace || 'top';
   renderThemes(roomState.themes);
+  loadWallpapers();
   $('show-cursors').disabled = !roomState.controlsAvailable;
   renderColor();
   const keys = document.createDocumentFragment();
@@ -975,6 +976,81 @@ async function themeAction(command) {
     return res;
   } catch (error) { themeStatus(cleanError(error), true); return null; }
 }
+// Wallpaper (só no app): a sala lê a pasta e mostra o escolhido atrás dela; aqui, escolher,
+// abrir a pasta e Personalizar (fecha as Configurações para ver o wallpaper mudando).
+function wallpaperStatus(text, error = false) {
+  $('wallpaper-status').textContent = text;
+  $('wallpaper-status').classList.toggle('error', error);
+}
+function wallpaperThumb(w) {
+  const thumb = document.createElement('span');
+  thumb.className = 'wallpaper-thumb';
+  if (!w.id) {
+    thumb.classList.add('wallpaper-thumb-none');
+    thumb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/></svg>';
+  } else if (w.preview) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.src = w.preview;
+    thumb.append(img);
+  } else if (w.video) {
+    // Sem prévia: um quadro do próprio vídeo.
+    const video = document.createElement('video');
+    video.muted = true;
+    video.preload = 'metadata';
+    video.src = `${w.video}#t=1`;
+    thumb.append(video);
+  }
+  return thumb;
+}
+function renderWallpapers(data) {
+  const list = $('wallpaper-list');
+  if (!data) { list.replaceChildren(); return; }
+  const options = [{ id: null, title: 'Nenhum', supported: true }, ...(data.items || [])];
+  list.replaceChildren(...options.map((w) => {
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'wallpaper-option';
+    pick.setAttribute('role', 'radio');
+    pick.setAttribute('aria-checked', String((data.chosen || null) === w.id));
+    pick.disabled = !w.supported;
+    const name = document.createElement('span');
+    name.className = 'wallpaper-name';
+    name.textContent = w.title;
+    pick.append(wallpaperThumb(w), name);
+    if (w.reason) {
+      const why = document.createElement('span');
+      why.className = 'wallpaper-why';
+      why.textContent = w.reason;
+      pick.append(why);
+    }
+    pick.addEventListener('click', () => wallpaperAction({ type: 'wallpaper-use', id: w.id }));
+    return pick;
+  }));
+  $('wallpaper-customize').disabled = !data.running;
+  if (!data.items || !data.items.length) wallpaperStatus('A pasta está vazia.');
+  else if (!$('wallpaper-status').classList.contains('error')) wallpaperStatus('');
+}
+async function wallpaperAction(command) {
+  try {
+    const res = await api.roomAction(command);
+    if (res && res.wallpapers) { wallpaperStatus(''); renderWallpapers(res.wallpapers); }
+    return res;
+  } catch (error) { wallpaperStatus(cleanError(error), true); return null; }
+}
+function loadWallpapers() {
+  const card = $('wallpaper-card');
+  card.hidden = api.web || !roomState.available || !roomState.wallpaper;
+  if (!card.hidden) wallpaperAction({ type: 'wallpaper-list' });
+}
+$('wallpaper-folder').addEventListener('click', () => wallpaperAction({ type: 'wallpaper-folder' }));
+$('wallpaper-customize').addEventListener('click', async () => {
+  const res = await wallpaperAction({ type: 'wallpaper-customize' });
+  if (res && typeof api.close === 'function') api.close();
+});
+// Voltou da pasta (colocou ou tirou um wallpaper): a lista de novo.
+window.addEventListener('focus', () => { if (!$('wallpaper-card').hidden) loadWallpapers(); });
 $('theme-import').addEventListener('click', () => { $('theme-file').value = ''; $('theme-file').click(); });
 $('theme-file').addEventListener('change', async () => {
   const file = $('theme-file').files && $('theme-file').files[0];

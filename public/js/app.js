@@ -1401,6 +1401,8 @@
   // de cada um (Configurações > Aplicativo): na barra de cima (o padrão), numa faixa
   // embaixo dela, numa faixa embaixo das transmissões, flutuando no canto delas, num cartão
   // no fim da lista da sala ou escondido.
+  // Wallpaper animado atrás da sala (wallpaper.js, só no app; Configurações › Aparência).
+  const wallpaper = window.WssWallpaper?.create() || null;
   const nowPlayingEl = $('now-playing');
   let nowPlayingTimer = null;
   const NP_PLACES = ['top', 'strip', 'bottom', 'float', 'side', 'off'];
@@ -1570,8 +1572,8 @@
   document.addEventListener('pointerdown', (e) => {
     if (!nowPlayingEl.contains(e.target)) nowPlayingEl.classList.remove('np-open');
   });
-  // O controle de mídia do Windows (só no app): a música do bot com você na voz junto com ele,
-  // ouvindo. Sem você na voz, ou com a voz silenciada, não tem som: some de lá.
+  // O controle de mídia do Windows e o wallpaper (só no app): a música do bot com você na voz
+  // junto com ele, ouvindo. Sem você na voz, ou com a voz silenciada, não tem som: some de lá.
   function syncMediaSession() {
     if (!window.wssDesktop || !window.WssMediaSession) return;
     let bot = null;
@@ -1579,10 +1581,13 @@
       for (const u of users.values()) if (u.bot && u.voice && u.nowPlaying) { bot = u; break; }
     }
     const np = bot && bot.nowPlaying;
-    if (!np) { window.WssMediaSession.update(null); return; }
+    if (!np) { window.WssMediaSession.update(null); wallpaper?.nowPlaying(null); return; }
     const elapsed = np.paused ? np.position : np.position + Math.max(0, (Date.now() + serverOffset - np.at) / 1000);
-    window.WssMediaSession.update({ title: np.title, artist: np.artist || bot.name, album: np.album || '', cover: safeCover(np.cover),
-      duration: np.duration || 0, position: elapsed, paused: Boolean(np.paused) });
+    const cover = safeCover(np.cover);
+    const track = { title: np.title, artist: np.artist || bot.name, album: np.album || '', cover,
+      duration: np.duration || 0, position: elapsed, paused: Boolean(np.paused) };
+    window.WssMediaSession.update(track);
+    wallpaper?.nowPlaying({ ...track, cover: cover ? new URL(cover, location.href).href : '' });
   }
 
   function renderNowPlaying() {
@@ -9723,6 +9728,7 @@
         shareCursor: cursorDefault, cursorPerStream: true, showCursors, sounds: sounds.enabled, nowPlayingPlace, presets: [...COLOR_PRESETS], controlsAvailable: true,
         experiments: transportExperiments.snapshot(),
         themes: window.WssTheme ? window.WssTheme.summary() : null,
+        wallpaper: Boolean(wallpaper),
         keys: keysSnapshot(),
         notify: window.wssDesktop?.notify ? { ...notifyPrefs } : null,
         presence: window.wssDesktop?.gamePresence ? presenceOn : null,
@@ -9781,6 +9787,19 @@
         if (command.type === 'theme-add') return { ok: true, themes: window.WssTheme.add({ name: command.name, css: command.css }) };
         if (command.type === 'theme-use') return { ok: true, themes: await window.WssTheme.use(command.id) };
         return { ok: true, themes: window.WssTheme.remove(command.id) };
+      }
+      // Wallpaper (wallpaper.js): a lista da pasta, escolher, abrir a pasta e Personalizar.
+      if (command.type === 'wallpaper-list' || command.type === 'wallpaper-use' || command.type === 'wallpaper-folder' || command.type === 'wallpaper-customize') {
+        if (!wallpaper) throw new Error('Disponível no app.');
+        if (command.type === 'wallpaper-list') return { ok: true, wallpapers: await wallpaper.list() };
+        if (command.type === 'wallpaper-use') return { ok: true, wallpapers: await wallpaper.choose(command.id) };
+        if (command.type === 'wallpaper-folder') {
+          const res = await wallpaper.open();
+          if (!res || !res.ok) throw new Error((res && res.error) || 'Não foi possível abrir a pasta.');
+          return { ok: true };
+        }
+        if (!wallpaper.customize()) throw new Error('Escolha um wallpaper primeiro.');
+        return { ok: true };
       }
       if (command.type === 'color') {
         if (command.color) pickerFrom(command.color);

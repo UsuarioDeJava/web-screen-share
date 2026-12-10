@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: http: https:; font-src 'self' data: http: https:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: http: https: wss-wallpaper:; media-src 'self' wss-wallpaper:; font-src 'self' data: http: https:">
   <title>Configurações — Web Screen Share</title>
   <link rel="stylesheet" href="common.css">
   <link rel="stylesheet" href="../shared/fx.css">
@@ -97,6 +97,7 @@
     <section id="panel-appearance" role="tabpanel" aria-labelledby="tab-appearance" hidden>
       <p class="room-unavailable hint" hidden></p>
       <section class="card theme-card"><h2>Tema</h2><div id="theme-list" class="theme-list" role="radiogroup" aria-label="Tema"></div><div class="actions"><button id="theme-import" type="button" class="btn btn-primary room-control">Importar tema</button><input id="theme-file" type="file" accept=".css,text/css" hidden></div><p class="hint">Arquivo .css. Use só temas de quem você confia.</p><p id="theme-status" class="theme-status" role="status"></p></section>
+      <section id="wallpaper-card" class="card wallpaper-card" data-app-only hidden><h2>Wallpaper</h2><div id="wallpaper-list" class="wallpaper-list" role="radiogroup" aria-label="Wallpaper"></div><div class="actions"><button id="wallpaper-folder" type="button" class="btn">Abrir pasta</button><button id="wallpaper-customize" type="button" class="btn" disabled>Personalizar</button></div><p class="hint">Aceita wallpapers web e de vídeo do Wallpaper Engine e vídeos soltos.</p><p id="wallpaper-status" class="theme-status" role="status"></p></section>
         <section class="card" data-app-only><h2>Interface</h2><label for="ui-zoom">Tamanho</label><select id="ui-zoom"><option value="0.8">80%</option><option value="0.9">90%</option><option value="1">100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option></select><label for="visual-mode">Efeitos</label><select id="visual-mode"><option value="normal">Completo</option><option value="economy">Econômico</option><option value="auto">Automático</option></select><p class="hint">O modo econômico desliga partículas, brilhos e desfoques. O automático faz isso quando a interface fica pesada.</p></section>
       <section class="card" id="chat-card"><h2>Chat</h2>
         <div class="field-grid"><div><label for="pref-chat-text">Tamanho do texto</label><select id="pref-chat-text" class="room-control"><option value="small">Pequeno</option><option value="normal">Normal</option><option value="large">Grande</option></select></div>
