@@ -2858,3 +2858,171 @@ body.gallery-window { height: 100vh; overflow: hidden; }
 .chat-share-text b { font-size: 13.5px; }
 .chat-share-text small { color: var(--muted); font-size: 12px; }
 .chat-msg.grouped .chat-share { margin-top: 2px; }
+
+/* ---------- Wallpaper animado (wallpaper.js, só no app) ----------
+   Atrás de tudo, por baixo do escurecido do tema (body::before). Aparece montado, ainda
+   transparente, e surge por cima da prévia dele quando desenha; aí o papel de parede do tema
+   sai (html.wp-on) e fica só o escurecido. */
+#wp-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  display: none;
+  background: #000 center / cover no-repeat;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+#wp-layer.wp-mounted { display: block; }
+#wp-layer.wp-ready { opacity: 1; }
+#wp-layer iframe, #wp-layer video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+#wp-layer video { object-fit: cover; }
+html.wp-on body::before {
+  inset: 0;
+  background: linear-gradient(rgb(var(--shade-rgb) / var(--wallpaper-dim)), rgb(var(--shade-rgb) / var(--wallpaper-dim)));
+  filter: none;
+}
+@media (prefers-reduced-motion: reduce) { #wp-layer { transition: none; } }
+
+/* Personalizar: um painel por cima da sala, no vidro do tema. */
+#wp-panel {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: calc(14px * var(--radius-scale));
+  background: var(--glass-strong, var(--panel));
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: 0 20px 50px -12px rgb(var(--shade-rgb) / 0.6);
+  color: var(--text);
+  font: 13.5px/1.4 var(--font);
+}
+#wp-panel[hidden] { display: none; }
+#wp-panel header { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px 16px; border-bottom: 1px solid var(--border); }
+#wp-panel .wp-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#wp-panel .wp-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; }
+#wp-panel .wp-title span { color: var(--muted); font-size: 12px; }
+#wp-panel .wp-scroll { flex: 1; overflow-y: auto; padding: 0 16px 12px; }
+#wp-panel .wp-search { padding: 10px 16px 4px; }
+#wp-panel .wp-search input { width: 100%; max-width: none; }
+#wp-panel .wp-group { border-bottom: 1px solid var(--border); }
+#wp-panel .wp-group:last-child { border-bottom: 0; }
+#wp-panel .wp-group[hidden], #wp-panel .wp-group-head[hidden], #wp-panel .wp-group-body[hidden] { display: none; }
+#wp-panel .wp-loose { padding-top: 6px; }
+#wp-panel .wp-group-body { padding-bottom: 8px; }
+#wp-panel button.wp-group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 2px 0;
+  padding: 9px 6px;
+  border: 0;
+  border-radius: calc(8px * var(--radius-scale));
+  background: transparent;
+  color: var(--text);
+  font: 600 13.5px/1.3 var(--font);
+  text-align: start;
+  cursor: pointer;
+}
+#wp-panel button.wp-group-head:hover { background: rgb(var(--ink-rgb) / 0.06); }
+#wp-panel .wp-chev { flex: none; width: 6px; height: 6px; margin-inline-start: 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; opacity: 0.8; transform: rotate(-45deg); transition: transform 0.15s; }
+#wp-panel .wp-open > .wp-group-head .wp-chev { transform: rotate(45deg); }
+#wp-panel .wp-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; padding: 6px 0; }
+#wp-panel .wp-row[hidden], #wp-panel .wp-text[hidden], #wp-panel .wp-note[hidden] { display: none; }
+#wp-panel .wp-row label { color: var(--text-soft); cursor: pointer; }
+#wp-panel .wp-row.wp-wide input[type="range"], #wp-panel .wp-row.wp-wide input[type="text"] { grid-column: 1 / -1; width: 100%; max-width: none; }
+#wp-panel .wp-val { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+#wp-panel .wp-text { margin: 6px 0; color: var(--muted); font-size: 12.5px; }
+#wp-panel .wp-note { margin: 2px 0 6px; color: var(--muted); font-size: 12px; }
+#wp-panel input[type="range"] { margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+#wp-panel select, #wp-panel input[type="text"], #wp-panel input[type="search"] {
+  max-width: 180px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: calc(8px * var(--radius-scale));
+  background: rgb(var(--shade-rgb) / 0.25);
+  color: var(--text);
+  font: inherit;
+}
+#wp-panel select { cursor: pointer; }
+#wp-panel select option { background: var(--panel); color: var(--text); }
+#wp-panel button.wp-reset, #wp-panel button.wp-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.06);
+  color: var(--text);
+  font: 600 12.5px/1 var(--font);
+  cursor: pointer;
+}
+#wp-panel button.wp-reset:hover, #wp-panel button.wp-file:hover { background: rgb(var(--ink-rgb) / 0.12); }
+#wp-panel button.wp-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(8px * var(--radius-scale));
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+#wp-panel button.wp-icon:hover { background: rgb(var(--ink-rgb) / 0.08); color: var(--text); }
+#wp-panel button.wp-icon[hidden] { display: none; }
+#wp-panel .wp-glyph { display: inline-flex; flex: none; }
+#wp-panel .wp-glyph svg { display: block; }
+#wp-panel .wp-file-ctl { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 200px; }
+#wp-panel button.wp-file { min-width: 0; max-width: 100%; }
+#wp-panel button.wp-file.wp-empty { color: var(--muted); }
+#wp-panel .wp-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#wp-panel button.wp-swatch {
+  width: 40px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: calc(6px * var(--radius-scale));
+  box-shadow: inset 0 0 0 1px rgb(var(--shade-rgb) / 0.15);
+  cursor: pointer;
+}
+#wp-panel button.wp-swatch[aria-expanded="true"] { border-color: var(--accent); }
+#wp-panel .wp-picker { grid-column: 1 / -1; display: grid; gap: 10px; margin-top: 4px; padding: 10px; border: 1px solid var(--border); border-radius: calc(10px * var(--radius-scale)); background: rgb(var(--ink-rgb) / 0.05); }
+#wp-panel .wp-picker[hidden] { display: none; }
+#wp-panel .wp-sv, #wp-panel .wp-hue { position: relative; cursor: crosshair; touch-action: none; }
+#wp-panel .wp-sv { height: 120px; border-radius: calc(6px * var(--radius-scale)); background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--wp-pick-hue, red)); }
+#wp-panel .wp-hue { height: 12px; border-radius: 999px; background: linear-gradient(to right, #f00 0%, #ff0 16.67%, #0f0 33.33%, #0ff 50%, #00f 66.67%, #f0f 83.33%, #f00 100%); }
+#wp-panel .wp-dot { position: absolute; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), 0 1px 3px rgb(0 0 0 / 0.4); transform: translate(-50%, -50%); pointer-events: none; }
+#wp-panel .wp-hue .wp-dot { top: 50%; background: var(--wp-pick-hue, red); }
+#wp-panel .wp-picker-foot { display: flex; align-items: center; gap: 8px; }
+#wp-panel .wp-picker-foot input[type="text"] { flex: 1; max-width: none; min-width: 0; font-variant-numeric: tabular-nums; text-transform: lowercase; }
+#wp-panel :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#wp-panel input[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.18);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+#wp-panel input[type="checkbox"]::before { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+#wp-panel input[type="checkbox"]:checked { background: var(--accent); }
+#wp-panel input[type="checkbox"]:checked::before { transform: translateX(14px); }
+@media (prefers-reduced-motion: reduce) { #wp-panel .wp-chev, #wp-panel input[type="checkbox"], #wp-panel input[type="checkbox"]::before { transition: none; } }
