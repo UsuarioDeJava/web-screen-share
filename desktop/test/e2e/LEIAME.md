@@ -47,6 +47,7 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     DISPLAY=:99 sh with-wm.sh node mobile-test.js
     DISPLAY=:99 sh with-wm.sh node camera-test.js
     DISPLAY=:99 sh with-wm.sh node changelog-test.js
+    DISPLAY=:99 sh with-wm.sh node wallpaper-test.js     # com ADMIN_PASSWORD=teste sh obs-env.sh
 
 Cada um termina com `TUDO OK` (o `window-audio-test.js` termina com `Tudo certo`) ou com o
 número de falhas. Antes de publicar uma mudança na captura, na sala ou na prévia: rode
@@ -268,6 +269,14 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   remover o ativo voltando ao Padrão e o `themes/example.css` do repositório importando inteiro.
   Com o Vidro, o tema inteiro (não só as cores) nas Configurações, no seletor de tela, nas
   novidades, na janela de início e na tela do servidor do app, com o papel de parede vindo da sala.
+- `wallpaper-test.js` (com `ADMIN_PASSWORD=teste sh obs-env.sh`; precisa do `ffmpeg`): a pasta
+  de wallpapers do app com um web do Wallpaper Engine (project.json com opções), um vídeo solto
+  e uma cena. Nas Configurações › Aparência: a lista com as miniaturas, a cena sem rodar,
+  escolher, Personalizar. Na sala: o web atrás de tudo e isolado (sem a sala, o app e a galeria,
+  nem por um worker; com scripts de fora), as opções, o som do app (WSS_FAKE_WINDOW_AUDIO=1) em
+  128 valores só enquanto ouve, a música do bot só com você na voz, o mouse, Escurecer, o limite
+  de FPS (30 de verdade), a pausa no modo econômico, na bandeja e minimizado (sem captura do
+  som), o vídeo mudo em loop, Nenhum e nada fora da pasta. Com SHOTS=pasta, tira as capturas.
 - No Windows de verdade, a atualização pelo Velopack é testada no CI (velopack-check.yml):
   instalar pelo Setup, atualizar pela janela de início e ao fechar, e a passagem do
   instalador antigo para o Velopack.
