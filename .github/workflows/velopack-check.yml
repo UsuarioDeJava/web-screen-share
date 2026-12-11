@@ -136,7 +136,8 @@ jobs:
           $ready = Join-Path $staging 'ready.json'
           $swapLog = Join-Path $staging 'swap.log'
           function Running { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $app }) }
-          function Version { $m = Select-String -Path (Join-Path $root 'current\sq.version') -Pattern '<version>([^<]+)</version>'; if ($m) { $m.Matches[0].Groups[1].Value } }
+          # Enquanto o Velopack aplica do jeito dele, a pasta current some por um instante.
+          function Version { $m = Select-String -Path (Join-Path $root 'current\sq.version') -Pattern '<version>([^<]+)</version>' -ErrorAction SilentlyContinue; if ($m) { $m.Matches[0].Groups[1].Value } }
           function Splash { [bool](Get-Process -Name 'wss-install-splash' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }) }
           function Swaps { if (Test-Path $swapLog) { @(Select-String -Path $swapLog -Pattern "trocou para a $([regex]::Escape($vb))").Count } else { 0 } }
           # Quanto a última troca levou (o install-splash só mostra a janela passando de 1,5 s).
