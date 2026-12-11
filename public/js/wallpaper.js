@@ -138,10 +138,11 @@
       else mountWeb(w);
     }
 
-    // Pausa: janela minimizada ou na bandeja, uma transmissão em tela cheia, modo econômico ou
+    // Pausa: janela minimizada ou na bandeja (o app avisa), uma transmissão em tela cheia, modo econômico ou
     // "reduzir movimento" no sistema.
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const held = () => document.hidden || Boolean(document.fullscreenElement) || calm.matches
+    let away = false; // a janela do app na bandeja ou minimizada
+    const held = () => away || document.hidden || Boolean(document.fullscreenElement) || calm.matches
       || document.documentElement.hasAttribute('data-wss-economy');
 
     function update() {
@@ -174,6 +175,8 @@
     document.addEventListener('fullscreenchange', update);
     calm.addEventListener?.('change', update);
     new MutationObserver(update).observe(document.documentElement, { attributes: true, attributeFilter: ['data-wss-economy'] });
+    desktop.onWindowShown?.((on) => { away = !on; update(); });
+    desktop.windowShown?.().then((on) => { away = on === false; update(); }, () => {});
 
     // -------------------------------------------------------------------------------------
     // Vídeo

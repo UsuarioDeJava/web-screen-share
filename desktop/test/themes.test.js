@@ -81,7 +81,7 @@ test('todas as telas do app seguem o tema inteiro', () => {
     const html = read(`desktop/pages/${name}.html`);
     assert.match(html, new RegExp(`data-wss-page="${name}"`), `${name}: data-wss-page`);
     assert.match(html, /src="\.\.\/shared\/theme-tokens\.js"/, `${name}: theme-tokens.js`);
-    assert.match(html, /img-src 'self' data: http: https:; font-src 'self' data: http: https:/, `${name}: imagens e fontes do tema`);
+    assert.match(html, /img-src 'self' data: http: https:[^;"]*;[^"]*font-src 'self' data: http: https:/, `${name}: imagens e fontes do tema`);
     assert.match(html, /class="[^"]*\bwss-window\b/, `${name}: o cartão de vidro`);
   }
   for (const [file, name] of [['public/index.html', 'room'], ['public/scene-editor.html', 'scene-editor'], ['public/admin.html', 'admin']]) {

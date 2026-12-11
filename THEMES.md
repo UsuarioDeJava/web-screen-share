@@ -1,7 +1,7 @@
 # Temas
 
 Um tema é um arquivo **.css** que muda o visual da sala, como os temas do Discord. Em
-**Configurações › Aplicativo › Tema**, **Importar tema** adiciona o arquivo e já aplica;
+**Configurações › Aparência › Tema**, **Importar tema** adiciona o arquivo e já aplica;
 clicar num tema troca na hora, e **Padrão** volta ao visual original. Cada tema importado
 fica salvo neste navegador ou app (até 24 temas de até 512 KB cada); importar de novo um
 tema com o mesmo nome troca pela versão nova.
@@ -231,6 +231,52 @@ WssTheme.use(null);   // volta ao Padrão
 
 O CSS do tema ativo fica no `localStorage` (`wss-theme-css`, aplicado no `<head>` antes de a
 página aparecer) e a lista em `wss-themes`.
+
+## Wallpapers animados (só no app)
+
+Além do papel de parede do tema, o app põe um **wallpaper animado** atrás da sala, como o
+Wallpaper Engine. Em **Configurações › Aparência › Wallpaper**, **Abrir pasta** abre a pasta
+`wallpapers` do app; coloque lá e escolha na lista. **Nenhum** volta ao fundo do tema.
+
+O que entra na pasta:
+
+- Um wallpaper **web** do Wallpaper Engine: a pasta inteira dele, com o `project.json` e o
+  `index.html`. Também serve qualquer pasta com um `index.html`.
+- Um wallpaper de **vídeo** do Wallpaper Engine, ou um vídeo solto (`.mp4`, `.webm`, `.m4v`,
+  `.ogv`, `.mov`).
+- Cenas e aplicativos do Wallpaper Engine aparecem na lista, mas não rodam: só funcionam no
+  próprio Wallpaper Engine.
+
+A prévia da lista é a do `project.json` (ou um `preview.*` na pasta); sem ela, um quadro do
+vídeo.
+
+**Personalizar** fecha as Configurações e abre o painel na sala, com as opções do wallpaper
+(as do `project.json`, mudando na hora) e, em **Geral**:
+
+- **Escurecer**: o escurecido por cima do wallpaper, para o texto da sala continuar legível
+  (30% no começo). Vale no lugar do `--wallpaper-dim` do tema.
+- **Limite de FPS** (web): sem limite no começo; 144, 120, 60 ou 30 para gastar menos.
+- **Som do vídeo** e **Volume** (vídeo): o vídeo começa mudo.
+
+As opções de arquivo e de pasta abrem a janela do Windows; o wallpaper só lê o que você
+escolheu ali. A escolha e as opções ficam salvas neste app.
+
+O que o wallpaper recebe, como no Wallpaper Engine:
+
+- **Som**: o som do próprio app (pessoas na voz, bots, transmissões), em 128 valores, pelo
+  `wallpaperRegisterAudioListener`. O app só captura o som enquanto um wallpaper que pediu
+  o som está rodando; os outros não ligam a captura. Precisa do Windows 10 2004 ou mais novo.
+- **Música**: o que o bot está tocando, com você na voz junto com ele, pelos
+  `wallpaperRegisterMedia…Listener` (título, artista, disco, capa com as cores, tocando ou
+  pausado e o tempo). Fora da voz, nada.
+- **Mouse**: o movimento em qualquer lugar; o clique só no fundo vazio da sala.
+
+O wallpaper pausa com o app minimizado ou na bandeja, com uma transmissão em tela cheia, no
+modo econômico e com "reduzir movimento" no Windows.
+
+Um wallpaper roda isolado: acessa a internet (fontes, bibliotecas, letras de músicas), mas
+não alcança a sala, o app, a sua galeria nem arquivos fora da pasta dele e do que você
+escolheu. Mesmo assim, use wallpapers de quem você confia.
 
 ## Ainda fora do tema
 

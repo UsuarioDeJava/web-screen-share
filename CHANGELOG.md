@@ -5,6 +5,13 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.12.0 — 2026-12-11
+
+- **Wallpapers animados:** wallpapers web e de vídeo do Wallpaper Engine, ou um vídeo seu, atrás da sala. Coloque na pasta em **Configurações › Aparência › Wallpaper** e escolha na lista.
+- O wallpaper reage ao som do app, como a voz, os bots e as transmissões, e mostra a música do bot quando você está na voz.
+- **Personalizar:** as opções de cada wallpaper, Escurecer e Limite de FPS.
+- O wallpaper pausa com o app na bandeja ou minimizado, com uma transmissão em tela cheia e no modo econômico.
+
 ## 4.11.1 — 2026-12-09
 
 - **Efeito na sua setinha:** arco-íris, pulsando, pulinho e balançando agora aparecem também no seu próprio mouse, sem atraso.

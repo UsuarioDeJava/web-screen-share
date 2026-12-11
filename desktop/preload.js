@@ -237,6 +237,8 @@ if (receiverPage) {
     wallpaperPick: (value) => ipcRenderer.invoke('desktop:wallpaper-pick', { kind: value && value.kind === 'directory' ? 'directory' : 'file', fileType: String((value && value.fileType) || '') }),
     wallpaperFolder: (dir) => ipcRenderer.invoke('desktop:wallpaper-folder', { path: String(dir || '') }),
     wallpaperFile: (file) => ipcRenderer.invoke('desktop:wallpaper-file', { path: String(file || '') }),
+    windowShown: () => ipcRenderer.invoke('desktop:window-shown'),
+    onWindowShown: (callback) => { ipcRenderer.on('desktop:window-shown', (_event, on) => callback(on === true)); },
     appAudio: (on) => ipcRenderer.invoke('desktop:app-audio', Boolean(on)),
     onAppAudio: (callback) => {
       const listener = (_event, pcm) => callback(pcm);

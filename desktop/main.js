@@ -628,6 +628,10 @@ function createMainWindow() {
   // Na bandeja: a sala para de receber as transmissões (continua "assistindo") e volta ao abrir.
   mainWindow.on('hide', () => toPage('desktop:background', mobileLocal.clients() === 0));
   mainWindow.on('show', () => toPage('desktop:background', false));
+  // A janela à vista (nem na bandeja nem minimizada): o wallpaper pausa fora dela. Com o
+  // backgroundThrottling desligado, a página não fica "hidden" sozinha.
+  const sendShown = () => toPage('desktop:window-shown', windowShown());
+  for (const name of ['hide', 'show', 'minimize', 'restore']) mainWindow.on(name, sendShown);
   // O Windows desligando ou saindo da conta: fecha de verdade (esconder travaria o desligar).
   mainWindow.on('query-session-end', () => { quitting = true; });
   mainWindow.on('session-end', () => { quitting = true; });
@@ -2003,6 +2007,7 @@ function sendControlPositions(p) {
   }
 }
 
+function windowShown() { return Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()); }
 function toPage(channel, data) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, data);
 }
@@ -2074,6 +2079,7 @@ ipcMain.on('desktop:window-audio-stop', (event) => { if (fromServer(event)) wind
 // nas opções de cada um e o som do app para os que reagem ao som.
 const wallpapers = require('./wallpapers').createWallpapers({ dir: path.join(app.getPath('userData'), 'wallpapers'),
   picks: { get: () => config.wallpaperPicks, set: (list) => { config.wallpaperPicks = list; saveConfig(); } } });
+ipcMain.handle('desktop:window-shown', (event) => (fromServer(event) ? windowShown() : true));
 ipcMain.handle('desktop:wallpapers', (event) => (fromServer(event) ? { dir: wallpapers.ensure(), items: wallpapers.catalog() } : null));
 ipcMain.handle('desktop:wallpapers-open', async (event) => {
   if (!fromServer(event)) return { ok: false };
