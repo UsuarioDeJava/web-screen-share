@@ -22,6 +22,9 @@
     share: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6M9 10h6"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
+  // A chave da sua galeria nesta execução do app (vem com a lista; o app recusa sem ela).
+  let ownKey = '';
+  const keep = (r) => { if (r && typeof r.key === 'string') ownKey = r.key; return r; };
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -123,8 +126,8 @@
     // ---------- de onde vêm os arquivos ----------
     const isSelf = () => state.owner === SELF;
     // O tamanho no endereço: cortado, o arquivo muda e o player não usa o que já tinha guardado.
-    const mediaUrl = (item, download = false) => (isSelf() ? `wss-gallery://media/${item.id}?v=${item.size || 0}` : `/gallery/${state.token}/${item.id}/media${download ? '?download=1' : ''}`);
-    const thumbUrl = (item) => (isSelf() ? `wss-gallery://thumb/${item.id}?v=${item.thumbV || 0}` : `/gallery/${state.token}/${item.id}/thumb`);
+    const mediaUrl = (item, download = false) => (isSelf() ? `wss-gallery://media/${item.id}?v=${item.size || 0}&k=${ownKey}` : `/gallery/${state.token}/${item.id}/media${download ? '?download=1' : ''}`);
+    const thumbUrl = (item) => (isSelf() ? `wss-gallery://thumb/${item.id}?v=${item.thumbV || 0}&k=${ownKey}` : `/gallery/${state.token}/${item.id}/thumb`);
     const ownerName = () => (isSelf() ? me()?.name : users().get(state.owner)?.name) || '';
 
     function owners() {
@@ -150,7 +153,7 @@
       if (!state.owner) return render(desktop ? '' : 'Ninguém na sala com galeria agora.');
       try {
         if (isSelf()) {
-          const r = await desktop.list();
+          const r = keep(await desktop.list());
           if (ticket !== state.loading) return;
           state.ownFolders = r?.folders || null;
           state.items = r?.items || [];
@@ -604,6 +607,7 @@
       const todo = items.filter((i) => !i.thumb).slice(0, 40);
       if (!todo.length) return;
       thumbRun = (async () => {
+        if (!ownKey) keep(await bridge.galleryList().catch(() => null));
         for (const item of todo) {
           const blob = await thumbOf(item).catch(() => null);
           if (!blob) continue;
@@ -624,7 +628,7 @@
       return new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.8));
     }
     function thumbOf(item) {
-      const url = `wss-gallery://media/${item.id}`;
+      const url = `wss-gallery://media/${item.id}?k=${ownKey}`;
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('demorou')), 15000);
         const done = (v) => { clearTimeout(timer); resolve(v); };
@@ -660,7 +664,7 @@
     if (bridge) {
       socket.on('gallery:list', async (_req, ack) => {
         if (typeof ack !== 'function') return;
-        const r = await bridge.galleryList().catch(() => null);
+        const r = keep(await bridge.galleryList().catch(() => null));
         ack({ items: r?.items || [] });
         if (r?.items) makeThumbs(r.items);
       });

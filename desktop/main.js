@@ -2557,12 +2557,15 @@ const gallery = () => (galleryStore ||= require('./gallery').createGallery({
   dirs: () => ({ clip: captureDir('clip'), print: captureDir('print') }), dataDir: app.getPath('userData') }));
 // wss-gallery://media/<id> (o arquivo, com Range) e wss-gallery://thumb/<id> (a miniatura).
 // Só a sala lê (fetch, com Origin): um wallpaper, que roda isolado (origem "null"), não.
+// A chave desta execução do app: só a sala e a janela da Galeria a recebem (pela lista), então
+// nada que roda dentro da sala sem acesso a ela (o wallpaper, isolado num iframe, ou um worker
+// dele) consegue ler a galeria, mesmo sabendo o endereço. O Chromium não manda Origin para cá.
+const GALLERY_KEY = require('node:crypto').randomBytes(16).toString('hex');
 async function galleryProtocol(request) {
-  const origin = request.headers.get('origin');
-  if (origin && !isServerUrl(origin)) return new Response(null, { status: 403 });
-  const cors = { 'Access-Control-Allow-Origin': origin || '*', Vary: 'Origin', 'Cache-Control': 'no-store' };
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
   try {
     const url = new URL(request.url);
+    if (url.searchParams.get('k') !== GALLERY_KEY) return new Response(null, { status: 403 });
     const id = url.pathname.replace(/^\/+/, '');
     if (url.host === 'thumb') {
       const file = gallery().thumbFile(id);
@@ -2594,7 +2597,7 @@ function parseRange(header, size) {
 const galleryOk = (event) => fromServer(event);
 ipcMain.handle('desktop:gallery-list', async (event) => {
   if (!galleryOk(event)) return null;
-  return { folders: { clip: Boolean(captureDir('clip')), print: Boolean(captureDir('print')) }, items: await gallery().list() };
+  return { folders: { clip: Boolean(captureDir('clip')), print: Boolean(captureDir('print')) }, items: await gallery().list(), key: GALLERY_KEY };
 });
 // Um pedaço de um arquivo (para quem vê a sua galeria pela sala): até 1 MB por vez.
 const GALLERY_CHUNK = 1024 * 1024;

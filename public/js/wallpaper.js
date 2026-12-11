@@ -24,13 +24,13 @@
   const WE_LANG = 'pt-br';
   const VIDEO_EXT = /\.(mp4|webm|m4v|ogv|mov)$/i;
   const IMAGE_EXT = /\.(jpe?g|png|gif|webp|bmp)$/i;
-  const REASONS = { scene: 'Cena: só roda no Wallpaper Engine', application: 'Aplicativo: não roda aqui', unsupported: 'Formato não suportado' };
+  const REASONS = { scene: 'Cena: não roda aqui', application: 'Aplicativo: não roda aqui', unsupported: 'Formato não suportado' };
   const FPS = [['0', 'Sem limite'], ['144', '144 FPS'], ['120', '120 FPS'], ['60', '60 FPS'], ['30', '30 FPS']];
   const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
 
   // ---------------------------------------------------------------------------------------
   // Guardado neste app: o escolhido e as opções de cada um
-  //   { chosen, wallpapers: { <id>: { props, fps, sound, volume, open } } }
+  //   { chosen, wallpapers: { <id>: { props, fps, sound, volume, dim, open } } }
   // ---------------------------------------------------------------------------------------
   function readStore() {
     try {
@@ -47,6 +47,8 @@
       fps: FPS.some(([v]) => v === s.fps) ? s.fps : '0',
       sound: Boolean(s.sound),
       volume: typeof s.volume === 'number' ? Math.min(1, Math.max(0, s.volume)) : 0.5,
+      // Escurecer: por cima do wallpaper, para o texto da sala continuar legível.
+      dim: typeof s.dim === 'number' ? Math.min(0.9, Math.max(0, s.dim)) : 0.3,
       open: s.open && typeof s.open === 'object' ? s.open : {},
     };
   }
@@ -107,6 +109,7 @@
       if (video) { video.pause(); video.removeAttribute('src'); video.load(); }
       layer.replaceChildren();
       layer.style.backgroundImage = '';
+      document.documentElement.style.removeProperty('--wp-dim');
       frame = video = current = null;
       closePanel();
     }
@@ -128,6 +131,7 @@
     function mount(w) {
       current = w;
       settings = settingsOf(w.id);
+      applyDim();
       // A prévia dele enquanto carrega (por cima do fundo do tema).
       if (w.preview) layer.style.backgroundImage = `url("${w.preview.replace(/"/g, '%22')}")`;
       if (w.type === 'video') mountVideo(w);
@@ -174,6 +178,7 @@
     // -------------------------------------------------------------------------------------
     // Vídeo
     // -------------------------------------------------------------------------------------
+    function applyDim() { document.documentElement.style.setProperty('--wp-dim', String(settings.dim)); }
     function mountVideo(w) {
       const gen = generation;
       video = document.createElement('video');
@@ -729,10 +734,11 @@
       r.max = p.max;
       r.step = step;
       r.value = value;
-      const shownValue = h('span', 'wp-val', Number(value).toFixed(precision));
+      const suffix = p.suffix || '';
+      const shownValue = h('span', 'wp-val', Number(value).toFixed(precision) + suffix);
       let timer = null;
       r.addEventListener('input', () => {
-        shownValue.textContent = Number(r.value).toFixed(precision);
+        shownValue.textContent = Number(r.value).toFixed(precision) + suffix;
         clearTimeout(timer);
         timer = setTimeout(() => onChange(Number(r.value)), 60);
       });
@@ -1093,6 +1099,10 @@
         });
         addRow(general, row('Limite de FPS', fps));
       }
+      const dim = slider({ min: 0, max: 90, step: 5, suffix: '%' }, Math.round(settings.dim * 100), (x) => { settings.dim = x / 100; saveSettings(w.id, settings); applyDim(); });
+      const dr = row('Escurecer', dim, true);
+      dr.insertBefore(dim.wpValue, dim);
+      addRow(general, dr);
       let cur = group(null, null);
       let own = 0;
       let sections = 0;

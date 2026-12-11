@@ -2862,7 +2862,7 @@ body.gallery-window { height: 100vh; overflow: hidden; }
 /* ---------- Wallpaper animado (wallpaper.js, só no app) ----------
    Atrás de tudo, por baixo do escurecido do tema (body::before). Aparece montado, ainda
    transparente, e surge por cima da prévia dele quando desenha; aí o papel de parede do tema
-   sai (html.wp-on) e fica só o escurecido. */
+   sai (html.wp-on) e fica só o escurecido (o Escurecer do Personalizar, --wp-dim). */
 #wp-layer {
   position: fixed;
   inset: 0;
@@ -2879,7 +2879,7 @@ body.gallery-window { height: 100vh; overflow: hidden; }
 #wp-layer video { object-fit: cover; }
 html.wp-on body::before {
   inset: 0;
-  background: linear-gradient(rgb(var(--shade-rgb) / var(--wallpaper-dim)), rgb(var(--shade-rgb) / var(--wallpaper-dim)));
+  background: linear-gradient(rgb(var(--shade-rgb) / var(--wp-dim, var(--wallpaper-dim))), rgb(var(--shade-rgb) / var(--wp-dim, var(--wallpaper-dim))));
   filter: none;
 }
 @media (prefers-reduced-motion: reduce) { #wp-layer { transition: none; } }
