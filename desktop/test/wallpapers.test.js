@@ -105,3 +105,31 @@ test('ações de wallpaper da sala', () => {
   assert.deepEqual(validateRoomAction({ type: 'wallpaper-use', id: 'Ondas (azul).mp4' }), { type: 'wallpaper-use', id: 'Ondas (azul).mp4' });
   for (const id of ['', '..', '.', 'a/b', 'a\\b', 'a\0', 'x'.repeat(256), 5]) assert.throws(() => validateRoomAction({ type: 'wallpaper-use', id }), /Configuração inválida/);
 });
+
+test('os wallpapers que vêm com o app', async () => {
+  const user = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-wp-user-'));
+  const builtinDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-wp-builtin-'));
+  fs.mkdirSync(path.join(builtinDir, 'palco', 'js'), { recursive: true });
+  fs.writeFileSync(path.join(builtinDir, 'palco', 'project.json'), JSON.stringify({ title: 'Palco', type: 'web', file: 'index.html', preview: 'preview.png' }));
+  fs.writeFileSync(path.join(builtinDir, 'palco', 'index.html'), '<p>palco</p>');
+  fs.writeFileSync(path.join(builtinDir, 'palco', 'js', 'a.js'), 'x');
+  fs.writeFileSync(path.join(builtinDir, 'README.md'), '# leia');
+  fs.writeFileSync(path.join(builtinDir, 'segredo.txt'), 'nao');
+  fs.mkdirSync(path.join(user, 'meu'));
+  fs.writeFileSync(path.join(user, 'meu', 'index.html'), '<p>meu</p>');
+  const wp = createWallpapers({ dir: user, builtinDir });
+  const items = wp.catalog();
+  assert.deepEqual(items.map((i) => i.id), ['meu', 'wss:palco']);
+  const palco = items[1];
+  assert.equal(palco.builtin, true);
+  assert.equal(palco.title, 'Palco');
+  assert.equal(palco.file, 'wss-wallpaper://builtin/palco/index.html');
+  assert.equal(palco.base, 'wss-wallpaper://builtin/palco/');
+  assert.equal(palco.preview, 'wss-wallpaper://builtin/palco/preview.png');
+  const get = (url) => wp.protocol(new Request(url));
+  assert.equal(await (await get('wss-wallpaper://builtin/palco/js/a.js')).text(), 'x');
+  for (const bad of ['wss-wallpaper://builtin/palco/..%2fsegredo.txt', 'wss-wallpaper://builtin/%2e%2e/segredo.txt', 'wss-wallpaper://local/..%2f' + encodeURIComponent(path.basename(builtinDir)) + '/segredo.txt']) {
+    assert.equal((await get(bad)).status, 404, bad);
+  }
+  assert.equal((await get('wss-wallpaper://local/palco/index.html')).status, 404, 'a pasta de dados não alcança os do app');
+});

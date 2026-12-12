@@ -97,6 +97,7 @@
     let settings = null;
     let wantsAudio = false;
     let wantsMedia = false;
+    let wantsLayout = false; // o wallpaper pediu o espaço da sala (wssRegisterLayoutListener)
     let fadeTimer = null;
 
     function unmount() {
@@ -105,6 +106,7 @@
       drawn = false;
       wantsAudio = false;
       wantsMedia = false;
+      wantsLayout = false;
       stopAudio();
       if (video) { video.pause(); video.removeAttribute('src'); video.load(); }
       layer.replaceChildren();
@@ -266,6 +268,10 @@
         syncAudio();
       } else if (d.t === 'media') {
         startMedia();
+      } else if (d.t === 'layout') {
+        wantsLayout = true;
+        layoutKey = '';
+        sendLayout();
       }
     });
 
@@ -568,6 +574,74 @@
       sendTimeline();
       syncMediaTimer();
     }
+
+    // -------------------------------------------------------------------------------------
+    // O espaço da sala à mostra (só no WSS, para quem pedir): a área das transmissões (já sem
+    // a barra de pessoas e o chat quando fixados, e sem o topo) e, dentro dela, o que cobre o
+    // wallpaper: as transmissões, o "ninguém transmitindo" e o tocando agora. Manda de novo a
+    // cada mudança (as barras abrem com animação: confere de novo logo depois).
+    // -------------------------------------------------------------------------------------
+    let layoutKey = '';
+    let layoutTimers = [];
+    const box = (r) => ({ x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) });
+    const shownEl = (el) => Boolean(el) && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    function computeLayout() {
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      const stage = document.querySelector('.stage');
+      const free = shownEl(stage) ? box(stage.getBoundingClientRect()) : { x: 0, y: 0, width, height };
+      const avoid = [];
+      const add = (r, kind) => {
+        const b = box(r);
+        const x = Math.max(b.x, free.x);
+        const y = Math.max(b.y, free.y);
+        const w = Math.min(b.x + b.width, free.x + free.width) - x;
+        const h = Math.min(b.y + b.height, free.y + free.height) - y;
+        if (w >= 4 && h >= 4) avoid.push({ x, y, width: w, height: h, kind });
+      };
+      for (const tile of document.querySelectorAll('#grid .tile')) if (shownEl(tile)) add(tile.getBoundingClientRect(), 'stream');
+      const empty = document.getElementById('empty');
+      if (shownEl(empty)) {
+        const parts = [...empty.children].filter(shownEl).map((c) => c.getBoundingClientRect());
+        if (parts.length) {
+          const l = Math.min(...parts.map((r) => r.left)); const t = Math.min(...parts.map((r) => r.top));
+          const r = Math.max(...parts.map((p) => p.right)); const b = Math.max(...parts.map((p) => p.bottom));
+          add({ left: l, top: t, width: r - l, height: b - t }, 'text');
+        }
+      }
+      const np = document.getElementById('now-playing');
+      if (shownEl(np)) add(np.getBoundingClientRect(), 'music');
+      return { width, height, free, avoid };
+    }
+    function sendLayout() {
+      if (!frame || !wantsLayout) return;
+      const layout = computeLayout();
+      const key = JSON.stringify(layout);
+      if (key === layoutKey) return;
+      layoutKey = key;
+      post('layout', layout);
+    }
+    function scheduleLayout() {
+      if (!frame || !wantsLayout) return;
+      for (const t of layoutTimers) clearTimeout(t);
+      layoutTimers = [setTimeout(sendLayout, 50), setTimeout(sendLayout, 320)];
+    }
+    window.addEventListener('resize', scheduleLayout);
+    if ('ResizeObserver' in window) {
+      const ro = new ResizeObserver(scheduleLayout);
+      for (const sel of ['.stage', '#grid-inner']) { const el = document.querySelector(sel); if (el) ro.observe(el); }
+    }
+    {
+      const mo = new MutationObserver(scheduleLayout);
+      const app = document.getElementById('app');
+      if (app) mo.observe(app, { attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
+      for (const sel of ['#grid-inner', '#empty', '#now-playing']) {
+        const el = document.querySelector(sel);
+        if (el) mo.observe(el, { attributes: true, childList: true, subtree: sel === '#grid-inner', attributeFilter: ['class', 'hidden', 'style'] });
+      }
+    }
+    // Garantia: confere a cada 2 s (só manda se mudou).
+    setInterval(() => { if (playing) sendLayout(); }, 2000);
 
     // -------------------------------------------------------------------------------------
     // Mouse: o movimento em qualquer lugar; o clique só no fundo vazio da sala (nunca em
@@ -1306,6 +1380,18 @@
       audio.push(cb);
       post({ t: 'audio' });
     };
+    // Só no Web Screen Share: o espaço da sala que fica à mostra (para o wallpaper desviar
+    // das barras fixadas e das transmissões). { width, height, free: {x, y, width, height},
+    // avoid: [{x, y, width, height, kind}] }, em px da janela; na hora e a cada mudança.
+    const layouts = [];
+    let lastLayout = null;
+    window.wssHost = { version: 1 };
+    window.wssRegisterLayoutListener = (cb) => {
+      if (typeof cb !== 'function') return;
+      layouts.push(cb);
+      if (lastLayout) { try { cb(lastLayout); } catch (err) { console.error(err); } }
+      post({ t: 'layout' });
+    };
     // A música (o bot, com a pessoa na voz): título, capa, estado e tempo.
     const media = { status: [], properties: [], thumbnail: [], playback: [], timeline: [] };
     window.wallpaperMediaIntegration = { PLAYBACK_STOPPED: 0, PLAYBACK_PLAYING: 1, PLAYBACK_PAUSED: 2 };
@@ -1501,6 +1587,9 @@
           for (const type of d.v.types) mouse(type, d.v.x, d.v.y, d.v.buttons);
         } else if (d.t === 'media') {
           for (const cb of media[d.v.kind] || []) cb(d.v.data);
+        } else if (d.t === 'layout') {
+          lastLayout = d.v;
+          for (const cb of layouts) { try { cb(d.v); } catch (err) { console.error(err); } }
         } else if (d.t === 'files') {
           startFiles();
           denied = {};

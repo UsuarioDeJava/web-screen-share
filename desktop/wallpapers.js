@@ -12,14 +12,20 @@
 // as imagens e vídeos direto dentro da pasta escolhida).
 //
 //   catalog(dir) -> [{ id, title, type, supported, reason, file, base, preview, size, project }]
-//   createWallpapers({ dir, picks: { get(), set(list) } }) -> { dir, catalog(), protocol(request),
+//   createWallpapers({ dir, builtinDir, picks: { get(), set(list) } }) -> { dir, catalog(), protocol(request),
 //     addPick(path, kind), folder(path), pickUrl(path) }
+//
+// Os que vêm com o app (desktop/wallpapers-builtin) entram na lista com id "wss:<pasta>" e
+// carregam por wss-wallpaper://builtin/<pasta>/<arquivo>; não ficam na pasta de dados.
 const fs = require('node:fs');
 const path = require('node:path');
 const { Readable } = require('node:stream');
 
 const PREFIX = 'wss-wallpaper://local/';
 const PICK = 'wss-wallpaper://pick/';
+// Os que vêm com o app (desktop/wallpapers-builtin/<pasta>): id "wss:<pasta>", só leitura.
+const BUILTIN = 'wss-wallpaper://builtin/';
+const BUILTIN_DIR = path.join(__dirname, 'wallpapers-builtin');
 const VIDEO = /\.(mp4|webm|m4v|ogv|mov)$/i;
 const IMAGE = /\.(jpe?g|png|gif|webp|bmp)$/i;
 const HTML = /^index\.html?$/i;
@@ -131,15 +137,28 @@ const inside = (root, file) => {
   return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
 };
 
-function createWallpapers({ dir, picks = { get: () => [], set: () => {} } }) {
-  const realDir = () => { try { return fs.realpathSync(dir); } catch { return path.resolve(dir); } };
+// Os que vêm com o app: as pastas de builtinDir, com os endereços em wss-wallpaper://builtin/.
+function builtinCatalog(builtinDir) {
+  const local = (id) => `${PREFIX}${encodeURIComponent(id)}/`;
+  const isFolder = (id) => { try { return fs.statSync(path.join(builtinDir, id)).isDirectory(); } catch { return false; } };
+  return catalog(builtinDir).filter((w) => isFolder(w.id)).map((w) => {
+    const swap = (u) => (typeof u === 'string' && u.startsWith(local(w.id)) ? `${BUILTIN}${encodeURIComponent(w.id)}/${u.slice(local(w.id).length)}` : u);
+    return { ...w, id: `wss:${w.id}`, builtin: true, file: swap(w.file), base: swap(w.base), preview: swap(w.preview) };
+  });
+}
 
-  // wss-wallpaper://local/<pasta>/<arquivo>: o arquivo, se ficar dentro da pasta dos wallpapers.
-  function localFile(pathname) {
+function createWallpapers({ dir, builtinDir = BUILTIN_DIR, picks = { get: () => [], set: () => {} } }) {
+  const realDir = () => { try { return fs.realpathSync(dir); } catch { return path.resolve(dir); } };
+  const realBuiltin = () => { try { return fs.realpathSync(builtinDir); } catch { return path.resolve(builtinDir); } };
+
+  // wss-wallpaper://local/<pasta>/<arquivo>: o arquivo, se ficar dentro da pasta dos wallpapers
+  // (builtin: dentro da pasta dos que vêm com o app).
+  function localFile(pathname, builtin = false) {
     let parts;
     try { parts = pathname.split('/').filter(Boolean).map(decodeURIComponent); } catch { return null; }
     if (!parts.length || parts.some((p) => p === '.' || p === '..' || /[\\/\0:]/.test(p))) return null;
-    const root = realDir();
+    if (builtin && parts.length < 2) return null; // dos que vêm com o app, só o que está dentro de um deles
+    const root = builtin ? realBuiltin() : realDir();
     let full;
     try { full = fs.realpathSync(path.join(root, ...parts)); } catch { return null; }
     return inside(root, full) ? full : null;
@@ -183,8 +202,8 @@ function createWallpapers({ dir, picks = { get: () => [], set: () => {} } }) {
     const missing = () => new Response(null, { status: 404, headers: { 'Access-Control-Allow-Origin': '*' } });
     let url;
     try { url = new URL(request.url); } catch { return missing(); }
-    if (url.host === 'local') {
-      const file = localFile(url.pathname);
+    if (url.host === 'local' || url.host === 'builtin') {
+      const file = localFile(url.pathname, url.host === 'builtin');
       if (!file) return missing();
       let stat;
       try { stat = fs.statSync(file); } catch { return missing(); }
@@ -202,7 +221,11 @@ function createWallpapers({ dir, picks = { get: () => [], set: () => {} } }) {
 
   return {
     dir,
-    catalog: () => catalog(dir),
+    // Os seus que rodam, os que vêm com o app, e os seus que não rodam.
+    catalog: () => {
+      const own = catalog(dir);
+      return [...own.filter((w) => w.supported), ...builtinCatalog(builtinDir), ...own.filter((w) => !w.supported)];
+    },
     protocol,
     addPick,
     allowed,
@@ -212,4 +235,4 @@ function createWallpapers({ dir, picks = { get: () => [], set: () => {} } }) {
   };
 }
 
-module.exports = { createWallpapers, catalog, parseRange, PREFIX };
+module.exports = { createWallpapers, catalog, parseRange, PREFIX, BUILTIN };

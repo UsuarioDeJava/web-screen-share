@@ -66,6 +66,7 @@
       "picker-preload.js",
       "overlay-preload.js",
       "pages/**",
+      "wallpapers-builtin/**",
       "gamepad.js",
       "gamepad-setup.js",
       "obs-local.js",
