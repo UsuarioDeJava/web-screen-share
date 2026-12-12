@@ -52,7 +52,7 @@ Lyric.i18n.add('es', {
   'n.idle': 'Arte original al estilo de los fondos de pantalla de Windows. Para usar el auténtico, elige «Mi imagen» y selecciona C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'Cuando suena la música',
   'g.lyrics': 'Letras',
-  'n.lyrics': 'Las letras se buscan en internet (lrclib.net) a partir del título y el artista de la canción que indica Wallpaper Engine. Activa «Integración multimedia» en la configuración de Wallpaper Engine.',
+  'n.lyrics': 'Las letras vienen de lrclib.net, por el título y el artista de la canción que suena.',
   'g.audio': 'Audio',
   'g.screens': 'Monitores',
   'g.advanced': 'Avanzado',

@@ -52,7 +52,7 @@ Lyric.i18n.add('sl', {
   'n.idle': 'Izvirna grafika v slogu ozadij sistema Windows. Za pravo izberite »Moja slika« in nato C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'Ko igra glasba',
   'g.lyrics': 'Besedila',
-  'n.lyrics': 'Besedila se iščejo na spletu (lrclib.net) po naslovu skladbe in izvajalcu, ki ju sporoči Wallpaper Engine. V nastavitvah Wallpaper Engine vklopite »Integracija medijev«.',
+  'n.lyrics': 'Besedila prihajajo z lrclib.net glede na naslov in izvajalca pesmi, ki se predvaja.',
   'g.audio': 'Zvok',
   'g.screens': 'Zasloni',
   'g.advanced': 'Napredno',

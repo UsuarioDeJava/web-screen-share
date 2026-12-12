@@ -52,7 +52,7 @@ Lyric.i18n.add('hu', {
   'n.idle': 'Saját grafika a Windows-háttérképek stílusában. A valódihoz válaszd a „Saját kép” lehetőséget, majd ezt a fájlt: C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'Amikor szól a zene',
   'g.lyrics': 'Dalszöveg',
-  'n.lyrics': 'A dalszöveget online keressük meg (lrclib.net) a Wallpaper Engine által jelzett dalcím és előadó alapján. Kapcsold be a „Médiaintegráció” lehetőséget a Wallpaper Engine beállításaiban.',
+  'n.lyrics': 'A dalszövegek a lrclib.net oldalról jönnek, a szóló dal címe és előadója alapján.',
   'g.audio': 'Hang',
   'g.screens': 'Monitorok',
   'g.advanced': 'Speciális',

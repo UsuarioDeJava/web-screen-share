@@ -52,7 +52,7 @@ Lyric.i18n.add('ar', {
   'n.idle': 'عمل فني أصلي بأسلوب خلفيات Windows. لاستخدام الخلفية الحقيقية، اختر «صورتي» ثم حدّد C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'عند تشغيل الموسيقى',
   'g.lyrics': 'كلمات الأغاني',
-  'n.lyrics': 'يتم البحث عن الكلمات عبر الإنترنت (lrclib.net) حسب عنوان الأغنية والفنان كما يُبلغ عنهما Wallpaper Engine. فعّل «تكامل الوسائط» في إعدادات Wallpaper Engine.',
+  'n.lyrics': 'تأتي كلمات الأغاني من lrclib.net، حسب عنوان الأغنية التي تُعزف واسم الفنان.',
   'g.audio': 'الصوت',
   'g.screens': 'الشاشات',
   'g.advanced': 'متقدم',

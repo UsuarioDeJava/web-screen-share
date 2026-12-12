@@ -52,7 +52,7 @@ Lyric.i18n.add('ja', {
   'n.idle': 'Windows の壁紙風のオリジナルアートワークです。本物の壁紙を使うには「自分の画像」を選び、C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg を指定してください。',
   'g.show': '音楽の再生中',
   'g.lyrics': '歌詞',
-  'n.lyrics': '歌詞は Wallpaper Engine が通知する曲名とアーティスト名をもとにオンライン（lrclib.net）で検索します。Wallpaper Engine の設定で「メディア統合」をオンにしてください。',
+  'n.lyrics': '歌詞は再生中の曲のタイトルとアーティストをもとに lrclib.net から取得します。',
   'g.audio': 'オーディオ',
   'g.screens': 'モニター',
   'g.advanced': '詳細',

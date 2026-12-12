@@ -111,6 +111,7 @@ async function waitFrame(page) {
 async function check(page, frame, outside) {
   const layout = await page.evaluate(() => window.lastLayout);
   return frame.evaluate(({ layout, outside }) => {
+    window.__dbg = true;
     const out = { units: 0, bad: [] };
     const op = (e) => {
       let o = 1;
@@ -129,6 +130,9 @@ async function check(page, frame, outside) {
     const fit = document.querySelector('.ls-kin.ls-kin-fit');
     for (const u of document.querySelectorAll('.ls-kin .u')) {
       if (op(u) < 0.08) continue;
+      // a line gliding out of the way (the room changed during it) is checked once it lands
+      const g = u.closest('.grp');
+      if (g && g.lsGlide && g.lsGlide.playState === 'running') { out.gliding = (out.gliding || 0) + 1; continue; }
       // the words themselves (spans), or the unit for a decoration
       const parts = u.querySelectorAll('.ws').length ? [...u.querySelectorAll('.ws')].filter((w) => op(w) >= 0.08) : [u];
       for (const p of parts) {
@@ -137,7 +141,9 @@ async function check(page, frame, outside) {
         const box = fit && u.closest('.box');
         if (box) r = cut(r, box.getBoundingClientRect());
         if (!r) continue;
-        rects.push({ what: 'word "' + (p.textContent || '').trim().slice(0, 24) + '"', r });
+        const path = [];
+        for (let n = p; n && n.classList && !n.classList.contains('ls-kin'); n = n.parentElement) path.push(n.className.split(' ')[0]);
+        rects.push({ what: 'word "' + (p.textContent || '').trim().slice(0, 24) + '"' + (window.__dbg ? ' ' + path.join('<') + ' ' + JSON.stringify([r.left, r.top, r.right, r.bottom].map(Math.round)) + (box ? ' box ' + JSON.stringify(box.getBoundingClientRect()) : ' nobox') : ''), r });
         out.units++;
       }
     }

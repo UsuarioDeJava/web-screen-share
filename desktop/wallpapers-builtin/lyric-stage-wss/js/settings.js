@@ -73,7 +73,7 @@
       note: 'Original artwork in the style of the Windows wallpapers. For the real one, pick "My image" and choose C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.' },
     { id: 'show', label: 'When music plays' },
     { id: 'lyrics', label: 'Lyrics',
-      note: 'Lyrics are looked up online (lrclib.net) from the song title and artist that Wallpaper Engine reports. Turn on "Media integration" in the Wallpaper Engine settings.' },
+      note: 'The lyrics come from lrclib.net, found by the title and artist of the song playing.' },
     { id: 'audio', label: 'Audio' },
     { id: 'screens', label: 'Monitors' },
     { id: 'advanced', label: 'Advanced' }

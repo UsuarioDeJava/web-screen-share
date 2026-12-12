@@ -52,7 +52,7 @@ Lyric.i18n.add('ro', {
   'n.idle': 'Grafică proprie în stilul imaginilor de fundal Windows. Pentru cea reală, alegeți „Imaginea mea” și selectați C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'Când cântă muzica',
   'g.lyrics': 'Versuri',
-  'n.lyrics': 'Versurile sunt căutate online (lrclib.net) după titlul melodiei și artistul raportate de Wallpaper Engine. Activați „Integrare media” în setările Wallpaper Engine.',
+  'n.lyrics': 'Versurile vin de pe lrclib.net, după titlul și artistul melodiei care rulează.',
   'g.audio': 'Audio',
   'g.screens': 'Monitoare',
   'g.advanced': 'Avansat',

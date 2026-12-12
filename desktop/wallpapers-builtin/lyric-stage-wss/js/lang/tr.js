@@ -52,7 +52,7 @@ Lyric.i18n.add('tr', {
   'n.idle': 'Windows duvar kâğıtları tarzında özgün çizim. Gerçeği için "Kendi resmim" seçeneğini seçip C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg dosyasını seçin.',
   'g.show': 'Müzik çalarken',
   'g.lyrics': 'Şarkı sözleri',
-  'n.lyrics': 'Şarkı sözleri, Wallpaper Engine’in bildirdiği şarkı adı ve sanatçıya göre çevrimiçi (lrclib.net) aranır. Wallpaper Engine ayarlarında "Medya entegrasyonu"nu açın.',
+  'n.lyrics': 'Şarkı sözleri, çalan şarkının adı ve sanatçısına göre lrclib.net üzerinden gelir.',
   'g.audio': 'Ses',
   'g.screens': 'Monitörler',
   'g.advanced': 'Gelişmiş',

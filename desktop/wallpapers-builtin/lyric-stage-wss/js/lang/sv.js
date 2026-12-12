@@ -52,7 +52,7 @@ Lyric.i18n.add('sv', {
   'n.idle': 'Egen grafik i stil med Windows bakgrundsbilder. För den riktiga väljer du ”Min bild” och sedan C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'När musik spelas',
   'g.lyrics': 'Låttexter',
-  'n.lyrics': 'Låttexterna hämtas online (lrclib.net) utifrån låttiteln och artisten som Wallpaper Engine anger. Aktivera ”Mediaintegration” i inställningarna för Wallpaper Engine.',
+  'n.lyrics': 'Låttexterna hämtas från lrclib.net efter titel och artist på låten som spelas.',
   'g.audio': 'Ljud',
   'g.screens': 'Skärmar',
   'g.advanced': 'Avancerat',

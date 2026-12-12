@@ -52,7 +52,7 @@ Lyric.i18n.add('fr', {
   'n.idle': 'Illustration originale dans le style des fonds d’écran de Windows. Pour le vrai, choisissez « Mon image » puis sélectionnez C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'Quand la musique joue',
   'g.lyrics': 'Paroles',
-  'n.lyrics': 'Les paroles sont recherchées en ligne (lrclib.net) à partir du titre et de l’artiste du morceau signalés par Wallpaper Engine. Activez « Intégration multimédia » dans les paramètres de Wallpaper Engine.',
+  'n.lyrics': 'Les paroles viennent de lrclib.net, d’après le titre et l’artiste de la chanson en cours.',
   'g.audio': 'Audio',
   'g.screens': 'Écrans',
   'g.advanced': 'Avancé',

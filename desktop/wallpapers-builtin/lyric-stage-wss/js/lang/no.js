@@ -52,7 +52,7 @@ Lyric.i18n.add('no', {
   'n.idle': 'Egen grafikk i stil med Windows-bakgrunnsbildene. For det ekte velger du «Mitt bilde» og deretter C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'Når musikken spiller',
   'g.lyrics': 'Sangtekster',
-  'n.lyrics': 'Sangtekstene hentes på nettet (lrclib.net) ut fra sangtittelen og artisten som Wallpaper Engine oppgir. Slå på «Medieintegrasjon» i innstillingene for Wallpaper Engine.',
+  'n.lyrics': 'Sangtekstene hentes fra lrclib.net etter tittel og artist på sangen som spilles.',
   'g.audio': 'Lyd',
   'g.screens': 'Skjermer',
   'g.advanced': 'Avansert',

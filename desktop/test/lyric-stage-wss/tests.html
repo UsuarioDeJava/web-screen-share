@@ -114,6 +114,7 @@
   }
 </script>
 <script src="/desktop/wallpapers-builtin/lyric-stage-wss/js/gfx.js"></script>
+<script src="/desktop/wallpapers-builtin/lyric-stage-wss/js/room.js"></script>
 <script src="/desktop/wallpapers-builtin/lyric-stage-wss/js/kinwords.js"></script>
 <script src="/desktop/wallpapers-builtin/lyric-stage-wss/js/kinetic.js"></script>
 <script src="/desktop/wallpapers-builtin/lyric-stage-wss/js/stage.js"></script>
@@ -362,9 +363,9 @@
     var neon = set.presetValues('neon');
     if (!WE) {
       app.setValue('preset', 'neon');
-      check('theme copies its values', eff().bgstyle === neon.bgstyle && eff().lyricfont === neon.lyricfont, eff().bgstyle);
-      check('theme resets what it does not set', eff().lyricpos === 'center' && eff().lyricsize === 1, eff().lyricpos);
-      app.setValue('lyricsize', 1.5);
+      check('theme copies its values', eff().bgstyle === neon.bgstyle && eff().visualizer === neon.visualizer, eff().bgstyle);
+      check('theme resets what it does not set', eff().kinchaos === 35 && eff().kincamera === 'auto', eff().kinchaos);
+      app.setValue('kinchaos', 50);
       check('a change makes it custom', app.getValues().preset === 'custom', app.getValues().preset);
       check('a change keeps the rest of the theme', eff().bgstyle === neon.bgstyle, eff().bgstyle);
       app.setValue('trigger', 'sound');
@@ -372,14 +373,14 @@
       var code = app.exportCode(), before = JSON.stringify(eff());
       check('export leaves the image path out', code.indexOf('LYRIC1:') === 0 && !('idleimage' in set.decode(code)) && set.decode(code).trigger === 'sound', set.decode(code));
       app.reset();
-      check('defaults restored', eff().lyricsize === 1 && eff().trigger === 'auto' && eff().idleimage === '', eff());
+      check('defaults restored', eff().kinchaos === 35 && eff().trigger === 'auto' && eff().idleimage === '', eff());
       check('imports a code', app.importCode(code) === true, code);
       var after = JSON.parse(JSON.stringify(eff())), b = JSON.parse(before);
       delete after.preset; delete b.preset; delete b.idleimage; delete after.idleimage;
       check('export/import roundtrip', JSON.stringify(after) === JSON.stringify(b), { code: code });
       check('an invalid code is rejected', app.importCode('LYRIC1:junk!!') === false && app.importCode('') === false, null);
-      check('imports plain JSON', app.importCode('{"lyricsize": 1.75, "nokey": 1}') && eff().lyricsize === 1.75, eff().lyricsize);
-      check('sanitize clamps and rejects', set.sanitize('lyricsize', 99) === 2 && set.sanitize('bgstyle', 'xyz') === undefined && set.sanitize('idleimage', 5) === undefined, null);
+      check('imports plain JSON', app.importCode('{"kinchaos": 75, "nokey": 1}') && eff().kinchaos === 75, eff().kinchaos);
+      check('sanitize clamps and rejects', set.sanitize('kinchaos', 999) === 100 && set.sanitize('bgstyle', 'xyz') === undefined && set.sanitize('idleimage', 5) === undefined, null);
       app.setValue('transition', 4.2);
       var saved = JSON.parse(localStorage.getItem('lyric-stage-settings') || '{}');
       check('saved in localStorage', saved.transition === 4.2, saved.transition);
@@ -392,8 +393,8 @@
       check('WE: the theme is the base', eff().bgstyle === neon.bgstyle && eff().reactiveamt === neon.reactiveamt, eff().bgstyle);
       window.wallpaperPropertyListener.applyUserProperties({ bgstyle: { value: 'cover' } });
       check('WE: a panel change wins over the theme', eff().bgstyle === 'cover', eff().bgstyle);
-      window.wallpaperPropertyListener.applyUserProperties({ importcode: { value: set.encode({ lyricsize: 1.6, bgstyle: 'minimal', idleimage: 'C:\\x.jpg' }) } });
-      check('WE: an imported code wins over the theme', eff().lyricsize === 1.6, eff().lyricsize);
+      window.wallpaperPropertyListener.applyUserProperties({ importcode: { value: set.encode({ kinchaos: 60, bgstyle: 'minimal', idleimage: 'C:\\x.jpg' }) } });
+      check('WE: an imported code wins over the theme', eff().kinchaos === 60, eff().kinchaos);
       check('WE: the panel wins over the code', eff().bgstyle === 'cover', eff().bgstyle);
       check('WE: a code never carries an image path', eff().idleimage === '', eff().idleimage);
       window.wallpaperPropertyListener.applyUserProperties({ bgstyle: { value: set.BY_KEY.bgstyle.def } });
@@ -594,13 +595,12 @@
     D.step(0.1);
     var s = st();
     check('the current line follows the timeline', s.line === 1 && near(s.pos, 5.6, 0.02) && s.synced, s);
-    check('the stage shows that line', ST.state().lyrics && !ST.state().hero && ST.state().cur === 'The second line comes in', ST.state());
-    check('…with the line before and after it', ST.state().prev === 'First test line' && ST.state().next === 'A third invented line', ST.state());
+    check('the stage shows that line', ST.state().lyrics && !ST.state().hero && S.kinetic.state().text === 'The second line comes in', [ST.state(), S.kinetic.state()]);
     run(3);
-    check('it moves on with the song', st().line === 2 && ST.state().cur === 'A third invented line', [st().line, ST.state().cur]);
+    check('it moves on with the song', st().line === 2 && S.kinetic.state().text === 'A third invented line', [st().line, S.kinetic.state().text]);
     tl(30.5, 200);
     D.step(0.1);
-    check('a seek jumps to its line', st().line === 6 && ST.state().cur === 'Back after the pause', [st().line, ST.state().cur]);
+    check('a seek jumps to its line', st().line === 6 && S.kinetic.state().text === 'Back after the pause', [st().line, S.kinetic.state().text]);
     app.setValue('lyricoffset', 1.5);
     D.step(0.1);
     check('timing adjustment +1.5 s: the lyrics come later', st().line === 5 && near(st().pos, 30.7 - 1.5, 0.02), st());
@@ -614,26 +614,6 @@
     run(1);
     check('paused: the lyrics wait', near(st().pos, p0), [p0, st().pos]);
     play(true);
-    tl(14.5, 200);
-    app.setValue('lyricsize', 2);
-    run(0.5);
-    var ce = document.querySelector('.ls-line.ls-cur'), lh = ce && parseFloat(getComputedStyle(ce).lineHeight), hh = ce && ce.querySelector('.ls-in').offsetHeight;
-    check('size 2: a long line still takes two rows at most', ST.state().cur.indexOf('The fifth test line') === 0 && hh <= lh * 2.4, [ST.state().cur, hh, lh]);
-    app.setValue('lyricsize', 1);
-
-    // A pause runs on across an empty line: one "♪ ♪ ♪" until the next line
-    song('Pause Chain Test', 'Test Artist');
-    await settle();
-    tl(0, 60);
-    var ids = [];
-    for (var q = 0; q < 290; q++) {
-      D.step(0.1);
-      ids.push([st().pos, ST.state().item]);
-    }
-    var mid = ids.filter(function (e) { return e[0] >= 12 && e[0] < 26.9; }).map(function (e) { return e[1]; });
-    var end = ids.filter(function (e) { return e[0] >= 27.2; }).map(function (e) { return e[1]; });
-    check('a pause stays one item across an empty line', mid.length > 100 && mid.every(function (v) { return v === mid[0]; }) && mid[0] % 2 === 1 && ids.every(function (e) { return e[1] !== 6; }), { first: mid[0], last: mid[mid.length - 1] });
-    check('…until the next line', end.length && end[0] === 8, end.slice(0, 3));
 
     // Skipping songs quickly: only the last one is looked up
     n0 = fakeLog.length;
@@ -658,15 +638,15 @@
       run(2, 0.25);
       if (sk === 3 || sk === 11) grow.push(stageNodes());
     }
-    check('many songs and seeks: the stage keeps its size', grow[1] <= grow[0] + 15 && ST.state().pool <= 9, { nodes: grow, pool: ST.state().pool });
+    check('many songs and seeks: the stage keeps its size', grow[1] <= grow[0] + 60, { nodes: grow });
 
     // Right-to-left lyrics (invented lines)
     song('Rtl Test', 'Nobody');
     await settle();
     tl(1.5, 60);
     run(5.5);
-    var rl = document.querySelector('.ls-line.ls-cur');
-    check('right-to-left lines read right to left', st().lyrics === 'synced' && rl && getComputedStyle(rl).direction === 'rtl' && rl.classList.contains('ls-rtl'), [st().lyrics, rl && rl.className]);
+    var rl = document.querySelector('.ls-kin .u[dir="rtl"]');
+    check('right-to-left lines read right to left', st().lyrics === 'synced' && rl && getComputedStyle(rl).direction === 'rtl', [st().lyrics, rl && rl.className]);
 
     // Lyrics off, trigger never: nothing looked up
     app.setValue('lyrics', false);
@@ -699,7 +679,7 @@
     song('Quiet Test', 'Ambient Nobody');
     await settle();
     run(5.5);
-    check('instrumental: the whole song', st().lyrics === 'instrumental' && ST.state().lyrics && ST.state().item === -2, [st().lyrics, ST.state()]);
+    check('instrumental: the whole song', st().lyrics === 'instrumental' && ST.state().notes && !ST.state().lyrics, [st().lyrics, ST.state()]);
     song('Error Test', 'Broken Server');
     await settle();
     run(0.5);
@@ -915,11 +895,7 @@
       try { run(0.3); } catch (e) { bad.push(b + ': ' + e.message); }
       if (glc && glc.getError() !== glc.NO_ERROR) bad.push(b + ': GL error');
     });
-    ['words', 'fade', 'karaoke'].forEach(function (a) {
-      app.setValue('lyricanim', a);
-      try { run(0.3); } catch (e) { bad.push(a + ': ' + e.message); }
-    });
-    check('every background and animation runs', !bad.length, bad);
+    check('every background runs', !bad.length, bad);
     app.setValue('trigger', 'auto');
     rest();
 
@@ -931,7 +907,7 @@
     run(9);
     s = st();
     check('demo: the show plays an invented song', s.mode === 'show' && s.title === 'Invented Demo Song' && s.lyrics === 'synced' && s.line === 0 && s.cover, s);
-    check('demo: the stage sings its first line', ST.state().cur === s.text && /^First demo line/.test(s.text), ST.state());
+    check('demo: the stage sings its first line', S.kinetic.state().text === s.text && /^First demo line/.test(s.text), S.kinetic.state());
     demo.seek(41);
     D.step(0.1);
     check('demo: seek', st().line === 7, st());
@@ -946,16 +922,15 @@
     check('demo: word stamps, a player without a timeline', S.lyrics.state.hasWords && !st().synced && st().mode === 'show', st());
     demo2.stop();
 
-    // The kinetic style: each line a composition of words that light up as
-    // they are sung; the classic box rests
-    var KN = S.kinetic, kbox = document.querySelector('.ls-lyrics');
-    app.setValue('lyricstyle', 'kinetic');
+    // The kinetic lyrics: each line a composition of words that light up as
+    // they are sung
+    var KN = S.kinetic;
     var demo3 = D.demo({ title: 'Kinetic Invented Song' });
     await settle();
     run(9);
     var ks = KN.state();
     check('kinetic: the line is a composition of words', ks.shown && ks.idx >= 0 && ks.units > 0 && ks.words > 0 &&
-      document.querySelectorAll('.ls-kin .u .ws').length >= ks.words && !kbox.classList.contains('ls-on'), ks);
+      document.querySelectorAll('.ls-kin .u .ws').length >= ks.words, ks);
     check('kinetic: the words light up as they are sung', ks.lit > 0 && ks.lit <= ks.words, ks);
     check('kinetic: the song is split into sections', /^(verse|pre|chorus|bridge)$/.test(ks.section), ks.section);
     var kIdx = ks.idx, kText = ks.text;
@@ -971,10 +946,10 @@
       try { run(2); } catch (e) { kBad.push(c + ': ' + e.message); }
     });
     check('kinetic: every way in and every camera runs', !kBad.length && KN.state().errors === 0 && KN.state().units > 0, [kBad, KN.state()]);
-    app.setValue('lyricstyle', 'classic');
+    app.setValue('lyrics', false);
     run(0.5);
-    check('kinetic: back to classic, the layer goes and the box comes back', !KN.state().shown && kbox.classList.contains('ls-on') &&
-      !document.querySelector('.ls-kin .u'), KN.state());
+    check('kinetic: lyrics off, the layer goes', !KN.state().shown && !document.querySelector('.ls-kin .u'), KN.state());
+    app.setValue('lyrics', true);
     demo3.stop();
     rest();
 

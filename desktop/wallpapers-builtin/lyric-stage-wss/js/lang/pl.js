@@ -52,7 +52,7 @@ Lyric.i18n.add('pl', {
   'n.idle': 'Oryginalna grafika w stylu tapet Windows. Aby użyć prawdziwej, wybierz „Mój obraz” i wskaż C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'Gdy gra muzyka',
   'g.lyrics': 'Tekst piosenki',
-  'n.lyrics': 'Tekst jest wyszukiwany online (lrclib.net) na podstawie tytułu utworu i wykonawcy podawanych przez Wallpaper Engine. Włącz „Integracja multimediów” w ustawieniach Wallpaper Engine.',
+  'n.lyrics': 'Teksty pochodzą z lrclib.net, według tytułu i wykonawcy odtwarzanego utworu.',
   'g.audio': 'Dźwięk',
   'g.screens': 'Monitory',
   'g.advanced': 'Zaawansowane',

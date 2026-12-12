@@ -52,7 +52,7 @@ Lyric.i18n.add('sk', {
   'n.idle': 'Pôvodná grafika v štýle tapiet Windows. Pre tú skutočnú vyberte „Môj obrázok“ a zvoľte C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'Keď hrá hudba',
   'g.lyrics': 'Text piesne',
-  'n.lyrics': 'Texty sa vyhľadávajú online (lrclib.net) podľa názvu skladby a interpreta, ktoré hlási Wallpaper Engine. Zapnite „Integrácia médií“ v nastaveniach Wallpaper Engine.',
+  'n.lyrics': 'Texty pochádzajú z lrclib.net podľa názvu a interpreta hrajúcej skladby.',
   'g.audio': 'Zvuk',
   'g.screens': 'Monitory',
   'g.advanced': 'Pokročilé',

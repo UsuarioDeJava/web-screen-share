@@ -52,7 +52,7 @@ Lyric.i18n.add('hr', {
   'n.idle': 'Originalna grafika u stilu Windows pozadina. Za pravu odaberite „Moja slika” i zatim C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'Kad svira glazba',
   'g.lyrics': 'Stihovi',
-  'n.lyrics': 'Stihovi se traže na internetu (lrclib.net) prema naslovu pjesme i izvođaču koje javlja Wallpaper Engine. Uključite „Integracija medija” u postavkama Wallpaper Enginea.',
+  'n.lyrics': 'Tekstovi dolaze s lrclib.net prema naslovu i izvođaču pjesme koja svira.',
   'g.audio': 'Zvuk',
   'g.screens': 'Monitori',
   'g.advanced': 'Napredno',

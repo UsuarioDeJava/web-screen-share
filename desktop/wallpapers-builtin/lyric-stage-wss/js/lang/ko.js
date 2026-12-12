@@ -52,7 +52,7 @@ Lyric.i18n.add('ko', {
   'n.idle': 'Windows 배경 화면 스타일의 오리지널 아트워크입니다. 실제 배경 화면을 쓰려면 "내 이미지"를 고르고 C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg 파일을 선택하세요.',
   'g.show': '음악이 재생될 때',
   'g.lyrics': '가사',
-  'n.lyrics': '가사는 Wallpaper Engine이 알려 주는 노래 제목과 아티스트로 온라인(lrclib.net)에서 찾습니다. Wallpaper Engine 설정에서 "미디어 통합"을 켜세요.',
+  'n.lyrics': '가사는 재생 중인 곡의 제목과 아티스트로 lrclib.net에서 가져옵니다.',
   'g.audio': '오디오',
   'g.screens': '모니터',
   'g.advanced': '고급',

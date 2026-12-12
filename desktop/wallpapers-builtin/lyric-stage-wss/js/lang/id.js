@@ -52,7 +52,7 @@ Lyric.i18n.add('id', {
   'n.idle': 'Karya orisinal bergaya wallpaper Windows. Untuk yang asli, pilih "Gambar saya" lalu pilih C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'Saat musik diputar',
   'g.lyrics': 'Lirik',
-  'n.lyrics': 'Lirik dicari secara online (lrclib.net) berdasarkan judul lagu dan artis yang dilaporkan Wallpaper Engine. Aktifkan "Integrasi media" di pengaturan Wallpaper Engine.',
+  'n.lyrics': 'Lirik diambil dari lrclib.net berdasarkan judul dan artis lagu yang diputar.',
   'g.audio': 'Audio',
   'g.screens': 'Monitor',
   'g.advanced': 'Lanjutan',

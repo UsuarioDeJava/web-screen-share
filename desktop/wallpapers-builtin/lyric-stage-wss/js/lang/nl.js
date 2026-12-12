@@ -52,7 +52,7 @@ Lyric.i18n.add('nl', {
   'n.idle': 'Eigen afbeeldingen in de stijl van de Windows-achtergronden. Voor de echte kies je „Mijn afbeelding” en selecteer je C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'Als er muziek speelt',
   'g.lyrics': 'Songteksten',
-  'n.lyrics': 'Songteksten worden online opgezocht (lrclib.net) aan de hand van de titel en artiest die Wallpaper Engine doorgeeft. Zet „Media-integratie” aan in de instellingen van Wallpaper Engine.',
+  'n.lyrics': 'De songteksten komen van lrclib.net, gezocht op titel en artiest van het nummer dat speelt.',
   'g.audio': 'Audio',
   'g.screens': 'Monitoren',
   'g.advanced': 'Geavanceerd',

@@ -52,7 +52,7 @@ Lyric.i18n.add('vi', {
   'n.idle': 'Tác phẩm gốc theo phong cách hình nền Windows. Để dùng hình nền thật, hãy chọn "Ảnh của tôi" rồi chọn C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'Khi nhạc phát',
   'g.lyrics': 'Lời bài hát',
-  'n.lyrics': 'Lời bài hát được tìm trực tuyến (lrclib.net) theo tên bài hát và nghệ sĩ mà Wallpaper Engine cung cấp. Hãy bật "Tích hợp đa phương tiện" trong cài đặt Wallpaper Engine.',
+  'n.lyrics': 'Lời bài hát lấy từ lrclib.net theo tên và nghệ sĩ của bài đang phát.',
   'g.audio': 'Âm thanh',
   'g.screens': 'Màn hình',
   'g.advanced': 'Nâng cao',

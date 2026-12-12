@@ -52,7 +52,7 @@ Lyric.i18n.add('it', {
   'n.idle': 'Grafica originale nello stile degli sfondi di Windows. Per quello vero, scegli «La mia immagine» e seleziona C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'Quando suona la musica',
   'g.lyrics': 'Testi',
-  'n.lyrics': 'I testi vengono cercati online (lrclib.net) in base al titolo del brano e all’artista comunicati da Wallpaper Engine. Attiva «Integrazione multimediale» nelle impostazioni di Wallpaper Engine.',
+  'n.lyrics': 'I testi arrivano da lrclib.net, in base al titolo e all’artista del brano in riproduzione.',
   'g.audio': 'Audio',
   'g.screens': 'Monitor',
   'g.advanced': 'Avanzate',

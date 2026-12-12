@@ -1,14 +1,27 @@
-# Lyric Stage — development
+# Lyric Stage WSS — development
 
-What is not part of the wallpaper itself (`../../lyric-wallpaper/`): the generator of its `project.json` and the tests. Run everything from the repository root.
+What is not part of the wallpaper itself (`desktop/wallpapers-builtin/lyric-stage-wss/`, packed with the app): the generator of its `project.json` and the tests. Nothing here is packed. Run everything from the repository root.
 
 | File | Purpose |
 |---|---|
-| `build-project.js` | Generates `lyric-wallpaper/project.json` from `js/settings.js` (including the "My image" file picker) |
+| `build-project.js` | Generates the wallpaper's `project.json` from `js/settings.js` (including the "My image" file picker) |
 | `i18n-check.js` | Language check (quick, no browser) |
 | `run.mjs`, `tests.html` | Browser test suite |
+| `room.html`, `room-check.mjs` | The wallpaper in a fake room of Web Screen Share: a page to try it, and the check with screenshots |
 
 **No real lyrics, anywhere:** not in the tests, fake responses, demos, comments or screenshots. Tests use invented lines only ("First test line", "The second line comes in"…). Real lyrics only ever reach the wallpaper at runtime, from lrclib.net.
+
+## The room of Web Screen Share
+
+`room.html` loads the wallpaper as the app does (its `index.html` in a sandboxed frame, with `window.wssHost` and `window.wssRegisterLayoutListener` given before it runs) and draws a fake room over it: the top of the room, the pinned bars, the streams, the "nobody is streaming" text, the "now playing" band. It plays an invented song (the console demo, `Lyric.debug.demo()`), so it works offline. A button for each situation: nothing, chat pinned, people bar pinned, 1 stream in the middle, 2 or 4 streams, 4 streams with the chat, a narrow strip left beside a stream, the "now playing" band, and the chat opening in the middle of a line (two notices 0.25 s apart, as the app sends them). `?scene=<name>` opens one, `?outside=1` loads it as outside the app, `?clean=1` hides the buttons.
+
+```bash
+node desktop/test/lyric-stage-wss/room-check.mjs --serve   # then open the address it prints
+node desktop/test/lyric-stage-wss/room-check.mjs           # every situation, with screenshots
+node desktop/test/lyric-stage-wss/room-check.mjs uma faixa # some of them
+```
+
+`room-check.mjs` uses Playwright's Chromium (in the cloud it is already installed). For each situation it plays four lines, samples what shows six times while each comes in, and fails when a word, a card or a message shows over what covers the wallpaper or out of the free area (or when nothing shows although there is room). `troca` opens the chat in the middle of a line, `fora` checks the wallpaper outside the app. The screenshots go to `shots/` (not committed).
 
 ## Tests
 
@@ -19,7 +32,7 @@ Run them after changing the wallpaper. The browser suite is heavier (software re
 ### Languages (quick, no browser)
 
 ```bash
-node dev/lyric-wallpaper/i18n-check.js
+node desktop/test/lyric-stage-wss/i18n-check.js
 ```
 
 Every `js/lang/<code>.js` must have every English text, only known keys, and keep the parts that are not translated (`LYRIC1:`, the M and Esc keys, Wallpaper Engine, lrclib.net, the `C:\Windows\Web\Wallpaper\Windows\img0.jpg` path), and the "Before the music" note must name **My image** exactly as that language's choice reads. It also checks language detection (Wallpaper Engine `zh-chs`/`nb-no`, browser `zh-Hant-HK`, underscore spellings like `pt_br`…), the pt-pt → pt fallback, right-to-left Arabic, and regenerates `project.json` to check the Wallpaper Engine panel gets every locale and the "My image" file picker.
@@ -27,10 +40,10 @@ Every `js/lang/<code>.js` must have every English text, only known keys, and kee
 ### Browser suite
 
 ```bash
-node dev/lyric-wallpaper/run.mjs
+node desktop/test/lyric-stage-wss/run.mjs
 ```
 
-It runs the Windows Chrome at its default path; elsewhere, point `CHROME` at a Chrome or Chromium binary (e.g. `CHROME=/usr/bin/chromium node dev/lyric-wallpaper/run.mjs`).
+It runs the Windows Chrome at its default path; elsewhere, point `CHROME` at a Chrome or Chromium binary (e.g. `CHROME=/usr/bin/chromium node desktop/test/lyric-stage-wss/run.mjs`).
 
 Serves the repository on port 8765 and loads `tests.html` in browser mode and in Wallpaper Engine mode (`?we=1`, with fake Wallpaper Engine audio, media and property listeners registered before the scripts load). Chrome runs offline: the page answers the lyrics requests with a fake `Lyric.lyrics.fetch` (a small fake lrclib.net with invented songs and invented lines), so nothing reaches lrclib.net. It uses Chrome's virtual time and the wallpaper's deterministic `Lyric.debug.manual(true)` + `Lyric.debug.step()` (each step moves the song clock too). The page prints `PASS`/`FAIL` lines, `INFO` notes, an `ERRORS: …` line with uncaught errors and `DONE` at the end.
 

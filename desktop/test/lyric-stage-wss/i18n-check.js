@@ -43,7 +43,6 @@ const KEEP = [
   ['share.copied', /Wallpaper Engine/],
   ['show.noMedia', /Wallpaper Engine/],
   ['n.lyrics', /lrclib\.net/],
-  ['n.lyrics', /Wallpaper Engine/],
   ['n.idle', /C:\\Windows\\Web\\Wallpaper\\Windows\\img0\.jpg/]
 ];
 // A note that tells the user to pick a choice must name it as the panel does

@@ -52,7 +52,7 @@ Lyric.i18n.add('zh-cn', {
   'n.idle': '仿 Windows 壁纸风格的原创作品。如需使用真正的壁纸，请选择“我的图片”，然后选取 C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg。',
   'g.show': '播放音乐时',
   'g.lyrics': '歌词',
-  'n.lyrics': '歌词会根据 Wallpaper Engine 提供的歌名和歌手在线查找（lrclib.net）。请在 Wallpaper Engine 设置中开启“媒体集成”。',
+  'n.lyrics': '歌词来自 lrclib.net，按正在播放歌曲的标题和艺人查找。',
   'g.audio': '音频',
   'g.screens': '显示器',
   'g.advanced': '高级',

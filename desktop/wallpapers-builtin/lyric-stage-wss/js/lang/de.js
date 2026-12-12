@@ -52,7 +52,7 @@ Lyric.i18n.add('de', {
   'n.idle': 'Eigene Grafik im Stil der Windows-Hintergründe. Für das echte Bild wähle „Mein Bild“ und dann C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
   'g.show': 'Wenn Musik läuft',
   'g.lyrics': 'Songtexte',
-  'n.lyrics': 'Songtexte werden online (lrclib.net) anhand von Songtitel und Interpret gesucht, die Wallpaper Engine meldet. Aktiviere „Medienintegration“ in den Einstellungen von Wallpaper Engine.',
+  'n.lyrics': 'Die Songtexte kommen von lrclib.net, gefunden über Titel und Interpret des laufenden Songs.',
   'g.audio': 'Audio',
   'g.screens': 'Monitore',
   'g.advanced': 'Erweitert',

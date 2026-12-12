@@ -52,7 +52,7 @@ Lyric.i18n.add('zh-tw', {
   'n.idle': '仿 Windows 桌布風格的原創作品。若要使用真正的桌布，請選擇「我的圖片」，然後選取 C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg。',
   'g.show': '播放音樂時',
   'g.lyrics': '歌詞',
-  'n.lyrics': '歌詞會依 Wallpaper Engine 提供的歌名與歌手在線上搜尋（lrclib.net）。請在 Wallpaper Engine 設定中開啟「媒體整合」。',
+  'n.lyrics': '歌詞來自 lrclib.net，依正在播放歌曲的標題和藝人查找。',
   'g.audio': '音訊',
   'g.screens': '螢幕',
   'g.advanced': '進階',

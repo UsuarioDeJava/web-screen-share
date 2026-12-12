@@ -2069,7 +2069,83 @@
     return us;
   }
 
+  // Lyric Stage WSS: a tall, narrow space of the room (a strip beside a
+  // stream): the words in rows across its whole width, as big as they fit,
+  // with the stack's mix of type, outlines and accent
+  function compTall(words) {
+    const font = pick(['f-cond', 'f-impact', 'f-black']),
+      rows = chunk(
+        words.map((_, i) => i),
+        words,
+        W < 300 ? 7 : 10,
+      ),
+      bw = W * 0.86,
+      pad = H * 0.012;
+    const us = rows.map((r) => {
+      const m = measure(r.map((i) => words[i]).join(' '), font);
+      const fs = Math.min((100 * bw) / m.w, H * 0.2);
+      return { ids: r, font, fs, h: (m.h * fs) / 100 };
+    });
+    let tot = us.reduce((a, u) => a + u.h, 0) + pad * (us.length - 1);
+    const k = Math.min(1, (H * 0.84) / tot);
+    us.forEach((u) => {
+      u.fs *= k;
+      u.h *= k;
+    });
+    tot = us.reduce((a, u) => a + u.h, 0) + pad * (us.length - 1);
+    let y = (H - tot) / 2,
+      big = 0;
+    us.forEach((u, i) => {
+      if (u.fs > us[big].fs) big = i;
+    });
+    us.forEach((u, i) => {
+      u.x = W / 2;
+      u.y = y + u.h / 2;
+      y += u.h + pad;
+      u.r = 0;
+      u.mods = i === big ? 'acc' : i % 2 && RR() < 0.6 ? 'outline' : '';
+      u.from = { x: u.x + (i % 2 ? 1 : -1) * W * 0.7, y: u.y, r: 0, s: 1 };
+    });
+    return us;
+  }
+
+  // Lyric Stage WSS: a low, wide space of the room (a band above or below
+  // the streams): one row, or two for a long line, as big as the band allows;
+  // the second row in another type, the word sung longest in the accent
+  function compWide(words) {
+    const n = words.length,
+      f1 = pick(['f-black', 'f-impact', 'f-cond']),
+      f2 = pick(['f-serif', 'f-cond', 'f-black'].filter((f) => f !== f1)),
+      all = words.map((_, i) => i),
+      one = measure(words.join(' '), f1),
+      // two rows when one would end up much lower than the band
+      two = n >= 4 && (100 * W * 0.9) / one.w < H * 0.42,
+      rows = two ? [all.slice(0, Math.ceil(n / 2)), all.slice(Math.ceil(n / 2))] : [all],
+      gap = H * 0.04;
+    const us = rows.map((r, i) => {
+      const font = i ? f2 : f1,
+        m = measure(r.map((k) => words[k]).join(' '), font),
+        fs = Math.min((100 * W * 0.9) / m.w, (H * (two ? 0.4 : 0.7) * 100) / m.h, H * 0.75);
+      return { ids: r, font, fs, h: (m.h * fs) / 100 };
+    });
+    const tot = us.reduce((a, u) => a + u.h, 0) + gap * (us.length - 1);
+    let y = (H - tot) / 2;
+    us.forEach((u, i) => {
+      u.x = W / 2;
+      u.y = y + u.h / 2;
+      y += u.h + gap;
+      u.r = 0;
+      u.mods = i ? (RR() < 0.5 ? 'outline' : '') : '';
+      u.from = { x: u.x + (i % 2 ? 1 : -1) * W * 0.4, y: u.y, r: 0, s: 1 };
+    });
+    if (us.length > 1 && RR() < 0.5) us[1].mods = 'acc';
+    else us[0].mods = (us[0].mods + ' acc').trim();
+    return us;
+  }
+
   const COMPS = {
+    wide: compWide,
+    tall: compTall,
     zigzag: compZigzag,
     cross: compCross,
     frame: compFrame,
@@ -2259,6 +2335,19 @@
       return compDiag(words);
     }
     const n = words.length;
+    // a tall, narrow space of the room: rows across it (the other layouts
+    // would leave the words tiny there)
+    // and a low, wide one: one or two rows along it
+    const shape = !S.room || n < 2 || (S.lineCtx && S.lineCtx.adlibOnly) ? '' : W < H * 0.8 ? 'tall' : H < 230 && W > H * 3.2 ? 'wide' : '';
+    if (shape) {
+      S.lastComp = S.prevLay = shape;
+      RNG = seeded(hashStr(words.join(' ').toLowerCase() + '|' + shape + '|' + ((S.lineCtx && S.lineCtx.rep) || 0)));
+      try {
+        return COMPS[shape](words);
+      } finally {
+        RNG = null;
+      }
+    }
     if (S.layout === 'classic') {
       let opts =
         n <= 2
@@ -3032,7 +3121,7 @@
       }
     }
     const follow = camEff() === 'follow' && S.followZ > 0;
-    if (camOn() && !follow && (S.camMode === 'tiktok' || S.camMode === 'subtle')) camEnter(P, U, lineDur);
+    if (camOn() && !follow && punchy()) camEnter(P, U, lineDur);
     const C = {
       g,
       P,
@@ -3713,7 +3802,8 @@
     const c = S.cur;
     if (c && c.P)
       for (const q of c.P) {
-        const bx = q.exit.parentNode;
+        // in the room the box is the line's space (it clips): what is inside pulses
+        const bx = S.room ? q.exit : q.exit.parentNode;
         if (bx && bx.animate) bx.animate(kf, o);
       }
   }
@@ -3762,6 +3852,10 @@
   const camOn = () => S.camMode && S.camMode !== 'off' && !S.low && VIS.main;
   // auto: mostly the Follow canvas; an occasional verse flows as a Stream
   function camEff() {
+    // a small space of the room has no room for the camera's long moves
+    // (zooming along the words, the journey, the stream): it punches gently
+    if (S.room && S.scene && (S.scene.w < 900 || S.scene.h < 450) && S.camMode !== 'off' && S.camMode !== 'tiktok')
+      return 'subtle';
     if (S.camMode !== 'auto') return S.camMode;
     const L = S.lines && S.lines[S.idx];
     // Stream only now and then: some verses (not every one), never pre-choruses, choruses or bridges
@@ -3773,7 +3867,12 @@
     const h = hashStr((S.title || '') + '|' + (S.artist || '') + '|cam') % 100;
     return h < (S.fontBias === 'intense' ? 85 : 70) ? 'follow' : 'stream';
   }
-  const camK = () => (S.camMode === 'subtle' ? 0.45 : 1) * (0.55 + 0.75 * (S.react ?? 0.6));
+  const camK = () => (camEff() === 'subtle' ? 0.45 : 1) * (0.55 + 0.75 * (S.react ?? 0.6));
+  // the camera punches (on the beat, on the words): its own modes, and a small space of the room
+  const punchy = () => {
+    const e = camEff();
+    return e === 'tiktok' || e === 'subtle';
+  };
   function camCams() {
     const c = S.cur;
     return c && c.P ? c.P.map((q) => ({ cam: q.cam, scr: q.scr })) : [];
@@ -5002,7 +5101,7 @@
     const c = S.cur;
     if (!c) return;
     const kickNow = S.moodOn && now - AU.lastKick < 40;
-    if (camOn() && (S.camMode === 'tiktok' || S.camMode === 'subtle')) {
+    if (camOn() && punchy()) {
       if (CAM.dropPending) {
         CAM.dropPending = false;
         camShake();
@@ -5051,7 +5150,7 @@
         s.fired = true;
         if (c.follow) camFollowWord(c, s);
         else if (c.path) pathWord(c, s);
-        else if (S.camMode === 'tiktok' || S.camMode === 'subtle') camWord(s);
+        else if (punchy()) camWord(s);
       }
       s.el.classList.toggle('on', vis);
       if (on && (!hot || s.t >= hot.t)) hot = s;
@@ -5210,8 +5309,14 @@
       !R.avoid.some((a) => r.x < a.x + a.w - 1 && a.x < r.x + r.w - 1 && r.y < a.y + a.h - 1 && a.y < r.y + r.h - 1);
     for (const g of [...stage.children]) {
       if (!g.lsBox) continue;
-      const m = g.lsM || { x: 0, y: 0, k: 1 },
-        b = g.lsBox,
+      // where it is now: a glide still under way (two notices in a row) goes on from there
+      let m = g.lsM || { x: 0, y: 0, k: 1 };
+      if (g.lsGlide && g.lsGlide.playState === 'running') {
+        const t = new DOMMatrixReadOnly(getComputedStyle(g).transform);
+        m = { x: t.e, y: t.f, k: t.a || 1 };
+        g.lsGlide.cancel();
+      }
+      const b = g.lsBox,
         C = { x: m.x + b.x * m.k, y: m.y + b.y * m.k, w: b.w * m.k, h: b.h * m.k };
       if (clear(C)) continue;
       let D = R.spaces[0],
@@ -5232,7 +5337,7 @@
         tf = (q) => `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px) scale(${q.k.toFixed(4)})`;
       g.style.transformOrigin = '0 0';
       g.style.transform = tf(n);
-      g.animate([{ transform: tf(m) }, { transform: tf(n) }], { duration: 650, easing: 'cubic-bezier(.3,.8,.3,1)' });
+      g.lsGlide = g.animate([{ transform: tf(m) }, { transform: tf(n) }], { duration: 450, easing: 'cubic-bezier(.3,.8,.3,1)' });
       g.lsM = n;
       moved = true;
       if (S.cur && g === S.cur.g && n.k < 0.72) ok = false;

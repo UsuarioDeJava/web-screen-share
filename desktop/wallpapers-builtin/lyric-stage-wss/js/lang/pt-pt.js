@@ -22,7 +22,7 @@ Lyric.i18n.add('pt-pt', {
   'show.noMedia': 'Sem informações da música: ative a "Integração multimédia" nas definições do Wallpaper Engine',
   'n.theme': 'O tema é a base. Qualquer opção abaixo que alterar tem prioridade sobre ele.',
   'n.idle': 'Arte original ao estilo das imagens de fundo do Windows. Para usar a verdadeira, escolha "A minha imagem" e selecione C:\\Windows\\Web\\Wallpaper\\Windows\\img0.jpg.',
-  'n.lyrics': 'As letras são procuradas online (lrclib.net) a partir do título da música e do artista que o Wallpaper Engine indica. Ative a "Integração multimédia" nas definições do Wallpaper Engine.',
+  'n.lyrics': 'As letras vêm do lrclib.net, pelo título e pelo artista da música a tocar.',
   'o.preset.stage': 'Palco do Álbum (Predefinido)',
   'o.preset.neon': 'Concerto Néon',
   'o.preset.poster': 'Cartaz',
