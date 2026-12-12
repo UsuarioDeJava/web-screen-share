@@ -117,7 +117,7 @@ const biaPlaying = (bia, timeout) => bia.waitForFunction(() => [...document.quer
   rows = readLog(userData);
   if (process.env.DEBUG) console.log(rows.slice(-25).join('\n'));
   check(rows.some((m) => /^Socket desconectado: /.test(m)), 'o log registra a queda da sala');
-  check(await win.evaluate(() => [...document.querySelectorAll('.toast')].some((t) => /Transmissão reconectada/.test(t.textContent))) || rows.some((m) => /reconectada/.test(m)), 'a Ana fica sabendo que reconectou');
+  check(await win.evaluate(() => [...document.querySelectorAll('#notices .notice')].some((t) => /Transmissão reconectada/.test(t.textContent))) || rows.some((m) => /reconectada/.test(m)), 'a Ana fica sabendo que reconectou');
 
   // (3) A câmera do PC no ar e o servidor reinicia de novo: a câmera continua, no caminho novo.
   await win.click('#btn-camera');

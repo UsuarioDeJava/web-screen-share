@@ -342,7 +342,7 @@ async function makeClip(browser, seconds) {
   await sleep(300);
   await bia.locator('#chat-list .chat-share').last().click();
   await sleep(1200);
-  check(/não está na sala agora/.test(await bia.textContent('#toast')), `com a Ana fora, o cartão avisa (${await bia.textContent('#toast')})`);
+  check(/não está na sala agora/.test(await bia.evaluate(() => [...document.querySelectorAll('#notices .notice-text')].map((t) => t.textContent).join(' | '))), `com a Ana fora, o cartão avisa (${await bia.evaluate(() => [...document.querySelectorAll('#notices .notice-text')].map((t) => t.textContent).join(' | '))})`);
   check(!(await bia.isVisible('#btn-gallery')), 'sem ninguém com galeria, o botão some no navegador');
   await browser.close();
 

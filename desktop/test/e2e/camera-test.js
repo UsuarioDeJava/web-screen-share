@@ -92,7 +92,7 @@ const waitTiles = async (bruno, fn, ms = 25000) => { const t = Date.now(); let l
   const second = await win.evaluate(() => document.querySelectorAll('#mic-select option')[2]?.value || document.querySelectorAll('#mic-select option')[1].value);
   await win.selectOption('#mic-select', second); await sleep(1200);
   check(await win.evaluate(() => localStorage.getItem('wss-voice-mic')), 'microfone escolhido fica salvo');
-  check(!(await win.evaluate(() => [...document.querySelectorAll('.toast')].some((t) => /microfone/i.test(t.textContent)))), 'trocou sem erro');
+  check(!(await win.evaluate(() => [...document.querySelectorAll('#notices .notice')].some((t) => /microfone/i.test(t.textContent)))), 'trocou sem erro');
   await win.keyboard.press('Escape');
 
   // Desliga a câmera do PC: some pro Bruno.

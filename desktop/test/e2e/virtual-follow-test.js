@@ -96,7 +96,7 @@ async function stop(win) {
   const args = await waitLog(userData, /Captura nativa, follow/);
   check(Boolean(await waitLog(userData, /Captura Ativa: foi pra tela/)), 'o app recebe o aviso de troca de tela do worker');
   check(await relayTile(bruno), 'o Bruno vê a captura Ativa');
-  const toast = await win.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | '));
+  const toast = await win.evaluate(() => [...document.querySelectorAll('#notices .notice-text')].map((t) => t.textContent).join(' | '));
   check(/segue o mouse/.test(toast), `aviso na sala (${toast})`);
   await sleep(3500);
   const switches = logLines(userData).filter((m) => /Captura Ativa: foi pra tela/.test(m)).length;
@@ -141,7 +141,7 @@ async function stop(win) {
   // pela captura do navegador do próprio monitor, ligado até a transmissão parar.
   const toasts = [];
   await win.exposeFunction('__toast', (t) => toasts.push(t)).catch(() => {});
-  await win.evaluate(() => { new MutationObserver(() => { for (const t of document.querySelectorAll('.toast')) window.__toast(t.textContent); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+  await win.evaluate(() => { new MutationObserver(() => { for (const t of document.querySelectorAll('#notices .notice-text')) window.__toast(t.textContent); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
   await app.evaluate(() => { process.env.WSS_FAKE_GAME_FAIL = 'encoder'; });
   // A sala do Bruno (a prévia no navegador é a captura local; ele assiste pelo WebRTC direto).
   let from = logLines(userData).length;

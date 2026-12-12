@@ -203,7 +203,7 @@ async function stop(win) {
   app.on('window', (page) => { if (/picker\.html/.test(page.url())) pickers += 1; });
   const toasts = [];
   await win.exposeFunction('__toast', (t) => toasts.push(t)).catch(() => {});
-  await win.evaluate(() => { new MutationObserver(() => { const t = document.querySelector('.toast'); if (t) window.__toast(t.textContent); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+  await win.evaluate(() => { new MutationObserver(() => { for (const t of document.querySelectorAll('#notices .notice-text')) window.__toast(t.textContent); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
   await pick(app, win, 'screen');
   check(await tileOf(bruno, false), 'não ligou: a Ana transmite a tela pela captura do navegador e o Bruno vê');
   check(pickers === 1, `sem abrir o seletor de novo (${pickers})`);
@@ -216,7 +216,7 @@ async function stop(win) {
   win.on('pageerror', (e) => errors.push(`app3b: ${e.message}`));
   const toasts3 = [];
   await win.exposeFunction('__toast', (t) => toasts3.push(t)).catch(() => {});
-  await win.evaluate(() => { new MutationObserver(() => { const t = document.querySelector('.toast'); if (t) window.__toast(t.textContent); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+  await win.evaluate(() => { new MutationObserver(() => { for (const t of document.querySelectorAll('#notices .notice-text')) window.__toast(t.textContent); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
   await pick(app, win, 'screen');
   check(await tileOf(bruno, false), 'sem codificador: vai pela captura do navegador');
   check(toasts3.some((t) => /A placa de vídeo não aceitou a captura\. Usando a captura do navegador/.test(t)), `e avisa que é a placa ${JSON.stringify([...new Set(toasts3)])}`);

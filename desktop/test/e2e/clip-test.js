@@ -172,7 +172,7 @@ async function playable(page, bytes) {
       tileBtn: Boolean(t && !t.querySelector('.replay-tile-btn').hidden), pressed: t?.querySelector('.replay-tile-btn')?.getAttribute('aria-pressed'),
       tag: vis(t?.querySelector('.tag-replay')), tagInBar: Boolean(t?.querySelector('.tile-bar .tag-replay')), clipBtn: Boolean(t && !t.querySelector('.clip-btn').hidden) };
   });
-  const toast = () => bia.textContent('#toast');
+  const toast = () => bia.evaluate(() => (() => { const els = [...document.querySelectorAll('#notices .notice:not(.is-leaving)')].sort((a, b) => b._notice.seq - a._notice.seq); return els[0]?.querySelector('.notice-text')?.textContent || ''; })());
   let st = await state();
   check(st.button && !st.on && !st.tileBtn && !st.tag && !st.clipBtn, `tudo começa desligado: o Replay no topo, sem botão na transmissão, sem indicador (${JSON.stringify(st)})`);
   await tile.hover(); await bia.keyboard.press('r');
@@ -258,7 +258,7 @@ async function playable(page, bytes) {
   // Sem pasta, o print não sai: avisa e abre as Configurações em Clipes e prints.
   await win.evaluate(() => { const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tag-obs') && !x.hidden); t?.querySelector('.shot-btn')?.click(); });
   await sleep(1500);
-  check(await win.textContent('#toast') === 'Escolha a pasta dos prints em Configurações › Clipes e prints.', `sem pasta: não salva e avisa (${await win.textContent('#toast')})`);
+  check(await win.evaluate(() => (() => { const els = [...document.querySelectorAll('#notices .notice:not(.is-leaving)')].sort((a, b) => b._notice.seq - a._notice.seq); return els[0]?.querySelector('.notice-text')?.textContent || ''; })()) === 'Escolha a pasta dos prints em Configurações › Clipes e prints.', `sem pasta: não salva e avisa (${await win.evaluate(() => (() => { const els = [...document.querySelectorAll('#notices .notice:not(.is-leaving)')].sort((a, b) => b._notice.seq - a._notice.seq); return els[0]?.querySelector('.notice-text')?.textContent || ''; })())})`);
   let panel = await appSettings(app, win, 'clips');
   check(!(await app.evaluate(() => globalThis.__saveAsked)), 'e não pergunta onde salvar');
   // Replay pelo servidor: sai na qualidade original e a memória é a do servidor.
@@ -308,7 +308,7 @@ async function playable(page, bytes) {
   }, type);
   await send('own');
   await sleep(2000);
-  console.log('aviso da Ana:', await win.textContent('#toast'));
+  console.log('aviso da Ana:', await win.evaluate(() => (() => { const els = [...document.querySelectorAll('#notices .notice:not(.is-leaving)')].sort((a, b) => b._notice.seq - a._notice.seq); return els[0]?.querySelector('.notice-text')?.textContent || ''; })()));
   let clips = fs.readdirSync(clipDir);
   check(clips.length === 1 && /^Jogo de teste[^_]*_/.test(clips[0]) && clips[0].includes(`_${ana}_`) && clips[0].endsWith('.mp4'), `atalho "minha tela": salvo na pasta, sem perguntar (${clips})`);
   if (clips[0]) {
@@ -328,7 +328,7 @@ async function playable(page, bytes) {
   await panel.keyboard.press('Escape'); await sleep(500);
   await send('all');
   await sleep(2000);
-  console.log('aviso da Ana:', await win.textContent('#toast'));
+  console.log('aviso da Ana:', await win.evaluate(() => (() => { const els = [...document.querySelectorAll('#notices .notice:not(.is-leaving)')].sort((a, b) => b._notice.seq - a._notice.seq); return els[0]?.querySelector('.notice-text')?.textContent || ''; })()));
   const gameDir = fs.readdirSync(clipDir).find((c) => /^Jogo de teste.*_\d{2}-\d{2}-\d{2}_\d{2}-\d{2}$/.test(c));
   const inGame = gameDir ? fs.readdirSync(path.join(clipDir, gameDir)) : [];
   check(gameDir && inGame.length === 1 && inGame[0].endsWith('.mp4') && fs.readdirSync(clipDir).length === 3, `"salvar todos": numa pasta com o nome do que a Ana transmite (${gameDir}: ${inGame})`);

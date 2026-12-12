@@ -67,8 +67,8 @@ const pointer = () => {
   await win.keyboard.press('Escape');
   const toasts = [];
   await win.exposeFunction('__toast', (t) => toasts.push(t));
-  await win.evaluate(() => new MutationObserver(() => { const t = document.getElementById('toast'); if (t && !t.hidden) window.__toast(t.textContent); })
-    .observe(document.getElementById('toast'), { childList: true, characterData: true, subtree: true, attributes: true }));
+  await win.evaluate(() => new MutationObserver(() => { for (const t of document.querySelectorAll('#notices .notice-text')) window.__toast(t.textContent); })
+    .observe(document.getElementById('notices'), { childList: true, characterData: true, subtree: true }));
 
   const overlay = app.windows().find((w) => /overlay\.html/.test(w.url()));
   // A camada da Ana desenha o mouse dela quando o do Windows sai da captura (um mouse só).

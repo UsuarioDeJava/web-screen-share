@@ -67,7 +67,7 @@ const grabSockets = () => {
   await win.mouse.down(); await win.mouse.up();
   await sleep(500);
   check(await win.evaluate(() => Boolean(document.pointerLockElement)), 'no app, o clique prende o mouse na transmissão');
-  const toast = await win.evaluate(() => document.getElementById('toast')?.textContent || '');
+  const toast = await win.evaluate(() => [...document.querySelectorAll('#notices .notice-text')].map((t) => t.textContent).join(' | '));
   check(!/Não foi possível|Atualize/.test(toast), `sem aviso de falha (${toast})`);
   const before = await ana.evaluate(() => window.__inputs.length);
   for (let i = 1; i <= 10; i++) { await win.mouse.move(box.x + box.width / 2 + i * 6, box.y + box.height / 2 + i * 3); await sleep(20); }

@@ -111,7 +111,7 @@ async function measure(page, selector) {
   await win.fill('#nick', 'Ana');
   await win.click('#login-btn');
   await win.waitForSelector('#app:not([hidden])');
-  await win.evaluate(() => { new MutationObserver(() => { const t = document.querySelector('.toast'); if (t) window.__toast(t.textContent); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+  await win.evaluate(() => { new MutationObserver(() => { for (const t of document.querySelectorAll('#notices .notice-text')) window.__toast(t.textContent); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
   await win.waitForTimeout(1500); // o repasse do OBS configura ao entrar
   const picked = await pickGame(app, win);
   check(picked.layout.tabs === 0 && JSON.stringify(picked.layout.groups) === '["Telas","Janelas","Jogos"]', `seletor sem abas: Telas, Janelas, Jogos ${JSON.stringify(picked.layout)}`);
@@ -192,7 +192,7 @@ async function measure(page, selector) {
   }, null, { timeout: 25000 }).then(() => true, () => false);
   check(fallback, 'o gancho não pegou: a Ana transmite pela captura normal e o Bruno vê');
   check(windows === 1, `sem abrir o seletor de novo (seletores abertos: ${windows})`);
-  const toast = await win.evaluate(() => document.querySelector('.toast')?.textContent || '');
+  const toast = await win.evaluate(() => [...document.querySelectorAll('#notices .notice-text')].map((t) => t.textContent).join(' | '));
   console.log('toast:', toast);
   await app.close();
 

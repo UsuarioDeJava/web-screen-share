@@ -80,7 +80,7 @@ function frames(file) {
   }, null, { timeout: 25000 }).then(() => true, () => false);
   const route = await win.evaluate(() => [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay')?.dataset.obsRoute || null);
   check(preview && route === 'local', `a prévia do OBS toca na sala da Ana, pelo repasse (${route})`);
-  const toast = await win.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => /zerolatency/.test(t.textContent)), null, { timeout: 10000 }).then(() => true, () => false);
+  const toast = await win.waitForFunction(() => [...document.querySelectorAll('#notices .notice')].some((t) => /zerolatency/.test(t.textContent)), null, { timeout: 10000 }).then(() => true, () => false);
   check(toast, 'a sala avisa: o x264 do OBS está atrasando a imagem, use Tune zerolatency');
   let x264 = null, lines = [];
   for (let i = 0; i < 30 && !x264; i += 1) { await sleep(500); lines = (readLog(userData)?.rows || []).map((r) => r.message); x264 = lines.find((m) => /x264 segura uns \d+ quadros/.test(m)); }

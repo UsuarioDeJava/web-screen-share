@@ -48,6 +48,7 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     DISPLAY=:99 sh with-wm.sh node camera-test.js
     DISPLAY=:99 sh with-wm.sh node changelog-test.js
     DISPLAY=:99 sh with-wm.sh node wallpaper-test.js     # com ADMIN_PASSWORD=teste sh obs-env.sh
+    DISPLAY=:99 sh with-wm.sh node notices-test.js
 
 Cada um termina com `TUDO OK` (o `window-audio-test.js` termina com `Tudo certo`) ou com o
 número de falhas. Antes de publicar uma mudança na captura, na sala ou na prévia: rode
@@ -277,6 +278,13 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   128 valores só enquanto ouve, a música do bot só com você na voz, o mouse, Escurecer, o limite
   de FPS (30 de verdade), a pausa no modo econômico, na bandeja e minimizado (sem captura do
   som), o vídeo mudo em loop, Nenhum e nada fora da pasta. Com SHOTS=pasta, tira as capturas.
+- `notices-test.js`: os avisos dentro da sala (notices.js) no app e no navegador: o toast de
+  antes vira aviso no canto das transmissões, fica com o mouse em cima e fecha no X; a prévia
+  do chat fechado (as 3 últimas, "N mensagens novas", clicar abre o chat, menção em destaque);
+  a menção em outra sala; com o app na frente o aviso aparece nele, minimizado vai pro Windows;
+  a versão nova do app fica até fechar (fechada vira o link do rodapé e volta pronta); desligar
+  a prévia; no navegador o card sem as opções do Windows. Os testes que liam o `#toast` agora
+  leem o `#notices`.
 - No Windows de verdade, a atualização pelo Velopack é testada no CI (velopack-check.yml):
   instalar pelo Setup, atualizar pela janela de início e ao fechar, e a passagem do
   instalador antigo para o Velopack.
