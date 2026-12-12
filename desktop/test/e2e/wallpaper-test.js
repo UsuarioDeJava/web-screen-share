@@ -138,14 +138,15 @@ wk.onmessage = (e) => { __t.galleryWorker = e.data; };
   // Configurações › Aparência: a lista.
   let settings = await appSettings(app, win, 'appearance');
   settings.on('pageerror', (e) => errors.push(`settings: ${e.message}`));
-  await settings.waitForSelector('#wallpaper-card:not([hidden]) .wallpaper-option:nth-child(4)', { timeout: 10000 });
+  await settings.waitForSelector('#wallpaper-card:not([hidden]) .wallpaper-option:nth-child(5)', { timeout: 10000 });
   const options = await settings.$$eval('.wallpaper-option', (els) => els.map((e) => ({
     name: e.querySelector('.wallpaper-name').textContent, why: e.querySelector('.wallpaper-why')?.textContent || '',
     disabled: e.disabled, checked: e.getAttribute('aria-checked'), img: Boolean(e.querySelector('img')), video: Boolean(e.querySelector('video')) })));
-  check(options.map((o) => o.name).join(',') === 'Nenhum,Mar,Ondas,Cidade', `a lista: ${options.map((o) => o.name).join(', ')}`);
+  check(options.map((o) => o.name).join(',') === 'Nenhum,Mar,Ondas,Lyric Stage WSS,Cidade', `a lista, com o que vem com o app: ${options.map((o) => o.name).join(', ')}`);
+  check(options[3].img && !options[3].disabled && options[3].checked === 'false', 'o Lyric Stage WSS vem com o app, desligado');
   check(options[0].checked === 'true' && options.slice(1).every((o) => o.checked === 'false'), 'nenhum escolhido no começo');
   check(options[1].video && options[2].img, 'miniaturas: um quadro do vídeo e a prévia do web');
-  check(options[3].disabled && options[3].why === 'Cena: não roda aqui', `a cena aparece, sem rodar: "${options[3].why}"`);
+  check(options[4].disabled && options[4].why === 'Cena: não roda aqui', `a cena aparece, sem rodar: "${options[4].why}"`);
   check(await settings.$eval('#wallpaper-customize', (b) => b.disabled), 'Personalizar desligado sem wallpaper');
   const thumbsLoaded = await until(() => settings.evaluate(() => {
     const img = document.querySelector('.wallpaper-option img'), v = document.querySelector('.wallpaper-option video');
@@ -193,9 +194,18 @@ wk.onmessage = (e) => { __t.galleryWorker = e.data; };
   check(lay && lay.wssHost === 1 && JSON.stringify(lay.layout.free) === JSON.stringify(sb), `o espaço livre é a área das transmissões (${JSON.stringify(lay && lay.layout.free)} = ${JSON.stringify(sb)})`);
   check(lay && lay.layout.avoid.some((a) => a.kind === 'text'), `desvia do "ninguém transmitindo" (${JSON.stringify(lay && lay.layout.avoid)})`);
   await win.evaluate(() => { document.getElementById('btn-chat').click(); });
+  // Aberto sem fixar (desliza por cima da sala): vira algo a evitar.
+  // (a posição final, depois da animação de entrada)
+  const over = await until(async () => {
+    const v = await t();
+    const left = await win.evaluate(() => Math.round(document.getElementById('chat').getBoundingClientRect().left));
+    const panel = v && v.layout && v.layout.avoid.find((a) => a.kind === 'panel');
+    return panel && panel.x === left && v.layout.free.width === sb.width ? v.layout : null;
+  });
+  check(Boolean(over), `chat aberto sem fixar: desvia dele (${JSON.stringify(over ? over.avoid : (await t()).layout.avoid)})`);
   await win.evaluate(() => { const pin = document.getElementById('btn-chat-pin'); if (pin && !document.getElementById('app').classList.contains('chat-docked')) pin.click(); });
   const docked = await until(async () => { const v = await t(); const s2 = await stageBox(); return v && v.layout && v.layout.free.width < sb.width - 100 && JSON.stringify(v.layout.free) === JSON.stringify(s2) ? v.layout : null; });
-  check(Boolean(docked), `chat fixado: a área livre encolhe (${JSON.stringify(docked && docked.free)})`);
+  check(Boolean(docked) && !docked.avoid.some((a) => a.kind === 'panel'), `chat fixado: a área livre encolhe e ele sai do que evitar (${JSON.stringify(docked && docked.free)})`);
   await win.evaluate(() => { const pin = document.getElementById('btn-chat-pin'); if (pin && document.getElementById('app').classList.contains('chat-docked')) pin.click(); document.getElementById('btn-chat').click(); });
   check(Boolean(await until(async () => { const v = await t(); return v && v.layout.free.width === sb.width; })), 'desfixado: volta');
 
