@@ -578,7 +578,8 @@
     // -------------------------------------------------------------------------------------
     // O espaço da sala à mostra (só no WSS, para quem pedir): a área das transmissões (já sem
     // a barra de pessoas e o chat quando fixados, e sem o topo) e, dentro dela, o que cobre o
-    // wallpaper: as transmissões, o "ninguém transmitindo" e o tocando agora. Manda de novo a
+    // wallpaper: as transmissões, o "ninguém transmitindo", o tocando agora e o chat ou a barra
+    // de pessoas abertos por cima. Manda de novo a
     // cada mudança (as barras abrem com animação: confere de novo logo depois).
     // -------------------------------------------------------------------------------------
     let layoutKey = '';
@@ -611,6 +612,11 @@
       }
       const np = document.getElementById('now-playing');
       if (shownEl(np)) add(np.getBoundingClientRect(), 'music');
+      // O chat e a barra de pessoas abertos por cima da sala (fixados, já ficam fora da área).
+      for (const id of ['chat', 'sidebar']) {
+        const el = document.getElementById(id);
+        if (shownEl(el)) add(el.getBoundingClientRect(), 'panel');
+      }
       return { width, height, free, avoid };
     }
     function sendLayout() {

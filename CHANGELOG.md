@@ -5,6 +5,10 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.14.0 — 2026-12-12
+
+- **Lyric Stage WSS:** um wallpaper que já vem com o app, em **Configurações › Aparência › Wallpaper**. A letra da música do bot aparece em estilo cinético, no espaço livre da sala, longe das transmissões, do chat e da lista de pessoas.
+
 ## 4.13.0 — 2026-12-12
 
 - **Avisos dentro do app:** com o app na frente, menções e transmissões aparecem num aviso no canto da sala, no lugar da notificação do Windows. Em segundo plano, continuam no Windows.

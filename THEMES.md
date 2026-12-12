@@ -250,6 +250,9 @@ O que entra na pasta:
 A prévia da lista é a do `project.json` (ou um `preview.*` na pasta); sem ela, um quadro do
 vídeo.
 
+O app já vem com o **Lyric Stage WSS**, desligado: a letra da música do bot em estilo
+cinético, no espaço livre da sala, longe das transmissões, do chat e da lista de pessoas.
+
 **Baixar wallpapers**, logo abaixo, lista os wallpapers de repositórios do GitHub. Já vem com
 o [WE-Wallpapers](https://github.com/UsuarioDeJava/WE-Wallpapers). **Baixar** copia o
 wallpaper para a pasta e já põe para rodar. Com versão nova no GitHub, aparece **Atualizar**;
@@ -276,6 +279,11 @@ O que o wallpaper recebe, como no Wallpaper Engine:
   `wallpaperRegisterMedia…Listener` (título, artista, disco, capa com as cores, tocando ou
   pausado e o tempo). Fora da voz, nada.
 - **Mouse**: o movimento em qualquer lugar; o clique só no fundo vazio da sala.
+- **Espaço da sala** (só no WSS): `window.wssRegisterLayoutListener(cb)` recebe
+  `{ width, height, free, avoid }` na hora e a cada mudança, em px da janela. `free` é a área
+  das transmissões, sem o topo e sem a barra de pessoas e o chat fixados. `avoid` lista o que
+  cobre o wallpaper dentro dela, com `kind`: `stream`, `text` (o "ninguém transmitindo"),
+  `music` (o tocando agora) e `panel` (o chat ou a lista de pessoas abertos por cima).
 
 O wallpaper pausa com o app minimizado ou na bandeja, com uma transmissão em tela cheia, no
 modo econômico e com "reduzir movimento" no Windows.

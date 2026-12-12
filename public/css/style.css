@@ -1024,8 +1024,6 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   padding: 16px;
 }
 
-/* Os avisos (certificado, proxy, versão nova) no alto da área das transmissões, de ponta a
-   ponta dela (sem o respiro da .stage), por cima do "ninguém transmitindo". */
 
 /* A grade ocupa o que sobra da área das transmissões (embaixo pode ter a faixa do tocando agora). */
 .grid {
