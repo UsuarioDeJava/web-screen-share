@@ -49,6 +49,7 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     DISPLAY=:99 sh with-wm.sh node changelog-test.js
     DISPLAY=:99 sh with-wm.sh node wallpaper-test.js     # com ADMIN_PASSWORD=teste sh obs-env.sh
     DISPLAY=:99 sh with-wm.sh node notices-test.js
+    DISPLAY=:99 sh with-wm.sh node wallpaper-store-test.js
 
 Cada um termina com `TUDO OK` (o `window-audio-test.js` termina com `Tudo certo`) ou com o
 número de falhas. Antes de publicar uma mudança na captura, na sala ou na prévia: rode
@@ -285,6 +286,11 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   a versão nova do app fica até fechar (fechada vira o link do rodapé e volta pronta); desligar
   a prévia; no navegador o card sem as opções do Windows. Os testes que liam o `#toast` agora
   leem o `#notices`.
+- `wallpaper-store-test.js`: Baixar wallpapers no app, com um GitHub de mentira
+  (WSS_FAKE_GITHUB) servindo a fonte padrão a partir do clone do WE-Wallpapers (REPO_DIR,
+  padrão /home/user/usuariodejava/we-wallpapers) ou de wallpapers gerados: a lista sem a
+  pasta dev/, as prévias, baixar já pondo para rodar (o Lyric Stage de verdade carrega), os
+  arquivos na pasta do app, link inválido, fonte que não existe e remover.
 - No Windows de verdade, a atualização pelo Velopack é testada no CI (velopack-check.yml):
   instalar pelo Setup, atualizar pela janela de início e ao fechar, e a passagem do
   instalador antigo para o Velopack.
