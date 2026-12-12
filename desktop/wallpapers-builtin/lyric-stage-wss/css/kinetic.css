@@ -1,0 +1,287 @@
+/*
+ * Lyric Stage — the "Kinetic" lyrics style (js/kinetic.js). Adapted from the
+ * styles of Kinetic Lyrics, a Wallpaper Engine wallpaper, with its creator's
+ * permission. Everything is scoped under .ls-kin, so its short class names
+ * (.u, .ws, .on, .box…) never touch the rest of the stage.
+ */
+.ls-kin {
+  /* The stage's colors (the album's); kinetic.js may tint the accent per
+     section of the song */
+  --text: var(--ls-text);
+  --accent: var(--ls-accent);
+  --rh: 100vh;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--text);
+  /* Nothing of the classic lyrics' type carries over */
+  font: normal 400 16px/normal sans-serif;
+  letter-spacing: normal;
+  text-transform: none;
+  text-shadow: none;
+}
+.ls-kin[hidden] { display: none; }
+
+/* The accent light behind the words: a small canvas the GPU stretches */
+.ls-kin .ls-kin-light {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--lsz, 1600px);
+  height: var(--lsz, 1600px);
+  margin: calc(var(--lsz, 1600px) / -2) 0 0 calc(var(--lsz, 1600px) / -2);
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+  will-change: transform, opacity;
+  display: block;
+  transition: transform 1.1s cubic-bezier(.3, .8, .3, 1);
+}
+.ls-kin.ls-kin-nolight .ls-kin-light { display: none; }
+
+/* The song title passing behind, huge and hollow */
+.ls-kin .ls-kin-tickbox { position: absolute; inset: 0; overflow: hidden; }
+.ls-kin .ls-kin-ticker {
+  transition: opacity .6s;
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--rh) * .04);
+  white-space: nowrap;
+  font: 900 calc(var(--rh) * .24) / 1 "Bahnschrift", "Segoe UI Black", sans-serif;
+  text-transform: uppercase;
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(255, 255, 255, .06);
+  animation: ls-kin-tick 90s linear infinite;
+}
+.ls-kin.ls-kin-noticker .ls-kin-tickbox { display: none; }
+@keyframes ls-kin-tick { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+.ls-kin .ls-kin-stage { position: absolute; inset: 0; transition: opacity .6s; }
+.ls-kin .ls-kin-stage [dir=rtl],
+.ls-kin .ls-kin-stage [dir=rtl] * { letter-spacing: 0 !important; }
+
+/* Lines, their camera and their units */
+.ls-kin .box { position: absolute; overflow: visible; will-change: transform; }
+.ls-kin .exit, .ls-kin .cam { position: absolute; inset: 0; transform-origin: center; }
+.ls-kin .exit { transition: transform .6s cubic-bezier(.6, 0, .4, 1), opacity .55s ease .05s; }
+.ls-kin .cam { animation: ls-kin-drift 40s ease-in-out infinite alternate; }
+@keyframes ls-kin-drift { from { transform: rotate(-.6deg) scale(1); } to { transform: rotate(.6deg) scale(1.012); } }
+.ls-kin .grp { position: absolute; inset: 0; pointer-events: none; }
+.ls-kin .u { position: absolute; left: 0; top: 0; white-space: nowrap; line-height: .9; will-change: auto; }
+
+/* Words: inline blocks, so each can move on its own (the spaces live outside them) */
+.ls-kin .ws { display: inline-block; opacity: 0; transition: opacity .15s; }
+.ls-kin .ws.on { opacity: 1; }
+.ls-kin .ws.hot { text-shadow: 0 0 var(--glow, .12em) color-mix(in srgb, var(--accent) 70%, transparent); }
+.ls-kin .ws.glint { text-shadow: 0 0 calc(var(--glow, .12em) * 2.2) color-mix(in srgb, var(--accent) 60%, white) !important; transition: text-shadow .05s; }
+.ls-kin .l { display: inline-block; }
+.ls-kin .adlib { font-family: Consolas, "Cascadia Mono", monospace; text-transform: lowercase; letter-spacing: .2em; opacity: .55; }
+
+/* The five typefaces */
+.ls-kin .f-cond { font-family: "Bahnschrift", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic", sans-serif; font-weight: 700; font-stretch: condensed; font-variation-settings: "wdth" 75, "wght" 700; text-transform: uppercase; letter-spacing: -.01em; }
+.ls-kin .f-black { font-family: "Segoe UI Black", "Segoe UI", "Microsoft YaHei", "Yu Gothic", "Malgun Gothic", sans-serif; font-weight: 900; letter-spacing: -.04em; }
+.ls-kin .f-impact { font-family: Impact, Haettenschweiler, "Microsoft YaHei", "Yu Gothic", "Malgun Gothic", sans-serif; text-transform: uppercase; }
+.ls-kin .f-serif { font-family: Georgia, "Times New Roman", "SimSun", "Yu Mincho", "Batang", serif; font-style: italic; font-weight: 400; letter-spacing: -.02em; }
+.ls-kin .f-mono { font-family: Consolas, "Cascadia Mono", "MS Gothic", "SimHei", monospace; text-transform: uppercase; letter-spacing: .35em; font-weight: 400; }
+
+.ls-kin .acc { color: var(--accent); }
+.ls-kin .outline { color: transparent; -webkit-text-stroke: max(1.5px, .018em) var(--text); }
+.ls-kin .outline.acc { -webkit-text-stroke-color: var(--accent); }
+.ls-kin .ghost { color: transparent; -webkit-text-stroke: max(1px, .012em) var(--text); }
+
+/* How a line comes in (one class per theme) */
+.ls-kin .t-slam { transition: transform .85s cubic-bezier(.16, 1, .3, 1), opacity .3s .1s; }
+.ls-kin .t-drop { transition: transform .9s cubic-bezier(.34, 1.45, .6, 1), opacity .25s .1s; }
+.ls-kin .t-zoom { transition: transform .7s cubic-bezier(.2, .9, .25, 1), opacity .4s .05s; }
+.ls-kin .t-spin { transition: transform 1s cubic-bezier(.2, 1.2, .3, 1), opacity .35s .1s; }
+.ls-kin .t-fade { transition: transform 1.4s cubic-bezier(.2, .7, .2, 1), opacity .9s; }
+.ls-kin .t-wipe { transition: clip-path .55s cubic-bezier(.7, 0, .2, 1) .05s, opacity .01s .05s; clip-path: inset(0 100% 0 0); }
+.ls-kin .t-wipe.on { clip-path: inset(-40% -12% -40% -12%); }
+.ls-kin .t-rise { transition: clip-path .6s cubic-bezier(.7, 0, .2, 1) .05s, transform .7s cubic-bezier(.16, 1, .3, 1), opacity .01s .05s; clip-path: inset(100% 0 0 0); }
+.ls-kin .t-rise.on { clip-path: inset(-40% -12% -40% -12%); }
+.ls-kin .t-glitch { transition: opacity .01s; }
+.ls-kin .t-glitch.on { animation: ls-kin-glitch .45s steps(1) both; }
+@keyframes ls-kin-glitch {
+  0% { translate: -40px 6px; opacity: .9; }
+  12% { translate: 28px -10px; }
+  24% { translate: -14px 3px; opacity: .4; }
+  36% { translate: 22px 0; opacity: 1; }
+  48% { translate: -6px -4px; }
+  60% { translate: 10px 2px; opacity: .6; }
+  72% { translate: -3px 0; opacity: 1; }
+  100% { translate: 0 0; }
+}
+.ls-kin .t-pop { transition: transform .55s cubic-bezier(.3, 1.8, .5, 1), opacity .15s .05s; }
+.ls-kin .t-gravity { transition: transform .95s cubic-bezier(.3, 1.35, .55, 1) .18s, opacity .01s .18s; }
+.ls-kin .t-carry { transition: transform .75s cubic-bezier(.65, 0, .25, 1), opacity .01s; }
+.ls-kin .t-collide { transition: opacity .01s; }
+.ls-kin .carried .ws { opacity: .4; }
+.ls-kin .carried .ws.on { opacity: 1; }
+.ls-kin .t-flip, .ls-kin .t-swing { transition: transform .8s cubic-bezier(.2, 1.25, .35, 1), opacity .2s .05s; transform-origin: 50% 50%; backface-visibility: hidden; }
+.ls-kin .t-stretch { transition: transform .6s cubic-bezier(.15, 1.3, .3, 1), opacity .15s; }
+.ls-kin .t-squash { transition: transform .5s cubic-bezier(.3, 1.9, .5, 1), opacity .1s; }
+.ls-kin .t-rubber { transition: transform .9s cubic-bezier(.2, 2.2, .4, .8), opacity .1s; }
+.ls-kin .t-skew { transition: transform .75s cubic-bezier(.16, 1.15, .3, 1), opacity .2s .05s; }
+.ls-kin .t-fly { transition: transform 1s cubic-bezier(.12, .9, .25, 1), opacity .3s .1s; }
+.ls-kin .t-orbit { transition: transform 1.1s cubic-bezier(.25, .9, .3, 1), opacity .35s .1s; }
+.ls-kin .t-split { transition: clip-path .6s cubic-bezier(.7, 0, .2, 1) .05s, opacity .01s .05s; clip-path: inset(0 50% 0 50%); }
+.ls-kin .t-split.on { clip-path: inset(-40% -12% -40% -12%); }
+.ls-kin .t-iris { transition: clip-path .7s cubic-bezier(.6, 0, .2, 1) .05s, transform .9s cubic-bezier(.2, .8, .3, 1), opacity .01s .05s; clip-path: circle(0% at 50% 50%); }
+.ls-kin .t-iris.on { clip-path: circle(110% at 50% 50%); }
+.ls-kin .t-cascade, .ls-kin .t-wave { transition: opacity .01s; }
+.ls-kin .t-cascade .l { opacity: 0; translate: 0 -.7em; rotate: -12deg; transition: translate .45s cubic-bezier(.2, 1.5, .4, 1), rotate .45s, opacity .15s; transition-delay: calc(var(--i) * 28ms); }
+.ls-kin .t-cascade .ws.on .l { opacity: 1; translate: 0 0; rotate: 0deg; }
+.ls-kin .t-wave .l { opacity: 0; translate: 0 .55em; scale: .6; transition: translate .5s cubic-bezier(.3, 1.6, .5, 1), scale .5s cubic-bezier(.3, 1.6, .5, 1), opacity .2s; transition-delay: calc(var(--i) * 35ms); }
+.ls-kin .t-wave .ws.on .l { opacity: 1; translate: 0 0; scale: 1; }
+.ls-kin .ex-glitch { animation: ls-kin-glitch-out .3s steps(1) forwards; }
+@keyframes ls-kin-glitch-out {
+  0% { translate: 0 0; }
+  25% { translate: 30px -8px; opacity: .7; }
+  50% { translate: -24px 6px; opacity: .9; }
+  75% { translate: 12px 0; opacity: .3; }
+  100% { translate: 0 0; opacity: 0; }
+}
+
+/* ---------- Words that act out what they mean (js/kinwords.js) ---------- */
+.ls-kin .fx-host { position: relative; }
+/* The word's own text hidden while copies of it play the effect */
+.ls-kin .fx-hide { color: transparent !important; -webkit-text-stroke-color: transparent !important; text-shadow: none !important; }
+.ls-kin .fx-copy { position: absolute; left: 0; top: 0; white-space: nowrap; pointer-events: none; }
+.ls-kin .fx-copy.fx-end { left: auto; right: 0; }
+/* The two halves (half, door): cut through the middle of the word's own line */
+.ls-kin .fx-top { clip-path: inset(-40% -15% 50% -15%); }
+.ls-kin .fx-low { clip-path: inset(50% -15% -40% -15%); transform-origin: 0 50%; }
+/* door: the light pouring out of the gap */
+.ls-kin .fx-slit {
+  position: absolute;
+  left: -.12em;
+  right: -.12em;
+  top: 50%;
+  height: .7em;
+  margin-top: -.35em;
+  border-radius: .35em;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--accent) 80%, transparent) 38%, #fff 50%, color-mix(in srgb, var(--accent) 80%, transparent) 62%, transparent);
+  filter: blur(2px);
+  opacity: 0;
+  pointer-events: none;
+}
+/* break, cut: the two pieces */
+.ls-kin .fx-shard-a { clip-path: polygon(-15% -40%, 60% -40%, 42% 140%, -15% 140%); }
+.ls-kin .fx-shard-b { clip-path: polygon(60% -40%, 115% -40%, 115% 140%, 42% 140%); }
+.ls-kin .fx-cut-a { clip-path: polygon(-15% -40%, 115% -40%, 115% 18%, -15% 82%); }
+.ls-kin .fx-cut-b { clip-path: polygon(-15% 82%, 115% 18%, 115% 140%, -15% 140%); }
+/* glitch: red and cyan copies over the word */
+.ls-kin .fx-glitch-r { color: #ff2050 !important; -webkit-text-stroke-color: #ff2050 !important; mix-blend-mode: screen; opacity: .85; }
+.ls-kin .fx-glitch-c { color: #20e8ff !important; -webkit-text-stroke-color: #20e8ff !important; mix-blend-mode: screen; opacity: .85; }
+/* echo, again, infinite: copies fading away */
+.ls-kin .fx-echo { opacity: 0; }
+/* mirror: a reflection under the word, fading downwards */
+.ls-kin .fx-mirror {
+  transform: scaleY(-1);
+  transform-origin: 50% 96%;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 15%, #000);
+  mask-image: linear-gradient(to bottom, transparent 15%, #000);
+  opacity: 0;
+}
+/* Lines drawn over the word (wrong ✗, yes ✓, the ice crack, the bolt, the
+   slash): sized in the word's own pixels by kinwords.js */
+.ls-kin .fx-x { position: absolute; overflow: visible; pointer-events: none; }
+.ls-kin .fx-line { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.ls-kin .fx-wrong .fx-line { filter: drop-shadow(0 0 .07em rgba(255, 40, 60, .85)); }
+.ls-kin .fx-yes .fx-line { filter: drop-shadow(0 0 .07em rgba(60, 230, 110, .85)); }
+.ls-kin .fx-bolt .fx-line { filter: drop-shadow(0 0 .08em #9fd0ff) drop-shadow(0 0 .2em rgba(120, 170, 255, .7)); }
+.ls-kin .fx-slash .fx-line { filter: drop-shadow(0 0 .06em #fff); }
+/* turn → transform: the new word, in the old one's place */
+.ls-kin .fx-fading { transition: color .3s, -webkit-text-stroke-color .3s, text-shadow .3s; color: transparent !important; -webkit-text-stroke-color: transparent !important; text-shadow: none !important; }
+.ls-kin .fx-morph {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  translate: -50% 0;
+  white-space: nowrap;
+  color: var(--accent);
+  -webkit-text-stroke: 0;
+  text-shadow: 0 0 .18em color-mix(in srgb, var(--accent) 70%, transparent);
+  pointer-events: none;
+}
+.ls-kin .fx-gone { visibility: hidden; }
+
+/* Looks a word keeps */
+.ls-kin .ws.fx-sun { color: #fff3d2; -webkit-text-stroke-color: #ffd47a; text-shadow: 0 0 .12em rgba(255, 220, 130, .95), 0 0 .35em rgba(255, 180, 70, .75), 0 0 .7em rgba(255, 150, 40, .45) !important; }
+.ls-kin .ws.fx-light { color: #fff; -webkit-text-stroke-color: #fff; text-shadow: 0 0 .1em #fff, 0 0 .35em rgba(220, 235, 255, .8), 0 0 .8em rgba(200, 220, 255, .4) !important; }
+.ls-kin .ws.fx-moon { color: #e9eefc; -webkit-text-stroke-color: #c9d4f2; text-shadow: 0 0 .15em rgba(205, 218, 255, .85), 0 0 .55em rgba(150, 170, 255, .35) !important; }
+.ls-kin .ws.fx-dark { color: #08080c !important; -webkit-text-stroke: max(1px, .02em) rgba(255, 255, 255, .85) !important; text-shadow: 0 0 .25em rgba(255, 255, 255, .3) !important; }
+.ls-kin .ws.fx-ice { color: #dff4ff; -webkit-text-stroke-color: #a8dcff; text-shadow: 0 0 .12em rgba(170, 225, 255, .9), 0 0 .4em rgba(120, 200, 255, .4) !important; }
+.ls-kin .ws.fx-neon { color: #fff; -webkit-text-stroke-color: var(--accent); text-shadow: 0 0 .05em #fff, 0 0 .18em var(--accent), 0 0 .45em var(--accent), 0 0 .9em color-mix(in srgb, var(--accent) 50%, transparent) !important; }
+.ls-kin .ws.fx-shadow { text-shadow: var(--fx-shadow) !important; }
+.ls-kin .ws.fx-color { color: var(--fx-color) !important; -webkit-text-stroke-color: var(--fx-color) !important; text-shadow: 0 0 .18em color-mix(in srgb, var(--fx-color) 55%, transparent) !important; }
+.ls-kin .ws.fx-kiss { color: #ff8cc4 !important; -webkit-text-stroke-color: #ff8cc4 !important; text-shadow: 0 0 .2em rgba(255, 90, 160, .6) !important; }
+.ls-kin .ws.fx-cry { color: color-mix(in srgb, var(--text) 55%, #8cc4ff); }
+.ls-kin .ws.fx-dream { color: color-mix(in srgb, var(--text) 55%, #e6ccff); text-shadow: 0 0 .3em rgba(225, 195, 255, .65) !important; }
+.ls-kin .ws.fx-stop { color: #ff2b3a !important; -webkit-text-stroke-color: #ff2b3a !important; text-shadow: 0 0 .2em rgba(255, 30, 50, .6) !important; }
+.ls-kin .ws.fx-title { color: var(--accent) !important; -webkit-text-stroke-color: var(--accent) !important; }
+.ls-kin .fx-bw { filter: grayscale(1); transition: filter .5s; }
+/* Pictures in the letters (kinwords.js texture) and the rainbow gradient: the
+   word's own background, so they move with it. A little padding (taken back
+   by the margin) leaves room for the letters that reach out of the word's
+   box. Each picture has a glow of its own for contrast */
+.ls-kin .fx-tex, .ls-kin .ws.fx-rainbow {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 0 !important;
+  text-shadow: none !important;
+  -webkit-background-clip: text;
+  background-clip: text;
+  background-repeat: no-repeat;
+  padding: .12em .06em;
+  margin: -.12em -.06em;
+}
+.ls-kin .fx-tex { --tex-glow: rgba(255, 255, 255, .22); filter: drop-shadow(0 0 .05em rgba(0, 0, 0, .6)) drop-shadow(0 0 .18em var(--tex-glow)); }
+.ls-kin .fx-tex-fire, .ls-kin .fx-tex-lava { --tex-glow: rgba(255, 110, 20, .75); }
+.ls-kin .fx-tex-gold { --tex-glow: rgba(255, 196, 70, .5); }
+.ls-kin .fx-tex-sunset { --tex-glow: rgba(255, 130, 140, .5); }
+.ls-kin .fx-tex-space { --tex-glow: rgba(150, 110, 255, .5); }
+.ls-kin .fx-tex-ocean { --tex-glow: rgba(60, 190, 255, .45); }
+.ls-kin .fx-tex-ice { --tex-glow: rgba(170, 225, 255, .6); }
+.ls-kin .fx-tex-storm { --tex-glow: rgba(170, 200, 255, .45); }
+.ls-kin .fx-tex-city { --tex-glow: rgba(140, 130, 255, .55); }
+.ls-kin .fx-tex-aurora { --tex-glow: rgba(70, 255, 180, .5); }
+.ls-kin .fx-tex-matrix { --tex-glow: rgba(60, 255, 120, .6); }
+.ls-kin .fx-tex-blood { --tex-glow: rgba(255, 30, 50, .55); }
+.ls-kin .fx-tex-forest { --tex-glow: rgba(120, 220, 110, .4); }
+.ls-kin .fx-tex-flowers, .ls-kin .fx-tex-glitter { --tex-glow: rgba(255, 140, 210, .5); }
+.ls-kin .fx-tex-desert { --tex-glow: rgba(255, 190, 110, .45); }
+.ls-kin .fx-tex-metal { --tex-glow: rgba(230, 240, 255, .45); }
+.ls-kin .ws.fx-rainbow { background-image: linear-gradient(90deg, #ff3b3b, #ff9a2a, #ffe23b, #3ee06d, #2ad4ff, #4d6bff, #b05bff, #ff3b3b); background-size: 200% 100%; background-repeat: repeat-x; }
+
+/* Small things that come out of a word */
+.ls-kin .fx-p { position: absolute; pointer-events: none; line-height: 1; white-space: nowrap; }
+.ls-kin .fx-spark { font-size: .32em; margin: -.5em 0 0 -.5em; color: #fff; text-shadow: 0 0 .3em #fff, 0 0 .8em var(--accent); }
+.ls-kin .fx-drop { width: .05em; height: .2em; border-radius: .05em; background: linear-gradient(rgba(190, 220, 255, 0), rgba(200, 228, 255, .95)); }
+.ls-kin .fx-flake { width: .08em; height: .08em; border-radius: 50%; background: #fff; box-shadow: 0 0 .06em #fff; }
+.ls-kin .fx-tear { width: .09em; height: .14em; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: radial-gradient(circle at 40% 65%, #fff, #8cc8ff 65%); box-shadow: 0 0 .05em rgba(140, 200, 255, .8); }
+.ls-kin .fx-blood { width: .08em; height: .15em; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: radial-gradient(circle at 40% 65%, #ff7070, #a3000f 65%); box-shadow: 0 0 .05em rgba(255, 40, 60, .7); }
+.ls-kin .fx-heart { font-size: .42em; color: #ff4d8d; text-shadow: 0 0 .3em rgba(255, 80, 140, .8); }
+.ls-kin .fx-note { font-size: .42em; color: color-mix(in srgb, var(--accent) 60%, white); text-shadow: 0 0 .3em color-mix(in srgb, var(--accent) 70%, transparent); }
+.ls-kin .fx-speed { left: -.95em; width: .8em; height: .045em; border-radius: .03em; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .85)); transform-origin: 100% 50%; }
+.ls-kin .fx-bars {
+  left: -.08em;
+  right: -.08em;
+  top: -.04em;
+  bottom: -.04em;
+  border-top: .05em solid #b9bec8;
+  border-bottom: .05em solid #b9bec8;
+  background: repeating-linear-gradient(90deg, transparent 0 .2em, #b9bec8 .2em .26em);
+  filter: drop-shadow(0 0 .05em rgba(0, 0, 0, .8));
+}
+.ls-kin .fx-bar { left: -.06em; right: -.06em; top: .1em; bottom: .1em; background: #050507; box-shadow: 0 0 0 .02em rgba(255, 255, 255, .15); }
+
+/* Over the whole screen: night and sun behind the words, rain, snow and
+   lightning in front of them (opacity and transform animations only) */
+.ls-kin .ls-kin-fx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.ls-kin .fx-ov { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.ls-kin .fx-ov-rain, .ls-kin .fx-ov-snow { top: -256px; left: -40px; right: -40px; will-change: transform, opacity; }
+.ls-kin .fx-ov-dim { background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 12, .45), rgba(0, 0, 12, .95)); }
+.ls-kin .fx-ov-warm { background: radial-gradient(ellipse at 50% 10%, rgba(255, 196, 100, .3), rgba(255, 140, 40, .12) 50%, transparent 85%); mix-blend-mode: screen; }
+.ls-kin .fx-ov-bolt { background: #dfe8ff; }
