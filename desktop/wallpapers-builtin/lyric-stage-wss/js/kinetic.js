@@ -2467,7 +2467,8 @@
   }
   // keep every unit fully inside the scene
   function fit(units, words) {
-    const m = Math.min(W, H) * 0.02;
+    // in the room the scene's edges fade out (css/kinetic.css): a wider margin
+    const m = Math.max(Math.min(W, H) * 0.02, S.room ? 16 : 0);
     for (const u of units) {
       if (u.deco) continue;
       for (let k = 0; k < 8; k++) {
@@ -2985,6 +2986,7 @@
         r.impact = { x: sc.x + mid.x, y: sc.y + mid.y, at: dur * 0.42 };
       });
     }
+    g.lsBox = parts[0].scr;
     stage.appendChild(g);
     g.offsetWidth;
     if (S.dive && (S.dive.idx !== S.idx || performance.now() - S.dive.at > 1500)) S.dive = null;
@@ -3146,6 +3148,7 @@
         showBreak(t0);
         return;
       }
+      nextSpace(i);
       if (S.choreo && L.sec) {
         const k0 = S.sec && S.sec.type + S.sec.num,
           k1 = L.sec.type + L.sec.num;
@@ -5149,22 +5152,112 @@
   }
 
   // The layer's size (CSS px) and the band kept free at the bottom (the song
-  // card in the corner)
-  function layout(w, h, bottom) {
+  // card in the corner). room (Web Screen Share, null elsewhere): { free,
+  // avoid, spaces } in the layer's px: the lines go to the empty spaces
+  // (the best first; they take turns when there are two), clear of what
+  // covers the wallpaper
+  function layout(w, h, bottom, room) {
     if (!root || w < 50 || h < 50) return;
-    const key = w + 'x' + h + ':' + bottom;
+    const rk = (r) => [r.x, r.y, r.w, r.h].map(Math.round).join(',');
+    const key =
+      w + 'x' + h + ':' + bottom + (room ? '|' + room.spaces.map(rk).join(';') + '|' + room.avoid.map(rk).join(';') : '');
     if (key === lastSize) return;
     lastSize = key;
-    S.scene = { x: 0, y: 0, w, h: Math.max(h * 0.6, h - (bottom || 0)) };
-    S.hud = { x: 0, y: 0, w, h };
-    S.showInfo = bottom > 0;
+    const was = S.room;
+    S.room = room && room.spaces && room.spaces.length ? room : null;
+    root.classList.toggle('ls-kin-fit', !!S.room);
+    if (S.room) {
+      const b = S.room.spaces[0];
+      S.scene = { x: b.x, y: b.y, w: b.w, h: b.h };
+      S.hud = S.scene;
+      S.showInfo = false;
+    } else {
+      S.scene = { x: 0, y: 0, w, h: Math.max(h * 0.6, h - (bottom || 0)) };
+      S.hud = { x: 0, y: 0, w, h };
+      S.showInfo = bottom > 0;
+    }
     W = S.scene.w;
     H = S.scene.h;
-    root.style.setProperty('--rh', h + 'px');
+    // the song title passing behind runs along the bottom of the scene
+    const tb = tickerEl && tickerEl.parentNode;
+    if (tb)
+      Object.assign(tb.style, S.room
+        ? { inset: 'auto', left: S.scene.x + 'px', top: S.scene.y + 'px', width: S.scene.w + 'px', height: S.scene.h + 'px' }
+        : { inset: '', left: '', top: '', width: '', height: '' });
+    root.style.setProperty('--rh', (S.room ? S.scene.h : h) + 'px');
     S.fxLine = null;
     S.lsz = 0;
     ticker();
-    S.idx = -99; // the current line is composed again for the new size
+    // in the room, a line on screen moves out of the way; elsewhere (or when
+    // it would get too small) the current line is composed again
+    if (S.room && was && S.cur && refit()) return;
+    S.idx = -99;
+  }
+
+  // The room changed under the lines on screen: each one that now sits on
+  // something covering the wallpaper (or out of the free area) glides into
+  // the empty space it overlaps the most, shrunk to fit. Returns false when
+  // the current line would end up too small (it is composed again instead)
+  function refit() {
+    const R = S.room;
+    let ok = true,
+      moved = false;
+    const clear = (r) =>
+      r.x >= R.free.x - 1 &&
+      r.y >= R.free.y - 1 &&
+      r.x + r.w <= R.free.x + R.free.w + 1 &&
+      r.y + r.h <= R.free.y + R.free.h + 1 &&
+      !R.avoid.some((a) => r.x < a.x + a.w - 1 && a.x < r.x + r.w - 1 && r.y < a.y + a.h - 1 && a.y < r.y + r.h - 1);
+    for (const g of [...stage.children]) {
+      if (!g.lsBox) continue;
+      const m = g.lsM || { x: 0, y: 0, k: 1 },
+        b = g.lsBox,
+        C = { x: m.x + b.x * m.k, y: m.y + b.y * m.k, w: b.w * m.k, h: b.h * m.k };
+      if (clear(C)) continue;
+      let D = R.spaces[0],
+        best = -1;
+      for (const sp of R.spaces) {
+        const ov =
+          Math.max(0, Math.min(C.x + C.w, sp.x + sp.w) - Math.max(C.x, sp.x)) *
+          Math.max(0, Math.min(C.y + C.h, sp.y + sp.h) - Math.max(C.y, sp.y));
+        if (ov > best) {
+          best = ov;
+          D = sp;
+        }
+      }
+      const k = Math.min(1, D.w / C.w, D.h / C.h),
+        tx = D.x + (D.w - C.w * k) / 2,
+        ty = D.y + (D.h - C.h * k) / 2,
+        n = { x: tx + (m.x - C.x) * k, y: ty + (m.y - C.y) * k, k: m.k * k },
+        tf = (q) => `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px) scale(${q.k.toFixed(4)})`;
+      g.style.transformOrigin = '0 0';
+      g.style.transform = tf(n);
+      g.animate([{ transform: tf(m) }, { transform: tf(n) }], { duration: 650, easing: 'cubic-bezier(.3,.8,.3,1)' });
+      g.lsM = n;
+      moved = true;
+      if (S.cur && g === S.cur.g && n.k < 0.72) ok = false;
+    }
+    if (moved) {
+      // the camera's long moves (stream, journey) start again from here
+      if (S.cur) S.cur.noCanvas = true;
+      if (ST.live.length) streamClear();
+      if (CV.live.length) canvasClear();
+    }
+    return ok;
+  }
+
+  // In the room, with two empty spaces (the two sides of a stream), the
+  // lines take turns in them; the camera's long moves keep one
+  function nextSpace(i) {
+    const R = S.room;
+    if (!R || i < 0) return;
+    const sp = R.spaces.length > 1 && !streamOn() && !journey() ? R.spaces[(S.turn = (S.turn || 0) + 1) % R.spaces.length] : R.spaces[0];
+    if (S.scene && sp.x === S.scene.x && sp.y === S.scene.y && sp.w === S.scene.w && sp.h === S.scene.h) return;
+    S.scene = { x: sp.x, y: sp.y, w: sp.w, h: sp.h };
+    S.hud = S.scene;
+    W = sp.w;
+    H = sp.h;
+    S.carryFrom = null; // words do not travel from the other side
   }
 
   function show(on) {
@@ -5191,6 +5284,14 @@
     S.region = null;
     S.carryFrom = null;
     S.fxOn = false;
+    S.turn = 0;
+    if (S.room) {
+      const b = S.room.spaces[0];
+      S.scene = { x: b.x, y: b.y, w: b.w, h: b.h };
+      S.hud = S.scene;
+      W = b.w;
+      H = b.h;
+    }
     if (stage) stage.textContent = '';
     if (lightEl) lightEl.style.opacity = 0;
     clearScreenFx();

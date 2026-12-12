@@ -63,6 +63,17 @@
 
 /* Lines, their camera and their units */
 .ls-kin .box { position: absolute; overflow: visible; will-change: transform; }
+/* In the room of Web Screen Share each line stays inside its empty space */
+.ls-kin.ls-kin-fit .box {
+  overflow: hidden;
+  /* soft edges: a word the camera takes past them fades out */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent),
+    linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent),
+    linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent);
+  mask-composite: intersect;
+}
 .ls-kin .exit, .ls-kin .cam { position: absolute; inset: 0; transform-origin: center; }
 .ls-kin .exit { transition: transform .6s cubic-bezier(.6, 0, .4, 1), opacity .55s ease .05s; }
 .ls-kin .cam { animation: ls-kin-drift 40s ease-in-out infinite alternate; }

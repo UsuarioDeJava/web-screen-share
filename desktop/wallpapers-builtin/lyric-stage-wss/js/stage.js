@@ -1,29 +1,23 @@
 /*
- * Lyric Stage — the stage: the lyrics, line by line, and the song card, as
- * HTML over the background (crisp text, cheap motion). Styles in
+ * Lyric Stage WSS — the stage: the Kinetic lyrics (js/kinetic.js) and, around
+ * them, the song card, the messages, the lyrics without timing and the
+ * "♪ ♪ ♪" of an instrumental song, as HTML over the background. Styles in
  * css/stage.css.
  *
  * main.js calls update(dt, s) every frame with the song position and the
- * lyrics found. The DOM is only touched when something changes (a new line, a
- * word, a message); per frame only the current line's progress (the CSS
- * variable --p) and its bass pulse (a transform) are written.
- *
- * The synced lines are a small pool of elements. Each holds an item: a lyric
- * line or a pause ("♪ ♪ ♪"), and has a role: the current item, the line
- * before it (above), the line after it (below) or leaving. A new line only
- * changes roles, transforms and classes; the CSS transitions animate it. A
- * line is measured once when it comes in: long ones wrap to two rows at most
- * and shrink to fit. Each line takes its direction from its text
- * (dir="auto"), so Arabic and Hebrew lyrics read right to left.
+ * lyrics found. The DOM is only touched when something changes.
  *
  * The song card is big in the middle for the first seconds of a song (and
  * while there are no lyrics to show), then small in the bottom left corner.
- * It makes way early when the singing starts sooner (or is already under way
- * when the show comes in): the lyrics are never hidden behind it.
+ * It makes way early when the singing starts sooner: the lyrics are never
+ * hidden behind it.
  *
- * With the "Kinetic" lyrics style the synced lines are drawn by its own layer
- * (js/kinetic.js, inside the stage) instead of the line pool; the song card,
- * the messages and the lyrics without timing stay as they are.
+ * In the room of Web Screen Share (js/room.js) the stage keeps clear of what
+ * covers the wallpaper there: the cards and messages move to the biggest
+ * empty space (.ls-spot) and the Kinetic layer gets the empty spaces for its
+ * lines, with the corner card as one more thing to keep clear of. When no
+ * space is big enough, nothing of the stage shows. Outside the app the
+ * stage takes the whole screen.
  *
  * API: init(root), apply(cfg), update(dt, s), state() (for tests).
  */
@@ -32,63 +26,25 @@
 
   var CARD_TIME = 5;        // s: the big song card at the start of a song
   var CARD_LEAD = 1.2;      // s: it makes way this long before the first line
-  var GAP_MIN = 6;          // s: a pause this long after a line is sung shows "♪ ♪ ♪"
-  var HOLD = 1.5;           // s: a sung line stays this long before the pause takes over
-  var INTRO_MIN = 3;        // s: an intro (or an empty line) this long shows "♪ ♪ ♪"
-  var OUTRO_MIN = 4;        // s: the same after the last line
   var MSG_TIME = 8;         // s: how long a message (not found, error…) stays
   var SEARCH_AFTER = 0.6;   // s: "Looking for the lyrics…" only for slow lookups
   var ESTIMATED_AFTER = 4;  // s: no position reported this long → say timing is estimated
   var NO_MEDIA_AFTER = 3;   // s: no song info this long → say how to turn it on
-  var OUT_TIME = 0.9;       // s: a line that left is recycled after its transition
-  var POOL_MAX = 9;         // line elements; past this a fast seek reuses the oldest leaving one
-  var MAX_ROWS = 2;
-  var MIN_PX = 2.6;         // a long line shrinks down to about this, in --ls-u (1 % of the height)…
-  var MIN_FIT = 0.2;        // …but always may to this share of its size (a big size setting)…
-  var MAX_MIN_FIT = 0.5;    // …and always may to half of it (a small size setting)
-  var SIDE = 0.6;           // scale of the previous and next lines…
-  var SIDE_REL = 0.8;       // …and never more than this of the current one (a shrunk long line)
-  var PULSE = 0.02;         // the bass pulse of the current line (2 %)
-  var KICK = 0.045;         // the beat kick of the current line ('lyricbeat')
-  var CHORUS_SCALE = 1.07;  // a chorus line ('chorus') is this much bigger
-
-  // Item ids: line i → 2i + 2; the pause after line i → 2i + 3 (the intro,
-  // before line 0, is 1); NONE = nothing current; WHOLE = the whole song is
-  // instrumental. Ids grow with time, so a smaller one means a seek back.
-  var NONE = 0, WHOLE = -2, NO_ITEM = -99;
-
-  // Windows fonts first. lh = line height, title = weight of the card title
-  var FONTS = {
-    segoe: { family: '"Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif', weight: 600, title: 700, spacing: '-0.01em', lh: 1.14, upper: false },
-    bahnschrift: { family: 'Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif', weight: 600, title: 700, spacing: '0.01em', lh: 1.12, upper: false },
-    georgia: { family: 'Georgia, "Times New Roman", serif', weight: 400, title: 700, spacing: '0', lh: 1.16, upper: false },
-    impact: { family: 'Impact, "Arial Black", Haettenschweiler, sans-serif', weight: 400, title: 400, spacing: '0.02em', lh: 1.06, upper: true },
-    consolas: { family: 'Consolas, "Cascadia Mono", "Courier New", monospace', weight: 400, title: 700, spacing: '0', lh: 1.16, upper: false }
-  };
-
-  // Chinese and Japanese have no spaces: each character is a "word"
-  var SPLIT = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]\s*|[^\s\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+\s*/g;
-  // Right-to-left letters (Hebrew, Arabic…): the words of a line with them
-  // stay inline, so the browser orders a mixed line right
-  var BIDI = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+  var PULSE = 0.02;         // the bass pulse of the big cover (2 %)
 
   var cfg = {
-    lyricfont: 'segoe', lyricsize: 1, lyricpos: 'center', lyricanim: 'karaoke',
-    lyriccontext: true, glowtext: true, songcard: 'corner', showcover: true,
-    chorus: true, lyricbeat: true, progress: true, coverstyle: 'square', sidecard: true,
-    // The "Kinetic" style (js/kinetic.js) and its settings
-    lyricstyle: 'classic', kinmotion: 'mixed', kinlayout: 'auto', kinchaos: 35, kincamera: 'auto',
+    songcard: 'corner', showcover: true, progress: true, coverstyle: 'square', sidecard: true,
+    // The Kinetic lyrics (js/kinetic.js) and their settings
+    kinmotion: 'mixed', kinlayout: 'auto', kinchaos: 35, kincamera: 'auto',
     kinreact: 60, kinwords: true, kinscreen: true, kincarry: true, kinchoreo: true, kinflashes: true, kinlight: true, kinticker: true
   };
-  var font = FONTS.segoe;
   var applied = null;        // what the last apply() set: { key: value, …, lang }
-  var LAYOUT_KEYS = ['lyricfont', 'lyricsize', 'lyricpos', 'lyriccontext', 'lyricanim'];
 
-  var root = null, wrap, box, plainBox, plainText, statusEl;
+  var root = null, wrap, spot, plainBox, plainText, statusEl, notes, notesLabel;
   var hero, heroCover, heroTitle, heroArtist, heroStatus;
   var corner, cornerCover, cornerTitle, cornerArtist;
   var progBox, progFill, progTime, progSet = -1, progSec = -1, progOn = false;
-  var kick = 0, playing = true;
+  var playing = true;
   // A wallpaper spanned across monitors: the stage on one screen, a "now
   // playing" panel on each of the others
   var sides = [], sideOn = false, sideSet = -1;
@@ -99,29 +55,22 @@
   var track, title = '', artist = '', cover = null, cardTime = 0;
   var textColor = null, accentColor = null;
   var tRGB = [-1, -1, -1], aRGB = [-1, -1, -1];   // the colors set, 0–255
-
-  // Synced lines. tailId/pauseFrom: what shows at the end of each line (its
-  // own id, or the pause under way and when it started), so a pause runs on
-  // across the empty lines after it
-  var lines = null, firstText = -1, prevText = null, nextText = null, gapAt = null;
-  var tailId = null, pauseFrom = null;
-  var pool = [];             // { el, inEl, tx, fill, span, pEl, id, role, gap, line, tok, … }
-  var cur = null, prev = null, next = null, curId = NO_ITEM, baseIdx = -1;
-  var gapStart = 0, gapEnd = 1;
-  var fontPx = 40, boxW = 800, minFit = 0.4, dirty = true, rebuild = false;
-  var pulse = 0, pulseSet = 1, coverSet = 1;
-  var timingSing = 0;        // second result of timing()
-  var ROLES = ['prev', 'cur', 'next'], slots = [null, null, null], ys = [0, 0, 0], scs = [1, 1, 1];
+  var lines = null, firstText = -1;
+  var dirty = true, pulse = 0, coverSet = 1;
 
   // Lyrics without timing
   var plain = null, plainEls = [], plainMid = [], plainH = 0, plainView = 0, plainY = NaN, plainHot = -1;
 
   // What shows
-  var heroOn = false, cornerOn = false, lyricsOn = false, plainOn = false;
-  // The kinetic layer (Lyric.kinetic) draws the synced lines instead of the
-  // classic box; kinS = what it gets each frame (reused)
+  var heroOn = false, cornerOn = false, notesOn = false, plainOn = false;
+  // The Kinetic layer (Lyric.kinetic) draws the synced lines; kinS = what it
+  // gets each frame (reused)
   var kin = null, kinOn = false, kinS = {};
   var status = '', statusAge = 0, msgKey = null, msgAt = '', noMedia = 0;
+
+  // The room of the app (js/room.js): the space the cards take, whether a
+  // corner card fits, whether there is any room at all
+  var room = null, spotRect = null, cornerFits = true, noSpace = false, spotKey = '';
 
   function el(tag, cls, parent) {
     var e = document.createElement(tag);
@@ -152,15 +101,21 @@
     wrap = el('div', 'ls-wrap ls-off', root);
     wrap.style.opacity = '0';
 
-    box = el('div', 'ls-lyrics', wrap);
     if (S.kinetic) {
       kin = S.kinetic;
       kin.init(wrap);
     }
-    plainBox = el('div', 'ls-plain', wrap);
+    spot = el('div', 'ls-spot', wrap);
+
+    notes = el('div', 'ls-notes', spot);
+    var row = el('div', 'ls-notes-row', notes);
+    for (var n = 0; n < 3; n++) el('span', 'ls-n', row).textContent = '\u266A';
+    notesLabel = el('div', 'ls-notes-label', notes);
+
+    plainBox = el('div', 'ls-plain', spot);
     plainText = el('div', 'ls-plain-text', plainBox);
 
-    hero = el('div', 'ls-hero', wrap);
+    hero = el('div', 'ls-hero', spot);
     heroCover = el('img', 'ls-hero-cover', hero);
     heroTitle = el('div', 'ls-hero-title', hero);
     heroArtist = el('div', 'ls-hero-artist', hero);
@@ -179,51 +134,41 @@
     heroCover.alt = cornerCover.alt = '';
     heroCover.onerror = function () { if (cover) wrap.classList.add('ls-nocover'); };
 
-    statusEl = el('div', 'ls-status', wrap);
+    statusEl = el('div', 'ls-status', spot);
 
     try { cctx = document.createElement('canvas').getContext('2d'); } catch (e) { cctx = null; }
     window.addEventListener('resize', function () { dirty = true; });
     // A font that loads late changes the widths: measure again
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { dirty = true; });
+    if (S.room) {
+      S.room.onChange(function (l) {
+        room = l;
+        dirty = true;
+      });
+      room = S.room.layout();
+    }
     apply(cfg);
     colors('#ffffff', '#a9c1ff');
   }
 
-  // c = typed settings: lyricfont, lyricsize, lyricpos, lyricanim,
-  // lyriccontext, glowtext, songcard, showcover. Also call it after a
-  // language change (it refreshes the messages). Only what changed is redone:
-  // main may call it on any setting change, and rebuilding the lines would
-  // restart their animations
+  // c = typed settings: songcard, showcover, coverstyle, progress, sidecard
+  // and the kin… ones. Also call it after a language change (it refreshes the
+  // messages). Only what changed is redone: main may call it on any setting
+  // change
   function apply(c) {
     Object.keys(cfg).forEach(function (k) { if (c && c[k] !== undefined) cfg[k] = c[k]; });
-    if (!/^(karaoke|words|fade|blur|typewriter)$/.test(cfg.lyricanim)) cfg.lyricanim = 'karaoke';
-    if (!/^(center|lower|left)$/.test(cfg.lyricpos)) cfg.lyricpos = 'center';
-    if (cfg.lyricstyle !== 'kinetic') cfg.lyricstyle = 'classic';
     if (kin) kin.apply(cfg);
     if (!wrap) return;
     var lang = S.i18n && S.i18n.lang ? S.i18n.lang() : '', was = applied;
     applied = { lang: lang };
     Object.keys(cfg).forEach(function (k) { applied[k] = cfg[k]; });
-    if (!was || was.lang !== lang || was.lyricanim !== cfg.lyricanim || was.chorus !== cfg.chorus) rebuild = true;   // the line contents
-    if (rebuild || LAYOUT_KEYS.some(function (k) { return was[k] !== cfg[k]; })) dirty = true;   // measure again
     if (!was || was.showcover !== cfg.showcover) cover = null;
-    if (!was || was.lang !== lang) msgKey = null;
-
-    font = FONTS[cfg.lyricfont] || FONTS.segoe;
-    var st = wrap.style;
-    st.setProperty('--ls-font', font.family);
-    st.setProperty('--ls-weight', font.weight);
-    st.setProperty('--ls-title-weight', font.title);
-    st.setProperty('--ls-spacing', font.spacing);
-    st.setProperty('--ls-lh', font.lh);
-    st.setProperty('--ls-case', font.upper ? 'uppercase' : 'none');
-    st.setProperty('--ls-size', Math.min(2, Math.max(0.5, +cfg.lyricsize || 1)));
-    wrap.dataset.pos = cfg.lyricpos;
-    wrap.dataset.anim = cfg.lyricanim;
-    wrap.dataset.font = cfg.lyricfont;
+    if (!was || was.lang !== lang) {
+      msgKey = null;
+      notesLabel.textContent = t('lyrics.instrumental');
+    }
+    if (!was || was.songcard !== cfg.songcard) dirty = true;
     wrap.dataset.cover = cfg.coverstyle === 'vinyl' ? 'vinyl' : 'square';
-    wrap.classList.toggle('ls-ctx', !!cfg.lyriccontext);
-    wrap.classList.toggle('ls-glowing', !!cfg.glowtext);
   }
 
   // A CSS color (or [r, g, b] from 0 to 1) → out as 0–255 integers; fb when
@@ -290,478 +235,6 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Line timing
-  // ---------------------------------------------------------------------------
-
-  // Characters that take time to sing: a Chinese or Japanese character (or a
-  // Korean syllable) counts as about three letters
-  function weight(text) {
-    var n = 0;
-    for (var i = 0; i < text.length; i++) {
-      var c = text.charCodeAt(i);
-      if (c <= 32 || c === 160) continue;
-      if ((c >= 0x3040 && c <= 0x30ff) || (c >= 0x3400 && c <= 0x9fff) || (c >= 0xf900 && c <= 0xfaff)) n += 3;
-      else if (c >= 0xac00 && c <= 0xd7af) n += 2.5;
-      else n += 1;
-    }
-    return n;
-  }
-
-  // When the line is fully sung (s, song time). Word stamps say it; without
-  // them it is estimated from the length of the line, never later than the
-  // next line. timingSing = how long the singing takes (for the pauses)
-  function timing(line) {
-    var span = line.end - line.t, w = line.words;
-    if (w && w.length) {
-      var last = w[w.length - 1];
-      var endT = Math.min(line.end, last.t + Math.min(1.2, Math.max(0.3, weight(last.text) * 0.08 + 0.25)));
-      timingSing = Math.max(0.3, endT - line.t);
-      return endT;
-    }
-    var sing = Math.min(10, Math.max(1, 0.6 + weight(line.text) * 0.075));
-    timingSing = sing;
-    return line.t + Math.max(Math.min(0.5, span), Math.min(span * 0.9, sing * 1.5));
-  }
-
-  // New lyrics: where the text lines and the pauses are
-  function setLines(list) {
-    lines = list && list.length ? list : null;
-    firstText = -1;
-    prevText = nextText = gapAt = tailId = pauseFrom = null;
-    clearItems();
-    if (!lines) return;
-    var n = lines.length, i, last = -1;
-    prevText = new Int32Array(n);
-    nextText = new Int32Array(n);
-    gapAt = new Float64Array(n);
-    tailId = new Int32Array(n);
-    pauseFrom = new Float64Array(n);
-    for (i = 0; i < n; i++) {
-      prevText[i] = last;
-      if (lines[i].text) last = i;
-      gapAt[i] = Infinity;
-      if (!lines[i].text) continue;
-      var endT = timing(lines[i]);
-      if (lines[i].end - lines[i].t - timingSing >= GAP_MIN) {
-        gapAt[i] = Math.max(endT, lines[i].t + timingSing) + HOLD;
-      }
-    }
-    for (i = n - 1, last = -1; i >= 0; i--) {
-      nextText[i] = last;
-      if (lines[i].text) last = i;
-    }
-    firstText = last;
-    // What shows at the end of each line. An empty line goes on with a pause
-    // already under way (the same "♪ ♪ ♪", not a new one), starts one when it
-    // is long, and otherwise keeps the line before
-    var id = firstText >= 0 && lines[firstText].t >= INTRO_MIN ? 1 : NONE, from = 0;
-    for (i = 0; i < n; i++) {
-      var ln = lines[i];
-      if (ln.text) {
-        id = gapAt[i] < ln.end ? 2 * i + 3 : 2 * i + 2;
-        from = gapAt[i];
-      } else if (!(id & 1) && (i === n - 1 || ln.end - ln.t >= INTRO_MIN)) {
-        id = 2 * i + 3;
-        from = ln.t;
-      }
-      tailId[i] = id;
-      pauseFrom[i] = from;
-    }
-  }
-
-  // The index of the line being sung at pos (−1 before the first)
-  function lineAt(pos) {
-    var lo = 0, hi = lines.length - 1, found = -1;
-    while (lo <= hi) {
-      var mid = (lo + hi) >> 1;
-      if (lines[mid].t <= pos) {
-        found = mid;
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
-      }
-    }
-    return found;
-  }
-
-  // The item to show at pos (see the ids above); for a pause it also sets
-  // gapStart and gapEnd. duration = the song's (0 = unknown)
-  function itemAt(pos, duration) {
-    var i = lineAt(pos), n = lines.length;
-    baseIdx = i;
-    if (i < 0) {
-      if (firstText >= 0 && lines[firstText].t >= INTRO_MIN) {
-        gapStart = 0;
-        gapEnd = lines[firstText].t;
-        return 1;
-      }
-      return NONE;
-    }
-    var ln = lines[i], id;
-    var songEnd = duration > ln.end ? duration : ln.end + 60;
-    if (ln.text) {
-      if (pos < gapAt[i]) {
-        // After the last line: the outro
-        if (i === n - 1 && pos >= ln.end && (duration <= 0 || duration - ln.end >= OUTRO_MIN)) {
-          gapStart = ln.end;
-          gapEnd = songEnd;
-          return 2 * i + 3;
-        }
-        return 2 * i + 2;
-      }
-      id = 2 * i + 3;
-      gapStart = gapAt[i];
-    } else {
-      // An empty line: the pause under way, or the line before (see setLines)
-      id = tailId[i];
-      if (!(id & 1)) return id;
-      gapStart = pauseFrom[i];
-    }
-    // A pause lasts until the next sung line (across empty ones)
-    gapEnd = nextText[i] >= 0 ? lines[nextText[i]].t : songEnd;
-    return id;
-  }
-
-  // ---------------------------------------------------------------------------
-  // The pool of line elements
-  // ---------------------------------------------------------------------------
-
-  function makeRec() {
-    var r = {
-      el: el('div', 'ls-line', box), inEl: null, tx: null, fill: null, span: null, pEl: null,
-      id: NO_ITEM, role: '', gap: false, rtl: false, bidi: false, line: null, tok: null, total: 0, endT: 0,
-      h: 0, fit: 1, y: 0, sc: 1, p: -1, lit: -1, outAt: 0, fresh: false
-    };
-    r.el.dir = 'auto';
-    r.el.hidden = true;
-    r.inEl = el('div', 'ls-in', r.el);
-    r.tx = el('div', 'ls-tx', r.inEl);
-    r.fill = el('div', 'ls-fill', r.inEl);
-    r.span = el('span', '', r.fill);
-    pool.push(r);
-    return r;
-  }
-
-  function findRec(id) {
-    for (var i = 0; i < pool.length; i++) if (pool[i].role && pool[i].id === id) return pool[i];
-    return null;
-  }
-
-  // The element that shows item id (an existing one, or a free one filled)
-  function take(id) {
-    if (id === NO_ITEM || id === NONE) return null;
-    var r = findRec(id), i;
-    if (r) return r;
-    for (i = 0; i < pool.length && !r; i++) if (!pool[i].role) r = pool[i];
-    if (!r && pool.length >= POOL_MAX) {
-      // Seeking fast: the line that left first makes room
-      for (i = 0; i < pool.length; i++) {
-        if (pool[i].role === 'out' && (!r || pool[i].outAt < r.outAt)) r = pool[i];
-      }
-      if (r) recycle(r);
-    }
-    if (!r) r = makeRec();
-    fill(r, id);
-    return r;
-  }
-
-  // The words of a line with their times: the word stamps, or the line's
-  // singing time spread over its characters
-  function tokens(r, line) {
-    var src = line.words && line.words.length ? line.words : null;
-    var parts = src || line.text.match(SPLIT) || [line.text];
-    var tok = [], total = 0, i;
-    for (i = 0; i < parts.length; i++) {
-      var raw = src ? parts[i].text : parts[i], word = raw.replace(/\s+$/, '');
-      if (!word.trim()) continue;
-      var n = Math.max(1, weight(word));
-      tok.push({ t: src ? parts[i].t : 0, word: word, space: raw.slice(word.length), c0: total, c1: total + n, el: null });
-      total += n;
-    }
-    var endT = timing(line);
-    if (!src) {
-      for (i = 0; i < tok.length; i++) tok[i].t = line.t + (endT - line.t) * tok[i].c0 / total;
-    }
-    r.tok = tok;
-    r.total = total;
-    r.endT = endT;
-  }
-
-  function fill(r, id) {
-    r.id = id;
-    r.role = 'new';
-    r.fresh = true;
-    r.p = -1;
-    r.lit = -1;
-    r.el.hidden = false;
-    r.inEl.style.transform = '';
-    content(r);
-  }
-
-  // Builds the element's content for its item, in the current animation mode.
-  // The progress (--p) is set on the element that uses it, the karaoke fill
-  // or the notes: a variable on the whole line would restyle all of it
-  function content(r) {
-    var id = r.id, anim = cfg.lyricanim;
-    r.tx.textContent = '';
-    r.span.textContent = '';
-    r.tx.style.removeProperty('--p');
-    r.span.style.removeProperty('--p');
-    r.tok = null;
-    r.bidi = false;
-    r.gap = id === WHOLE || (id & 1) === 1;
-    r.pEl = r.gap ? r.tx : r.span;
-    if (r.gap) {
-      r.line = null;
-      r.rtl = false;
-      var notes = el('div', 'ls-notes', r.tx);
-      for (var k = 0; k < 3; k++) el('span', 'ls-n', notes).textContent = '\u266a';
-      el('div', 'ls-gap-label', r.tx).textContent = id === WHOLE ? t('lyrics.instrumental') : '';
-      if (id === WHOLE) r.tx.style.setProperty('--p', '1');
-    } else {
-      var line = r.line = lines[(id - 2) / 2];
-      tokens(r, line);
-      r.chars = null;
-      if (anim === 'words' || anim === 'blur') {
-        for (var i = 0; i < r.tok.length; i++) {
-          var w = r.tok[i];
-          w.el = el('span', 'ls-w', r.tx);
-          w.el.textContent = w.word;
-          if (w.space) r.tx.appendChild(document.createTextNode(w.space));
-        }
-      } else if (anim === 'typewriter') {
-        // Letter by letter: one span per character (only on the lines on screen)
-        r.chars = [];
-        r.cLit = -1;
-        var letters = Array.from(line.text);
-        for (var c = 0; c < letters.length; c++) {
-          var ch = el('span', 'ls-c', r.tx);
-          ch.textContent = letters[c];
-          r.chars.push(ch);
-        }
-      } else {
-        r.tx.textContent = line.text;
-      }
-      if (anim === 'karaoke') r.span.textContent = line.text;
-      r.rtl = getComputedStyle(r.el).direction === 'rtl';
-      r.bidi = BIDI.test(line.text);
-    }
-    r.el.className = roleClass(r);
-    measure(r);
-  }
-
-  // Fits the line to two rows at most: shrinks it to the width it needs
-  function measure(r) {
-    var st = r.el.style, fit = 1, lh = fontPx * font.lh;
-    st.setProperty('--fit', '1');
-    var h = r.inEl.offsetHeight;
-    if (!r.gap && h > lh * (MAX_ROWS + 0.4)) {
-      r.el.classList.add('ls-measure');
-      var w = r.tx.offsetWidth;
-      r.el.classList.remove('ls-measure');
-      fit = Math.max(minFit, Math.min(1, boxW * MAX_ROWS * 0.86 / Math.max(1, w)));
-      for (var k = 0; k < 6; k++) {
-        st.setProperty('--fit', fit.toFixed(3));
-        h = r.inEl.offsetHeight;
-        if (h <= lh * fit * (MAX_ROWS + 0.4) || fit <= minFit) break;
-        fit = Math.max(minFit, fit * 0.92);
-      }
-    }
-    r.h = h;
-    r.fit = fit;
-  }
-
-  function baseClass(r) {
-    return 'ls-line' + (r.gap ? ' ls-gap' : '') + (r.rtl ? ' ls-rtl' : '') + (r.bidi ? ' ls-bidi' : '') +
-      (cfg.chorus && r.line && r.line.chorus ? ' ls-chorus' : '');
-  }
-
-  function roleClass(r) {
-    return baseClass(r) + ' ls-' + r.role;
-  }
-
-  function place(r, y, sc) {
-    r.y = y;
-    r.sc = sc;
-    r.el.style.transform = 'translate(0, ' + y.toFixed(1) + 'px) scale(' + sc + ')';
-  }
-
-  // Leaves: up (or down after a seek back) and fades; a pause fades quickly
-  // where it is (the next line comes up through its place)
-  function leave(r, back) {
-    r.role = 'out';
-    r.outAt = now;
-    r.fresh = false;
-    r.el.className = roleClass(r);
-    if (r.gap) place(r, r.y - fontPx * 0.25, r.sc * 0.8);
-    else if (cfg.lyriccontext) place(r, back ? r.y + fontPx * 1.6 : r.y - r.h * r.sc - fontPx * 0.5, r.sc * 0.9);
-    else place(r, r.y + (back ? 1 : -1) * fontPx * 0.8, r.sc * 0.96);
-  }
-
-  function recycle(r) {
-    r.role = '';
-    r.id = NO_ITEM;
-    r.el.hidden = true;
-    r.el.className = 'ls-line';
-    r.el.style.transform = '';
-    r.tx.textContent = '';
-    r.span.textContent = '';
-    r.tok = null;
-    r.line = null;
-  }
-
-  // Places the previous, current and next items around the anchor; new ones
-  // come in from below (from above after a seek back)
-  function layout(back) {
-    var g = fontPx * 0.42, ctx = cfg.lyriccontext, i, r;
-    var hc = cur ? cur.h : fontPx * font.lh, y0 = -hc / 2, fresh = false, fc = cur ? cur.fit : 1;
-    slots[0] = prev;
-    slots[1] = cur;
-    slots[2] = next;
-    ys[0] = ys[2] = 0;
-    ys[1] = y0;
-    scs[0] = scs[2] = 0.94;
-    scs[1] = 1;
-    if (prev) {
-      if (ctx) scs[0] = Math.min(SIDE, SIDE_REL * fc / prev.fit);
-      ys[0] = ctx ? y0 - g - prev.h * scs[0] : -prev.h / 2 - fontPx * 0.8;
-    }
-    if (next) {
-      if (ctx) scs[2] = Math.min(SIDE, SIDE_REL * fc / next.fit);
-      ys[2] = ctx ? y0 + hc + g : -next.h / 2 + fontPx * 0.8;
-    }
-    for (i = 0; i < 3; i++) {
-      r = slots[i];
-      if (!r) continue;
-      r.role = ROLES[i];
-      if (r.fresh) {
-        // Starting point, without a transition
-        r.el.style.transition = 'none';
-        r.el.className = baseClass(r);
-        place(r, ys[i] + (back ? -1 : 1) * fontPx * (i === 2 ? 0.9 : 0.6), scs[i] * 0.96);
-        fresh = true;
-      } else {
-        r.el.className = roleClass(r);
-        place(r, ys[i], scs[i]);
-      }
-    }
-    if (!fresh) return;
-    void box.offsetWidth;
-    for (i = 0; i < 3; i++) {
-      r = slots[i];
-      if (!r || !r.fresh) continue;
-      r.fresh = false;
-      r.el.style.transition = '';
-      r.el.className = roleClass(r);
-      place(r, ys[i], scs[i]);
-    }
-  }
-
-  // A new current item: roles move, lines come and go
-  function setItem(id) {
-    var back = curId !== NO_ITEM && id !== WHOLE && curId !== WHOLE && id < curId;
-    curId = id;
-    var pId = NO_ITEM, nId = NO_ITEM, i;
-    if (id === NONE) {
-      i = baseIdx < 0 ? firstText : nextText[baseIdx];
-      if (i >= 0) nId = 2 * i + 2;
-    } else if (id !== WHOLE) {
-      i = (id - 2) >> 1;     // the line (for a pause: the line before it, −1 for the intro)
-      if (id & 1) {
-        if (i >= 0) pId = lines[i].text ? 2 * i + 2 : (prevText[i] >= 0 ? 2 * prevText[i] + 2 : NO_ITEM);
-        var nx = i >= 0 ? nextText[i] : firstText;
-        if (nx >= 0) nId = 2 * nx + 2;
-      } else {
-        if (prevText[i] >= 0) pId = 2 * prevText[i] + 2;
-        if (nextText[i] >= 0) nId = 2 * nextText[i] + 2;
-      }
-    }
-    var oldCur = cur;
-    var p = take(pId), c = take(id), n = take(nId);
-    for (i = 0; i < pool.length; i++) {
-      var r = pool[i];
-      if (r.role && r.role !== 'out' && r !== p && r !== c && r !== n) leave(r, back);
-    }
-    prev = p;
-    cur = c;
-    next = n;
-    if (oldCur && oldCur !== cur) oldCur.inEl.style.transform = '';
-    pulseSet = 1;
-    layout(back);
-  }
-
-  // Every line leaves (new lyrics, or none). Their ids are dropped: the same
-  // id in the new lyrics is another line
-  function clearItems() {
-    for (var i = 0; i < pool.length; i++) {
-      var r = pool[i];
-      if (r.role === 'new') recycle(r);
-      else if (r.role && r.role !== 'out') leave(r, false);
-      r.id = NO_ITEM;
-    }
-    cur = prev = next = null;
-    curId = NO_ITEM;
-  }
-
-  // The current item's progress: the karaoke fill, the words, the notes
-  function progress(pos) {
-    var r = cur;
-    if (!r) return;
-    var p;
-    if (r.gap) {
-      if (r.id === WHOLE) return;
-      p = clamp01((pos - gapStart) / Math.max(0.1, gapEnd - gapStart));
-    } else {
-      var tok = r.tok, n = tok.length, k;
-      if (cfg.lyricanim === 'words' || cfg.lyricanim === 'blur') {
-        for (k = 0; k < n && tok[k].t <= pos + 0.05; k++);
-        if (k !== r.lit) lightWords(r, k);
-        return;
-      }
-      if (cfg.lyricanim !== 'karaoke' && cfg.lyricanim !== 'typewriter') return;
-      if (!n || r.total <= 0) p = 1;
-      else if (pos <= tok[0].t) p = 0;
-      else {
-        for (k = n - 1; k > 0 && tok[k].t > pos; k--);
-        var a = tok[k].t, b = k + 1 < n ? tok[k + 1].t : r.endT;
-        var f = b > a ? clamp01((pos - a) / (b - a)) : 1;
-        p = (tok[k].c0 + (tok[k].c1 - tok[k].c0) * f) / r.total;
-      }
-    }
-    if (r.chars) {
-      lightChars(r, Math.round(p * r.chars.length));
-      return;
-    }
-    if (Math.abs(p - r.p) < 0.0015 && !(p === 1 && r.p !== 1)) return;
-    r.p = p;
-    r.pEl.style.setProperty('--p', p.toFixed(4));
-  }
-
-  // Typewriter: the first k letters are typed, a caret after the last one
-  function lightChars(r, k) {
-    if (k === r.cLit) return;
-    // Only the letters between the old count and the new one change
-    var ch = r.chars;
-    var a = r.cLit < 0 ? 0 : Math.max(0, Math.min(k, r.cLit) - 1);
-    var b = r.cLit < 0 ? ch.length : Math.min(ch.length, Math.max(k, r.cLit) + 1);
-    for (var i = a; i < b; i++) {
-      ch[i].classList.toggle('ls-on', i < k);
-      ch[i].classList.toggle('ls-caret', i === k - 1 && k < ch.length);
-    }
-    r.cLit = k;
-  }
-
-  // Words mode: the first k words are on, the last of them is the newest
-  function lightWords(r, k) {
-    var tok = r.tok;
-    for (var i = 0; i < tok.length; i++) {
-      tok[i].el.classList.toggle('ls-on', i < k);
-      tok[i].el.classList.toggle('ls-now', i === k - 1);
-    }
-    r.lit = k;
-  }
-
-  // ---------------------------------------------------------------------------
   // Lyrics without timing
   // ---------------------------------------------------------------------------
 
@@ -821,42 +294,108 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Per frame
+  // The room of the app
   // ---------------------------------------------------------------------------
 
-  // Measures again after a resize or a settings change
+  // The room, in the stage's own coordinates (the stage is the whole window,
+  // unless the wallpaper is spanned across monitors: then the room is left
+  // out, it belongs to one screen)
+  function roomNow() {
+    return room && !sides.length ? room : null;
+  }
+
+  // The cards and messages go to the biggest empty space of the room
+  function placeSpot() {
+    var R = roomNow(), list = R ? S.room.spaces(R.free, R.avoid) : null;
+    var best = list && list.length ? list[0] : null;
+    noSpace = !!R && !best;
+    wrap.classList.toggle('ls-nospace', noSpace);
+    spotRect = R ? best : null;
+    placeCorner(R);
+    var key = spotRect ? [spotRect.x, spotRect.y, spotRect.w, spotRect.h].map(Math.round).join(',') : '';
+    if (key === spotKey) return;
+    // Moves smoothly once it shows; jumps while hidden
+    spot.classList.toggle('ls-moving', !!spotKey && !!key && visible);
+    spotKey = key;
+    var st = spot.style;
+    if (spotRect) {
+      st.inset = 'auto';
+      st.left = spotRect.x + 'px';
+      st.top = spotRect.y + 'px';
+      st.width = spotRect.w + 'px';
+      st.height = spotRect.h + 'px';
+      st.setProperty('--ls-vw', (spotRect.w / 100) + 'px');
+      st.setProperty('--ls-vh', (spotRect.h / 100) + 'px');
+      // the cards keep their size on screen, unless the space is too small
+      st.setProperty('--ls-u', Math.min(winU(), spotRect.h / 62, spotRect.w / 92).toFixed(2) + 'px');
+    } else {
+      st.inset = st.left = st.top = st.width = st.height = '';
+      st.removeProperty('--ls-vw');
+      st.removeProperty('--ls-vh');
+      st.removeProperty('--ls-u');
+    }
+  }
+
+  // The unit of the cards on the whole screen (1 % of the height, narrower
+  // on a portrait screen), as css/stage.css has it
+  function winU() {
+    return Math.min(wrap.clientHeight, wrap.clientWidth * 1.25) / 100 || 9;
+  }
+
+  // The small song card: in the bottom left corner of the free area when
+  // nothing covers it there, else in the bottom left corner of the cards'
+  // space; with no room for it, none
+  function placeCorner(R) {
+    var st = corner.style;
+    cornerFits = true;
+    if (!R) {
+      st.left = st.top = st.bottom = '';
+      return;
+    }
+    var m = 4.5 * winU(), w = corner.offsetWidth, h = corner.offsetHeight, f = R.free, gap = 10;
+    var spots = [{ x: f.x + m, y: f.y + f.h - m - h }];
+    if (spotRect) spots.push({ x: spotRect.x + m * 0.5, y: spotRect.y + spotRect.h - m * 0.5 - h });
+    var at = null;
+    for (var i = 0; i < spots.length && !at; i++) {
+      var c = spots[i], ok = c.x >= f.x && c.y >= f.y && c.x + w <= f.x + f.w && c.y + h <= f.y + f.h;
+      for (var k = 0; ok && k < R.avoid.length; k++) {
+        var a = R.avoid[k];
+        if (c.x < a.x + a.w + gap && a.x < c.x + w + gap && c.y < a.y + a.h + gap && a.y < c.y + h + gap) ok = false;
+      }
+      if (ok) at = c;
+    }
+    cornerFits = !!at;
+    if (at) {
+      st.left = Math.round(at.x) + 'px';
+      st.top = Math.round(at.y) + 'px';
+      st.bottom = 'auto';
+    }
+  }
+
+  // Measures again after a resize, a change in the room or a settings change
   function relayout() {
     dirty = false;
-    fontPx = parseFloat(getComputedStyle(box).fontSize) || 40;
-    boxW = box.clientWidth || 800;
-    // How far a long line may shrink: to about MIN_PX, kept within
-    // MIN_FIT…MAX_MIN_FIT of the set size
-    var u = Math.min(wrap.clientHeight, wrap.clientWidth * 1.25) / 100 || 9;
-    minFit = Math.min(MAX_MIN_FIT, Math.max(MIN_FIT, MIN_PX * u / fontPx));
-    for (var i = 0; i < pool.length; i++) {
-      var r = pool[i];
-      if (r.role === 'out') recycle(r);
-      else if (r.role) {
-        if (rebuild) {
-          content(r);
-          r.p = r.lit = -1;
-          if (r.id === WHOLE) r.p = 1;
-        } else {
-          measure(r);
-        }
-        r.fresh = false;
-      }
-    }
-    rebuild = false;
-    if (cur || prev || next) layout(false);
+    placeSpot();
     if (plain) measurePlain();
     if (kinOn) kinLayout();
   }
 
-  // The kinetic layer's size, with the band the corner card takes kept free
+  // The Kinetic layer's size. Outside the room: the whole stage, with the
+  // band the corner card takes kept free at the bottom. In the room: its
+  // empty spaces, the corner card being one more thing to keep clear of
   function kinLayout() {
-    var band = cornerOn && corner.offsetHeight ? wrap.clientHeight - corner.offsetTop + fontPx * 0.3 : 0;
-    kin.layout(wrap.clientWidth, wrap.clientHeight, band);
+    var R = roomNow();
+    if (!R) {
+      var band = cornerOn && corner.offsetHeight ? wrap.clientHeight - corner.offsetTop + 12 : 0;
+      kin.layout(wrap.clientWidth, wrap.clientHeight, band, null);
+      return;
+    }
+    var avoid = R.avoid.slice();
+    if (cornerOn && corner.offsetHeight) {
+      avoid.push({ x: corner.offsetLeft, y: corner.offsetTop, w: corner.offsetWidth, h: corner.offsetHeight, kind: 'card' });
+    }
+    var list = S.room.spaces(R.free, avoid);
+    kin.layout(wrap.clientWidth, wrap.clientHeight, 0, { free: R.free, avoid: avoid, spaces: S.room.turns(list) });
   }
 
   function hide() {
@@ -890,6 +429,7 @@
       artist = aa;
       heroTitle.textContent = cornerTitle.textContent = tt;
       heroArtist.textContent = cornerArtist.textContent = aa;
+      if (room) dirty = true;   // the corner card's size
       for (var i = 0; i < sides.length; i++) {
         sides[i].title.textContent = tt;
         sides[i].artist.textContent = aa;
@@ -928,7 +468,7 @@
   }
 
   // s = { show, lyricsOn, track, title, artist, cover, status, lines, plain,
-  //       pos, duration, synced, textColor, accentColor, bass, beat }
+  //       pos, duration, synced, textColor, accentColor, bass, beat… }
   function update(dt, s) {
     if (!wrap || !s) return;
     dt = dt > 0 ? Math.min(dt, 0.25) : 0;
@@ -974,20 +514,16 @@
     else if (st === 'instrumental') mode = 'inst';
 
     var list = mode === 'synced' ? s.lines : null;
-    if (list !== lines) setLines(list);
-    // The kinetic style draws the synced lines; the classic box rests
-    var kinWant = !!kin && cfg.lyricstyle === 'kinetic' && mode === 'synced';
+    if (list !== lines) {
+      lines = list;
+      firstText = -1;
+      for (var i = 0; list && i < list.length; i++) {
+        if (list[i].text && String(list[i].text).trim()) { firstText = i; break; }
+      }
+    }
+    var kinWant = !!kin && mode === 'synced';
     if (kin) kin.setLines(kinWant ? list : null);
     var pos = +s.pos || 0, duration = +s.duration || 0;
-    if (mode === 'synced' && !kinWant) {
-      var id = itemAt(pos, duration);
-      if (id !== curId) setItem(id);
-      progress(pos);
-    } else if (mode === 'inst') {
-      if (curId !== WHOLE) setItem(WHOLE);
-    } else if (curId !== NO_ITEM) {
-      clearItems();
-    }
     var plainWant = mode === 'plain';
     if (plainWant && s.plain !== plain) setPlain(s.plain);
 
@@ -996,19 +532,19 @@
     var early = cardTime < CARD_TIME &&
       !(mode === 'synced' && firstText >= 0 && pos >= lines[firstText].t - CARD_LEAD);
     var heroWant = cfg.songcard !== 'off' && hasTitle && (early || (!mode && cfg.songcard === 'corner'));
-    var cornerWant = cfg.songcard === 'corner' && hasTitle && !heroWant;
-    var lyricsWant = !heroWant && !kinWant && (mode === 'synced' || mode === 'inst');
+    var cornerWant = cfg.songcard === 'corner' && hasTitle && !heroWant && cornerFits;
+    var notesWant = !heroWant && mode === 'inst';
     plainWant = plainWant && !heroWant;
     if (heroWant !== heroOn) toggle(hero, heroOn = heroWant);
     if (cornerWant !== cornerOn) {
       toggle(corner, cornerOn = cornerWant);
       if (kinOn) kinLayout();
     }
-    if (lyricsWant !== lyricsOn) toggle(box, lyricsOn = lyricsWant);
+    if (notesWant !== notesOn) toggle(notes, notesOn = notesWant);
     if (plainWant !== plainOn) toggle(plainBox, plainOn = plainWant);
     if (plainOn) scrollPlain(pos, duration);
     if (kin) {
-      kinWant = kinWant && !heroWant;
+      kinWant = kinWant && !heroWant && !noSpace;
       if (kinWant !== kinOn) {
         kin.show(kinOn = kinWant);
         if (kinOn) kinLayout();
@@ -1032,7 +568,7 @@
 
     // Messages
     var key = message(s, on, hasTitle, dt);
-    var at = heroOn ? 'hero' : lyricsOn || plainOn ? 'top' : 'center';
+    var at = heroOn ? 'hero' : kinOn || plainOn || notesOn ? 'top' : 'center';
     if (key !== msgKey || (key && at !== msgAt)) {
       msgKey = key;
       msgAt = at;
@@ -1048,28 +584,13 @@
 
     progressBar(+s.pos || 0, +s.duration || 0);
 
-    // The bass pulse: quick to rise, slow to fall. With 'lyricbeat' a beat
-    // also kicks the line (a short jump in size); a chorus line is bigger
+    // The big cover breathes with the bass
     var aim = clamp01((+s.bass || 0) * 0.75 + (+s.beat || 0) * 0.35);
     pulse += (aim - pulse) * Math.min(1, dt * (aim > pulse ? 14 : 4));
-    var kickAim = cfg.lyricbeat ? clamp01(+s.beat || 0) : 0;
-    kick = kickAim > kick ? kickAim : kick * Math.exp(-dt * 7);
-    if (kick < 0.002) kick = 0;
-    var big = cur && cfg.chorus && cur.line && cur.line.chorus ? CHORUS_SCALE : 1;
-    var sc = Math.round((1 + PULSE * pulse + KICK * kick) * big * 2000) / 2000;
-    if (cur && lyricsOn && sc !== pulseSet) {
-      pulseSet = sc;
-      cur.inEl.style.transform = sc === 1 ? '' : 'scale(' + sc + ')';
-    }
-    sc = Math.round((1 + PULSE * 0.75 * pulse) * 2000) / 2000;
+    var sc = Math.round((1 + PULSE * 0.75 * pulse) * 2000) / 2000;
     if (heroOn && cover && sc !== coverSet) {
       coverSet = sc;
       heroCover.style.transform = sc === 1 ? '' : 'scale(' + sc + ')';
-    }
-
-    // Lines that finished leaving go back to the pool
-    for (var i = 0; i < pool.length; i++) {
-      if (pool[i].role === 'out' && now - pool[i].outAt > OUT_TIME) recycle(pool[i]);
     }
   }
 
@@ -1161,17 +682,12 @@
     return m + ':' + (x < 10 ? '0' : '') + x;
   }
 
-  function itemText(r) {
-    return !r ? null : r.gap ? '\u266A' : r.line.text;
-  }
-
   // For tests: what shows now
   function state() {
     return {
-      visible: visible, hero: heroOn, corner: cornerOn, lyrics: lyricsOn, plain: plainOn,
-      item: curId, message: msgKey || '', messageAt: msgAt,
-      cur: itemText(cur), prev: itemText(prev), next: itemText(next),
-      pool: pool.length, sides: sides.length, sideOn: sideOn
+      visible: visible, hero: heroOn, corner: cornerOn, lyrics: kinOn, plain: plainOn, notes: notesOn,
+      message: msgKey || '', messageAt: msgAt, sides: sides.length, sideOn: sideOn,
+      room: !!roomNow(), noSpace: noSpace, spot: spotRect ? { x: spotRect.x, y: spotRect.y, w: spotRect.w, h: spotRect.h } : null
     };
   }
 

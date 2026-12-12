@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lyric Stage WSS — sala de teste</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font: 13px/1.4 system-ui, sans-serif; color: #eee; }
+  /* The wallpaper, as the app shows it: the whole window, in an isolated frame */
+  #wp { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+  /* The room drawn over it */
+  #room { position: fixed; inset: 0; pointer-events: none; }
+  .top { position: absolute; left: 0; right: 0; top: 0; height: 56px; background: rgba(16, 18, 26, 0.55); backdrop-filter: blur(18px); border-bottom: 1px solid rgba(255,255,255,.08); }
+  .bar { position: absolute; top: 56px; bottom: 0; background: rgba(16, 18, 26, 0.55); backdrop-filter: blur(18px); }
+  .bar.people { left: 0; width: 248px; border-right: 1px solid rgba(255,255,255,.08); }
+  .bar.chat { right: 0; width: 340px; border-left: 1px solid rgba(255,255,255,.08); }
+  .tile { position: absolute; background: #0b0d12; border-radius: 10px; box-shadow: 0 0 0 1px rgba(255,255,255,.1); display: grid; place-items: center; color: #667; font-size: 15px; }
+  .text { position: absolute; display: grid; place-items: center; text-align: center; color: #c9cbd6; }
+  .text strong { font-size: 16px; color: #fff; }
+  .music { position: absolute; background: rgba(16, 18, 26, 0.7); border-radius: 12px; display: flex; align-items: center; padding: 0 14px; gap: 10px; }
+  .music i { width: 40px; height: 40px; border-radius: 8px; background: linear-gradient(135deg, #ff4f7b, #7b5cff); }
+  #ui { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 96vw; z-index: 2; }
+  #ui button { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); background: rgba(20,22,30,.85); color: #fff; cursor: pointer; }
+  #ui button.on { background: #3d5afe; }
+  body.clean #ui { display: none; }
+</style>
+</head>
+<body>
+<iframe id="wp" sandbox="allow-scripts"></iframe>
+<div id="room"></div>
+<div id="ui"></div>
+<script>
+// A fake room of Web Screen Share around the Lyric Stage WSS wallpaper.
+// The wallpaper loads as the app loads it: its index.html in a sandboxed
+// frame (opaque origin), with a small script before everything that gives it
+// window.wssHost and window.wssRegisterLayoutListener, fed from here.
+// ?scene=<name> picks a situation, ?outside=1 loads it as outside the app
+// (no room), ?clean=1 hides the buttons (screenshots).
+'use strict';
+const WP = '/desktop/wallpapers-builtin/lyric-stage-wss/';
+const q = new URLSearchParams(location.search);
+const outside = q.get('outside') === '1';
+if (q.get('clean') === '1') document.body.classList.add('clean');
+const TOP = 56, PEOPLE = 248, CHAT = 340, PAD = 16, GAP = 12;
+
+// Invented lyrics (never real ones)
+const LRC = [
+  '[00:03.00]The paper lanterns hum along the river',
+  '[00:07.00]Every window counts the minutes',
+  '[00:10.50]We folded maps into tiny boats',
+  '[00:14.00]And let them sail',
+  '[00:16.50]Sail into the copper evening',
+  '[00:20.00]Nobody remembers the color of the gate',
+  '[00:24.00]Turn around',
+  '[00:25.50]The streetlights spell our names in amber',
+  '[00:29.50]Hold the echo, hold the echo',
+  '[00:33.00]We built a castle out of borrowed thunder',
+  '[00:37.00]And it rains',
+  '[00:39.00]Paper lanterns, paper lanterns',
+  '[00:43.00]Every window counts the minutes',
+  '[00:47.00]Falling slowly through the quiet sky',
+  '[00:51.00]Hold the echo',
+  '[00:54.00]'
+].join('\n');
+
+// The situations: the room in the window (CSS px), as the app computes it
+function scene(name, w, h) {
+  const s = { people: false, chat: false, tiles: [], text: false, music: false };
+  switch (name) {
+    case 'vazio': s.text = true; break;
+    case 'chat': s.chat = true; s.text = true; break;
+    case 'pessoas': s.people = true; s.text = true; break;
+    case 'uma': s.tiles = 'one'; break;
+    case 'duas': s.tiles = 2; break;
+    case 'quatro': s.tiles = 4; break;
+    case 'quatro-chat': s.tiles = 4; s.chat = true; break;
+    case 'faixa': s.tiles = 'strip'; break;
+    case 'musica': s.tiles = 2; s.music = true; break;
+    case 'chat-uma': s.chat = true; s.tiles = 'one'; break;
+  }
+  const free = { x: s.people ? PEOPLE : 0, y: TOP, w: w - (s.people ? PEOPLE : 0) - (s.chat ? CHAT : 0), h: h - TOP };
+  const inner = { x: free.x + PAD, y: free.y + PAD, w: free.w - 2 * PAD, h: free.h - 2 * PAD };
+  const avoid = [];
+  let top = inner.y;
+  if (s.music) {
+    const mw = Math.min(760, inner.w), mh = 64;
+    avoid.push({ x: inner.x + (inner.w - mw) / 2, y: inner.y, w: mw, h: mh, kind: 'music' });
+    top += mh + GAP;
+  }
+  const area = { x: inner.x, y: top, w: inner.w, h: inner.y + inner.h - top };
+  if (s.tiles === 'one') {
+    const tw = Math.round(area.w * 0.6), th = Math.round(tw * 9 / 16);
+    avoid.push({ x: area.x + (area.w - tw) / 2, y: area.y + (area.h - th) / 2, w: tw, h: th, kind: 'stream' });
+  } else if (s.tiles === 'strip') {
+    const th = area.h, tw = Math.min(area.w - 230, Math.round(th * 16 / 9));
+    avoid.push({ x: area.x, y: area.y, w: tw, h: th, kind: 'stream' });
+  } else if (s.tiles > 0) {
+    // the app's grid: the column count that makes the tiles biggest (16:9)
+    const n = s.tiles;
+    let best = 0, bc = 1;
+    for (let c = 1; c <= n; c++) {
+      const r = Math.ceil(n / c), bw = (area.w - GAP * (c - 1)) / c, bh = ((area.h - GAP * (r - 1)) / r) * 16 / 9;
+      const t = Math.min(bw, bh);
+      if (t > best) { best = t; bc = c; }
+    }
+    const tw = Math.floor(best), th = Math.round(tw * 9 / 16), rows = Math.ceil(n / bc);
+    const gh = rows * th + (rows - 1) * GAP, y0 = area.y + (area.h - gh) / 2;
+    for (let i = 0; i < n; i++) {
+      const r = Math.floor(i / bc), inRow = Math.min(bc, n - r * bc), gw = inRow * tw + (inRow - 1) * GAP;
+      avoid.push({ x: area.x + (area.w - gw) / 2 + (i % bc) * (tw + GAP), y: y0 + r * (th + GAP), w: tw, h: th, kind: 'stream' });
+    }
+  }
+  if (s.text) {
+    const tw = 300, th = 132;
+    avoid.push({ x: free.x + (free.w - tw) / 2, y: free.y + (free.h - th) / 2, w: tw, h: th, kind: 'text' });
+  }
+  avoid.forEach((a) => { a.x = Math.round(a.x); a.y = Math.round(a.y); a.w = Math.round(a.w); a.h = Math.round(a.h); });
+  return { s, layout: { width: w, height: h, free: { x: free.x, y: free.y, width: free.w, height: free.h },
+    avoid: avoid.map((a) => ({ x: a.x, y: a.y, width: a.w, height: a.h, kind: a.kind })) } };
+}
+
+function draw(sc) {
+  const room = document.getElementById('room');
+  room.textContent = '';
+  if (outside) return;
+  const add = (cls, r, html) => {
+    const e = document.createElement('div');
+    e.className = cls;
+    if (r) Object.assign(e.style, { left: r.x + 'px', top: r.y + 'px', width: r.width + 'px', height: r.height + 'px' });
+    if (html) e.innerHTML = html;
+    room.appendChild(e);
+  };
+  add('top');
+  if (sc.s.people) add('bar people');
+  if (sc.s.chat) add('bar chat');
+  sc.layout.avoid.forEach((a, i) => {
+    if (a.kind === 'stream') add('tile', a, 'Transmissão ' + (i + 1));
+    else if (a.kind === 'text') add('text', a, '<div><strong>Ninguém está transmitindo agora</strong><br>Escolha uma tela para começar.</div>');
+    else if (a.kind === 'music') add('music', a, '<i></i><div><b>Música inventada</b><br>Banda de teste</div>');
+  });
+}
+
+const frame = document.getElementById('wp');
+let current = q.get('scene') || 'vazio';
+function send(msg) { frame.contentWindow && frame.contentWindow.postMessage(msg, '*'); }
+function apply(name) {
+  current = name;
+  const sc = scene(name, innerWidth, innerHeight);
+  window.lastLayout = sc.layout;
+  draw(sc);
+  if (!outside) send({ t: 'layout', v: sc.layout });
+  for (const b of document.querySelectorAll('#ui button[data-scene]')) b.classList.toggle('on', b.dataset.scene === name);
+}
+// A pinned bar opens with a 0.25 s animation: the app sends two notices
+function applyAnimated(name) {
+  const a = scene(current, innerWidth, innerHeight).layout, b = scene(name, innerWidth, innerHeight).layout;
+  const mid = JSON.parse(JSON.stringify(b));
+  mid.free.width = Math.round((a.free.width + b.free.width) / 2);
+  mid.free.x = Math.round((a.free.x + b.free.x) / 2);
+  send({ t: 'layout', v: mid });
+  setTimeout(() => apply(name), 260);
+}
+window.room = { apply, applyAnimated, scene, send, LRC };
+
+const SHIM = `<script>(function(){
+  var subs = [], last = null;
+  ${outside ? '' : `window.wssHost = { version: 1 };
+  window.wssRegisterLayoutListener = function (cb) { if (typeof cb !== 'function') return; subs.push(cb); if (last) cb(last); };`}
+  addEventListener('message', function (e) {
+    var d = e.data || {};
+    if (d.t === 'layout') { last = d.v; subs.forEach(function (f) { try { f(d.v); } catch (err) { console.error(err); } }); }
+    else if (d.t === 'demo') { window.__demo = Lyric.debug.demo(d.o); }
+    else if (d.t === 'seek' && window.__demo) { window.__demo.seek(d.s); }
+  });
+})();<\/script>`;
+
+fetch(WP + 'index.html').then((r) => r.text()).then((html) => {
+  frame.srcdoc = html.replace(/<head>/i, '<head><base href="' + location.origin + WP + '">' + SHIM);
+  frame.onload = () => {
+    apply(current);
+    if (q.get('demo') !== '0') send({ t: 'demo', o: { title: 'Paper Lanterns', artist: 'The Invented Band', duration: 58, lrc: LRC } });
+  };
+});
+
+const ui = document.getElementById('ui');
+[['vazio', 'Sem nada'], ['chat', 'Chat fixado'], ['pessoas', 'Barra de pessoas'], ['uma', '1 transmissão'],
+ ['duas', '2 transmissões'], ['quatro', '4 transmissões'], ['quatro-chat', '4 + chat'], ['faixa', 'Faixa estreita'],
+ ['musica', 'Tocando agora'], ['chat-uma', 'Chat + 1 transmissão']].forEach(([id, label]) => {
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.dataset.scene = id;
+  b.onclick = () => apply(id);
+  ui.appendChild(b);
+});
+const anim = document.createElement('button');
+anim.textContent = 'Abrir/fechar o chat no meio da linha';
+anim.onclick = () => applyAnimated(current === 'chat' ? 'vazio' : current === 'uma' ? 'chat-uma' : current === 'chat-uma' ? 'uma' : 'chat');
+ui.appendChild(anim);
+const re = document.createElement('button');
+re.textContent = 'Recomeçar a música';
+re.onclick = () => send({ t: 'seek', s: 0 });
+ui.appendChild(re);
+addEventListener('resize', () => apply(current));
+</script>
+</body>
+</html>

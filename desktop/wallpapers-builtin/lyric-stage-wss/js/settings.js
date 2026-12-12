@@ -85,51 +85,49 @@
     {
       id: 'neon', label: 'Neon Concert',
       values: {
-        bgstyle: 'spotlights', visualizer: 'radial', coverstyle: 'vinyl', lyricfont: 'bahnschrift', lyricanim: 'words', textmode: 'album',
-        glowtext: true, particles: true, reactiveamt: 1.6
+        bgstyle: 'spotlights', visualizer: 'radial', coverstyle: 'vinyl', textmode: 'album',
+        particles: true, reactiveamt: 1.6
       }
     },
     {
       id: 'minimal', label: 'Minimal',
       values: {
-        bgstyle: 'minimal', visualizer: 'silk', lyricfont: 'segoe', lyricanim: 'blur', lyricbeat: false, textmode: 'white',
-        glowtext: false, particles: false, reactiveamt: 0.5, lyriccontext: false
+        bgstyle: 'minimal', visualizer: 'silk', textmode: 'white',
+        particles: false, reactiveamt: 0.5
       }
     },
     {
       id: 'cinema', label: 'Cinema',
       values: {
-        bgstyle: 'cover', visualizer: 'off', coverstyle: 'vinyl', lyricfont: 'georgia', lyricanim: 'karaoke', lyricpos: 'lower',
-        textmode: 'white', glowtext: true, particles: false, reactiveamt: 0.7
+        bgstyle: 'cover', visualizer: 'off', coverstyle: 'vinyl',
+        textmode: 'white', particles: false, reactiveamt: 0.7
       }
     },
     {
       id: 'poster', label: 'Poster',
       values: {
-        bgstyle: 'aurora', visualizer: 'led', lyricfont: 'impact', lyricanim: 'words', lyricpos: 'left', lyricsize: 1.25,
-        textmode: 'album', glowtext: false, particles: true
+        bgstyle: 'aurora', visualizer: 'led',
+        textmode: 'album', particles: true
       }
     },
     {
       id: 'kinetic', label: 'Kinetic',
       values: {
-        lyricstyle: 'kinetic', bgstyle: 'cover', visualizer: 'off', particles: false, coverstyle: 'square',
+        bgstyle: 'cover', visualizer: 'off', particles: false, coverstyle: 'square',
         textmode: 'white', reactiveamt: 0.8
       }
     },
     {
       id: 'retro', label: 'Retro Wave',
       values: {
-        bgstyle: 'synthwave', visualizer: 'mirror', lyricfont: 'bahnschrift', lyricanim: 'words', textmode: 'album',
-        glowtext: true, particles: false, transfx: 'glitch', reactiveamt: 1.3
+        bgstyle: 'synthwave', visualizer: 'mirror', textmode: 'album',
+        particles: false, transfx: 'glitch', reactiveamt: 1.3
       }
     }
   ];
 
   var AUDIO = ['audioenabled'];
   var LYRICS = ['lyrics'];
-  var CLASSIC = ['lyrics', { k: 'lyricstyle', eq: 'classic' }];
-  var KINETIC = ['lyrics', { k: 'lyricstyle', eq: 'kinetic' }];
 
   var SCHEMA = [
     // General
@@ -235,26 +233,20 @@
 
     // Lyrics
     { key: 'lyrics', group: 'lyrics', label: 'Show the lyrics', type: 'bool', def: true },
-    { key: 'lyricstyle', group: 'lyrics', label: 'Lyrics style', type: 'combo', def: 'classic', look: true, cond: LYRICS,
-      options: [
-        ['classic', 'Classic (line by line)'],
-        ['kinetic', 'Kinetic (typography in motion)']
-      ] },
-    // The kinetic style (js/kinetic.js)
-    { key: 'kinmotion', group: 'lyrics', label: 'How the lines come in', type: 'combo', def: 'mixed', look: true, cond: KINETIC,
+    { key: 'kinmotion', group: 'lyrics', label: 'How the lines come in', type: 'combo', def: 'mixed', look: true, cond: LYRICS,
       options: [
         ['mixed', 'Mixed'],
         ['energetic', 'Energetic'],
         ['smooth', 'Smooth'],
         ['letters', 'Letter by letter']
       ] },
-    { key: 'kinlayout', group: 'lyrics', label: 'Layouts', type: 'combo', def: 'auto', look: true, cond: KINETIC,
+    { key: 'kinlayout', group: 'lyrics', label: 'Layouts', type: 'combo', def: 'auto', look: true, cond: LYRICS,
       options: [
         ['auto', 'All of them, by the song'],
         ['simple', 'Simple']
       ] },
-    { key: 'kinchaos', group: 'lyrics', label: 'Unusual layouts (%)', type: 'slider', min: 0, max: 100, step: 5, def: 35, look: true, cond: KINETIC },
-    { key: 'kincamera', group: 'lyrics', label: 'Camera', type: 'combo', def: 'auto', look: true, cond: KINETIC,
+    { key: 'kinchaos', group: 'lyrics', label: 'Unusual layouts (%)', type: 'slider', min: 0, max: 100, step: 5, def: 35, look: true, cond: LYRICS },
+    { key: 'kincamera', group: 'lyrics', label: 'Camera', type: 'combo', def: 'auto', look: true, cond: LYRICS,
       options: [
         ['auto', 'Automatic'],
         ['follow', 'Follows the words'],
@@ -263,40 +255,14 @@
         ['subtle', 'Subtle'],
         ['off', 'Still']
       ] },
-    { key: 'kinreact', group: 'lyrics', label: 'Words and light react to the music (%)', type: 'slider', min: 0, max: 200, step: 5, def: 60, look: true, cond: KINETIC },
-    { key: 'kinwords', group: 'lyrics', label: 'Words act out what they mean (spin, fall, sky, sun, wrong…)', type: 'bool', def: true, look: true, cond: KINETIC },
-    { key: 'kinscreen', group: 'lyrics', label: 'Effects over the whole screen (rain, snow, night, sun, lightning)', type: 'bool', def: true, look: true, cond: KINETIC },
-    { key: 'kincarry', group: 'lyrics', label: 'Words that repeat travel to their new place', type: 'bool', def: true, look: true, cond: KINETIC },
-    { key: 'kinchoreo', group: 'lyrics', label: 'Each part of the song (verse, chorus, bridge) has its own style', type: 'bool', def: true, look: true, cond: KINETIC },
-    { key: 'kinflashes', group: 'lyrics', label: 'Impact flashes', type: 'bool', def: true, look: true, cond: KINETIC },
-    { key: 'kinlight', group: 'lyrics', label: 'Light behind the words', type: 'bool', def: true, look: true, cond: KINETIC },
-    { key: 'kinticker', group: 'lyrics', label: 'Song title passing in the background', type: 'bool', def: true, look: true, cond: KINETIC },
-    { key: 'lyricanim', group: 'lyrics', label: 'Animation', type: 'combo', def: 'karaoke', look: true, cond: CLASSIC,
-      options: [
-        ['karaoke', 'Karaoke (the line fills as it is sung)'],
-        ['words', 'Word by word'],
-        ['fade', 'Whole line'],
-        ['blur', 'Out of a blur'],
-        ['typewriter', 'Typewriter']
-      ] },
-    { key: 'chorus', group: 'lyrics', label: 'Highlight the chorus (lines that come back)', type: 'bool', def: true, look: true, cond: CLASSIC },
-    { key: 'lyricbeat', group: 'lyrics', label: 'Lyrics jump on the beat, each new line flashes', type: 'bool', def: true, look: true, cond: CLASSIC },
-    { key: 'lyricfont', group: 'lyrics', label: 'Font', type: 'combo', def: 'segoe', look: true, cond: CLASSIC,
-      options: [
-        ['segoe', 'Modern'],
-        ['bahnschrift', 'Futuristic'],
-        ['georgia', 'Classic'],
-        ['impact', 'Bold poster'],
-        ['consolas', 'Monospace']
-      ] },
-    { key: 'lyricsize', group: 'lyrics', label: 'Size', type: 'slider', min: 0.5, max: 2, step: 0.05, def: 1, look: true, cond: CLASSIC },
-    { key: 'lyricpos', group: 'lyrics', label: 'Position', type: 'combo', def: 'center', look: true, cond: CLASSIC,
-      options: [
-        ['center', 'Center'],
-        ['lower', 'Lower third'],
-        ['left', 'Left, large']
-      ] },
-    { key: 'lyriccontext', group: 'lyrics', label: 'Show the previous and next lines', type: 'bool', def: true, look: true, cond: CLASSIC },
+    { key: 'kinreact', group: 'lyrics', label: 'Words and light react to the music (%)', type: 'slider', min: 0, max: 200, step: 5, def: 60, look: true, cond: LYRICS },
+    { key: 'kinwords', group: 'lyrics', label: 'Words act out what they mean (spin, fall, sky, sun, wrong…)', type: 'bool', def: true, look: true, cond: LYRICS },
+    { key: 'kinscreen', group: 'lyrics', label: 'Effects over the whole screen (rain, snow, night, sun, lightning)', type: 'bool', def: true, look: true, cond: LYRICS },
+    { key: 'kincarry', group: 'lyrics', label: 'Words that repeat travel to their new place', type: 'bool', def: true, look: true, cond: LYRICS },
+    { key: 'kinchoreo', group: 'lyrics', label: 'Each part of the song (verse, chorus, bridge) has its own style', type: 'bool', def: true, look: true, cond: LYRICS },
+    { key: 'kinflashes', group: 'lyrics', label: 'Impact flashes', type: 'bool', def: true, look: true, cond: LYRICS },
+    { key: 'kinlight', group: 'lyrics', label: 'Light behind the words', type: 'bool', def: true, look: true, cond: LYRICS },
+    { key: 'kinticker', group: 'lyrics', label: 'Song title passing in the background', type: 'bool', def: true, look: true, cond: LYRICS },
     { key: 'textmode', group: 'lyrics', label: 'Text color', type: 'combo', def: 'album', look: true, cond: LYRICS,
       options: [
         ['album', 'From the album cover'],
@@ -305,7 +271,6 @@
       ] },
     { key: 'textcolor', group: 'lyrics', label: 'Custom text color', type: 'color', def: '1.000 0.850 0.400', look: true,
       cond: ['lyrics', { k: 'textmode', eq: 'custom' }] },
-    { key: 'glowtext', group: 'lyrics', label: 'Glow', type: 'bool', def: true, look: true, cond: CLASSIC },
     { key: 'lyricoffset', group: 'lyrics', label: 'Timing adjustment (seconds; raise it if the lyrics come too early)', type: 'slider', min: -3, max: 3, step: 0.1, def: 0, cond: LYRICS },
     { key: 'autosync', group: 'lyrics', label: 'Fix the timing by listening to the singing (experimental)', type: 'bool', def: true,
       cond: ['lyrics', 'audioenabled'] },

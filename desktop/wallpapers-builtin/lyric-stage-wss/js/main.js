@@ -638,9 +638,9 @@
     shownOffset = cfg.lyricoffset;
     line = L.status === 'synced' ? lyrics.lineAt(L.lines, pos) : -1;
     var ln = line >= 0 ? L.lines[line] : null, sung = !!(ln && ln.text && ln.text.trim());
-    // A new line to sing: a flash in the background ('lyricbeat')
+    // A new line to sing: a flash in the background
     if (line !== lastLine) {
-      if (sung && cfg.lyricbeat && show.on) beat = Math.max(beat, 0.4);
+      if (sung && show.on) beat = Math.max(beat, 0.4);
       lastLine = line;
     }
     // No line to sing (instrumental, before the first line, no lyrics, a show
@@ -694,8 +694,8 @@
     gp.volume = on ? Math.min(1, A.volume * sens) : 0;
     gp.beat = on ? beat : 0;
     gp.reactive = cfg.reactive && on ? cfg.reactiveamt : 0;
-    // The chorus: the background reacts harder ('chorus')
-    if (cfg.chorus && sung && ln.chorus) gp.reactive *= 1.35;
+    // The chorus: the background reacts harder
+    if (sung && ln.chorus) gp.reactive *= 1.35;
     gp.particles = cfg.particles;
     gp.trans = cfg.transfx === 'random' ? trans.style : cfg.transfx;
     gp.tseed = trans.seed;
