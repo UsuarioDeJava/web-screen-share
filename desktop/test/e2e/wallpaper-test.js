@@ -64,6 +64,8 @@ window.wallpaperRegisterMediaThumbnailListener((e) => { __t.media.thumb = e; });
 window.wallpaperRegisterMediaPlaybackListener((e) => { __t.media.playback = e; });
 window.wallpaperRegisterMediaTimelineListener((e) => { __t.media.timeline = e; });
 document.addEventListener('mousemove', () => { __t.mouse++; });
+__t.wssHost = window.wssHost ? window.wssHost.version : 0;
+if (window.wssRegisterLayoutListener) window.wssRegisterLayoutListener((l) => { __t.layout = l; __t.layoutCount = (__t.layoutCount || 0) + 1; });
 document.addEventListener('click', () => { __t.clicks++; });
 const c = document.getElementById('c'), g = c.getContext('2d');
 function draw(t) {
@@ -183,6 +185,19 @@ wk.onmessage = (e) => { __t.galleryWorker = e.data; };
   });
   check(await win.evaluate(() => document.documentElement.style.getPropertyValue('--wp-dim')) === '0.3', 'escurece 30% por padrão');
   check(layer.sandbox === 'allow-scripts' && layer.pos === 'fixed' && Number(layer.z) < 0, `camada atrás da sala, isolada (${JSON.stringify(layer)})`);
+
+  // O espaço da sala (só no WSS): a área das transmissões e o que cobre o wallpaper.
+  const stageBox = () => win.evaluate(() => { const r = document.querySelector('.stage').getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }; });
+  const lay = await until(async () => { const v = await t(); return v && v.layout ? v : null; });
+  const sb = await stageBox();
+  check(lay && lay.wssHost === 1 && JSON.stringify(lay.layout.free) === JSON.stringify(sb), `o espaço livre é a área das transmissões (${JSON.stringify(lay && lay.layout.free)} = ${JSON.stringify(sb)})`);
+  check(lay && lay.layout.avoid.some((a) => a.kind === 'text'), `desvia do "ninguém transmitindo" (${JSON.stringify(lay && lay.layout.avoid)})`);
+  await win.evaluate(() => { document.getElementById('btn-chat').click(); });
+  await win.evaluate(() => { const pin = document.getElementById('btn-chat-pin'); if (pin && !document.getElementById('app').classList.contains('chat-docked')) pin.click(); });
+  const docked = await until(async () => { const v = await t(); const s2 = await stageBox(); return v && v.layout && v.layout.free.width < sb.width - 100 && JSON.stringify(v.layout.free) === JSON.stringify(s2) ? v.layout : null; });
+  check(Boolean(docked), `chat fixado: a área livre encolhe (${JSON.stringify(docked && docked.free)})`);
+  await win.evaluate(() => { const pin = document.getElementById('btn-chat-pin'); if (pin && document.getElementById('app').classList.contains('chat-docked')) pin.click(); document.getElementById('btn-chat').click(); });
+  check(Boolean(await until(async () => { const v = await t(); return v && v.layout.free.width === sb.width; })), 'desfixado: volta');
 
   // O som do app: com o wallpaper ouvindo, o tom chega como as 128 barras.
   const heard = await until(async () => { const s = await t(); return s && s.audio > 20 && s.peak > 0.05 ? s : null; }, 10000);
