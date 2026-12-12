@@ -250,6 +250,12 @@ O que entra na pasta:
 A prévia da lista é a do `project.json` (ou um `preview.*` na pasta); sem ela, um quadro do
 vídeo.
 
+**Baixar wallpapers**, logo abaixo, lista os wallpapers de repositórios do GitHub. Já vem com
+o [WE-Wallpapers](https://github.com/UsuarioDeJava/WE-Wallpapers). **Baixar** copia o
+wallpaper para a pasta e já põe para rodar. Com versão nova no GitHub, aparece **Atualizar**;
+a lixeira remove os que foram baixados por aqui. Em **Fontes**, cole o link de outro
+repositório, ou de uma pasta dele: entram as pastas com `project.json` ou `index.html`.
+
 **Personalizar** fecha as Configurações e abre o painel na sala, com as opções do wallpaper
 (as do `project.json`, mudando na hora) e, em **Geral**:
 

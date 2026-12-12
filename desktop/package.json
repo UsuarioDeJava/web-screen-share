@@ -49,6 +49,7 @@
       "window-rect.js",
       "window-audio.js",
       "wallpapers.js",
+      "wallpaper-store.js",
       "window-audio-worker.js",
       "xdotool-input.js",
       "keyhook.js",

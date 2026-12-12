@@ -1007,7 +1007,10 @@ function wallpaperThumb(w) {
   }
   return thumb;
 }
+let wallpaperData = null; // a lista da sala: o escolhido e o que tem na pasta
 function renderWallpapers(data) {
+  wallpaperData = data || null;
+  if (storeData) renderStore();
   const list = $('wallpaper-list');
   if (!data) { list.replaceChildren(); return; }
   const options = [{ id: null, title: 'Nenhum', supported: true }, ...(data.items || [])];
@@ -1046,6 +1049,8 @@ function loadWallpapers() {
   const card = $('wallpaper-card');
   card.hidden = api.web || !roomState.available || !roomState.wallpaper;
   if (!card.hidden) wallpaperAction({ type: 'wallpaper-list' });
+  $('wallpaper-store-card').hidden = card.hidden || typeof api.wallpaperStore !== 'function';
+  if (!$('wallpaper-store-card').hidden && !storeData && !storeLoading) loadStore();
 }
 $('wallpaper-folder').addEventListener('click', () => wallpaperAction({ type: 'wallpaper-folder' }));
 $('wallpaper-customize').addEventListener('click', async () => {
@@ -1054,6 +1059,126 @@ $('wallpaper-customize').addEventListener('click', async () => {
 });
 // Voltou da pasta (colocou ou tirou um wallpaper): a lista de novo.
 window.addEventListener('focus', () => { if (!$('wallpaper-card').hidden) loadWallpapers(); });
+
+// Baixar wallpapers (só no app): as fontes do GitHub (o app lê e baixa, wallpaper-store.js).
+// Baixar já põe o wallpaper para rodar; atualizar e remover só nos que o app baixou.
+let storeData = null; // { items, errors, sources }
+let storeLoading = false;
+const storeBusy = new Set(); // "fonte|pasta" baixando
+const STORE_REASON = { scene: 'Cena: não roda aqui', application: 'Aplicativo: não roda aqui' };
+function storeStatus(text, error = false) {
+  $('wallpaper-store-status').textContent = text;
+  $('wallpaper-store-status').classList.toggle('error', error);
+}
+const sourceErrors = (data) => (data.errors || []).map((e) => `${e.source}: ${e.error}`).join(' ');
+async function loadStore(force = false) {
+  storeLoading = true;
+  if (!storeData) storeStatus('Carregando a lista…');
+  try {
+    storeData = await api.wallpaperStore({ type: 'list', force });
+    storeStatus(sourceErrors(storeData), Boolean(storeData.errors && storeData.errors.length));
+  } catch (error) { storeStatus(cleanError(error), true); }
+  storeLoading = false;
+  renderStore();
+}
+function storeButton(text, primary, run, disabled = false) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = `btn${primary ? ' btn-primary' : ''}`;
+  b.textContent = text;
+  b.disabled = disabled;
+  b.addEventListener('click', run);
+  return b;
+}
+function storeTile(w, manySources) {
+  const tile = document.createElement('div');
+  const key = `${w.source}|${w.dir}`;
+  const current = Boolean(w.installed && wallpaperData && wallpaperData.chosen === w.id);
+  tile.className = `wallpaper-option wallpaper-store-item${current ? ' is-current' : ''}`;
+  const name = document.createElement('span');
+  name.className = 'wallpaper-name';
+  name.textContent = w.title;
+  tile.append(wallpaperThumb({ id: w.id || w.dir, preview: w.preview }), name);
+  const why = !w.supported ? STORE_REASON[w.type] || 'Formato não suportado' : w.taken ? 'Já existe uma pasta com esse nome' : manySources ? w.sourceLabel : '';
+  if (why) {
+    const note = document.createElement('span');
+    note.className = 'wallpaper-why';
+    note.textContent = why;
+    tile.append(note);
+  }
+  if (!w.supported || w.taken) return tile;
+  const actions = document.createElement('div');
+  actions.className = 'wallpaper-store-actions';
+  if (storeBusy.has(key) || w.installing) actions.append(storeButton('Baixando…', false, () => {}, true));
+  else if (!w.installed) actions.append(storeButton('Baixar', true, () => storeInstall(w, true)));
+  else {
+    actions.append(storeButton(current ? 'Em uso' : 'Usar', false, () => wallpaperAction({ type: 'wallpaper-use', id: w.id }), current));
+    if (w.update) actions.append(storeButton('Atualizar', true, () => storeInstall(w, false)));
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'wallpaper-store-remove';
+    del.setAttribute('aria-label', 'Remover');
+    del.dataset.tip = 'Remover';
+    del.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
+    del.addEventListener('click', () => storeRemove(w));
+    actions.append(del);
+  }
+  tile.append(actions);
+  return tile;
+}
+function renderStore() {
+  const data = storeData || { items: [], sources: [] };
+  const many = (data.sources || []).length > 1;
+  $('wallpaper-store-list').replaceChildren(...(data.items || []).map((w) => storeTile(w, many)));
+  if (storeData && !(data.items || []).length && !(data.errors || []).length) storeStatus('Nenhum wallpaper nas fontes.');
+  $('wallpaper-sources').replaceChildren(...(data.sources || []).map((src) => {
+    const li = document.createElement('li');
+    const label = document.createElement('span');
+    label.textContent = src.label;
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'wallpaper-store-remove';
+    del.setAttribute('aria-label', `Remover ${src.label}`);
+    del.dataset.tip = 'Remover';
+    del.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+    del.addEventListener('click', async () => {
+      try { await api.wallpaperStore({ type: 'remove-source', key: src.key }); await loadStore(); } catch (error) { storeStatus(cleanError(error), true); }
+    });
+    li.append(label, del);
+    return li;
+  }));
+}
+async function storeInstall(w, use) {
+  const key = `${w.source}|${w.dir}`;
+  storeBusy.add(key);
+  storeStatus('');
+  renderStore();
+  try {
+    const res = await api.wallpaperStore({ type: 'install', source: w.source, dir: w.dir });
+    if (use && res && res.id) await wallpaperAction({ type: 'wallpaper-use', id: res.id });
+    else await wallpaperAction({ type: 'wallpaper-list' });
+  } catch (error) { storeStatus(cleanError(error), true); }
+  storeBusy.delete(key);
+  await loadStore();
+}
+async function storeRemove(w) {
+  try {
+    await api.wallpaperStore({ type: 'remove', id: w.id });
+    if (wallpaperData && wallpaperData.chosen === w.id) await wallpaperAction({ type: 'wallpaper-use', id: null });
+    else await wallpaperAction({ type: 'wallpaper-list' });
+    await loadStore();
+  } catch (error) { storeStatus(cleanError(error), true); }
+}
+$('wallpaper-source-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = $('wallpaper-source-link');
+  if (!input.value.trim()) return;
+  try {
+    await api.wallpaperStore({ type: 'add-source', link: input.value });
+    input.value = '';
+    await loadStore();
+  } catch (error) { storeStatus(cleanError(error), true); }
+});
 $('theme-import').addEventListener('click', () => { $('theme-file').value = ''; $('theme-file').click(); });
 $('theme-file').addEventListener('change', async () => {
   const file = $('theme-file').files && $('theme-file').files[0];

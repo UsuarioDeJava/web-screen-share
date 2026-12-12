@@ -10,7 +10,7 @@
 // - o mouse de quem assiste aparecendo na sua tela, e o controle remoto: quem você
 //   deixar mexe no seu mouse e teclado (Ctrl+Shift+X tira o controle na hora);
 // - o aviso de versão nova do app (instalado: botão de atualizar; portátil: link).
-const { app, BrowserWindow, Menu, Notification, desktopCapturer, dialog, globalShortcut, ipcMain, protocol, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, desktopCapturer, dialog, globalShortcut, ipcMain, net, protocol, screen, session, shell } = require('electron');
 // Galeria: a sala toca os clipes e mostra os prints das pastas por wss-gallery:// (com Range,
 // para avançar e voltar). Tem que ser registrado antes do app ficar pronto.
 // (Os testes que carregam o main.js depois do app pronto seguem sem ele.)
@@ -2079,6 +2079,15 @@ ipcMain.on('desktop:window-audio-stop', (event) => { if (fromServer(event)) wind
 // nas opções de cada um e o som do app para os que reagem ao som.
 const wallpapers = require('./wallpapers').createWallpapers({ dir: path.join(app.getPath('userData'), 'wallpapers'),
   picks: { get: () => config.wallpaperPicks, set: (list) => { config.wallpaperPicks = list; saveConfig(); } } });
+// Wallpapers para baixar (Configurações › Aparência): fontes do GitHub; a rede do Chromium
+// (segue o proxy do sistema).
+const wallpaperStore = require('./wallpaper-store').createWallpaperStore({
+  dir: wallpapers.dir, fetch: (url, opts) => net.fetch(url, opts), userAgent: `web-screen-share/${app.getVersion()}`,
+  // Testes: WSS_FAKE_GITHUB=http://127.0.0.1:porta responde no lugar do GitHub.
+  ...(process.env.WSS_FAKE_GITHUB ? { rewrite: (url) => url.replace(/^https:\/\/api\.github\.com\//, `${process.env.WSS_FAKE_GITHUB}/api/`)
+    .replace(/^https:\/\/(raw|media)\.githubusercontent\.com\//, `${process.env.WSS_FAKE_GITHUB}/$1/`) } : {}),
+  state: { get: () => config.wallpaperStore || null, set: (value) => { config.wallpaperStore = value; saveConfig(); } },
+});
 ipcMain.handle('desktop:window-shown', (event) => (fromServer(event) ? windowShown() : true));
 ipcMain.handle('desktop:wallpapers', (event) => (fromServer(event) ? { dir: wallpapers.ensure(), items: wallpapers.catalog() } : null));
 ipcMain.handle('desktop:wallpapers-open', async (event) => {
@@ -2853,6 +2862,7 @@ if (!gotLock) {
       setAppOption,
       captureDirAction,
       gamesAction,
+      wallpaperStore: (value) => wallpaperStore.action(value),
     });
     log('system', `App ${app.getVersion()} iniciado · Electron ${process.versions.electron} · ${process.platform} ${require('node:os').release()} · tela cheia ${activePreferences.fullscreen} · aceleração ${activePreferences.hardwareAcceleration ? 'ativada' : 'desativada'}.`);
     healthLog.start();

@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('desktopSettings', {
   onMobileChanged: (callback) => { ipcRenderer.on('settings:mobile-changed', () => callback()); },
   readRoom: (section) => ipcRenderer.invoke('settings:room-read', section),
   roomAction: (value) => ipcRenderer.invoke('settings:room-action', value),
+  wallpaperStore: (value) => ipcRenderer.invoke('settings:wallpaper-store', value),
   close: () => ipcRenderer.invoke('settings:close'),
   copyText: (text) => ipcRenderer.invoke('settings:copy', String(text ?? '')),
   onSection: (callback) => { ipcRenderer.on('settings:section', (_event, value) => callback(value)); },

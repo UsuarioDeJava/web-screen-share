@@ -11,6 +11,8 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 - **Prévia do chat:** com o chat fechado, as mensagens novas aparecem num aviso que some sozinho. Com o mouse em cima, ele fica; clique para abrir o chat ou feche no X.
 - Versão nova, certificado e proxy agora são avisos que ficam até você fechar, no lugar das faixas no topo.
 - Em **Configurações › Notificações**, ligue ou desligue a prévia do chat.
+- **Baixar wallpapers:** em **Configurações › Aparência**, a lista dos wallpapers de repositórios do GitHub, já com os do WE-Wallpapers. Baixar já põe o wallpaper para rodar; adicione outros repositórios pelo link.
+- A letra dos wallpapers acompanha melhor a música do bot.
 
 ## 4.12.0 — 2026-12-11
 
