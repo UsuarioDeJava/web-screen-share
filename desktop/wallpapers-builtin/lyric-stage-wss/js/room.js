@@ -22,6 +22,8 @@
   var MIN_W = 150;      // px: a space narrower than this holds no line…
   var MIN_H = 58;       // …nor one lower than this
   var MIN_AREA = 20000; // px²
+  var TALL_W = 110;     // px: a tall strip (beside streams, between two pinned bars) holds rows of words down to this width…
+  var TALL_H = 300;     // …when it is at least this tall
   var GAP = 10;         // px kept around what covers the wallpaper
   var EDGE = 8;         // px kept inside the edges of the free area
 
@@ -70,7 +72,8 @@
     var gap = opts.gap != null ? opts.gap : GAP, edge = opts.edge != null ? opts.edge : EDGE;
     var minW = opts.minW || MIN_W, minH = opts.minH || MIN_H;
     var F = { x: free.x + edge, y: free.y + edge, w: free.w - 2 * edge, h: free.h - 2 * edge };
-    if (F.w < minW || F.h < minH) return [];
+    var fits = function (w, h) { return h >= minH && (w >= minW || (w >= TALL_W && h >= TALL_H)) && w * h >= MIN_AREA; };
+    if (!fits(F.w, F.h)) return [];
     var x1 = F.x + F.w, y1 = F.y + F.h;
     // The obstacles, with the gap around them, cut to the free area
     var obs = [];
@@ -109,7 +112,7 @@
     var out = [];
     for (var i0 = 0; i0 < nx; i0++) {
       for (var i1 = i0 + 1; i1 <= nx; i1++) {
-        if (xs[i1] - xs[i0] < minW && i1 < nx) continue;
+        if (xs[i1] - xs[i0] < TALL_W && i1 < nx) continue;
         for (var j0 = 0; j0 < ny; j0++) {
           for (var j1 = j0 + 1; j1 <= ny; j1++) {
             if (blocked(i0, i1, j0, j1)) break;   // taller only gets more blocked
@@ -119,7 +122,7 @@
             if (!blocked(i0 - 1, i0, j0, j1)) continue;
             if (!blocked(i1, i1 + 1, j0, j1)) continue;
             var r = { x: xs[i0], y: ys[j0], w: xs[i1] - xs[i0], h: ys[j1] - ys[j0] };
-            if (r.w < minW || r.h < minH || r.w * r.h < MIN_AREA) continue;
+            if (!fits(r.w, r.h)) continue;
             r.score = score(r);
             out.push(r);
           }

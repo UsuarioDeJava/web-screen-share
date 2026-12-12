@@ -41,7 +41,7 @@ async function main() {
   const require = createRequire(import.meta.url);
   let playwright;
   try { playwright = require('playwright'); } catch (e) { playwright = require('/opt/node22/lib/node_modules/playwright'); }
-  const SCENES = ['vazio', 'chat', 'pessoas', 'uma', 'duas', 'quatro', 'quatro-chat', 'faixa', 'musica', 'fora'];
+  const SCENES = ['vazio', 'chat', 'pessoas', 'uma', 'duas', 'quatro', 'quatro-chat', 'faixa', 'musica', 'tres', 'tres-chat', 'ambas', 'ambas-uma', 'ambas-duas', 'fora'];
   const want = args.filter((a) => !a.startsWith('-'));
   const list = want.length ? SCENES.filter((s) => want.includes(s)).concat(want.includes('troca') ? ['troca'] : []) : SCENES.concat(['troca']);
   const shots = path.join(HERE, 'shots');

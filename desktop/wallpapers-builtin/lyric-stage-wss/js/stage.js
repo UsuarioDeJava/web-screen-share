@@ -352,7 +352,8 @@
       st.left = st.top = st.bottom = '';
       return;
     }
-    var m = 4.5 * winU(), w = corner.offsetWidth, h = corner.offsetHeight, f = R.free, gap = 10;
+    // the card grows once its progress bar shows: placed with that room
+    var u = winU(), m = 4.5 * u, w = Math.max(corner.offsetWidth, 34 * u), h = Math.max(corner.offsetHeight, 10 * u), f = R.free, gap = 10;
     var spots = [{ x: f.x + m, y: f.y + f.h - m - h }];
     if (spotRect) spots.push({ x: spotRect.x + m * 0.5, y: spotRect.y + spotRect.h - m * 0.5 - h });
     var at = null;
@@ -392,7 +393,8 @@
     }
     var avoid = R.avoid.slice();
     if (cornerOn && corner.offsetHeight) {
-      avoid.push({ x: corner.offsetLeft, y: corner.offsetTop, w: corner.offsetWidth, h: corner.offsetHeight, kind: 'card' });
+      var cu = winU();
+      avoid.push({ x: corner.offsetLeft, y: corner.offsetTop, w: Math.max(corner.offsetWidth, 34 * cu), h: Math.max(corner.offsetHeight, 10 * cu), kind: 'card' });
     }
     var list = S.room.spaces(R.free, avoid);
     kin.layout(wrap.clientWidth, wrap.clientHeight, 0, { free: R.free, avoid: avoid, spaces: S.room.turns(list) });

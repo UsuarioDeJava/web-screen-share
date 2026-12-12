@@ -77,6 +77,11 @@ function scene(name, w, h) {
     case 'faixa': s.tiles = 'strip'; break;
     case 'musica': s.tiles = 2; s.music = true; break;
     case 'chat-uma': s.chat = true; s.tiles = 'one'; break;
+    case 'tres': s.tiles = 3; break;
+    case 'tres-chat': s.tiles = 3; s.chat = true; break;
+    case 'ambas': s.people = true; s.chat = true; s.text = true; break;
+    case 'ambas-duas': s.people = true; s.chat = true; s.tiles = 2; break;
+    case 'ambas-uma': s.people = true; s.chat = true; s.tiles = 1; break;
   }
   const free = { x: s.people ? PEOPLE : 0, y: TOP, w: w - (s.people ? PEOPLE : 0) - (s.chat ? CHAT : 0), h: h - TOP };
   const inner = { x: free.x + PAD, y: free.y + PAD, w: free.w - 2 * PAD, h: free.h - 2 * PAD };
@@ -185,7 +190,8 @@ fetch(WP + 'index.html').then((r) => r.text()).then((html) => {
 const ui = document.getElementById('ui');
 [['vazio', 'Sem nada'], ['chat', 'Chat fixado'], ['pessoas', 'Barra de pessoas'], ['uma', '1 transmissão'],
  ['duas', '2 transmissões'], ['quatro', '4 transmissões'], ['quatro-chat', '4 + chat'], ['faixa', 'Faixa estreita'],
- ['musica', 'Tocando agora'], ['chat-uma', 'Chat + 1 transmissão']].forEach(([id, label]) => {
+ ['musica', 'Tocando agora'], ['chat-uma', 'Chat + 1 transmissão'], ['tres', '3 transmissões'], ['tres-chat', '3 + chat'],
+ ['ambas', 'As duas barras'], ['ambas-uma', 'As duas barras + 1 transmissão'], ['ambas-duas', 'As duas barras + 2 transmissões']].forEach(([id, label]) => {
   const b = document.createElement('button');
   b.textContent = label;
   b.dataset.scene = id;

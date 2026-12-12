@@ -2073,6 +2073,8 @@
   // stream): the words in rows across its whole width, as big as they fit,
   // with the stack's mix of type, outlines and accent
   function compTall(words) {
+    // very narrow (a strip between two pinned bars): the line turned along it
+    if (W < 190) return compSpine(words);
     const font = pick(['f-cond', 'f-impact', 'f-black']),
       rows = chunk(
         words.map((_, i) => i),
@@ -2106,6 +2108,40 @@
       u.mods = i === big ? 'acc' : i % 2 && RR() < 0.6 ? 'outline' : '';
       u.from = { x: u.x + (i % 2 ? 1 : -1) * W * 0.7, y: u.y, r: 0, s: 1 };
     });
+    return us;
+  }
+
+  // Lyric Stage WSS: a very narrow, tall strip: the line turned a quarter
+  // along it, in one or two columns, read from bottom to top; the second
+  // column in another type, the accent on one of them
+  function compSpine(words) {
+    const n = words.length,
+      f1 = pick(['f-black', 'f-impact', 'f-cond']),
+      f2 = pick(['f-serif', 'f-cond', 'f-black'].filter((f) => f !== f1)),
+      all = words.map((_, i) => i),
+      len = H * 0.88,
+      one = measure(words.join(' '), f1),
+      two = n >= 3 && (100 * len) / one.w < W * 0.42,
+      cols = two ? [all.slice(0, Math.ceil(n / 2)), all.slice(Math.ceil(n / 2))] : [all],
+      gap = W * 0.05;
+    const us = cols.map((c, i) => {
+      const font = i ? f2 : f1,
+        m = measure(c.map((k) => words[k]).join(' '), font),
+        fs = Math.min((100 * len) / m.w, (W * (two ? 0.4 : 0.72) * 100) / m.h);
+      return { ids: c, font, fs, h: (m.h * fs) / 100 };
+    });
+    const tot = us.reduce((a, u) => a + u.h, 0) + gap * (us.length - 1);
+    let x = (W - tot) / 2;
+    us.forEach((u, i) => {
+      u.x = x + u.h / 2;
+      x += u.h + gap;
+      u.y = H / 2;
+      u.r = -90;
+      u.mods = i ? (RR() < 0.5 ? 'outline' : '') : '';
+      u.from = { x: u.x, y: u.y + (i % 2 ? -1 : 1) * H * 0.4, r: -90, s: 1 };
+    });
+    if (us.length > 1 && RR() < 0.5) us[1].mods = 'acc';
+    else us[0].mods = (us[0].mods + ' acc').trim();
     return us;
   }
 
@@ -3504,6 +3540,8 @@
     const sc = SCENES[S.sec && S.sec.type],
       base = S.scene;
     if (!S.choreo || !sc || !base) return base;
+    // a small space of the room is used whole
+    if (S.room && (base.w < 900 || base.h < 450)) return base;
     const r = sc.region(S.sec.num || 1),
       out = { x: base.x + base.w * r.x, y: base.y + base.h * r.y, w: base.w * r.w, h: base.h * r.h };
     if (out.w < base.w * 0.25 || out.h < base.h * 0.25) return base;
