@@ -409,6 +409,11 @@ quem está na voz com o bot vê a música também no controle de mídia do Windo
 A sala conta o tempo sozinha a partir de `position` (com o relógio do servidor): mande de
 novo só quando mudar (nova música, pausar, continuar, pular pra outro ponto).
 
+Mande o `nowPlaying` logo ao abrir o ffmpeg. Se o som demorar a começar (um link demora
+mais que um arquivo), o kit manda de novo no primeiro pacote de som, e o tempo vale de
+quando o som começa. Quem ouve na voz também desconta o atraso do som até ele: a letra
+dos wallpapers e o tempo no controle de mídia do Windows seguem o que se ouve.
+
 Respostas:
 
 - `{ ok: true, nowPlaying }`: o que a sala está mostrando. Vem com `at`, a hora do

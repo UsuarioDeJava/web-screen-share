@@ -544,7 +544,8 @@
     }
     function syncMediaTimer() {
       const want = wantsMedia && track && !track.paused;
-      if (want && !mediaTimer) mediaTimer = setInterval(sendTimeline, 1000);
+      // 4 vezes por segundo: o wallpaper que não conta o tempo sozinho não fica meio segundo atrás.
+      if (want && !mediaTimer) mediaTimer = setInterval(sendTimeline, 250);
       if (!want && mediaTimer) { clearInterval(mediaTimer); mediaTimer = null; }
     }
     function startMedia() {

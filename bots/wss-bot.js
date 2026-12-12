@@ -62,6 +62,8 @@ class WssBot extends EventEmitter {
     this.removed = null; // motivo, depois de bot:removed
     this.sessions = { voice: null, stream: null };
     this.lastNowPlaying = null; // { info, at }: o bot reenvia ao reconectar
+    this.voiceLane = null; // a trilha da voz (pra ver se o som está chegando)
+    this.voiceAnchor = null; // um "tocando agora" mandado com a voz em silêncio
     this.boot = null; // id do início do servidor (bot:ready)
     this.room = null; // { id, name }: a sala do bot
     this.registered = null; // os comandos (o kit registra de novo a cada volta)
@@ -226,10 +228,32 @@ class WssBot extends EventEmitter {
   // O que está tocando: { title, artist, album, cover (https://... ou data:image/...),
   // duration (s), position (s), paused }. null: some o banner. Resolve { ok, nowPlaying }
   // (o que a sala mostra; cover null se a capa não serviu) ou { error } (nunca rejeita).
+  // Mandado com a voz em silêncio (o ffmpeg ainda abrindo a fonte: um link demora mais que
+  // um arquivo), a posição vale de quando o som começa: o kit manda de novo no primeiro
+  // pacote, e a letra e o tempo não ficam adiantados.
   nowPlaying(info) {
+    const before = this.lastNowPlaying;
     this.lastNowPlaying = info ? { info: { ...info }, at: Date.now() } : null;
+    // Uma música nova, ou a voz em silêncio (começando, voltando da pausa): a próxima fonte
+    // de som (outro ffmpeg) é a dela.
+    const lane = this.voiceLane;
+    const fresh = info && !info.paused && lane && (Date.now() - lane.st.realAt > 150 || !before || before.info.title !== info.title);
+    this.voiceAnchor = fresh ? { at: this.lastNowPlaying.at, src: lane.st.realSrc } : null;
     if (!this.socket || !this.socket.connected) return Promise.resolve({ error: 'Sem conexão com a sala (manda de novo ao voltar).' });
     return this.ack('bot:now-playing', info || null);
+  }
+
+  // O som da voz começou (o primeiro pacote de uma fonte; src: a dela).
+  audioStarted(src) {
+    const anchor = this.voiceAnchor;
+    if (!anchor || src === anchor.src) return; // a mesma fonte de antes (voltou de uma falha)
+    this.voiceAnchor = null;
+    const last = this.lastNowPlaying;
+    if (!last || last.at !== anchor.at) return;
+    const late = Date.now() - anchor.at;
+    if (late < 80 || late > 10000) return;
+    last.at = Date.now();
+    if (this.socket && this.socket.connected) this.ack('bot:now-playing', last.info).catch(() => {});
   }
 
   // O último "tocando agora" com a posição de agora (pra reenviar ao reconectar).
@@ -272,6 +296,7 @@ class WssBot extends EventEmitter {
   async end(kind) {
     const session = this.sessions[kind];
     this.sessions[kind] = null;
+    if (kind === 'voice') this.voiceLane = null;
     if (session) await session.close();
   }
 
@@ -288,6 +313,7 @@ class WssBot extends EventEmitter {
   // Uma porta UDP local por trilha (fica a mesma enquanto a voz/transmissão estiver
   // ligada) e uma conexão WHIP pro servidor, refeita sozinha se cair.
   async publish(kind, route, { audio, video }) {
+    const kit = this;
     const ndc = require('node-datachannel');
     const pacer = createPacer();
     const lanes = [];
@@ -300,13 +326,14 @@ class WssBot extends EventEmitter {
         // aleatórios, e o kit continua os do anterior (senão o servidor descarta o começo
         // como pacote velho). src: a origem atual (null: o próximo pacote começa outra).
         st: { src: null, seqOff: 0, tsOff: 0, lastSeq: crypto.randomInt(0, 0x10000), lastTs: crypto.randomInt(0, 2 ** 31),
-          lastAt: 0, started: false, realAt: 0, realSinceOpen: false } };
+          lastAt: 0, started: false, realAt: 0, realSrc: null, realSinceOpen: false } };
       lanes.push(lane);
       lane.sock.on('message', (msg) => onRtp(lane, msg));
       lane.sock.on('error', () => {});
       await new Promise((resolve) => lane.sock.bind(0, '127.0.0.1', resolve));
       ports[media] = lane.sock.address().port;
     }
+    if (kind === 'voice') this.voiceLane = lanes.find((l) => l.media === 'audio') || null;
 
     const write = (lane, out) => {
       const { track, config } = lane;
@@ -329,10 +356,12 @@ class WssBot extends EventEmitter {
         }
         st.src = src;
         st.started = true;
+        if (kind === 'voice' && lane.media === 'audio') kit.audioStarted(src);
       }
       st.lastSeq = (seq + st.seqOff) & 0xffff;
       st.lastTs = (ts + st.tsOff) >>> 0;
       st.lastAt = st.realAt = Date.now();
+      st.realSrc = src;
       st.realSinceOpen = true;
       out.writeUInt16BE(st.lastSeq, 2);
       out.writeUInt32BE(st.lastTs, 4);

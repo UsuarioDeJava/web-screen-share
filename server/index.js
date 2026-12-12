@@ -1745,6 +1745,12 @@ io.on('connection', (socket) => {
   });
   remoteControl.attach(socket);
 
+  // A hora do servidor (ms), pra sala acertar o relógio dela descontando a ida e volta.
+  socket.on('clock', (_msg, ack) => {
+    if (typeof ack !== 'function' || !allow(socket, 'clock', 12, 10000)) return;
+    ack(Date.now());
+  });
+
   // "Olha aqui": um ponto na imagem (x e y de 0 a 1), pra todo mundo que está vendo.
   socket.on('ping', (msg) => {
     const user = users.get(socket.id);

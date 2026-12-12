@@ -184,6 +184,8 @@
   let pageVersion = null; // versão do servidor quando esta página foi carregada
   let serverStatus = {};
   let serverOffset = 0; // hora do servidor menos a hora daqui (pro tempo ao vivo)
+  // O atraso do som do bot da voz até aqui (s), medido no WebRTC (veja watchBotLag).
+  const botLag = { id: null, s: 0, prev: null, timer: null, applied: 0 };
   let shareStartedAt = null; // quando você começou a transmitir (hora daqui)
   let quietUntil = 0; // logo depois de reconectar: sem avisos de quem reconecta junto
   let joinedBefore = false;
@@ -765,8 +767,27 @@
     } catch (error) { showLogin(error.message || 'Não foi possível entrar.'); }
   });
 
+  // O relógio do servidor: 5 idas e voltas, vale a mais rápida (a hora de lá é a do meio
+  // dela). Servidor antigo (sem 'clock'): fica a hora da entrada.
+  let clockTimer = null;
+  async function syncClock() {
+    clearTimeout(clockTimer);
+    let best = null;
+    for (let i = 0; i < 5 && socket.connected; i += 1) {
+      const t0 = Date.now();
+      const now = await new Promise((resolve) => socket.timeout(2000).emit('clock', null, (err, v) => resolve(err ? null : v)));
+      const t1 = Date.now();
+      if (!Number.isFinite(now)) break;
+      if (!best || t1 - t0 < best.rtt) best = { rtt: t1 - t0, offset: now - (t0 + t1) / 2 };
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    if (best) { serverOffset = best.offset; syncMediaSession(); }
+    clockTimer = setTimeout(syncClock, 10 * 60000);
+  }
+
   function join() {
     festiveFrame();
+    const joinSentAt = Date.now();
     socket.emit('join', { name: wantedName, clientId, look:myLookSettings, hue: myColor ? hexHue(myColor) : myHue, color: myColor, style: Fx.isDefault(myStyle) ? null : myStyle,
       room: currentRoom?.id || savedRoom() }, (res) => {
       if (!res || res.error) {
@@ -791,7 +812,7 @@
       // Permissões de controle não sobrevivem a uma queda (o servidor já cancelou): o
       // aviso do app some junto.
       if (window.wssDesktop && window.wssDesktop.controlState) window.wssDesktop.controlState({ on: false });
-      if (Number.isFinite(res.now)) serverOffset = res.now - Date.now();
+      if (Number.isFinite(res.now)) { serverOffset = res.now - (joinSentAt + Date.now()) / 2; syncClock(); }
       // Voltando de uma queda (ou do app atualizando), os outros reconectam junto com
       // você: isso não vira aviso de "entrou" nem de "começou a transmitir".
       if (joinedBefore) quietUntil = Date.now() + 8000;
@@ -1584,6 +1605,35 @@
   });
   // O controle de mídia do Windows e o wallpaper (só no app): a música do bot com você na voz
   // junto com ele, ouvindo. Sem você na voz, ou com a voz silenciada, não tem som: some de lá.
+  // O som do bot chega aqui depois do relógio dele (rede e buffer do WebRTC): o tempo da
+  // música no wallpaper (a letra) e no Windows desconta esse atraso, medido a cada 2 s.
+  function watchBotLag(id) {
+    if (botLag.id === id) return;
+    clearInterval(botLag.timer);
+    Object.assign(botLag, { id, s: 0, prev: null, timer: null, applied: 0 });
+    if (!id) return;
+    const measure = () => {
+      const peer = voicePeers.get(id);
+      if (!peer?.pc) return;
+      peer.pc.getStats().then((stats) => {
+        let jb = null, n = null, rtt = null;
+        stats.forEach((r) => {
+          if (r.type === 'inbound-rtp' && r.kind === 'audio') { jb = r.jitterBufferDelay; n = r.jitterBufferEmittedCount; }
+          else if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded' && Number.isFinite(r.currentRoundTripTime)) rtt = r.currentRoundTripTime;
+        });
+        if (botLag.id !== id || !Number.isFinite(jb) || !Number.isFinite(n)) return;
+        const prev = botLag.prev;
+        botLag.prev = { jb, n };
+        const buffer = prev && n > prev.n ? (jb - prev.jb) / (n - prev.n) : n > 0 ? jb / n : null;
+        if (buffer == null) return;
+        const lag = Math.min(1.5, Math.max(0, buffer + (rtt || 0) / 2));
+        botLag.s = botLag.s ? botLag.s * 0.7 + lag * 0.3 : lag;
+        if (Math.abs(botLag.s - botLag.applied) > 0.04) syncMediaSession();
+      }, () => {});
+    };
+    measure();
+    botLag.timer = setInterval(measure, 2000);
+  }
   function syncMediaSession() {
     if (!window.wssDesktop || !window.WssMediaSession) return;
     let bot = null;
@@ -1591,8 +1641,10 @@
       for (const u of users.values()) if (u.bot && u.voice && u.nowPlaying) { bot = u; break; }
     }
     const np = bot && bot.nowPlaying;
+    watchBotLag(np ? bot.id : null);
     if (!np) { window.WssMediaSession.update(null); wallpaper?.nowPlaying(null); return; }
-    const elapsed = np.paused ? np.position : np.position + Math.max(0, (Date.now() + serverOffset - np.at) / 1000);
+    botLag.applied = np.paused ? 0 : botLag.s;
+    const elapsed = np.paused ? np.position : Math.max(0, np.position + Math.max(0, (Date.now() + serverOffset - np.at) / 1000) - botLag.applied);
     const cover = safeCover(np.cover);
     const track = { title: np.title, artist: np.artist || bot.name, album: np.album || '', cover,
       duration: np.duration || 0, position: elapsed, paused: Boolean(np.paused) };
