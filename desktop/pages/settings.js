@@ -744,12 +744,15 @@ function renderNotify() {
   if (!prefs) return;
   $('notify-mentions').checked = prefs.mentions !== false;
   $('notify-live').checked = prefs.live !== false;
+  $('notify-preview').checked = prefs.preview !== false;
   $('notify-messages').checked = prefs.messages === true;
   $('notify-flash').checked = prefs.flash !== false;
-  // Servidor antigo: só menções e transmissões.
+  // Servidor antigo: só menções e transmissões (e, mais antigo, sem a prévia do chat). No
+  // navegador, só os avisos dentro da sala.
   for (const id of ['notify-messages', 'notify-flash']) $(id).closest('.switch').hidden = !('messages' in prefs);
+  $('notify-preview').closest('.switch').hidden = !('preview' in prefs);
 }
-for (const [id, key] of [['notify-mentions', 'mentions'], ['notify-live', 'live'], ['notify-messages', 'messages'], ['notify-flash', 'flash']]) {
+for (const [id, key] of [['notify-mentions', 'mentions'], ['notify-live', 'live'], ['notify-preview', 'preview'], ['notify-messages', 'messages'], ['notify-flash', 'flash']]) {
   $(id).addEventListener('change', async () => {
     try {
       const res = await api.roomAction({ type: 'notify-set', key, on: $(id).checked });

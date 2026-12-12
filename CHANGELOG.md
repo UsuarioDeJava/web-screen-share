@@ -5,6 +5,13 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.13.0 — 2026-12-12
+
+- **Avisos dentro do app:** com o app na frente, menções e transmissões aparecem num aviso no canto da sala, no lugar da notificação do Windows. Em segundo plano, continuam no Windows.
+- **Prévia do chat:** com o chat fechado, as mensagens novas aparecem num aviso que some sozinho. Com o mouse em cima, ele fica; clique para abrir o chat ou feche no X.
+- Versão nova, certificado e proxy agora são avisos que ficam até você fechar, no lugar das faixas no topo.
+- Em **Configurações › Notificações**, ligue ou desligue a prévia do chat.
+
 ## 4.12.0 — 2026-12-11
 
 - **Wallpapers animados:** wallpapers web e de vídeo do Wallpaper Engine, ou um vídeo seu, atrás da sala. Coloque na pasta em **Configurações › Aparência › Wallpaper** e escolha na lista.

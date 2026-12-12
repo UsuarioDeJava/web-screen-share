@@ -296,7 +296,7 @@ function validateRoomAction(value) {
   if (value.type === 'key-set' && ['voice', 'ptt', 'chat', 'mute', 'fullscreen', 'pin', 'capture', 'clip'].includes(value.id)
     && (value.binding === null || require('./shared/keys').valid(value.binding))) return { type: value.type, id: value.id, binding: value.binding };
   if (value.type === 'keys-reset') return { type: value.type };
-  if (value.type === 'notify-set' && ['mentions', 'live', 'messages', 'flash'].includes(value.key) && typeof value.on === 'boolean') return { type: value.type, key: value.key, on: value.on };
+  if (value.type === 'notify-set' && ['mentions', 'live', 'preview', 'messages', 'flash'].includes(value.key) && typeof value.on === 'boolean') return { type: value.type, key: value.key, on: value.on };
   // Opções da sala (voz, assistir, controle, chat, prints): só chaves e valores conhecidos.
   if (value.type === 'prefs-set' && value.prefs && typeof value.prefs === 'object' && !Array.isArray(value.prefs)) {
     const out = {};

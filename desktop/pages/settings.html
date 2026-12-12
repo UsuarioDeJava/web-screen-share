@@ -120,13 +120,13 @@
     </section>
     <section id="panel-notifications" role="tabpanel" aria-labelledby="tab-notifications" hidden>
       <p class="room-unavailable hint" hidden></p>
-      <section class="card" data-app-only id="notify-card" hidden><h2>Avisos do Windows</h2>
+      <section class="card" id="notify-card" hidden><h2>Avisos</h2>
         <div class="switch-list"><label class="switch"><input id="notify-mentions" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Quando alguém me marcar no chat</label>
         <label class="switch"><input id="notify-live" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Quando alguém começar a transmitir</label>
-        <label class="switch"><input id="notify-messages" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Quando chegar mensagem no chat</label>
-        <label class="switch"><input id="notify-flash" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Piscar o ícone na barra de tarefas</label></div>
-        <p class="hint">Aparecem com o app minimizado ou atrás de outra janela.</p>
-      </section>
+        <label class="switch"><input id="notify-preview" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Prévia das mensagens com o chat fechado</label>
+        <label class="switch" data-app-only><input id="notify-messages" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Mensagens do chat no Windows</label>
+        <label class="switch" data-app-only><input id="notify-flash" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Piscar o ícone na barra de tarefas</label></div>
+        <p class="hint" data-app-only>Com o app na frente, os avisos aparecem dentro dele. Em segundo plano, no Windows.</p></section>
       <section class="card"><h2>Sons da sala</h2><label class="switch"><input id="room-sounds" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Tocar sons da sala</label>
         <div id="sound-details"><label for="sound-volume">Volume <output id="sound-volume-value" for="sound-volume"></output></label><input id="sound-volume" class="room-control" type="range" min="0" max="100" step="5">
         <h3 class="look-title">Tocar quando</h3><div id="sound-events" class="switch-list"></div></div>

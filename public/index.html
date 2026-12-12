@@ -171,25 +171,6 @@
 
       <div class="content">
       <div class="stage">
-        <!-- Avisos (certificado, proxy, versão nova): só em cima das transmissões; o chat fica inteiro. -->
-        <div class="stage-banners">
-        <div id="cert-banner" class="cert-warning cert-banner" role="alert" hidden></div>
-        <div id="proxy-banner" class="cert-warning cert-banner" role="alert" hidden></div>
-
-        <div id="update-banner" class="update-banner" role="status" hidden>
-          <span>Nova versão disponível. Recarregue a página.</span>
-          <button id="btn-reload" class="btn btn-primary" type="button">Recarregar</button>
-        </div>
-
-        <div id="app-update" class="update-banner app-update" role="status" hidden>
-          <span id="app-update-text"></span>
-          <span class="update-actions">
-            <button id="btn-app-update" class="btn btn-primary" type="button">Atualizar</button>
-            <button id="btn-app-update-later" class="btn" type="button">Depois</button>
-          </span>
-          <span id="app-update-bar" class="update-progress" hidden><span></span></span>
-        </div>
-        </div>
         <div id="grid" class="grid"><div id="grid-inner" class="grid-inner"></div></div>
         <div id="empty" class="empty">
           <div class="empty-icon" aria-hidden="true">
@@ -455,7 +436,6 @@
     </form>
   </dialog>
 
-  <div id="toast" class="toast" role="status" hidden></div>
 
   <dialog id="media-dialog" class="dialog media-dialog" aria-labelledby="media-title">
     <form method="dialog" class="dialog-card">
@@ -529,6 +509,7 @@
   <script src="js/scene-editor.js"></script>
   <script src="js/media-session.js"></script>
   <script src="js/wallpaper.js"></script>
+  <script src="js/notices.js"></script>
   <div id="replay-pop" class="replay-pop" role="dialog" aria-label="Replay" hidden>
     <label class="switch-row"><input id="replay-on" type="checkbox" role="switch"><span><b>Gravar replays</b><small>Ligue em cada transmissão no botão de gravação em cima do vídeo.</small></span></label>
     <label id="replay-own-row" class="switch-row"><input id="replay-own" type="checkbox" role="switch"><span><b>Gravar a minha tela</b><small>Mesmo com a prévia fechada.</small></span></label>

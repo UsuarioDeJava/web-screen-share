@@ -96,11 +96,9 @@
   const emptyTitle = $('empty-title');
   const defaultEmptyTitle = emptyTitle.textContent;
   const defaultEmptyHint = emptyHint.innerHTML;
-  const toastEl = $('toast');
   const loginVersionEl = $('login-version');
   const sidebarVersionEl = $('sidebar-version');
-  const updateBanner = $('update-banner');
-  const certWarningEls = [$('login-cert'), $('cert-banner')];
+  const loginCertEl = $('login-cert');
   const CERT_WARNING_DAYS = 30;
   const btnObs = $('btn-obs');
   let localObsEndpoint=null;
@@ -114,7 +112,6 @@
       obsCredentials = { path: saved.path, token: saved.token, expiresAt: saved.expiresAt,
         url: new URL('/obs-publish/' + saved.path.slice(4), location.origin).href, individual: true };
   } catch {}
-  const proxyBanner = $('proxy-banner');
   const sidebarEl = $('sidebar');
   const btnPeople = $('btn-people');
   const peopleCountEl = $('people-count');
@@ -184,7 +181,6 @@
     handle: ({ from, data, address }) => handleSignal(from, data, address),
     onError: error => console.warn('Erro de sinalização', error),
   });
-  let toastTimer = null;
   let pageVersion = null; // versão do servidor quando esta página foi carregada
   let serverStatus = {};
   let serverOffset = 0; // hora do servidor menos a hora daqui (pro tempo ao vivo)
@@ -425,11 +421,24 @@
     if (result && result.catch) result.catch(() => {});
   }
 
+  // Avisos (notices.js): a pilha no canto de cima das transmissões. O que era toast entra
+  // nela; erros ficam em vermelho. O mesmo texto de novo troca o que está na tela.
+  const notices = window.WssNotices.create({ anchor: document.querySelector('.stage') });
+  const ERROR_TEXT = /^(Não foi possível|Falha|A transmissão (parou|caiu)|A conexão com o servidor caiu|A câmera (perdeu|desligou)|Permissão do microfone|Nenhum microfone|O microfone exige|O servidor limitou|Controle revogado|Receptor de comandos)/;
   function showToast(text, ms = 5000) {
-    toastEl.textContent = text;
-    toastEl.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { toastEl.hidden = true; }, ms);
+    const value = String(text || '');
+    if (!value) return;
+    notices.show({ id: `toast:${value}`, kind: ERROR_TEXT.test(value) ? 'error' : 'info', text: value, timeout: ms });
+  }
+  // Os que ficam até fechar (avisos e versões novas): fechado no X, não volta enquanto o app
+  // (ou a aba) estiver aberto.
+  function stickyNotice(key, opts) {
+    const store = `wss-notice-closed:${key}`;
+    try { if (sessionStorage.getItem(store)) return null; } catch {}
+    return notices.show({ timeout: 0, ...opts, onClose: (reason) => {
+      if (reason === 'user') { try { sessionStorage.setItem(store, '1'); } catch {} }
+      opts.onClose?.(reason);
+    } });
   }
 
   // ---------- login / sala ----------
@@ -464,11 +473,10 @@
       ? `venceu em ${date}`
       : `vence ${days === 1 ? 'amanhã' : `em ${days} dias`}, em ${date}`;
     const text = `O certificado HTTPS deste servidor${name} ${when}. Para renovar, execute "tailscale cert" no servidor e reinicie o app.`;
-    for (const el of certWarningEls) {
-      el.textContent = text;
-      el.classList.toggle('is-expired', days <= 0);
-      el.hidden = false;
-    }
+    loginCertEl.textContent = text;
+    loginCertEl.classList.toggle('is-expired', days <= 0);
+    loginCertEl.hidden = false;
+    stickyNotice(`cert:${cert.expiresAt}`, { id: 'cert', kind: days <= 0 ? 'error' : 'warn', text });
   }
 
   let serverStatusRequest = null;
@@ -485,10 +493,7 @@
       btnObs.hidden = !status.obs;
       applyRoomSettings({ ...status });
       if (status.accounts) enableAccounts();
-      if (status.proxy) {
-        proxyBanner.textContent = proxyWarningText(status.proxy.port);
-        proxyBanner.hidden = false;
-      }
+      if (status.proxy) stickyNotice('proxy', { id: 'proxy', kind: 'warn', text: proxyWarningText(status.proxy.port) });
     })
     .catch(() => {}).finally(() => { serverStatusRequest = null; });
     return serverStatusRequest;
@@ -501,7 +506,11 @@
       + 'Defina PUBLIC_PORT com a porta publicada diretamente no servidor e reinicie.';
   }
 
-  $('btn-reload').addEventListener('click', () => window.location.reload());
+  // O servidor atualizou e esta página ainda é a de antes.
+  function showServerUpdate(version) {
+    stickyNotice(`server:${version}`, { id: 'server-update', kind: 'update', text: 'Nova versão disponível. Recarregue a página.',
+      actions: [{ label: 'Recarregar', primary: true, run: () => { window.location.reload(); return false; } }] });
+  }
 
   function showLogin(error) {
     appEl.hidden = true;
@@ -792,7 +801,8 @@
       loadServerStatus();
       // O container reinicia ao atualizar e o socket reconecta sozinho, mas esta
       // página continua com o código antigo até ser recarregada.
-      updateBanner.hidden = !res.version || res.version === pageVersion;
+      if (res.version && res.version !== pageVersion) showServerUpdate(res.version);
+      else notices.close('server-update');
       users.clear();
       for (const u of res.users) users.set(u.id, u);
       applyRoom(res.room, res.rooms);
@@ -5213,6 +5223,7 @@
   function markChatRead() {
     const room = chatRoomId();
     if (!room) return;
+    closeChatPreview();
     roomSeen.set(room, chatLastId);
     roomUnread.set(room, 0);
     renderUnread();
@@ -5527,9 +5538,13 @@
     if (mention) sounds.play('mention');
     else if (!visible && mine) sounds.play('message');
     if (desktop && notifyPrefs.flash && (mine || mention) && (!visible || !document.hasFocus())) desktop.attention();
-    if (!mention && mine) notify('messages', { title: msg.name, body: String(msg.text || (msg.image ? 'Imagem' : msg.share ? (msg.share.kind === 'clip' ? 'Clipe' : 'Print') : '')).slice(0, 200), kind: 'mention', room });
-    if (mention) notify('mentions', { title: `${msg.name} marcou você${mine ? '' : ` em ${roomList.find((r) => r.id === room)?.name || 'outra sala'}`}`,
-      body: String(msg.text || '').slice(0, 200), kind: 'mention', room });
+    // Chat fechado (ou em outra sala), com a sala na tela: a prévia, se ligada.
+    const previewed = !visible && (mine || shown) && notifyPrefs.preview && onScreen() && !fullscreenTile();
+    if (previewed) chatPreview(room, msg, mention);
+    if (!mention && mine) notify('messages', { title: msg.name, body: messageSummary(msg), kind: 'mention', room });
+    const where = mine ? '' : ` em ${roomList.find((r) => r.id === room)?.name || 'outra sala'}`;
+    if (mention) notify('mentions', { title: `${msg.name} marcou você${where}`, body: String(msg.text || '').slice(0, 200), kind: 'mention', room },
+      visible || previewed ? null : { id: `mention:${room}:${msg.id}`, kind: 'mention', title: `${msg.name} marcou você${where}`, text: messageSummary(msg), onClick: () => openChatAt(room) });
   });
 
   // ---------- "Jogando X": o jogo na frente (o app vê no Windows) vai para a lista ----------
@@ -5558,7 +5573,7 @@
   // ---------- notificações do Windows (app em segundo plano) ----------
   // Quais avisar ficam neste app (wss-notify); cada pessoa avisa de novo que está ao vivo só
   // depois de 2 minutos.
-  const NOTIFY_DEFAULTS = { mentions: true, live: true, messages: false, flash: true };
+  const NOTIFY_DEFAULTS = { mentions: true, live: true, preview: true, messages: false, flash: true };
   let notifyPrefs = { ...NOTIFY_DEFAULTS };
   try { notifyPrefs = { ...NOTIFY_DEFAULTS, ...JSON.parse(localStorage.getItem('wss-notify') || '{}') }; } catch {}
   const liveNotified = new Map();
@@ -5634,10 +5649,45 @@
   // Chat: tamanho do texto; imagens e GIFs valem para as mensagens que chegarem.
   function applyChatPrefs() { document.documentElement.dataset.chatText = userPrefs.chatText; }
   applyChatPrefs();
-  function notify(kind, value) {
-    const desktop = window.wssDesktop;
-    if (!desktop?.notify || !notifyPrefs[kind] || (!document.hidden && document.hasFocus())) return;
-    desktop.notify(value);
+  // Com o app (ou a aba) na frente, o aviso aparece dentro dele (local); em segundo plano,
+  // no Windows (só no app).
+  // A janela do app minimizada ou na bandeja não conta como na frente (o app avisa; a página
+  // não fica "hidden" sozinha nele).
+  let windowShown = true;
+  window.wssDesktop?.onWindowShown?.((on) => { windowShown = on; });
+  window.wssDesktop?.windowShown?.().then((on) => { windowShown = on !== false; }, () => {});
+  const onScreen = () => !document.hidden && windowShown;
+  const inFront = () => onScreen() && document.hasFocus();
+  function notify(kind, value, local) {
+    if (!notifyPrefs[kind]) return;
+    if (inFront()) { if (local) notices.show(local); return; }
+    window.wssDesktop?.notify?.(value);
+  }
+  // A prévia do chat fechado: as últimas mensagens de cada sala num aviso que some sozinho
+  // (fica com o mouse em cima); clicar abre o chat nela.
+  const previewLines = new Map(); // sala -> { lines, count, mention }
+  const messageSummary = (msg) => String(msg.text || (msg.image ? 'Imagem' : msg.share ? (msg.share.kind === 'clip' ? 'Clipe' : 'Print') : '')).slice(0, 200);
+  function openChatAt(room) {
+    if (!chatOpen) setChat(true, { focus: true });
+    else if (!chatVisible()) setChatShown(true, CHAT_PEEK_MS);
+    if (room !== chatRoomId()) showRoomChat(room);
+  }
+  function chatPreview(room, msg, mention) {
+    const id = `chat:${room}`;
+    const last = notices.get(id) && previewLines.get(room) || { lines: [], count: 0, mention: false };
+    last.lines = [...last.lines, { name: msg.name, color: nameFill(toneOf(msg.name, msg), '80% 72%'), text: messageSummary(msg) }].slice(-3);
+    last.count += 1;
+    last.mention = last.mention || mention;
+    previewLines.set(room, last);
+    const other = room !== currentRoom?.id ? roomList.find((r) => r.id === room)?.name || 'Outra sala' : '';
+    const many = last.count > 1 ? `${last.count} mensagens novas` : '';
+    notices.show({ id, kind: last.mention ? 'mention' : 'chat', title: [other, many].filter(Boolean).join(' · '), lines: last.lines,
+      onClick: () => openChatAt(room), onClose: () => { if (!notices.get(id)) previewLines.delete(room); } });
+  }
+  // O chat apareceu: a prévia dele sai.
+  function closeChatPreview() {
+    const room = chatRoomId();
+    if (room && chatVisible()) notices.close(`chat:${room}`);
   }
   function setNotify(key, on) {
     if (!Object.hasOwn(NOTIFY_DEFAULTS, key)) throw new Error('Aviso inválido.');
@@ -6335,7 +6385,8 @@
     if (!(me && name === me.name)) sounds.play('live');
     if (me && name !== me.name && Date.now() - (liveNotified.get(name) || 0) > 120000) {
       liveNotified.set(name, Date.now());
-      notify('live', { title: `${name} começou a transmitir`, body: currentRoom?.name || '', kind: 'live' });
+      notify('live', { title: `${name} começou a transmitir`, body: currentRoom?.name || '', kind: 'live' },
+        { id: `live:${name}`, kind: 'live', title: `${name} começou a transmitir`, text: currentRoom?.name || '' });
     }
   }
 
@@ -7358,16 +7409,17 @@
   // O app procura versão nova ao abrir, a cada 15 minutos e ao voltar pra ele. Instalado:
   // "Atualizar" baixa, instala e reabre o app; com as atualizações automáticas, ele baixa
   // sozinho e o aviso só aparece pronto ("Reiniciar"). Portátil: "Baixar" abre a página da
-  // versão nova. "Depois" esconde o aviso até o app abrir de novo (fica o link no rodapé).
-  const appUpdateEl = $('app-update');
+  // versão nova. O aviso fica até fechar; fechado, some até o app abrir de novo (fica o link
+  // no rodapé).
   const APP_UPDATE_LATER = 'wss-app-update-later';
   let appUpdate = null;
 
   function appUpdateLater() {
     try { return sessionStorage.getItem(APP_UPDATE_LATER); } catch { return null; }
   }
+  let appUpdateHidden = false; // sem sessionStorage: fechado só até mudar o estado
 
-  // "Depois" vale pra versão e pro estado: depois de esconder "Saiu a versão X", o "X está
+  // Fechar vale pra versão e pro estado: depois de fechar "Saiu a versão X", o "X está
   // pronta" aparece mesmo assim.
   const laterKey = (u) => (u.state === 'ready' ? `ready:${u.version}` : u.version);
 
@@ -7376,40 +7428,40 @@
     const pending = Boolean(u) && (u.state === 'available' || u.state === 'error' || u.state === 'ready');
     // Baixando sozinho (atualizações automáticas): não mostra nada até ficar pronta.
     const busy = Boolean(u) && ((u.state === 'downloading' && !u.background) || u.state === 'installing');
-    const later = pending && appUpdateLater() === laterKey(u);
-    appUpdateEl.hidden = !(pending || busy) || later;
+    const later = pending && (appUpdateLater() === laterKey(u) || appUpdateHidden === laterKey(u));
     $('btn-app-update-link').hidden = !later;
     $('btn-app-update-link').textContent = u?.state === 'ready' ? 'Reiniciar e atualizar' : 'Atualizar o app';
-    if (!u || appUpdateEl.hidden) return;
-    const button = $('btn-app-update');
-    const bar = $('app-update-bar');
+    if (!(pending || busy) || later) { notices.close('app-update'); return; }
     let text;
+    let action = null;
     if (u.state === 'ready') {
       text = `A versão ${u.version} está pronta. Reinicie para aplicar.`;
-      button.textContent = 'Reiniciar';
-      button.title = 'Reiniciar na versão nova';
-    } else if (u.state === 'available' && u.mode === 'install') {
-      text = `Versão ${u.version} disponível. Você está na ${u.current}.`;
-      button.textContent = 'Atualizar';
-      button.title = 'Baixar e instalar';
+      action = 'Reiniciar';
     } else if (u.state === 'available') {
       text = `Versão ${u.version} disponível. Você está na ${u.current}.`;
-      button.textContent = 'Baixar';
-      button.title = 'Abrir a página de download';
+      action = u.mode === 'install' ? 'Atualizar' : 'Baixar';
     } else if (u.state === 'downloading') {
       text = `Baixando a versão ${u.version}… ${u.percent || 0}%`;
     } else if (u.state === 'installing') {
       text = `Instalando a versão ${u.version}. O app será reiniciado.`;
     } else {
       text = `Não foi possível atualizar automaticamente. Baixe a versão ${u.version}.`;
-      button.textContent = 'Baixar';
-      button.title = 'Abrir a página de download';
+      action = 'Baixar';
     }
-    $('app-update-text').textContent = text;
-    appUpdateEl.querySelector('.update-actions').hidden = busy;
-    appUpdateEl.classList.toggle('is-busy', u.state === 'installing');
-    bar.hidden = !busy;
-    bar.firstElementChild.style.width = u.state === 'downloading' ? `${u.percent || 0}%` : '';
+    const opts = {
+      kind: u.state === 'error' ? 'error' : 'update',
+      text,
+      actions: action && !busy ? [{ label: action, primary: true, run: () => { runAppUpdate(); return false; } }] : [],
+      progress: u.state === 'downloading' ? u.percent || 0 : u.state === 'installing' ? 100 : null,
+    };
+    if (notices.update('app-update', opts)) return;
+    notices.show({ id: 'app-update', timeout: 0, ...opts, onClose: (reason) => {
+      if (reason !== 'user' || !appUpdate) return;
+      const key = laterKey(appUpdate);
+      try { sessionStorage.setItem(APP_UPDATE_LATER, key); } catch {}
+      appUpdateHidden = key;
+      renderAppUpdate();
+    } });
   }
 
   function runAppUpdate() {
@@ -7420,6 +7472,7 @@
     if (busyWith && appUpdate.state === 'available' && appUpdate.mode === 'install'
       && !window.confirm(`Você está ${busyWith}. O app será reiniciado depois do download. Atualizar agora?`)) return;
     try { sessionStorage.removeItem(APP_UPDATE_LATER); } catch {}
+    appUpdateHidden = false;
     desktop.update().catch(() => {});
   }
 
@@ -7434,18 +7487,20 @@
       const res = await fetch('/version', { cache: 'no-store' });
       const { version } = await res.json();
       serverNew = Boolean(version && pageVersion && version !== pageVersion);
-      if (serverNew) updateBanner.hidden = false;
+      if (serverNew) showServerUpdate(version);
     } catch {}
     const found = (await desktop.checkUpdate().catch(() => null)) || { result: 'error' };
     btnCheckUpdate.disabled = false;
     btnCheckUpdate.textContent = 'Verificar atualização';
     let text;
     if (found.result === 'available') {
-      try { sessionStorage.removeItem(APP_UPDATE_LATER); } catch {} // mesmo se tinha clicado em "Depois"
+      try { sessionStorage.removeItem(APP_UPDATE_LATER); } catch {} // mesmo se tinha fechado o aviso
+      appUpdateHidden = false;
       renderAppUpdate();
       text = `Versão ${found.version} disponível.`;
     } else if (found.result === 'ready') {
       try { sessionStorage.removeItem(APP_UPDATE_LATER); } catch {}
+      appUpdateHidden = false;
       renderAppUpdate();
       text = `A versão ${found.version} está pronta para instalar.`;
     } else if (found.result === 'busy') {
@@ -7472,13 +7527,7 @@
       appUpdate = data;
       renderAppUpdate();
     });
-    $('btn-app-update').addEventListener('click', runAppUpdate);
     $('btn-app-update-link').addEventListener('click', runAppUpdate);
-    $('btn-app-update-later').addEventListener('click', () => {
-      try { sessionStorage.setItem(APP_UPDATE_LATER, laterKey(appUpdate)); } catch {}
-      if (!appUpdateLater()) appUpdateEl.hidden = true; // sem sessionStorage: só esconde
-      else renderAppUpdate();
-    });
   }
 
   // ---------- perfil: cor e foto ----------
@@ -9730,7 +9779,8 @@
         themes: window.WssTheme ? window.WssTheme.summary() : null,
         wallpaper: Boolean(wallpaper),
         keys: keysSnapshot(),
-        notify: window.wssDesktop?.notify ? { ...notifyPrefs } : null,
+        // No navegador: só os avisos dentro da sala (sem os do Windows).
+        notify: window.wssDesktop?.notify ? { ...notifyPrefs } : { mentions: notifyPrefs.mentions, live: notifyPrefs.live, preview: notifyPrefs.preview },
         presence: window.wssDesktop?.gamePresence ? presenceOn : null,
         clips: replaySupported ? { seconds: replay.seconds, quality: replay.quality, server: !LOCAL_REPLAY } : null,
         autoJoin: desktop ? autoJoinWanted() : null,

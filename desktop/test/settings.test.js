@@ -200,5 +200,6 @@ test('opções da sala e sons: só chaves e valores conhecidos', () => {
   assert.throws(() => validateRoomAction({ type: 'sounds-set', change: { volume: 2 } }));
   assert.throws(() => validateRoomAction({ type: 'sounds-set', change: { events: { explosao: true } } }));
   assert.deepEqual(validateRoomAction({ type: 'notify-set', key: 'messages', on: true }), { type: 'notify-set', key: 'messages', on: true });
+  assert.deepEqual(validateRoomAction({ type: 'notify-set', key: 'preview', on: false }), { type: 'notify-set', key: 'preview', on: false });
   assert.throws(() => validateRoomAction({ type: 'notify-set', key: 'tudo', on: true }));
 });
