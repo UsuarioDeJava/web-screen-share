@@ -425,6 +425,16 @@ function appWindowOptions(kind) {
     },
   };
 }
+// As janelas próprias abertas (uma de cada) e o meio da tela da sala, para a que abriria fora
+// de todas as telas: o lugar salvo de quando estava minimizada, ou de um monitor que saiu.
+const appWindows = new Map();
+function centerOnRoom(win) {
+  const area = screen.getDisplayMatching(mainWindow && !mainWindow.isDestroyed() ? mainWindow.getBounds() : win.getBounds()).workArea;
+  const { width, height } = win.getBounds();
+  const w = Math.min(width, area.width);
+  const h = Math.min(height, area.height);
+  win.setBounds({ x: Math.round(area.x + (area.width - w) / 2), y: Math.round(area.y + (area.height - h) / 2), width: w, height: h });
+}
 function isServerUrl(url) {
   if (!config.server || !url) return false;
   try {
@@ -526,6 +536,9 @@ function createMainWindow() {
     const kind = appWindowOf(url);
     if (!kind) { win.destroy(); return; }
     win.setMenu(null);
+    appWindows.set(kind, win);
+    win.on('closed', () => { if (appWindows.get(kind) === win) appWindows.delete(kind); });
+    if (!visibleBounds(win.getBounds())) centerOnRoom(win);
     win.webContents.setWindowOpenHandler(({ url: link }) => {
       if (/^https?:/i.test(link) && !isServerUrl(link)) shell.openExternal(link);
       return { action: 'deny' };
@@ -2466,6 +2479,16 @@ const notifications = new Set();
 // Clipes: salvando, salvo ou o erro (a sala manda). Com a sala na frente, o aviso é o dela;
 // com o app atrás (o atalho apertado no jogo), no canto da tela, por cima do jogo.
 const clipToast = require('./clip-toast').createClipToast({ BrowserWindow, screen, pages: PAGES, preload: path.join(__dirname, 'clip-toast-preload.js') });
+// A sala pede a janela própria já aberta (o botão de novo): volta da minimizada e vem para a frente.
+ipcMain.on('desktop:show-app-window', (event, kind) => {
+  if (!fromServer(event)) return;
+  const win = appWindows.get(kind);
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  if (!visibleBounds(win.getBounds())) centerOnRoom(win);
+  win.show();
+  win.focus();
+});
 ipcMain.on('desktop:clip-status', (event, value) => {
   if (!fromServer(event) || !value || typeof value !== 'object') return;
   const front = Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized() && mainWindow.isFocused());

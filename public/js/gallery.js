@@ -6,7 +6,10 @@
 // A Galeria abre numa janela própria (gallery.html, como o editor de cenas), que usa a conexão
 // da sala (window.wssGalleryHost). Sem pop-up (bloqueado ou tela de toque), abre por cima da sala.
 //   WssGallery.create({ socket, me(), users(), button, showToast, openSettings, share(item, owner), saveFrame(frame) })
-//     -> { open(ownerId?, itemId?, at?), announce(), usersChanged(), close(), isOpen }
+//     -> { open(ownerId?, itemId?, at?), announce(), usersChanged(), close(), isOpen,
+//          track({ game, people, seconds, thumb, folder }) -> { progress(0 a 100), end() } | null }
+//   track: o clipe que está sendo salvo aparece na sua galeria na hora, cinza e com quanto já
+//   foi, até virar o arquivo de verdade.
 //   WssGallery.createView({ host, windowed, onClose }) -> a tela (na sala ou na janela)
 (() => {
   const ICON = {
@@ -145,15 +148,21 @@
       return list;
     }
 
-    async function load() {
+    // quiet: a sua pasta mudou; lê de novo sem esvaziar a lista (o clipe que chegava vira o
+    // arquivo sem piscar).
+    let reading = 0;
+    async function load({ quiet = false } = {}) {
       const ticket = ++state.loading;
-      state.items = [];
-      state.token = null;
-      render('Carregando…');
+      if (!quiet) {
+        state.items = [];
+        state.token = null;
+        render('Carregando…');
+      }
       if (!state.owner) return render(desktop ? '' : 'Ninguém na sala com galeria agora.');
       try {
         if (isSelf()) {
-          const r = keep(await desktop.list());
+          reading += 1;
+          const r = keep(await desktop.list().finally(() => { reading -= 1; }));
           if (ticket !== state.loading) return;
           state.ownFolders = r?.folders || null;
           state.items = r?.items || [];
@@ -173,6 +182,9 @@
     }
 
     // ---------- filtros e lista ----------
+    // Na sua galeria, os clipes que ainda estão chegando vêm antes.
+    const incoming = () => (isSelf() && host.incoming ? host.incoming() : []);
+    const allItems = () => [...incoming(), ...state.items];
     function fillSelect(select, first, values, label = (v) => v) {
       const keep = select.value;
       select.replaceChildren(new Option(first, ''), ...values.map((v) => new Option(label(v), v)));
@@ -180,7 +192,7 @@
       select.hidden = !values.length;
     }
     function filtered() {
-      const ofKind = state.items.filter((i) => i.kind === state.kind);
+      const ofKind = allItems().filter((i) => i.kind === state.kind);
       const game = gameSel.value;
       const person = personSel.value;
       const date = dateSel.value;
@@ -195,9 +207,10 @@
       });
     }
     function render(message = '') {
-      const ofKind = state.items.filter((i) => i.kind === state.kind);
+      const items = allItems();
+      const ofKind = items.filter((i) => i.kind === state.kind);
       for (const tab of dialog.querySelectorAll('.gallery-tabs [role=tab]')) {
-        const n = state.items.filter((i) => i.kind === tab.dataset.kind).length;
+        const n = items.filter((i) => i.kind === tab.dataset.kind).length;
         tab.querySelector('.gallery-count').textContent = n ? String(n) : '';
         tab.setAttribute('aria-selected', String(tab.dataset.kind === state.kind));
       }
@@ -251,7 +264,50 @@
       box.append(el('p', null, message || 'Ninguém na sala com galeria agora.'));
       return box;
     }
+    // O clipe chegando: cinza, sem abrir, com a barrinha do quanto já foi.
+    function incomingCard(item) {
+      const b = el('div', 'gallery-item is-clip is-incoming');
+      b.dataset.id = item.id;
+      b.setAttribute('role', 'progressbar');
+      b.setAttribute('aria-valuemin', '0');
+      b.setAttribute('aria-valuemax', '100');
+      const thumb = el('span', 'gallery-thumb');
+      if (item.thumbUrl) {
+        const img = el('img');
+        img.alt = '';
+        img.src = item.thumbUrl;
+        img.addEventListener('error', () => { img.remove(); thumb.prepend(iconEl('clip')); }, { once: true });
+        thumb.append(img);
+      } else thumb.append(iconEl('clip'));
+      const bar = el('span', 'gallery-progress');
+      bar.append(el('span'));
+      thumb.append(el('span', 'gallery-badge'), bar);
+      const who = (item.people || []).join(', ');
+      const meta = el('span', 'gallery-meta');
+      meta.append(el('b', null, who || item.game || 'Clipe'), el('small', null, [who && item.game ? item.game : '', 'Salvando…'].filter(Boolean).join(' · ')));
+      b.append(thumb, meta);
+      paintIncoming(b, item);
+      return b;
+    }
+    function paintIncoming(b, item) {
+      const pct = Math.max(0, Math.min(100, Math.floor(item.progress || 0)));
+      b.setAttribute('aria-valuenow', String(pct));
+      b.setAttribute('aria-label', `Salvando clipe, ${pct}%`);
+      b.querySelector('.gallery-badge').textContent = `${pct}%`;
+      b.querySelector('.gallery-progress > span').style.width = `${pct}%`;
+    }
+    // Um clipe começou, andou ou terminou: anda a barrinha no lugar; entrou ou saiu um, monta a
+    // lista de novo (lendo a pasta, a leitura monta quando terminar).
+    function incomingChanged() {
+      if (!isShown() || !isSelf()) return;
+      const now = new Map(incoming().map((i) => [i.id, i]));
+      const cards = new Map([...body.querySelectorAll('.gallery-item.is-incoming')].map((c) => [c.dataset.id, c]));
+      const changed = [...cards.keys()].some((id) => !now.has(id)) || filtered().some((i) => i.incoming && !cards.has(i.id));
+      if (changed) { if (!reading) render(); return; }
+      for (const [id, c] of cards) paintIncoming(c, now.get(id));
+    }
     function card(item) {
+      if (item.incoming) return incomingCard(item);
       const b = el('button', `gallery-item is-${item.kind}`);
       b.type = 'button';
       b.dataset.id = item.id;
@@ -283,7 +339,7 @@
       if (player) { player.destroy(); player = null; }
       const list = filtered();
       const item = list.find((i) => i.id === id) || state.items.find((i) => i.id === id);
-      if (!item) return;
+      if (!item || item.incoming) return;
       if (item.kind !== state.kind) { state.kind = item.kind; render(); }
       state.viewing = item.id;
       viewer.hidden = false;
@@ -509,7 +565,7 @@
       return b;
     }
     function neighbor(step) {
-      const list = filtered();
+      const list = filtered().filter((i) => !i.incoming);
       const at = list.findIndex((i) => i.id === state.viewing);
       return at < 0 ? null : list[at + step] || null;
     }
@@ -583,9 +639,9 @@
     // Com um item aberto, lê ao voltar para a lista.
     function ownChanged() {
       if (!isShown() || !isSelf()) return;
-      if (state.viewing) stale = true; else load();
+      if (state.viewing) stale = true; else load({ quiet: true });
     }
-    return { open, close, usersChanged, ownChanged, get isOpen() { return isShown(); } };
+    return { open, close, usersChanged, ownChanged, incomingChanged, get isOpen() { return isShown(); } };
   }
 
   // ---------- na sala: o que serve a Galeria e o que responde aos outros ----------
@@ -655,6 +711,34 @@
       });
     }
 
+    // ---------- clipes chegando (no seu app) ----------
+    const incoming = new Map();
+    let incomingSeq = 0;
+    function incomingChanged() {
+      inline?.incomingChanged();
+      try { windowOpen()?.wssGallery?.incomingChanged(); } catch { /* fechando */ }
+    }
+    function track({ game = '', people = [], seconds = null, thumb = null, folder = '' } = {}) {
+      if (!bridge) return null;
+      const item = { id: `incoming-${++incomingSeq}`, kind: 'clip', incoming: true, progress: 0, savedAt: Date.now(),
+        game, people, seconds, folder: folder || '', thumbUrl: thumb ? URL.createObjectURL(thumb) : '' };
+      incoming.set(item.id, item);
+      incomingChanged();
+      return {
+        progress(pct) {
+          const value = Math.max(0, Math.min(100, Math.floor(pct)));
+          if (!incoming.has(item.id) || value === item.progress) return;
+          item.progress = value;
+          incomingChanged();
+        },
+        end() {
+          if (!incoming.delete(item.id)) return;
+          incomingChanged();
+          if (item.thumbUrl) setTimeout(() => URL.revokeObjectURL(item.thumbUrl), 10000);
+        },
+      };
+    }
+
     // ---------- a sua galeria para a sala (no app) ----------
     async function announce() {
       if (!bridge || !socket.connected) return;
@@ -687,6 +771,7 @@
     const setExpanded = (on) => { if (button) button.setAttribute('aria-expanded', String(on)); };
     const host = Object.freeze({
       socket, me, users, desktop, showToast, openSettings, share, saveFrame, saveClip, makeThumbs,
+      incoming: () => [...incoming.values()],
       pending: () => { const p = pending; pending = null; return p; },
       closed: () => setExpanded(false),
     });
@@ -713,6 +798,7 @@
         // Aberta: troca para o que foi pedido (ainda carregando: abre nisso ao carregar).
         if (w.wssGallery) { if (ownerId || itemId) w.wssGallery.open(ownerId, itemId, at, to); } else pending = { ownerId, itemId, at, to };
         w.focus();
+        window.wssDesktop?.showAppWindow?.('gallery'); // minimizada, o foco sozinho não traz de volta
         return;
       }
       setExpanded(true);
@@ -734,7 +820,7 @@
       try { windowOpen()?.wssGallery?.usersChanged(); } catch { /* fechando */ }
     }
 
-    return { open, close, announce, usersChanged, get isOpen() { return Boolean(windowOpen() || inline?.isOpen); } };
+    return { open, close, announce, usersChanged, track, get isOpen() { return Boolean(windowOpen() || inline?.isOpen); } };
   }
 
   window.WssGallery = Object.freeze({ create, createView });

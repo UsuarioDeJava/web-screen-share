@@ -3,8 +3,8 @@
 // salvou ou o erro, como os avisos de gravação das placas de vídeo. Não pega o foco nem o
 // mouse e fica fora da captura (quem assiste não vê). Com a sala na frente, o aviso é o dela.
 //
-//   createClipToast({ BrowserWindow, screen, pages, preload }) -> { show({ state, text }), hide() }
-//   state: 'saving' | 'saved' | 'error' | 'done' (some na hora)
+//   createClipToast({ BrowserWindow, screen, pages, preload }) -> { show({ state, text, progress }), hide() }
+//   state: 'saving' | 'saved' | 'error' | 'done' (some na hora); progress: 0 a 100, ao salvar
 const path = require('node:path');
 
 const WIDTH = 380;
@@ -52,13 +52,14 @@ function createClipToast({ BrowserWindow, screen, pages, preload }) {
     const state = value && ['saving', 'saved', 'error'].includes(value.state) ? value.state : null;
     if (!state) { hide(); return; }
     const text = String(value.text || '').slice(0, 200);
+    const progress = state === 'saving' && Number.isFinite(value.progress) ? Math.max(0, Math.min(100, value.progress)) : null;
     if (!win || win.isDestroyed()) create();
     const self = win;
     await ready;
     if (self !== win || self.isDestroyed()) return;
-    place();
-    self.webContents.send('clip-toast:state', { state, text });
-    if (!self.isVisible()) self.showInactive();
+    self.webContents.send('clip-toast:state', { state, text, progress });
+    // A tela do mouse na hora que aparece; depois fica nela até sumir.
+    if (!self.isVisible()) { place(); self.showInactive(); }
     clearTimeout(timer);
     timer = setTimeout(hide, HIDE_AFTER[state]);
   }

@@ -7,7 +7,9 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 
 ## 4.14.1 — 2026-12-13
 
-- **Clipes:** ao salvar, aparece na hora que o clipe está sendo salvo e depois se deu certo ou o erro. Com o app em segundo plano, como dentro de um jogo, o aviso aparece no canto da tela.
+- **Clipes:** ao salvar, o aviso mostra na hora quanto já foi e depois se deu certo ou o erro. Com o app em segundo plano, como dentro de um jogo, o aviso aparece no canto da tela.
+- **Galeria:** o clipe aparece na hora em que você salva, em cinza e com uma barrinha de quanto já foi, e fica pronto para tocar quando termina.
+- **Galeria e editor de cenas:** minimizados, voltam pelo botão. Fechados minimizados ou num monitor desligado, abrem de novo no meio da tela.
 
 ## 4.14.0 — 2026-12-12
 

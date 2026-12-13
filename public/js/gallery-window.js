@@ -23,6 +23,8 @@
   let saveTimer = 0;
   const saveSize = () => {
     clearTimeout(saveTimer);
+    // Minimizada, o Windows diz que a janela está em -32000: guardar isso abriria fora da tela.
+    if (window.screenX < -10000 || window.screenY < -10000) return;
     try {
       localStorage.setItem(SIZE_KEY, JSON.stringify({ w: window.outerWidth, h: window.outerHeight, x: window.screenX, y: window.screenY }));
     } catch { /* sem armazenamento: abre no tamanho padrão */ }

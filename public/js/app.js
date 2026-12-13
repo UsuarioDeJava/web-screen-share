@@ -4244,6 +4244,7 @@
       sceneWinOpts = opts;
       if (!same && open.wssSceneReopen) open.wssSceneReopen();
       open.focus();
+      window.wssDesktop?.showAppWindow?.('scene'); // minimizada, o foco sozinho não traz de volta
       return;
     }
     if (window.WssSceneEditor.isOpen() || matchMedia('(hover: none) and (pointer: coarse)').matches) {
@@ -5043,65 +5044,144 @@
   // Pelo servidor, a sua tela pela captura do navegador (direto de PC para PC) não passa por ele.
   const OWN_BROWSER_NOTE = 'O replay da sua tela funciona com a captura do app.';
   const ownBrowserOnly = () => !LOCAL_REPLAY && replay.on && replay.own && liveVideo(localStream) && !ownRelayStreams().length;
+  // O tamanho do MP4 pelos primeiros bytes: o MP4 do replay traz o índice antes do vídeo, e a
+  // caixa do vídeo (mdat) diz onde termina. null: falta chegar mais; 0: não dá para saber.
+  function mp4Size(head) {
+    const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+    let at = 0;
+    while (at + 8 <= head.byteLength) {
+      let size = view.getUint32(at);
+      const type = String.fromCharCode(head[at + 4], head[at + 5], head[at + 6], head[at + 7]);
+      if (size === 1) {
+        if (at + 16 > head.byteLength) return null;
+        size = Number(view.getBigUint64(at + 8));
+      }
+      if (size < 8) return 0;
+      if (type === 'mdat') return at + size;
+      at += size;
+    }
+    return null;
+  }
+  // Baixa o MP4 contando o que já chegou: onProgress(0 a 1), quando dá para saber o tamanho.
+  async function readClip(res, onProgress) {
+    if (!res.body?.getReader) return res.blob();
+    const reader = res.body.getReader();
+    const chunks = [];
+    let got = 0;
+    let total = Number(res.headers.get('content-length')) || null;
+    let head = null;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.byteLength;
+      if (total == null) {
+        if (head) { const both = new Uint8Array(head.byteLength + value.byteLength); both.set(head); both.set(value, head.byteLength); head = both; }
+        else head = value;
+        const size = mp4Size(head);
+        if (size !== null || head.byteLength > 4 * 1024 * 1024) { total = size || 0; head = null; }
+      }
+      if (total) onProgress(Math.min(1, got / total));
+    }
+    return new Blob(chunks, { type: 'video/mp4' });
+  }
   // Pelo servidor: pede o trecho (o vídeo original, recortado lá) e baixa o MP4.
-  async function serverClip(id) {
+  async function serverClip(id, onProgress = () => {}, thumb = null) {
     const target = replayTargets().get(id);
     const r = await new Promise((resolve) => socket.timeout(15000).emit('replay:clip', { stream: id, seconds: replay.seconds },
       (err, value) => resolve(err ? { error: 'Não foi possível pegar o replay agora.' } : value || {})));
     if (r.error) return { error: r.error };
     const res = await fetch(r.url, { cache: 'no-store' }).catch(() => null);
     if (!res || !res.ok) return { error: 'Não foi possível pegar o replay agora.' };
-    const blob = new Blob([await res.blob()], { type: 'video/mp4' });
+    const blob = new Blob([await readClip(res, onProgress)], { type: 'video/mp4' });
+    onProgress(1);
     // A duração de verdade do arquivo (a gravação começa no primeiro quadro-chave).
     const seconds = Math.max(1, Math.round((await mediaDuration(blob)) ?? r.seconds));
     const game = clipTitle(id, Boolean(target?.own));
     return { name: clipFileName(game, target?.name), blob, seconds, target: target?.s, game,
-      info: { game, people: target?.name ? [target.name] : [], seconds }, thumb: await frameThumb(target?.s?.video) };
+      info: { game, people: target?.name ? [target.name] : [], seconds }, thumb: thumb || await frameThumb(target?.s?.video) };
   }
   // O que está acontecendo com o clipe, num aviso só: salvando (na hora que aperta), salvo ou
   // o erro. Com o app atrás (o atalho no jogo), o app mostra o mesmo no canto da tela.
-  function clipStatus(state, text, actions = []) {
-    if (state === 'saving') notices.show({ id: 'clip-save', kind: 'info', text, timeout: 0, progress: true });
-    else notices.show({ id: 'clip-save', kind: state === 'saved' ? 'ok' : 'error', text, timeout: state === 'saved' ? 6000 : 8000, actions });
-    window.wssDesktop?.clipStatus?.({ state, text });
+  // Salvando: progress de 0 a 100 (sem ele, a barra só anda); a mesma chamada atualiza o aviso
+  // que já está aberto, sem a entrada de novo (fechado no X, fica fechado até o resultado).
+  let clipNotice = null;
+  function clipStatus(state, text, { actions = [], progress = null } = {}) {
+    if (state === 'saving' && progress != null) { if (clipNotice?.open) clipNotice.update({ text, progress }); }
+    else if (state === 'saving') clipNotice = notices.show({ id: 'clip-save', kind: 'info', text, timeout: 0, progress: true });
+    else { clipNotice = null; notices.show({ id: 'clip-save', kind: state === 'saved' ? 'ok' : 'error', text, timeout: state === 'saved' ? 6000 : 8000, actions }); }
+    window.wssDesktop?.clipStatus?.({ state, text, ...(progress != null ? { progress } : {}) });
   }
   async function saveClips(ids, { quiet = false, group = false } = {}) {
     const files = [];
     let problem = null;
-    if (!quiet) clipStatus('saving', ids.length > 1 ? `Salvando ${ids.length} clipes…` : 'Salvando clipe…');
-    if (!LOCAL_REPLAY) {
-      for (const r of await Promise.all(ids.map((id) => serverClip(id).catch(() => ({ error: 'Não foi possível pegar o replay agora.' }))))) {
-        if (r.error) problem = problem || r.error; else files.push(r);
-      }
-    }
-    for (const id of LOCAL_REPLAY ? ids : []) {
-      const rec = clipRecorders.get(id);
-      const result = rec?.clip();
-      if (!result || result.seconds < 2) {
-        if (rec) appLog(`Replay de ${replayTargets().get(id)?.name || id}: ainda sem clipe (${JSON.stringify(rec.stats())}).`, 'warn');
-        continue;
-      }
-      const target = replayTargets().get(id);
-      const game = clipTitle(id, Boolean(target?.own));
-      files.push({ name: clipFileName(game, target?.name), blob: result.blob, seconds: result.seconds, target: target?.s, game,
-        info: { game, people: target?.name ? [target.name] : [], seconds: result.seconds }, thumb: await frameThumb(target?.s?.video) });
-    }
-    if (!files.length) {
-      if (!quiet) clipStatus('error', problem || 'Ainda não há o bastante para um clipe. Tente daqui a pouco.');
-      return;
-    }
+    const saving = ids.length > 1 ? `Salvando ${ids.length} clipes…` : 'Salvando clipe…';
+    // A porcentagem: até 95, o que já chegou do servidor (a média dos clipes); o resto, gravar na pasta.
+    const got = new Map();
+    let shown = -1;
+    let shownAt = 0;
+    const progress = (pct) => {
+      if (quiet || pct <= shown || (pct < 95 && performance.now() - shownAt < 120)) return;
+      shown = pct;
+      shownAt = performance.now();
+      clipStatus('saving', `${saving} ${pct}%`, { progress: pct });
+    };
+    // Na Galeria do app, cada clipe aparece na hora, cinza, com quanto já chegou.
+    const tracks = new Map();
+    const downloaded = (id, part) => {
+      got.set(id, part);
+      tracks.get(id)?.progress(part * 95);
+      progress(Math.floor((ids.reduce((sum, x) => sum + (got.get(x) || 0), 0) / ids.length) * 95));
+    };
+    if (!quiet) clipStatus('saving', saving);
     // "Salvar todos" com a pasta ligada: uma pasta para o momento, com o seu nome (o que você
     // transmite ou joga); cada arquivo com o nome do dele.
     const folder = group && userPrefs.clipGameFolder && window.wssDesktop?.saveCaptures ? window.wssClipNames.folder(myClipTitle()) : null;
-    let result;
-    try { result = await storeCaptures('clip', files, folder); }
-    catch { clipStatus('error', 'Não foi possível salvar o clipe. Confira a pasta em Configurações › Clipes e prints.'); return; }
-    if (result?.noFolder) { clipStatus('error', 'Escolha a pasta dos clipes em Configurações › Clipes e prints.'); return; }
-    if (!result || result.canceled || !result.saved?.length) { notices.close('clip-save'); window.wssDesktop?.clipStatus?.({ state: 'done' }); return; }
-    for (const f of files) flashTile(f.target);
-    const where = folder ? ` em ${folder}` : '';
-    const open = window.wssDesktop?.galleryList && gallery && me ? [{ label: 'Abrir galeria', run: () => { gallery.open(me.id); } }] : [];
-    clipStatus('saved', files.length === 1 ? `Clipe de ${files[0].seconds} s salvo${where}.` : `${files.length} clipes salvos${where}.`, open);
+    try {
+      if (!LOCAL_REPLAY) {
+        // A miniatura é o quadro da hora que apertou.
+        const thumbs = new Map(await Promise.all(ids.map(async (id) => [id, await frameThumb(replayTargets().get(id)?.s?.video).catch(() => null)])));
+        if (window.wssDesktop?.saveCaptures && gallery?.track) {
+          for (const id of ids) {
+            const target = replayTargets().get(id);
+            tracks.set(id, gallery.track({ game: clipTitle(id, Boolean(target?.own)), people: target?.name ? [target.name] : [], seconds: replay.seconds, thumb: thumbs.get(id), folder }));
+          }
+        }
+        const results = await Promise.all(ids.map((id) => serverClip(id, (part) => downloaded(id, part), thumbs.get(id))
+          .catch(() => ({ error: 'Não foi possível pegar o replay agora.' }))
+          .then((r) => { if (r.error) tracks.get(id)?.end(); return r; })));
+        for (const r of results) { if (r.error) problem = problem || r.error; else files.push(r); }
+      }
+      for (const id of LOCAL_REPLAY ? ids : []) {
+        const rec = clipRecorders.get(id);
+        const result = rec?.clip();
+        if (!result || result.seconds < 2) {
+          if (rec) appLog(`Replay de ${replayTargets().get(id)?.name || id}: ainda sem clipe (${JSON.stringify(rec.stats())}).`, 'warn');
+          continue;
+        }
+        const target = replayTargets().get(id);
+        const game = clipTitle(id, Boolean(target?.own));
+        files.push({ name: clipFileName(game, target?.name), blob: result.blob, seconds: result.seconds, target: target?.s, game,
+          info: { game, people: target?.name ? [target.name] : [], seconds: result.seconds }, thumb: await frameThumb(target?.s?.video) });
+      }
+      if (!files.length) {
+        if (!quiet) clipStatus('error', problem || 'Ainda não há o bastante para um clipe. Tente daqui a pouco.');
+        return;
+      }
+      if (shown >= 0) progress(95);
+      let result;
+      try { result = await storeCaptures('clip', files, folder); }
+      catch { clipStatus('error', 'Não foi possível salvar o clipe. Confira a pasta em Configurações › Clipes e prints.'); return; }
+      if (result?.noFolder) { clipStatus('error', 'Escolha a pasta dos clipes em Configurações › Clipes e prints.'); return; }
+      if (!result || result.canceled || !result.saved?.length) { clipNotice = null; notices.close('clip-save'); window.wssDesktop?.clipStatus?.({ state: 'done' }); return; }
+      for (const f of files) flashTile(f.target);
+      const where = folder ? ` em ${folder}` : '';
+      const open = window.wssDesktop?.galleryList && gallery && me ? [{ label: 'Abrir galeria', run: () => { gallery.open(me.id); } }] : [];
+      clipStatus('saved', files.length === 1 ? `Clipe de ${files[0].seconds} s salvo${where}.` : `${files.length} clipes salvos${where}.`, { actions: open });
+    } finally {
+      // Salvo, a Galeria já está lendo a pasta: o cartão cinza dá lugar ao arquivo.
+      for (const t of tracks.values()) t?.end();
+    }
   }
   function saveClip(s) {
     if (!replaySupported) return;
