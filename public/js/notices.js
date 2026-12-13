@@ -13,7 +13,7 @@
 //
 //   WssNotices.create({ anchor }) -> { show(opts) -> { update(opts), close() }, update(id, opts), close(id), get(id) }
 //   opts: { id, kind, title, text, lines: [{ name, color, text }], actions: [{ label, primary, run }],
-//           onClick, timeout (ms; 0: fica), progress (0 a 100; null: sem barra), onClose(reason) }
+//           onClick, timeout (ms; 0: fica), progress (0 a 100; true: trabalhando; null: sem barra), onClose(reason) }
 //   onClose recebe 'user' (o X), 'timeout', 'click', 'action' ou 'code'.
 (() => {
   const KINDS = {
@@ -134,9 +134,12 @@
         return b;
       }));
       n.actions.hidden = !(o.actions && o.actions.length);
-      const p = typeof o.progress === 'number' ? Math.max(0, Math.min(100, o.progress)) : null;
-      n.bar.hidden = p == null;
-      n.bar.firstElementChild.style.width = `${p || 0}%`;
+      // progress: de 0 a 100; true: trabalhando, sem saber quanto falta.
+      const busy = o.progress === true;
+      const p = !busy && typeof o.progress === 'number' ? Math.max(0, Math.min(100, o.progress)) : null;
+      n.bar.hidden = p == null && !busy;
+      n.bar.classList.toggle('is-busy', busy);
+      n.bar.firstElementChild.style.width = busy ? '' : `${p || 0}%`;
     }
 
     function order(n) {

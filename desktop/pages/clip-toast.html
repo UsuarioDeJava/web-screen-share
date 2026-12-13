@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR" data-wss-page="clip-toast">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Clipes — Web Screen Share</title>
+  <link rel="stylesheet" href="clip-toast.css">
+</head>
+<body>
+  <div id="toast" class="toast" role="status" hidden>
+    <span class="toast-icon" aria-hidden="true">
+      <svg class="icon-saving" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>
+      <svg class="icon-saved" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12.5 4 4L18 8"/></svg>
+      <svg class="icon-error" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>
+    </span>
+    <span id="toast-text" class="toast-text"></span>
+  </div>
+  <script src="clip-toast-page.js"></script>
+</body>
+</html>

@@ -2463,6 +2463,15 @@ ipcMain.on('desktop:overlay', (event, data) => {
 // começando a transmitir). Clicar traz o app; numa menção, abre o chat daquela sala. Sem som:
 // a sala já toca o dela. Fica guardada até fechar (senão o Windows perde o clique).
 const notifications = new Set();
+// Clipes: salvando, salvo ou o erro (a sala manda). Com a sala na frente, o aviso é o dela;
+// com o app atrás (o atalho apertado no jogo), no canto da tela, por cima do jogo.
+const clipToast = require('./clip-toast').createClipToast({ BrowserWindow, screen, pages: PAGES, preload: path.join(__dirname, 'clip-toast-preload.js') });
+ipcMain.on('desktop:clip-status', (event, value) => {
+  if (!fromServer(event) || !value || typeof value !== 'object') return;
+  const front = Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized() && mainWindow.isFocused());
+  if (front) { clipToast.hide(); return; }
+  clipToast.show(value).catch(() => {});
+});
 ipcMain.on('desktop:notify', (event, value) => {
   if (!fromServer(event) || !Notification.isSupported() || !value || typeof value.title !== 'string') return;
   if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()) return;

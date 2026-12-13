@@ -163,6 +163,7 @@ if (receiverPage) {
     attention: () => ipcRenderer.send('desktop:attention'),
     // Notificação do Windows e o clique nela (menção: abre o chat daquela sala).
     notify: (value) => ipcRenderer.send('desktop:notify', value),
+    clipStatus: (value) => ipcRenderer.send('desktop:clip-status', value),
     // Clipes e prints: na pasta das Configurações › Clipes (ou pergunta onde salvar).
     saveCaptures: (value) => ipcRenderer.invoke('desktop:save-captures', value),
     captureFolders: () => ipcRenderer.invoke('desktop:capture-folders'),

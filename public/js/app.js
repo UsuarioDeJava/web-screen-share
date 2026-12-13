@@ -4986,11 +4986,12 @@
       const packed = await Promise.all(files.map(async (f) => ({ name: f.name, data: await f.blob.arrayBuffer(),
         ...(f.info ? { info: f.info } : {}), ...(f.thumb ? { thumb: new Uint8Array(await f.thumb.arrayBuffer()) } : {}) })));
       const result = await desktopApi.saveCaptures({ kind, files: packed, notify: userPrefs.saveNotify, ...(folder ? { folder } : {}) });
-      // Sem pasta, o app não salva: avisa e, com a sala na frente, abre onde escolher.
+      // Sem pasta, o app não salva: avisa e, com a sala na frente, abre onde escolher (o
+      // clipe avisa no aviso dele).
       if (result?.error === 'no-folder') {
-        showToast(`Escolha a pasta dos ${kind === 'clip' ? 'clipes' : 'prints'} em Configurações › Clipes e prints.`);
+        if (kind !== 'clip') showToast(`Escolha a pasta dos ${kind === 'clip' ? 'clipes' : 'prints'} em Configurações › Clipes e prints.`);
         if (document.hasFocus()) openSettings('clips');
-        return { canceled: true };
+        return { canceled: true, noFolder: true };
       }
       return result;
     }
@@ -5057,9 +5058,17 @@
     return { name: clipFileName(game, target?.name), blob, seconds, target: target?.s, game,
       info: { game, people: target?.name ? [target.name] : [], seconds }, thumb: await frameThumb(target?.s?.video) };
   }
+  // O que está acontecendo com o clipe, num aviso só: salvando (na hora que aperta), salvo ou
+  // o erro. Com o app atrás (o atalho no jogo), o app mostra o mesmo no canto da tela.
+  function clipStatus(state, text, actions = []) {
+    if (state === 'saving') notices.show({ id: 'clip-save', kind: 'info', text, timeout: 0, progress: true });
+    else notices.show({ id: 'clip-save', kind: state === 'saved' ? 'ok' : 'error', text, timeout: state === 'saved' ? 6000 : 8000, actions });
+    window.wssDesktop?.clipStatus?.({ state, text });
+  }
   async function saveClips(ids, { quiet = false, group = false } = {}) {
     const files = [];
     let problem = null;
+    if (!quiet) clipStatus('saving', ids.length > 1 ? `Salvando ${ids.length} clipes…` : 'Salvando clipe…');
     if (!LOCAL_REPLAY) {
       for (const r of await Promise.all(ids.map((id) => serverClip(id).catch(() => ({ error: 'Não foi possível pegar o replay agora.' }))))) {
         if (r.error) problem = problem || r.error; else files.push(r);
@@ -5078,7 +5087,7 @@
         info: { game, people: target?.name ? [target.name] : [], seconds: result.seconds }, thumb: await frameThumb(target?.s?.video) });
     }
     if (!files.length) {
-      if (!quiet) showToast(problem || 'Ainda não há o bastante para um clipe. Tente daqui a pouco.');
+      if (!quiet) clipStatus('error', problem || 'Ainda não há o bastante para um clipe. Tente daqui a pouco.');
       return;
     }
     // "Salvar todos" com a pasta ligada: uma pasta para o momento, com o seu nome (o que você
@@ -5086,19 +5095,21 @@
     const folder = group && userPrefs.clipGameFolder && window.wssDesktop?.saveCaptures ? window.wssClipNames.folder(myClipTitle()) : null;
     let result;
     try { result = await storeCaptures('clip', files, folder); }
-    catch { showToast('Não foi possível salvar o clipe; confira a pasta em Configurações › Clipes e prints.'); return; }
-    if (!result || result.canceled || !result.saved?.length) return;
+    catch { clipStatus('error', 'Não foi possível salvar o clipe. Confira a pasta em Configurações › Clipes e prints.'); return; }
+    if (result?.noFolder) { clipStatus('error', 'Escolha a pasta dos clipes em Configurações › Clipes e prints.'); return; }
+    if (!result || result.canceled || !result.saved?.length) { notices.close('clip-save'); window.wssDesktop?.clipStatus?.({ state: 'done' }); return; }
     for (const f of files) flashTile(f.target);
     const where = folder ? ` em ${folder}` : '';
-    showToast(files.length === 1 ? `Clipe de ${files[0].seconds} s salvo${where}.` : `${files.length} clipes salvos${where}.`);
+    const open = window.wssDesktop?.galleryList && gallery && me ? [{ label: 'Abrir galeria', run: () => { gallery.open(me.id); } }] : [];
+    clipStatus('saved', files.length === 1 ? `Clipe de ${files[0].seconds} s salvo${where}.` : `${files.length} clipes salvos${where}.`, open);
   }
   function saveClip(s) {
     if (!replaySupported) return;
     syncClips();
-    if (!replay.on) { showToast('Ligue o Replay no topo das transmissões para gravar clipes.'); return; }
+    if (!replay.on) { clipStatus('error', 'Ligue o Replay no topo das transmissões para gravar clipes.'); return; }
     const own = s.mine && LOCAL_REPLAY ? [...clipRecorders.keys()].find((id) => id === `own:${s.id}`) : null;
     if (!isRecording(s.id) && !own) {
-      showToast(s.mine ? 'Ligue a gravação da sua tela no Replay, no topo das transmissões.' : 'Ligue o replay desta transmissão no botão de gravação em cima do vídeo.');
+      clipStatus('error', s.mine ? 'Ligue a gravação da sua tela no Replay, no topo das transmissões.' : 'Ligue o replay desta transmissão no botão de gravação em cima do vídeo.');
       return;
     }
     saveClips([own || s.id]);
@@ -5107,13 +5118,13 @@
     if (!replaySupported) return;
     syncClips();
     const ids = recordingIds().filter((id) => (LOCAL_REPLAY ? id.startsWith('own:') : streams.get(id)?.mine));
-    if (!ids.length) { showToast(ownBrowserOnly() ? OWN_BROWSER_NOTE : 'Ligue a gravação da sua tela no Replay, no topo das transmissões.'); return; }
+    if (!ids.length) { clipStatus('error', ownBrowserOnly() ? OWN_BROWSER_NOTE : 'Ligue a gravação da sua tela no Replay, no topo das transmissões.'); return; }
     saveClips(ids);
   }
   function saveAllClips() {
     if (!replaySupported) return;
     syncClips();
-    if (!recordingIds().length) { showToast(ownBrowserOnly() ? OWN_BROWSER_NOTE : 'Ligue o replay de uma transmissão para salvar clipes.'); return; }
+    if (!recordingIds().length) { clipStatus('error', ownBrowserOnly() ? OWN_BROWSER_NOTE : 'Ligue o replay de uma transmissão para salvar clipes.'); return; }
     saveClips(recordingIds(), { group: true });
   }
 
