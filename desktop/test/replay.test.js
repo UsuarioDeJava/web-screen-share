@@ -111,26 +111,42 @@ async function clipReady(m, opts = {}) {
   return { replay, token: r.url.split('/').pop(), dir, logs };
 }
 
-test('replay pelo servidor: o clipe vem inteiro do MediaMTX antes de ir, no ritmo de quem baixa e com o tamanho', async () => {
-  const fs = require('node:fs');
+// Quem baixa, de mentira: lê um pedaço e espera (gap ms); gap null: não lê nada.
+function slowReader(gap) {
   const { PassThrough } = require('node:stream');
-  const m = await fakeMediamtx();
-  const big = Buffer.alloc(3 * 1024 * 1024, 7);
-  m.setBody(big);
-  const { replay, token, dir } = await clipReady(m);
-  // Quem baixa ainda não leu nada (uma conexão lenta) e o MediaMTX já terminou de entregar.
-  const out = new PassThrough({ highWaterMark: 1024 });
+  const out = new PassThrough({ highWaterMark: 64 * 1024 });
   Object.assign(out, { status() { return out; }, setHeader(k, v) { out.headers[k] = v; }, headers: {} });
-  await replay.serve({ params: { token } }, out);
-  assert.equal(out.headers['Content-Length'], String(big.length), 'com o tamanho');
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  assert.ok(m.gets[0].finished, 'o MediaMTX não espera quem baixa');
-  // Agora lê, devagar: chega tudo, e o arquivo de passagem some.
   const got = [];
-  for await (const chunk of out) { got.push(chunk); await new Promise((resolve) => setImmediate(resolve)); }
-  assert.equal(Buffer.concat(got).length, big.length);
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  assert.deepEqual(fs.readdirSync(dir), [], 'apaga o arquivo de passagem');
+  const done = new Promise((resolve) => out.on('close', () => resolve(Buffer.concat(got))));
+  if (gap != null) (async () => { try { for await (const chunk of out) { got.push(chunk); await new Promise((r) => setTimeout(r, gap)); } } catch {} })();
+  return { out, done };
+}
+
+test('replay pelo servidor: devagar mas andando, o clipe chega inteiro (sem prazo para terminar)', async () => {
+  const fs = require('node:fs');
+  const m = await fakeMediamtx();
+  const big = Buffer.alloc(1024 * 1024, 7);
+  m.setBody(big);
+  const { replay, token, dir, logs } = await clipReady(m, { idleTimeout: 250 });
+  const { out, done } = slowReader(60);
+  const t0 = Date.now();
+  await replay.serve({ params: { token } }, out);
+  const got = await done;
+  assert.ok(Date.now() - t0 > 500, 'demorou mais que o tempo sem andar');
+  assert.equal(got.length, big.length, 'chegou inteiro');
+  assert.ok(logs.some((l) => /clipe de pub_d+: 1\.0 MB em/.test(l)), JSON.stringify(logs));
+  assert.deepEqual(fs.readdirSync(dir), [], 'nada no disco');
+  m.close();
+});
+
+test('replay pelo servidor: nada andando, desiste e fica no log', async () => {
+  const m = await fakeMediamtx();
+  m.setBody(Buffer.alloc(4 * 1024 * 1024, 7));
+  const { replay, token, logs } = await clipReady(m, { idleTimeout: 200 });
+  const { out, done } = slowReader(null);
+  await replay.serve({ params: { token } }, out);
+  await done;
+  assert.ok(logs.some((l) => /parou no meio .*nada andou/.test(l)), JSON.stringify(logs));
   m.close();
 });
 
@@ -147,7 +163,7 @@ test('replay pelo servidor: o MediaMTX falhou, responde 502 e fica no log', asyn
   m.close();
 });
 
-test('replay pelo servidor: ao iniciar, apaga os clipes que ficaram no meio do caminho', async () => {
+test('replay pelo servidor: ao iniciar, apaga os arquivos de passagem que sobraram', async () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const m = await fakeMediamtx();
