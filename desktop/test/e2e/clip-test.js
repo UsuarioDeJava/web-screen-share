@@ -222,6 +222,14 @@ async function playable(page, bytes) {
   const pcts = seen.map((v) => /^notice-info\|Salvando clipe… (\d+)%$/.exec(v)).filter(Boolean).map((m) => Number(m[1]));
   check(pcts.length >= 3 && pcts.every((v, i) => !i || v > pcts[i - 1]) && pcts[pcts.length - 1] === 95 && seen.indexOf(`notice-info|Salvando clipe… ${pcts[0]}%`) > savingAt,
     `e quanto já chegou, subindo até 95% (${pcts.join(' ')})`);
+  // O clipe que não chega (a conexão caiu no meio): avisa, não diz que salvou.
+  await bia.route('**/replay/**', (route) => route.abort());
+  await tile.hover();
+  await tile.locator('.clip-btn').click();
+  const failed = await bia.waitForFunction(() => [...document.querySelectorAll('#notices .notice-error .notice-text')].map((n) => n.textContent).join('|'), null, { timeout: 10000 }).then((h) => h.jsonValue()).catch(() => '');
+  check(failed === 'Não foi possível pegar o replay agora.', `o clipe que não chega: avisa o erro (${failed})`);
+  await bia.unroute('**/replay/**');
+  await bia.evaluate(() => document.querySelectorAll('#notices .notice-close').forEach((b) => b.click()));
   // Replay pelo servidor: o vídeo original, recortado lá (MP4 inteiro, com índice).
   check(wholeMp4(bytes), 'o clipe é um MP4 inteiro, com índice');
   const roomPlay = await playable(bia, bytes);
