@@ -6,12 +6,19 @@
 //   createReplay({ apiUrl, apiAuth, playbackUrl, streamPath(id) -> caminho | null, canSee(socket, id), log })
 //     -> { enabled, attach(socket, allow), serve(req, res), forget(socketId), reset() }
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const nodePath = require('node:path');
+const { Readable } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
 
 const PATH = /^(?:obs_(?:[0-9a-f]{2})+|pub_[0-9a-f]{32}|bot_[0-9a-f]{32})$/;
 const MAX_SECONDS = 300;
 const TOKEN_TTL = 60000;
+const FETCH_TIMEOUT = 120000;
+const TEMP_PREFIX = 'wss-replay-';
 
-function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () => true, log = () => {} }) {
+function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () => true, log = () => {}, tempDir = os.tmpdir() }) {
   const enabled = Boolean(apiUrl && playbackUrl);
   const headers = apiAuth ? { Authorization: `Basic ${Buffer.from(apiAuth).toString('base64')}` } : {};
   const wants = new Map(); // socket -> Set(caminhos)
@@ -54,9 +61,15 @@ function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () =>
     return chain;
   }
 
-  // Sobras de um início anterior do servidor (o MediaMTX continuou rodando): desliga tudo.
+  // Sobras de um início anterior do servidor (o MediaMTX continuou rodando): desliga tudo. E
+  // apaga os clipes que ficaram no meio do caminho.
   async function reset() {
     if (!enabled) return;
+    try {
+      for (const name of await fs.promises.readdir(tempDir)) {
+        if (name.startsWith(TEMP_PREFIX)) await fs.promises.rm(nodePath.join(tempDir, name), { force: true }).catch(() => {});
+      }
+    } catch {}
     try {
       const res = await call('/v3/config/paths/list?itemsPerPage=1000', 'GET');
       const items = res.ok ? (await res.json()).items || [] : [];
@@ -117,21 +130,43 @@ function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () =>
     if (wants.delete(socketId)) reconcile();
   }
 
-  // /replay/:token -> o MP4 do trecho, direto do MediaMTX (vale uma vez, por um minuto).
+  // /replay/:token -> o MP4 do trecho (vale uma vez, por um minuto). Primeiro o clipe inteiro
+  // num arquivo (o MediaMTX está aqui do lado: é rápido); depois vai a quem pediu no ritmo da
+  // conexão dela, com o tamanho e sem prazo. Ligado direto, uma conexão lenta (vários clipes de
+  // uma vez) passava do prazo e o clipe era cortado no meio.
   async function serve(req, res) {
     const t = tokens.get(req.params.token);
     tokens.delete(req.params.token);
     if (!t || t.expires < Date.now()) return res.status(404).end();
     const url = `${playbackUrl}/get?path=${encodeURIComponent(t.path)}&start=${encodeURIComponent(new Date(t.start).toISOString())}&duration=${t.duration.toFixed(3)}&format=mp4`;
-    const upstream = await fetch(url, { headers, signal: AbortSignal.timeout(60000) });
-    if (!upstream.ok || !upstream.body) return res.status(502).end();
+    const file = nodePath.join(tempDir, `${TEMP_PREFIX}${crypto.randomBytes(9).toString('hex')}.mp4`);
+    const remove = () => fs.promises.rm(file, { force: true }).catch(() => {});
+    let size = 0;
+    try {
+      const upstream = await fetch(url, { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT) });
+      if (!upstream.ok || !upstream.body) throw new Error(`MediaMTX respondeu ${upstream.status}`);
+      await pipeline(Readable.fromWeb(upstream.body), fs.createWriteStream(file));
+      size = (await fs.promises.stat(file)).size;
+      if (!size) throw new Error('clipe vazio');
+    } catch (err) {
+      await remove();
+      log(`Replay: não foi possível pegar o clipe de ${t.path}: ${err.message}`, 'warn');
+      return res.status(502).end();
+    }
     res.status(200);
     res.setHeader('Content-Type', 'video/mp4');
     res.setHeader('Cache-Control', 'no-store');
-    const length = upstream.headers.get('content-length');
-    if (length) res.setHeader('Content-Length', length);
-    const { Readable } = require('node:stream');
-    Readable.fromWeb(upstream.body).on('error', () => res.destroy()).pipe(res);
+    res.setHeader('Content-Length', String(size));
+    const stream = fs.createReadStream(file);
+    let sent = 0;
+    stream.on('data', (chunk) => { sent += chunk.length; });
+    res.on('close', () => {
+      stream.destroy();
+      remove();
+      if (!res.writableFinished) log(`Replay: o clipe de ${t.path} parou no meio (${Math.round(sent / 1024)} de ${Math.round(size / 1024)} KB): a conexão de quem baixava caiu.`, 'warn');
+    });
+    stream.on('error', (err) => { log(`Replay: não foi possível ler o clipe de ${t.path}: ${err.message}`, 'warn'); res.destroy(); });
+    stream.pipe(res);
   }
 
   setInterval(() => { const now = Date.now(); for (const [k, t] of tokens) if (t.expires < now) tokens.delete(k); }, 60000).unref();

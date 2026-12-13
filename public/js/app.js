@@ -4980,13 +4980,14 @@
   // No app: a pasta das Configurações › Clipes (sem pasta, pergunta onde salvar). No navegador,
   // o download dele.
   // folder: no app, uma pasta nova dentro da escolhida para juntar os arquivos (o jogo e a hora).
-  async function storeCaptures(kind, files, folder = null) {
+  // notify: a notificação do Windows de salvo (o último de vários clipes avisa por todos).
+  async function storeCaptures(kind, files, folder = null, { notify = true } = {}) {
     const desktopApi = window.wssDesktop;
     if (desktopApi?.saveCaptures) {
       // Para a Galeria: o jogo, quem aparece, a duração e uma miniatura.
       const packed = await Promise.all(files.map(async (f) => ({ name: f.name, data: await f.blob.arrayBuffer(),
         ...(f.info ? { info: f.info } : {}), ...(f.thumb ? { thumb: new Uint8Array(await f.thumb.arrayBuffer()) } : {}) })));
-      const result = await desktopApi.saveCaptures({ kind, files: packed, notify: userPrefs.saveNotify, ...(folder ? { folder } : {}) });
+      const result = await desktopApi.saveCaptures({ kind, files: packed, notify: userPrefs.saveNotify && notify, ...(folder ? { folder } : {}) });
       // Sem pasta, o app não salva: avisa e, com a sala na frente, abre onde escolher (o
       // clipe avisa no aviso dele).
       if (result?.error === 'no-folder') {
@@ -5113,10 +5114,8 @@
     window.wssDesktop?.clipStatus?.({ state, text, ...(progress != null ? { progress } : {}) });
   }
   async function saveClips(ids, { quiet = false, group = false } = {}) {
-    const files = [];
-    let problem = null;
     const saving = ids.length > 1 ? `Salvando ${ids.length} clipes…` : 'Salvando clipe…';
-    // A porcentagem: até 95, o que já chegou do servidor (a média dos clipes); o resto, gravar na pasta.
+    // A porcentagem: a média do que já chegou de cada clipe, até 95; o resto, gravar na pasta.
     const got = new Map();
     let shown = -1;
     let shownAt = 0;
@@ -5137,6 +5136,22 @@
     // "Salvar todos" com a pasta ligada: uma pasta para o momento, com o seu nome (o que você
     // transmite ou joga); cada arquivo com o nome do dele.
     const folder = group && userPrefs.clipGameFolder && window.wssDesktop?.saveCaptures ? window.wssClipNames.folder(myClipTitle()) : null;
+    // Cada clipe vai para a pasta assim que fica pronto. stop: o que impede todos (sem pasta,
+    // não salvou, cancelado).
+    const saved = [];
+    let problem = null;
+    let stop = null;
+    let waiting = ids.length;
+    async function store(files) {
+      if (stop) return;
+      let result;
+      try { result = await storeCaptures('clip', files, folder, { notify: waiting === 0 }); }
+      catch { stop = 'Não foi possível salvar o clipe. Confira a pasta em Configurações › Clipes e prints.'; return; }
+      if (result?.noFolder) { stop = 'Escolha a pasta dos clipes em Configurações › Clipes e prints.'; return; }
+      if (!result || result.canceled || !result.saved?.length) { stop = 'canceled'; return; }
+      saved.push(...files);
+      for (const f of files) flashTile(f.target);
+    }
     try {
       if (!LOCAL_REPLAY) {
         // A miniatura é o quadro da hora que apertou.
@@ -5147,39 +5162,47 @@
             tracks.set(id, gallery.track({ game: clipTitle(id, Boolean(target?.own)), people: target?.name ? [target.name] : [], seconds: replay.seconds, thumb: thumbs.get(id), folder }));
           }
         }
-        const results = await Promise.all(ids.map((id) => serverClip(id, (part) => downloaded(id, part), thumbs.get(id))
-          .catch(() => ({ error: 'Não foi possível pegar o replay agora.' }))
-          .then((r) => { if (r.error) tracks.get(id)?.end(); return r; })));
-        for (const r of results) { if (r.error) problem = problem || r.error; else files.push(r); }
-      }
-      for (const id of LOCAL_REPLAY ? ids : []) {
-        const rec = clipRecorders.get(id);
-        const result = rec?.clip();
-        if (!result || result.seconds < 2) {
-          if (rec) appLog(`Replay de ${replayTargets().get(id)?.name || id}: ainda sem clipe (${JSON.stringify(rec.stats())}).`, 'warn');
-          continue;
+        await Promise.all(ids.map(async (id) => {
+          const r = await serverClip(id, (part) => downloaded(id, part), thumbs.get(id)).catch(() => ({ error: 'Não foi possível pegar o replay agora.' }));
+          waiting -= 1;
+          if (r.error) {
+            problem = problem || r.error;
+            appLog(`Clipe de ${replayTargets().get(id)?.name || id}: ${r.error}`, 'warn');
+          } else await store([r]);
+          // Salvo, a Galeria já está lendo a pasta: o cartão cinza dá lugar ao arquivo.
+          tracks.get(id)?.end();
+        }));
+      } else {
+        const files = [];
+        for (const id of ids) {
+          const rec = clipRecorders.get(id);
+          const result = rec?.clip();
+          if (!result || result.seconds < 2) {
+            if (rec) appLog(`Replay de ${replayTargets().get(id)?.name || id}: ainda sem clipe (${JSON.stringify(rec.stats())}).`, 'warn');
+            continue;
+          }
+          const target = replayTargets().get(id);
+          const game = clipTitle(id, Boolean(target?.own));
+          files.push({ name: clipFileName(game, target?.name), blob: result.blob, seconds: result.seconds, target: target?.s, game,
+            info: { game, people: target?.name ? [target.name] : [], seconds: result.seconds }, thumb: await frameThumb(target?.s?.video) });
         }
-        const target = replayTargets().get(id);
-        const game = clipTitle(id, Boolean(target?.own));
-        files.push({ name: clipFileName(game, target?.name), blob: result.blob, seconds: result.seconds, target: target?.s, game,
-          info: { game, people: target?.name ? [target.name] : [], seconds: result.seconds }, thumb: await frameThumb(target?.s?.video) });
+        waiting = 0;
+        if (files.length) await store(files);
       }
-      if (!files.length) {
-        if (!quiet) clipStatus('error', problem || 'Ainda não há o bastante para um clipe. Tente daqui a pouco.');
-        return;
-      }
-      if (shown >= 0) progress(95);
-      let result;
-      try { result = await storeCaptures('clip', files, folder); }
-      catch { clipStatus('error', 'Não foi possível salvar o clipe. Confira a pasta em Configurações › Clipes e prints.'); return; }
-      if (result?.noFolder) { clipStatus('error', 'Escolha a pasta dos clipes em Configurações › Clipes e prints.'); return; }
-      if (!result || result.canceled || !result.saved?.length) { clipNotice = null; notices.close('clip-save'); window.wssDesktop?.clipStatus?.({ state: 'done' }); return; }
-      for (const f of files) flashTile(f.target);
+      if (quiet) return;
+      if (stop === 'canceled' && !saved.length) { clipNotice = null; notices.close('clip-save'); window.wssDesktop?.clipStatus?.({ state: 'done' }); return; }
+      if (stop && stop !== 'canceled') { clipStatus('error', stop); return; }
+      if (!saved.length) { clipStatus('error', problem || 'Ainda não há o bastante para um clipe. Tente daqui a pouco.'); return; }
       const where = folder ? ` em ${folder}` : '';
       const open = window.wssDesktop?.galleryList && gallery && me ? [{ label: 'Abrir galeria', run: () => { gallery.open(me.id); } }] : [];
-      clipStatus('saved', files.length === 1 ? `Clipe de ${files[0].seconds} s salvo${where}.` : `${files.length} clipes salvos${where}.`, { actions: open });
+      // Pelo servidor, um que não veio: diz quantos (sem isso, parecia que todos tinham salvo).
+      const missing = LOCAL_REPLAY ? 0 : ids.length - saved.length;
+      if (missing) {
+        clipStatus('error', `${saved.length} de ${ids.length} clipes salvos${where}; não foi possível pegar ${missing === 1 ? 'o outro' : `os outros ${missing}`}.`, { actions: open });
+        return;
+      }
+      clipStatus('saved', saved.length === 1 ? `Clipe de ${saved[0].seconds} s salvo${where}.` : `${saved.length} clipes salvos${where}.`, { actions: open });
     } finally {
-      // Salvo, a Galeria já está lendo a pasta: o cartão cinza dá lugar ao arquivo.
       for (const t of tracks.values()) t?.end();
     }
   }

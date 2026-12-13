@@ -9,6 +9,9 @@ function fakeMediamtx() {
   const calls = [];
   const configs = new Set();
   let segments = [];
+  let body = Buffer.from('MP4!');
+  let getStatus = 200;
+  const gets = [];
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     calls.push(`${req.method} ${url.pathname}${url.search}`);
@@ -16,12 +19,19 @@ function fakeMediamtx() {
     if (url.pathname.startsWith('/v3/config/paths/delete/')) { configs.delete(decodeURIComponent(url.pathname.split('/').pop())); return res.end('{}'); }
     if (url.pathname === '/v3/config/paths/list') return res.end(JSON.stringify({ items: [...configs].map((name) => ({ name })) }));
     if (url.pathname === '/list') return res.end(JSON.stringify(segments));
-    if (url.pathname === '/get') { res.setHeader('Content-Type', 'video/mp4'); return res.end(Buffer.from('MP4!')); }
+    if (url.pathname === '/get') {
+      const done = { finished: false };
+      gets.push(done);
+      res.on('finish', () => { done.finished = true; });
+      if (getStatus !== 200) { res.statusCode = getStatus; return res.end(); }
+      res.setHeader('Content-Type', 'video/mp4');
+      return res.end(body);
+    }
     res.statusCode = 404; res.end();
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
     const base = `http://127.0.0.1:${server.address().port}`;
-    resolve({ base, calls, configs, setSegments: (s) => { segments = s; }, close: () => server.close() });
+    resolve({ base, calls, configs, gets, setSegments: (s) => { segments = s; }, setBody: (b) => { body = b; }, setGetStatus: (code) => { getStatus = code; }, close: () => server.close() });
   }));
 }
 // Um socket de mentira: on(evento, fn) e emit(evento, dados) com resposta.
@@ -83,6 +93,70 @@ test('replay pelo servidor: o clipe sai do último trecho contínuo, começando 
   const again = { status(code) { this.statusCode = code; return this; }, end() {} };
   await replay.serve({ params: { token: r.url.split('/').pop() } }, again);
   assert.equal(again.statusCode, 404);
+  m.close();
+});
+
+// Um clipe pedido e pronto para baixar: { replay, m, token, dir, logs }.
+async function clipReady(m, opts = {}) {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const dir = fs.mkdtempSync(require('node:path').join(os.tmpdir(), 'wss-replay-test-'));
+  const logs = [];
+  const replay = createReplay({ apiUrl: m.base, playbackUrl: m.base, streamPath: () => 'pub_dddddddddddddddddddddddddddddddd', tempDir: dir, log: (t) => logs.push(t), ...opts });
+  const a = fakeSocket('a');
+  replay.attach(a, allow);
+  await a.ask('replay:want', { streams: ['obs:z'] });
+  m.setSegments([{ start: new Date(Date.now() - 20000).toISOString(), duration: 20 }]);
+  const r = await a.ask('replay:clip', { stream: 'obs:z', seconds: 30 });
+  return { replay, token: r.url.split('/').pop(), dir, logs };
+}
+
+test('replay pelo servidor: o clipe vem inteiro do MediaMTX antes de ir, no ritmo de quem baixa e com o tamanho', async () => {
+  const fs = require('node:fs');
+  const { PassThrough } = require('node:stream');
+  const m = await fakeMediamtx();
+  const big = Buffer.alloc(3 * 1024 * 1024, 7);
+  m.setBody(big);
+  const { replay, token, dir } = await clipReady(m);
+  // Quem baixa ainda não leu nada (uma conexão lenta) e o MediaMTX já terminou de entregar.
+  const out = new PassThrough({ highWaterMark: 1024 });
+  Object.assign(out, { status() { return out; }, setHeader(k, v) { out.headers[k] = v; }, headers: {} });
+  await replay.serve({ params: { token } }, out);
+  assert.equal(out.headers['Content-Length'], String(big.length), 'com o tamanho');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok(m.gets[0].finished, 'o MediaMTX não espera quem baixa');
+  // Agora lê, devagar: chega tudo, e o arquivo de passagem some.
+  const got = [];
+  for await (const chunk of out) { got.push(chunk); await new Promise((resolve) => setImmediate(resolve)); }
+  assert.equal(Buffer.concat(got).length, big.length);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(fs.readdirSync(dir), [], 'apaga o arquivo de passagem');
+  m.close();
+});
+
+test('replay pelo servidor: o MediaMTX falhou, responde 502 e fica no log', async () => {
+  const fs = require('node:fs');
+  const m = await fakeMediamtx();
+  m.setGetStatus(500);
+  const { replay, token, dir, logs } = await clipReady(m);
+  const res = { status(code) { this.statusCode = code; return this; }, end() { this.ended = true; } };
+  await replay.serve({ params: { token } }, res);
+  assert.equal(res.statusCode, 502);
+  assert.ok(logs.some((l) => /não foi possível pegar o clipe/.test(l)), JSON.stringify(logs));
+  assert.deepEqual(fs.readdirSync(dir), []);
+  m.close();
+});
+
+test('replay pelo servidor: ao iniciar, apaga os clipes que ficaram no meio do caminho', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const m = await fakeMediamtx();
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'wss-replay-test-'));
+  fs.writeFileSync(path.join(dir, 'wss-replay-abc.mp4'), 'x');
+  fs.writeFileSync(path.join(dir, 'outro.txt'), 'x');
+  const replay = createReplay({ apiUrl: m.base, playbackUrl: m.base, streamPath: () => null, tempDir: dir });
+  await replay.reset();
+  assert.deepEqual(fs.readdirSync(dir), ['outro.txt']);
   m.close();
 });
 

@@ -5,6 +5,11 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.14.2 — 2026-12-13
+
+- **Clipes:** vários clipes de uma vez, numa conexão mais lenta, não param mais no meio. Cada um vai para a pasta e para a Galeria assim que termina.
+- **Clipes:** se algum clipe não puder ser salvo, o aviso diz quantos foram salvos.
+
 ## 4.14.1 — 2026-12-13
 
 - **Clipes:** ao salvar, o aviso mostra na hora quanto já foi e depois se deu certo ou o erro. Com o app em segundo plano, como dentro de um jogo, o aviso aparece no canto da tela.
