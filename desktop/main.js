@@ -459,18 +459,63 @@ function visibleBounds(bounds) {
   return fits ? bounds : null;
 }
 
-function showSetup(error) {
-  mainWindow.loadFile(path.join(PAGES, 'setup.html'), { query: { server: config.server || '', error: error || '' } });
+function showSetup(error, { waiting = false } = {}) {
+  mainWindow.loadFile(path.join(PAGES, 'setup.html'), { query: { server: config.server || '', error: error || '', wait: waiting ? '1' : '' } });
 }
 
 function showFailure() {
   if (!failure || !mainWindow) return;
-  const { message } = failure;
+  const { message, waiting } = failure;
   failure = null;
-  showSetup(message);
+  showSetup(message, { waiting });
+  if (waiting) waitForServer();
+}
+
+// Falhas de rede que passam sozinhas: o Tailscale ainda conectando quando o app abre com o
+// Windows, o Wi-Fi voltando, o servidor reiniciando. Com elas, o app testa o servidor de
+// tempos em tempos, cada vez com mais calma, e abre a sala quando ele responder (também
+// escondido na bandeja). Digitar outro endereço na tela para as tentativas.
+const PASSING_ERRORS = new Set([-7, -15, -21, -100, -101, -102, -104, -105, -106, -109, -118, -130, -137, -324]);
+const WAIT_STEPS = [2000, 3000, 5000, 8000, 10000, 15000];
+let serverWait = null; // { server, timer }
+let waitAttempt = 0; // volta a zero quando a sala abre
+function stopServerWait() {
+  if (serverWait) clearTimeout(serverWait.timer);
+  serverWait = null;
+}
+// Responder já basta: até um certificado que o app ainda vai perguntar (o aviso vem ao abrir).
+async function serverAnswers(server) {
+  try {
+    await net.fetch(`${server}/`, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    return true;
+  } catch (err) {
+    return /ERR_CERT|ERR_SSL|ERR_BAD_SSL/.test(String(err && err.message));
+  }
+}
+function waitForServer() {
+  stopServerWait();
+  if (!config.server) return;
+  const wait = { server: config.server, timer: null };
+  serverWait = wait;
+  const step = () => {
+    const delay = WAIT_STEPS[Math.min(waitAttempt, WAIT_STEPS.length - 1)];
+    waitAttempt += 1;
+    wait.timer = setTimeout(async () => {
+      if (serverWait !== wait) return;
+      const up = await serverAnswers(wait.server);
+      if (serverWait !== wait) return;
+      if (!up) { step(); return; }
+      serverWait = null;
+      if (config.server !== wait.server) return;
+      log('connection', 'O servidor respondeu: abrindo a sala.');
+      openServer();
+    }, delay);
+  };
+  step();
 }
 
 function openServer() {
+  stopServerWait();
   serverLoadFailed = false;
   if (failure) clearTimeout(failure.timer);
   failure = null;
@@ -572,8 +617,10 @@ function createMainWindow() {
     // Trocar de página enquanto o Chromium ainda monta a página de erro deixa a janela
     // sem desenhar: espera ela terminar de carregar (ou um tempo, se não vier).
     if (failure) clearTimeout(failure.timer);
+    const waiting = PASSING_ERRORS.has(code);
     failure = {
-      message: `Não foi possível abrir ${config.server}: ${description}. Verifique se o servidor está ligado e acessível deste PC.`,
+      message: waiting ? `Não foi possível abrir ${config.server}: ${description}.` : `Não foi possível abrir ${config.server}: ${description}. Verifique se o servidor está ligado e acessível deste PC.`,
+      waiting,
       timer: setTimeout(showFailure, 1500),
     };
   });
@@ -611,6 +658,7 @@ function createMainWindow() {
     if (serverLoadFailed || !isServerUrl(webContents.getURL())) return;
     const ok = await webContents.executeJavaScript('Boolean(document.getElementById("login-form") && document.getElementById("grid"))').catch(() => false);
     if (!ok) showSetup('Esse endereço abriu, mas não é um servidor do Web Screen Share.');
+    else waitAttempt = 0;
   });
   webContents.on('render-process-gone', (event, details) => {
     if (diagnosticOrigin === config.server && ['crashed','oom','abnormal-exit'].includes(details.reason))
@@ -2776,6 +2824,10 @@ ipcMain.handle('setup:connect', (event, raw) => {
 
 ipcMain.on('setup:retry', (event) => {
   if (fromSetup(event)) openServer();
+});
+// Digitando outro endereço: para de tentar o de antes.
+ipcMain.on('setup:hold', (event) => {
+  if (fromSetup(event)) stopServerWait();
 });
 
 // O tema da sala guardado, para a tela do servidor seguir ele.

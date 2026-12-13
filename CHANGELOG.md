@@ -8,6 +8,7 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 ## 4.14.3 — 2026-12-13
 
 - **Clipes:** num servidor mais lento, os clipes demoram mais, mas chegam inteiros, com a porcentagem andando.
+- **Abrir com o Windows:** se a rede ou o Tailscale ainda não estiver pronto, o app tenta de novo sozinho e abre a sala quando o servidor responder.
 
 ## 4.14.2 — 2026-12-13
 

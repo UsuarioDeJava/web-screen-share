@@ -6,6 +6,7 @@ const form = document.getElementById('form');
 const input = document.getElementById('server');
 const errorEl = document.getElementById('error');
 const retry = document.getElementById('retry');
+const waiting = document.getElementById('waiting');
 
 input.value = params.get('server') || '';
 if (params.get('error')) {
@@ -13,6 +14,14 @@ if (params.get('error')) {
   errorEl.hidden = false;
   retry.hidden = !input.value;
 }
+// Falha de rede que passa sozinha: o app fica tentando; digitar outro endereço para.
+waiting.hidden = params.get('wait') !== '1';
+const first = input.value;
+input.addEventListener('input', () => {
+  if (waiting.hidden || input.value.trim() === first) return;
+  waiting.hidden = true;
+  window.setupBridge.hold?.();
+});
 input.focus();
 input.select();
 

@@ -30,3 +30,8 @@ input:focus { outline: none; border-color: var(--accent-2); box-shadow: 0 0 0 3p
 .actions .btn { flex: 1; height: 44px; }
 .error { margin: 0; padding: 10px 12px; border: 1px solid rgb(var(--live-rgb) / 0.3); border-radius: 10px; background: rgb(var(--live-rgb) / 0.12); color: var(--live-text); font-size: 13px; text-align: left; }
 .hint { margin: 0; color: var(--faint); font-size: 12px; }
+.waiting { display: flex; align-items: center; justify-content: center; gap: 8px; margin: -4px 0 0; color: var(--muted); font-size: 12.5px; }
+.waiting[hidden] { display: none; }
+.waiting .spinner { width: 13px; height: 13px; border: 2px solid rgb(var(--ink-rgb) / 0.18); border-top-color: var(--accent-2, var(--accent)); border-radius: 50%; animation: wait-spin 0.9s linear infinite; }
+@keyframes wait-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .waiting .spinner { animation: none; } }
