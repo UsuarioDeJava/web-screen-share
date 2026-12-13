@@ -190,6 +190,16 @@ async function playable(page, bytes) {
   st = await state();
   check(st.pressed === 'true' && st.tag && st.tagInBar && st.recording && st.clipBtn, `gravando: indicador na barra de baixo (fora do vídeo), botão de clipe (${JSON.stringify(st)})`);
   await sleep(7000);
+  // Os avisos que passam pela sala enquanto salva (o tipo e a frase).
+  await bia.evaluate(() => {
+    window.__seen = [];
+    new MutationObserver(() => {
+      for (const n of document.querySelectorAll('#notices .notice:not(.is-leaving)')) {
+        const v = `${[...n.classList].find((c) => c.startsWith('notice-'))}|${n.querySelector('.notice-text').textContent}`;
+        if (!window.__seen.includes(v)) window.__seen.push(v);
+      }
+    }).observe(document.getElementById('notices'), { subtree: true, childList: true, characterData: true, attributes: true });
+  });
   await tile.hover();
   const [download] = await Promise.all([bia.waitForEvent('download', { timeout: 8000 }), tile.locator('.clip-btn').click()]);
   const name = download.suggestedFilename();
@@ -200,6 +210,10 @@ async function playable(page, bytes) {
   // O nome do que vai na transmissão (o app da Ana manda escondido): o jogo, quem e quando.
   check(new RegExp(`^Jogo de teste[^_]*_${ana}_\\d\\d-\\d\\d-\\d\\d_\\d\\d-\\d\\d-\\d\\d\\.mp4$`).test(name), `nome do arquivo: o jogo, quem e quando (${name})`);
   check(/^Clipe de \d+ s salvo\.$/.test(await toast() || ''), `avisa o tamanho (${await toast()})`);
+  const seen = await bia.evaluate(() => window.__seen);
+  const savingAt = seen.indexOf('notice-info|Salvando clipe…');
+  const savedAt = seen.findIndex((v) => /^notice-ok\|Clipe de \d+ s salvo\.$/.test(v));
+  check(savingAt >= 0 && savedAt > savingAt , `avisa que está salvando e depois que salvou (${JSON.stringify(seen)})`);
   // Replay pelo servidor: o vídeo original, recortado lá (MP4 inteiro, com índice).
   check(wholeMp4(bytes), 'o clipe é um MP4 inteiro, com índice');
   const roomPlay = await playable(bia, bytes);
