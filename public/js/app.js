@@ -91,6 +91,9 @@
   const liveCountEl = $('live-count');
   const gridEl = $('grid');
   const gridInner = $('grid-inner');
+  // Arrastar as transmissões para mudar a ordem (a fixada e a de tela cheia ficam onde estão).
+  const tileOrder = window.WssTileOrder.create({ grid: gridEl, inner: gridInner,
+    canDrag: (tile) => !tile.classList.contains('is-pinned') && document.fullscreenElement !== tile });
   const emptyEl = $('empty');
   const emptyHint = $('empty-hint');
   const emptyTitle = $('empty-title');
@@ -1755,6 +1758,7 @@
         s.btnPin.setAttribute('aria-pressed', String(on));
       }
     }
+    tileOrder.refresh();
     // Quadros de quem você parou de assistir ficam escondidos e não ocupam espaço.
     const count = [...gridInner.children].filter((tile) => !tile.hidden).length;
     renderEmpty(count);
@@ -1823,6 +1827,11 @@
     media.append(video, status, fx);
     const bar = el('div', 'tile-bar');
     const who = el('div', 'tile-who');
+    // O espaço livre da barra: o pegador para arrastar a transmissão para outro lugar.
+    const grip = el('div', 'tile-grip');
+    grip.tabIndex = 0;
+    grip.setAttribute('role', 'button');
+    grip.setAttribute('aria-label', 'Mover a transmissão');
     who.append(avatar(name), el('span', 'tile-name', label));
     const tag = kind === 'obs' && !bot ? relayTag({ source }) : null;
     if (kind === 'obs' && bot) who.append(el('span', 'tag tag-bot', 'BOT'));
@@ -1830,7 +1839,7 @@
     const uptime = el('span', 'tile-uptime');
     uptime.title = 'Tempo ao vivo';
     who.append(el('span', 'live-badge', 'AO VIVO'), uptime);
-    bar.append(who);
+    bar.append(who, grip);
     // Em tela cheia, monitor com G-SYNC/FreeSync acompanha a quantidade de quadros que o
     // app desenha: com só o vídeo mudando (uns 30 por segundo), o monitor inteiro caía pra
     // ~30 Hz e o mouse ficava travando. Este pontinho (invisível) muda a cada quadro e
@@ -1884,7 +1893,8 @@
       // Quem transmite também pode apontar na própria tela, pra quem está assistindo.
       enableMarkup(base, () => me && me.id);
       base.tile.hidden = selfHiddenNow();
-      gridInner.prepend(base.tile);
+      base.tile.dataset.order = 'self';
+      tileOrder.place(base.tile, { first: true });
       applyScene(selfTile);
       layoutGrid();
       renderUptimes();
@@ -3453,7 +3463,8 @@
     }
     streams.set(user.id, s);
     renderReplay();
-    gridInner.append(s.tile);
+    s.tile.dataset.order = `${key}:${user.source || ''}`;
+    tileOrder.place(s.tile);
     applyScene(s);
     renderControlButton(s);
     renderAudio(s);

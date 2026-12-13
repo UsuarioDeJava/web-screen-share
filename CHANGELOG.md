@@ -9,6 +9,7 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 
 - **Clipes:** vários clipes de uma vez, numa conexão mais lenta, não param mais no meio. Cada um vai para a pasta e para a Galeria assim que termina.
 - **Clipes:** se algum clipe não puder ser salvo, o aviso diz quantos foram salvos.
+- **Transmissões:** arraste pelos pontinhos da barra de baixo para mudar a ordem na sua tela. As outras abrem espaço enquanto você arrasta, e a ordem fica guardada para a próxima vez.
 
 ## 4.14.1 — 2026-12-13
 

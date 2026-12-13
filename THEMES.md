@@ -207,6 +207,7 @@ aviso no CHANGELOG:
 | Barra de cima | `.topbar` |
 | Área das transmissões | `.stage`, `.grid`, `.empty` (ninguém transmitindo) |
 | Uma transmissão | `.tile`, `.tile-media`, `.tile-bar`, `.tile-tools`, `.live-badge` |
+| Arrastar uma transmissão | `.tile-grip` (o pegador na barra), `.tile.is-drag-source` (a prévia no lugar), `.tile-ghost` (a miniatura que acompanha o mouse) |
 | Chat | `.chat`, `.chat-list`, `.chat-msg`, `.chat-form` |
 | Diálogos (perfil, OBS, atalhos) | `.dialog`, `.dialog-card` |
 | Botões e avatares | `.btn`, `.btn-primary`, `.btn-danger`, `.icon-btn`, `.avatar` |
