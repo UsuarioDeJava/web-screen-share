@@ -56,9 +56,15 @@ const until = async (fn, timeout = 8000) => { const end = Date.now() + timeout; 
     t = await until(async () => { const v = await toastWin(); return v && v.state === 'saving' ? v : null; });
     check(t && t.text === 'Salvando clipe…' && t.visible, 'salvando: o aviso com a roda girando');
     if (SHOTS && t) await t.page.screenshot({ path: path.join(SHOTS, 'clip-toast-saving.png') });
+    await win.evaluate(() => window.wssDesktop.clipStatus({ state: 'saving', text: 'Salvando clipe… 42%', progress: 42 }));
+    t = await until(async () => { const v = await toastWin(); return v && v.text === 'Salvando clipe… 42%' ? v : null; });
+    const bar = t && await t.page.evaluate(() => { const b = document.getElementById('toast-bar'); return { hidden: b.hidden, width: b.firstElementChild.style.width }; });
+    check(bar && !bar.hidden && bar.width === '42%', `com quanto já foi: a frase e a barrinha (${JSON.stringify(bar)})`);
+    if (SHOTS && t) await t.page.screenshot({ path: path.join(SHOTS, 'clip-toast-progress.png') });
     await win.evaluate(() => window.wssDesktop.clipStatus({ state: 'saved', text: 'Clipe de 30 s salvo.' }));
     t = await until(async () => { const v = await toastWin(); return v && v.state === 'saved' ? v : null; });
     check(t && t.text === 'Clipe de 30 s salvo.', 'salvo: troca no mesmo aviso');
+    check(t && await t.page.evaluate(() => document.getElementById('toast-bar').hidden), 'sem a barrinha');
     if (SHOTS && t) await t.page.screenshot({ path: path.join(SHOTS, 'clip-toast-saved.png') });
     check(await until(async () => { const v = await toastWin(); return v && !v.visible; }, 6000), 'some sozinho');
 

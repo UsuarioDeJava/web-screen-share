@@ -200,8 +200,13 @@ async function playable(page, bytes) {
       }
     }).observe(document.getElementById('notices'), { subtree: true, childList: true, characterData: true, attributes: true });
   });
+  // Rede lenta, para a porcentagem do que já chegou aparecer.
+  const biaNet = await bia.context().newCDPSession(bia);
+  await biaNet.send('Network.enable');
+  await biaNet.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: 120 * 1024, uploadThroughput: -1 });
   await tile.hover();
-  const [download] = await Promise.all([bia.waitForEvent('download', { timeout: 8000 }), tile.locator('.clip-btn').click()]);
+  const [download] = await Promise.all([bia.waitForEvent('download', { timeout: 30000 }), tile.locator('.clip-btn').click()]);
+  await biaNet.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   const name = download.suggestedFilename();
   const file = path.join(userData, 'clip.mp4');
   await download.saveAs(file);
@@ -213,7 +218,10 @@ async function playable(page, bytes) {
   const seen = await bia.evaluate(() => window.__seen);
   const savingAt = seen.indexOf('notice-info|Salvando clipe…');
   const savedAt = seen.findIndex((v) => /^notice-ok\|Clipe de \d+ s salvo\.$/.test(v));
-  check(savingAt >= 0 && savedAt > savingAt , `avisa que está salvando e depois que salvou (${JSON.stringify(seen)})`);
+  check(savingAt >= 0 && savedAt > savingAt , `avisa que está salvando e depois que salvou (${JSON.stringify(seen.filter((v) => !/%$/.test(v)))})`);
+  const pcts = seen.map((v) => /^notice-info\|Salvando clipe… (\d+)%$/.exec(v)).filter(Boolean).map((m) => Number(m[1]));
+  check(pcts.length >= 3 && pcts.every((v, i) => !i || v > pcts[i - 1]) && pcts[pcts.length - 1] === 95 && seen.indexOf(`notice-info|Salvando clipe… ${pcts[0]}%`) > savingAt,
+    `e quanto já chegou, subindo até 95% (${pcts.join(' ')})`);
   // Replay pelo servidor: o vídeo original, recortado lá (MP4 inteiro, com índice).
   check(wholeMp4(bytes), 'o clipe é um MP4 inteiro, com índice');
   const roomPlay = await playable(bia, bytes);
@@ -318,10 +326,39 @@ async function playable(page, bytes) {
   await sleep(6000);
   // O atalho global apertado (a tecla de verdade não dá para apertar aqui): o mesmo aviso que ele manda à sala.
   const send = (type) => app.evaluate(({ BrowserWindow }, t) => {
-    BrowserWindow.getAllWindows().find((w) => /^http/.test(w.webContents.getURL())).webContents.send('desktop:clip-key', { type: t });
+    BrowserWindow.getAllWindows().find((w) => /^http[^?#]*\/$/.test(w.webContents.getURL())).webContents.send('desktop:clip-key', { type: t });
   }, type);
+  // A Galeria aberta na sua pasta: o clipe aparece na hora, cinza, com quanto já chegou, e
+  // vira o clipe de verdade quando termina (com a rede lenta, para dar tempo de ver).
+  const [gw] = await Promise.all([app.waitForEvent('window', { timeout: 10000 }), win.click('#btn-gallery')]);
+  gw.on('pageerror', (e) => errors.push(`galeria da Ana: ${e.message}`));
+  await gw.waitForSelector('.gallery-page .gallery-body', { timeout: 10000 }).catch(() => {});
+  await sleep(800);
+  const anaNet = await win.context().newCDPSession(win);
+  await anaNet.send('Network.enable');
+  await anaNet.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: 120 * 1024, uploadThroughput: -1 });
+  await gw.evaluate(() => {
+    window.__incoming = [];
+    new MutationObserver(() => {
+      const c = document.querySelector('.gallery-item.is-incoming');
+      if (!c) return;
+      const img = c.querySelector('.gallery-thumb img');
+      window.__incoming.push({ pct: Number(c.getAttribute('aria-valuenow')), badge: c.querySelector('.gallery-badge').textContent, bar: c.querySelector('.gallery-progress > span').style.width,
+        gray: img ? getComputedStyle(img).filter.includes('grayscale') : null, button: c.tagName === 'BUTTON' });
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+  });
   await send('own');
-  await sleep(2000);
+  await gw.waitForFunction(() => window.__incoming.length && !document.querySelector('.gallery-item.is-incoming'), null, { timeout: 30000 }).catch(() => {});
+  await anaNet.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await sleep(800);
+  const inc = await gw.evaluate(() => window.__incoming);
+  const incPcts = [...new Set(inc.map((x) => x.pct))];
+  check(inc.length && inc[0].pct === 0 && inc.every((x) => !x.button && x.badge === `${x.pct}%` && x.bar === `${x.pct}%`), `Galeria: o clipe aparece na hora, sem abrir, com a barrinha (${incPcts.join(' ')})`);
+  check(incPcts.length >= 3 && incPcts.every((v, i) => !i || v > incPcts[i - 1]), 'a barrinha anda conforme chega');
+  check(inc.every((x) => x.gray !== false), 'cinza: o quadro da hora que apertou ou, sem a prévia, o ícone');
+  const after = await gw.evaluate(() => ({ incoming: document.querySelectorAll('.gallery-item.is-incoming').length, clips: document.querySelectorAll('.gallery-item.is-clip:not(.is-incoming)').length, first: document.querySelector('.gallery-item')?.tagName }));
+  check(after.incoming === 0 && after.clips === 1 && after.first === 'BUTTON', `pronto: vira o clipe de verdade, que abre (${JSON.stringify(after)})`);
+  await gw.close().catch(() => {});
   console.log('aviso da Ana:', await win.evaluate(() => (() => { const els = [...document.querySelectorAll('#notices .notice:not(.is-leaving)')].sort((a, b) => b._notice.seq - a._notice.seq); return els[0]?.querySelector('.notice-text')?.textContent || ''; })()));
   let clips = fs.readdirSync(clipDir);
   check(clips.length === 1 && /^Jogo de teste[^_]*_/.test(clips[0]) && clips[0].includes(`_${ana}_`) && clips[0].endsWith('.mp4'), `atalho "minha tela": salvo na pasta, sem perguntar (${clips})`);

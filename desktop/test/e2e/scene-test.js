@@ -187,6 +187,9 @@ const tileOf = (page, nick) => page.locator('.tile', { has: page.locator('.tile-
   await anaEd.locator('.sce-layer', { hasText: 'logo' }).click();
   await anaEd.locator('.sce-btn', { hasText: 'Tela toda' }).click();
   await caio.waitForFunction((nick) => { const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tile-name')?.textContent.includes(nick)); const img = t && t.querySelector('.scn-t-image'); return img && img.getBoundingClientRect().width > t.getBoundingClientRect().width * 0.9; }, ANA, { timeout: 5000 });
+  // A prévia do chat (os avisos no canto) passa por cima de tudo: fecha antes de medir.
+  await caio.evaluate(() => document.querySelectorAll('#notices .notice-close').forEach((b) => b.click()));
+  await sleep(300);
   await tileOf(caio, ANA).hover();
   await sleep(300);
   const covered = await caio.evaluate((nick) => {
