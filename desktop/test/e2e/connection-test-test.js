@@ -20,6 +20,14 @@ async function runTest(panel, label) {
   await panel.click('#run-diagnostics');
   const running = await panel.waitForFunction(() => document.querySelector('#conn-steps .conn-step[data-status="running"]'), null, { timeout: 10000 }).then(() => true).catch(() => false);
   check(running && await panel.textContent('#run-diagnostics') === 'Testando…', `${label}: mostra a etapa em andamento`);
+  // Com o teste ainda rodando, a etapa que terminou já abre com o que achou.
+  await panel.waitForFunction(() => ['ok', 'warn', 'fail'].includes(document.querySelector('#conn-steps li[data-id="server"] details').dataset.status), null, { timeout: 60000 });
+  const early = await panel.evaluate(() => {
+    const d = document.querySelector('#conn-steps li[data-id="server"] details');
+    d.open = true;
+    return { running: document.getElementById('conn-verdict').hidden, rows: d.querySelectorAll('.conn-rows dt').length };
+  });
+  check(early.running && early.rows >= 3, `${label}: com o teste rodando, a etapa pronta já mostra as medidas (${early.rows} linhas)`);
   await panel.waitForFunction(() => !document.getElementById('conn-verdict').hidden, null, { timeout: 150000 });
   return panel.evaluate(() => ({
     verdict: document.getElementById('conn-verdict').textContent,
