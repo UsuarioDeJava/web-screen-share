@@ -63,3 +63,15 @@ test('teste de conexão: o resumo do servidor tem a carga, os limites do TURN e 
   delete process.env.TURN_MAX_BPS;
   s.close();
 });
+
+test('replay: tmpfs fica na memória, o resto no disco; sem REPLAY_DIR, sem resposta', async () => {
+  const { replayWhere } = require('../../server/diag');
+  assert.equal(await replayWhere(null), null);
+  assert.equal(await replayWhere('/dev/shm/wss-replay', async () => ({ type: 0x01021994 })), 'memory');
+  assert.equal(await replayWhere('/tmp/wss-replay', async () => ({ type: 0xef53 })), 'disk');
+  assert.equal(await replayWhere('/replay', async () => ({ type: 0x01021994 })), 'memory', 'outra pasta em tmpfs também conta');
+  assert.equal(await replayWhere('/dev/shm/x', async () => { throw new Error('sem statfs'); }), 'memory');
+  assert.equal(await replayWhere('/tmp/x', async () => { throw new Error('sem statfs'); }), 'disk');
+  // De verdade: a /dev/shm deste sistema é tmpfs.
+  if (require('node:fs').existsSync('/dev/shm')) assert.equal(await replayWhere('/dev/shm'), 'memory');
+});

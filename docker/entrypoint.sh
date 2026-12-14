@@ -120,9 +120,15 @@ if [ -z "$REPLAY_DIR" ]; then
   else
     REPLAY_DIR=/tmp/wss-replay
     echo "AVISO: a /dev/shm tem só $(( ${SHM_KB:-0} / 1024 )) MB; o replay vai para o disco do container."
-    echo "Para guardar na memória, adicione 'shm_size: 2gb' ao serviço no compose."
+    echo "Para guardar na memória, adicione 'shm_size: 2gb' ao serviço no compose, no mesmo nível de 'image'."
+    # O engano mais comum: shm_size como variável de ambiente, que o Docker não lê.
+    if env | grep -qi '^shm_\{0,1\}size='; then
+      echo "AVISO: shm_size está em 'environment', onde não vale; tire de lá e ponha no serviço."
+    fi
   fi
 fi
+# O servidor diz no teste de conexão se o replay está na memória ou no disco.
+export REPLAY_DIR
 mkdir -p "$REPLAY_DIR"
 # logLevel info: registra quando cada transmissão do OBS conecta e por que ela caiu.
 cat > "$MTX_CONF" <<EOF

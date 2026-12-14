@@ -9,6 +9,7 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 
 - **Windows:** pesquisar "WSS" no menu Iniciar também acha o app.
 - **Avisos:** os cantos de baixo dos avisos não ficam mais escuros.
+- **Teste de conexão:** diz se o replay do servidor grava na memória ou no disco e mostra onde colocar o `shm_size` no compose.
 
 ## 4.15.0 — 2026-12-14
 

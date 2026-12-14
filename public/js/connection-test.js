@@ -360,9 +360,18 @@
         if (summary.turn) s.rows.push(['Limite do TURN', summary.turn.maxBps ? `${mbps((summary.turn.maxBps * 8) / 1e6)} por conexão` : 'sem limite']);
         if (summary.mediamtx) s.rows.push(['MediaMTX', summary.mediamtx.ok ? `respondeu em ${ms(summary.mediamtx.ms)} · ${summary.mediamtx.paths} caminhos` : 'não respondeu']);
         if (summary.replay?.enabled) {
-          const shm = summary.storage?.shm;
-          s.rows.push(['Replay', `${summary.replay.recording} gravando${shm ? ` · ${(shm.totalMiB / 1024).toFixed(1).replace('.', ',')} GB de memória` : ''}`]);
-          if (shm && shm.totalMiB < 256) { s.status = 'warn'; s.notes.push('O replay está gravando no disco do servidor: adicione shm_size: 2gb ao compose.'); }
+          const st = summary.storage || {};
+          const shm = st.shm;
+          const gb = shm ? `${(shm.totalMiB / 1024).toFixed(1).replace('.', ',')} GB` : null;
+          // O servidor diz onde grava; os de antes, só o tamanho da /dev/shm (o contêiner usa a
+          // memória a partir de 1 GB).
+          const where = st.replay || (summary.container && shm ? (shm.totalMiB >= 1024 ? 'memory' : 'disk') : null);
+          s.rows.push(['Replay', `${summary.replay.recording} gravando${where === 'memory' ? ` · na memória${gb ? `, ${gb}` : ''}` : where === 'disk' ? ' · no disco do servidor' : gb ? ` · ${gb} de memória` : ''}`]);
+          if (where === 'disk') {
+            s.status = 'warn';
+            s.notes.push(st.shmEnv ? 'O shm_size está em environment, onde o Docker não lê: coloque shm_size: 2gb no serviço do compose, no mesmo nível de image.'
+              : 'O replay está gravando no disco do servidor: coloque shm_size: 2gb no serviço do compose, no mesmo nível de image.');
+          }
         }
         if (summary.mediamtx && !summary.mediamtx.ok) { s.status = 'warn'; s.notes.push('O MediaMTX do servidor não respondeu: OBS, replay e transmissões pelo servidor podem falhar.'); }
         if (summary.cpus && summary.load?.[0] > summary.cpus * 0.9) { s.status = 'warn'; s.notes.push('O processador do servidor está no limite.'); }

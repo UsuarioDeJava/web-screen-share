@@ -118,9 +118,18 @@ async function serverSummary(summary) {
       totalQuota: num(process.env.TURN_TOTAL_QUOTA),
       userQuota: num(process.env.TURN_USER_QUOTA),
     },
-    storage: { shm, tmp },
+    // Onde o replay grava de fato (o contêiner escolhe pela /dev/shm e exporta REPLAY_DIR) e
+    // se alguém pôs shm_size como variável de ambiente, onde o Docker não lê.
+    storage: { shm, tmp, replay: await replayWhere(process.env.REPLAY_DIR), shmEnv: Object.keys(process.env).some((k) => /^shm_?size$/i.test(k)) },
     ...(await summary()),
   };
+}
+// tmpfs (como a /dev/shm) fica na memória; qualquer outro sistema de arquivos, no disco.
+const TMPFS_MAGIC = 0x01021994;
+async function replayWhere(dir, statfs = (d) => fs.promises.statfs(d)) {
+  if (!dir) return null;
+  try { return (await statfs(dir)).type === TMPFS_MAGIC ? 'memory' : 'disk'; }
+  catch { return /^\/dev\/shm(\/|$)/.test(dir) ? 'memory' : 'disk'; }
 }
 async function space(dir) {
   try {
@@ -129,4 +138,4 @@ async function space(dir) {
   } catch { return null; }
 }
 
-module.exports = { createDiag, serverSummary };
+module.exports = { replayWhere, createDiag, serverSummary };
