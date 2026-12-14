@@ -1430,6 +1430,113 @@ $('report-send').addEventListener('click', () => {
   $('report-description').focus();
 });
 
+// ---------- teste de conexão ----------
+// As etapas (a sala faz o teste e devolve o estado; aqui só mostra). Antes do primeiro teste,
+// cada uma diz o que mede.
+const CONN_STEPS = [
+  ['device', 'Este aparelho', 'Rede, Wi-Fi e sistema'],
+  ['server', 'Servidor', 'Atraso e estado do servidor'],
+  ['speed', 'Velocidade', 'Download, upload e atraso com a rede ocupada'],
+  ['turn', 'TURN', 'UDP, TCP e TLS'],
+  ['relay', 'Caminho pelo TURN', 'Atraso e banda passando pelo servidor'],
+  ['network', 'Rede e NAT', 'Endereço público, Tailscale e NAT'],
+  ['media', 'Vídeo', 'Codecs e hardware'],
+  ['session', 'Conexões agora', 'Rota, atraso e perda de cada transmissão'],
+];
+const CONN_ICON = { ok: '✓', warn: '!', fail: '✕', skip: '–', pending: '', running: '' };
+let connData = null;
+function connStepNode(id, title) {
+  let li = document.querySelector(`#conn-steps > li[data-id="${id}"]`);
+  if (li) return li;
+  li = document.createElement('li');
+  li.dataset.id = id;
+  const details = document.createElement('details');
+  details.className = 'conn-step';
+  const summary = document.createElement('summary');
+  const icon = document.createElement('span');
+  icon.className = 'conn-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  const name = document.createElement('span');
+  name.className = 'conn-title';
+  name.textContent = title;
+  const line = document.createElement('span');
+  line.className = 'conn-summary';
+  summary.append(icon, name, line);
+  const body = document.createElement('div');
+  body.className = 'conn-body';
+  details.append(summary, body);
+  // Sem resultado ainda: não abre.
+  summary.addEventListener('click', (e) => { if (['pending', 'running'].includes(details.dataset.status)) e.preventDefault(); });
+  li.append(details);
+  $('conn-steps').append(li);
+  return li;
+}
+function renderConnStep(id, title, hint, step, section) {
+  const details = connStepNode(id, title).firstElementChild;
+  const status = section?.status || step?.status || 'pending';
+  details.dataset.status = status;
+  details.querySelector('.conn-icon').textContent = CONN_ICON[status] ?? '';
+  details.querySelector('.conn-summary').textContent = section?.summary || step?.summary || (status === 'running' ? 'Testando…' : status === 'pending' && !connData?.running ? hint : '');
+  const key = section ? JSON.stringify([section.notes, section.rows]) : '';
+  const body = details.querySelector('.conn-body');
+  if (body.dataset.key !== key) {
+    body.dataset.key = key;
+    body.replaceChildren();
+    if (section?.notes?.length) {
+      const ul = document.createElement('ul');
+      ul.className = 'conn-notes';
+      for (const n of section.notes) { const li = document.createElement('li'); li.textContent = n; ul.append(li); }
+      body.append(ul);
+    }
+    if (section?.rows?.length) {
+      const dl = document.createElement('dl');
+      dl.className = 'conn-rows';
+      for (const [k, v] of section.rows) { const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; dl.append(dt, dd); }
+      body.append(dl);
+    }
+  }
+  // Atenção ou falha: abre sozinho na primeira vez que aparece.
+  if (section && (section.notes?.length || section.rows?.length) && details.dataset.opened !== key && ['warn', 'fail'].includes(status)) { details.dataset.opened = key; details.open = true; }
+  if (!section) details.open = false;
+}
+function renderConn(data) {
+  connData = data;
+  const legacy = data && !Array.isArray(data.steps);
+  $('conn-steps').hidden = legacy;
+  $('diagnostic-output').hidden = !legacy;
+  if (legacy) {
+    $('diagnostic-output').textContent = data?.diagnostics || data?.reason || 'Nenhum teste executado nesta sessão.';
+    $('conn-actions').hidden = !data?.diagnostics;
+    $('save-diagnostics').hidden = true;
+    return;
+  }
+  const report = data?.report || null;
+  const sections = new Map((report?.sections || []).map((s) => [s.id, s]));
+  const steps = new Map((data?.steps || []).map((s) => [s.id, s]));
+  // Rodando: o status e a frase de cada etapa que terminou; as medidas chegam no fim.
+  for (const [id, title, hint] of CONN_STEPS) {
+    const step = steps.get(id);
+    const done = step && !['pending', 'running'].includes(step.status);
+    const section = data?.running ? (done ? { status: step.status, summary: step.summary } : null) : sections.get(id) || null;
+    renderConnStep(id, title, hint, step, section);
+  }
+  const verdict = $('conn-verdict');
+  verdict.hidden = !report || data.running;
+  if (report && !data.running) {
+    const warns = report.sections.filter((s) => s.status === 'warn');
+    const fails = report.sections.filter((s) => s.status === 'fail');
+    verdict.dataset.status = report.verdict;
+    verdict.textContent = fails.length ? `Problema em ${fails.map((s) => s.title).join(', ')}.`
+      : warns.length ? `${warns.length} ${warns.length === 1 ? 'ponto' : 'pontos'} de atenção: ${warns.map((s) => s.title).join(', ')}.` : 'Tudo certo com a conexão.';
+  }
+  $('conn-actions').hidden = !report || data.running;
+  $('save-diagnostics').hidden = false;
+  if (report) {
+    const at = new Date(report.generatedAt);
+    $('conn-when').textContent = `Teste de ${at.toLocaleDateString('pt-BR')} às ${at.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${Math.round(report.durationMs / 1000)} s`;
+  }
+  $('run-diagnostics').textContent = data?.running ? 'Testando…' : report ? 'Testar de novo' : 'Testar conexão';
+}
 async function pollDiagnostics() {
   clearTimeout(diagnosticTimer);
   diagnosticTimer = null;
@@ -1443,12 +1550,19 @@ async function pollDiagnostics() {
     const data = await diagnosticRead;
     if (request !== diagnosticGeneration || activeTab !== 'connection' || document.hidden) return;
     available = data.available;
-    $('run-diagnostics').disabled = !data.available || diagnosticsRunning;
-    $('diagnostic-output').textContent = data.diagnostics || data.reason || 'Nenhum teste executado nesta sessão.';
-    if (data.diagnostics?.trim().endsWith('Fim do teste.')) diagnosticsRunning = false;
+    if (!data.available) {
+      renderConn(null);
+      $('conn-hint').textContent = data.reason || 'Entre na sala para testar a conexão.';
+    } else {
+      $('conn-hint').textContent = 'Leva menos de 1 minuto e usa a rede durante o teste.';
+      // Servidor antigo: o texto do teste de antes.
+      if (Array.isArray(data.steps)) diagnosticsRunning = Boolean(data.running);
+      else if (data.diagnostics?.trim().endsWith('Fim do teste.')) diagnosticsRunning = false;
+      renderConn(data);
+    }
   } catch (error) {
     if (request !== diagnosticGeneration || activeTab !== 'connection' || document.hidden) return;
-    $('diagnostic-output').textContent = error.message; diagnosticsRunning = false;
+    $('conn-hint').textContent = error.message; diagnosticsRunning = false;
   }
   $('run-diagnostics').disabled = !available || diagnosticsRunning;
   if (diagnosticsRunning) diagnosticTimer = setTimeout(pollDiagnostics, 500);
@@ -1459,10 +1573,25 @@ $('run-diagnostics').addEventListener('click', async () => {
   catch (error) { status(error.message, true); $('run-diagnostics').disabled = false; }
 });
 $('copy-diagnostics').addEventListener('click', async () => {
-  try { await copyText($('diagnostic-output').textContent); status('Resultado copiado.'); }
+  const text = connData?.text || $('diagnostic-output').textContent;
+  try { await copyText(text); status('Relatório copiado.'); }
   catch (error) { status(error.message, true); }
 });
-for (const id of ['copy-session-metrics', 'copy-trial-metrics']) {
+$('save-diagnostics').addEventListener('click', () => {
+  const report = connData?.report;
+  if (!report) return;
+  const at = new Date(report.generatedAt);
+  const pad = (n) => String(n).padStart(2, '0');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
+  link.download = `teste-de-conexao-${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+});
+renderConn(null);
+for (const id of ['copy-trial-metrics']) {
   const button = $(id);
   const trial = id === 'copy-trial-metrics';
   button.addEventListener('click', async () => {

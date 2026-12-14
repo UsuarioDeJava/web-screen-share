@@ -388,6 +388,11 @@ function isStunMessage(chunk) {
 
 function proxyToTurn(socket) {
   const upstream = net.connect(LOCAL_TURN_PORT, '127.0.0.1');
+  // Sem o Nagle nos dois lados: o TURN por TCP manda muitos pacotes pequenos de vídeo, e
+  // segurar cada um esperando juntar mais derrubava a banda (uns 20 Mbps) e criava picos de
+  // atraso. O coturn já faz o mesmo nos dele.
+  socket.setNoDelay(true);
+  upstream.setNoDelay(true);
   const close = () => {
     socket.destroy();
     upstream.destroy();
@@ -990,6 +995,32 @@ app.get('/scene-asset/:file', scenes.serveAsset);
 app.get('/chat-image/:file', chatImages.serve);
 // Galeria: o servidor repassa o que vem do app de quem salvou (server/gallery.js).
 const galleryRelay = require('./gallery').createGalleryRelay({ io, users, log: (text) => logEvent(text) });
+// Teste de conexão (Configurações › Conexão): latência, download, upload e o resumo do
+// servidor (server/diag.js).
+const mtxHeaders = process.env.MEDIAMTX_API_AUTH ? { Authorization: `Basic ${Buffer.from(process.env.MEDIAMTX_API_AUTH).toString('base64')}` } : {};
+async function mediamtxCheck() {
+  if (!obs || !MEDIAMTX_API_URL) return null;
+  const began = Date.now();
+  try {
+    const res = await fetch(`${MEDIAMTX_API_URL}/v3/paths/list?itemsPerPage=500`, { headers: mtxHeaders, signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return { ok: false, ms: Date.now() - began, status: res.status };
+    const items = (await res.json()).items || [];
+    return { ok: true, ms: Date.now() - began, paths: items.length, ready: items.filter((p) => p.ready).length,
+      readers: items.reduce((sum, p) => sum + (Array.isArray(p.readers) ? p.readers.length : 0), 0) };
+  } catch { return { ok: false, ms: Date.now() - began }; }
+}
+const diag = require('./diag').createDiag({
+  summary: async () => ({
+    version: VERSION,
+    people: [...users.values()].filter((u) => !u.bot && !u.kind).length,
+    rooms: rooms.list().length,
+    streams: [...users.values()].filter((u) => u.sharing || u.kind === 'obs').length,
+    tls: certificate ? (certificate.selfSigned ? 'autoassinado' : 'certificado') : 'sem TLS',
+    mediamtx: await mediamtxCheck(),
+    replay: { enabled: replay.enabled, recording: replay.recording.size },
+  }),
+});
+diag.routes(app);
 app.get('/gallery/:token/:id/:part', (req, res) => { galleryRelay.serve(req, res).catch(() => { if (!res.headersSent) res.status(500).end(); else res.destroy(); }); });
 setTimeout(() => chatImages.collect(), 60000).unref();
 setInterval(() => chatImages.collect(), 6 * 3600000).unref();
@@ -1601,6 +1632,7 @@ io.on('connection', (socket) => {
   });
   galleryRelay.attach(socket, allow);
   replay.attach(socket, allow);
+  diag.attach(socket, allow);
   socket.on('presence', (raw) => {
     const user = users.get(socket.id);
     if (!user || !allow(socket, 'presence', 10, 60000)) return;

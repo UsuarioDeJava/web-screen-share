@@ -5,6 +5,12 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.15.0 — 2026-12-14
+
+- **Teste de conexão:** novo, nas Configurações › Conexão. Confere este PC, o servidor, a velocidade e o atraso com a rede cheia, o TURN, a rede, o vídeo e as conexões abertas, e diz o que fazer em cada problema.
+- **Teste de conexão:** o relatório completo pode ser copiado ou baixado para enviar a quem cuida do servidor.
+- **TURN:** quem assiste pelo TURN por TCP recebe a transmissão com muito mais banda e menos atraso.
+
 ## 4.14.4 — 2026-12-14
 
 - **Galeria:** a galeria dos outros abre na hora. O app de cada um deixa a lista no servidor, e só o clipe ou a foto que você abrir vem do PC da pessoa.

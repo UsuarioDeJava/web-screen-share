@@ -1,0 +1,569 @@
+// Teste de conexão (Configurações › Conexão): mede o que dá para medir daqui e monta um
+// relatório. Cada etapa tem um resultado (ok, atenção, falha ou pulada), uma frase, o que
+// fazer quando há problema, as medidas para mostrar e os dados brutos para análise.
+//   WssConnectionTest.create(deps) -> { run(), state() }
+//   deps: { socket, version, origin, getIceServers(), authHeaders(), desktop, connections(),
+//           controls(), sessionReport(), relayStream(), testWhep(stream, servers) }
+//   state() -> { running, startedAt, finishedAt, steps: [{ id, title, status }], report }
+(() => {
+  const STEPS = [
+    ['device', 'Este aparelho'],
+    ['server', 'Servidor'],
+    ['speed', 'Velocidade'],
+    ['turn', 'TURN'],
+    ['relay', 'Caminho pelo TURN'],
+    ['network', 'Rede e NAT'],
+    ['media', 'Vídeo'],
+    ['session', 'Conexões agora'],
+  ];
+  const RANK = { ok: 0, skip: 0, warn: 1, fail: 2 };
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const round = (n, d = 0) => (Number.isFinite(n) ? Math.round(n * 10 ** d) / 10 ** d : null);
+  const ms = (n) => (Number.isFinite(n) ? `${Math.round(n)} ms` : '—');
+  const mbps = (n) => (Number.isFinite(n) ? `${n >= 100 ? Math.round(n) : n.toFixed(1).replace('.', ',')} Mbps` : '—');
+  const pct = (n) => (Number.isFinite(n) ? `${n.toFixed(n < 10 ? 1 : 0).replace('.', ',')}%` : '—');
+  function stats(values) {
+    const v = values.filter(Number.isFinite).sort((a, b) => a - b);
+    if (!v.length) return null;
+    const at = (p) => v[Math.min(v.length - 1, Math.max(0, Math.ceil(v.length * p) - 1))];
+    const mean = v.reduce((s, x) => s + x, 0) / v.length;
+    // A variação: a diferença média entre uma medida e a seguinte, na ordem em que vieram.
+    const inOrder = values.filter(Number.isFinite);
+    const jitter = inOrder.length > 1 ? inOrder.slice(1).reduce((s, x, i) => s + Math.abs(x - inOrder[i]), 0) / (inOrder.length - 1) : 0;
+    return { n: v.length, min: round(v[0], 1), p50: round(at(0.5), 1), p95: round(at(0.95), 1), max: round(v[v.length - 1], 1), mean: round(mean, 1), jitter: round(jitter, 1) };
+  }
+  const worst = (list) => list.reduce((w, s) => (RANK[s] > RANK[w] ? s : w), 'ok');
+
+  function create(deps) {
+    const { socket } = deps;
+    let current = { running: false, startedAt: null, finishedAt: null, steps: STEPS.map(([id, title]) => ({ id, title, status: 'pending' })), report: null };
+    const setStep = (id, patch) => { const s = current.steps.find((x) => x.id === id); if (s) Object.assign(s, patch); };
+
+    // ---------- medidas ----------
+    function socketPing(timeout = 3000) {
+      return new Promise((resolve) => {
+        const began = performance.now();
+        if (!socket.connected) { resolve(null); return; }
+        socket.timeout(timeout).emit('diag:ping', {}, (err, r) => {
+          const rtt = performance.now() - began;
+          resolve(err || !r || !Number.isFinite(r.now) ? null : { rtt, offset: r.now - (Date.now() - rtt / 2) });
+        });
+      });
+    }
+    async function httpPing() {
+      const began = performance.now();
+      try {
+        const res = await fetch('/diag/ping', { cache: 'no-store' });
+        return res.status === 204 ? performance.now() - began : null;
+      } catch { return null; }
+    }
+    // Pings pelo socket a cada 200 ms enquanto a rede está ocupada: a latência sob carga.
+    function loadedPings() {
+      const values = [];
+      let on = true;
+      (async () => { while (on) { const p = await socketPing(2500); if (p) values.push(p.rtt); await sleep(200); } })();
+      return () => { on = false; return values; };
+    }
+    async function download(seconds = 5) {
+      const ctrl = new AbortController();
+      const guard = setTimeout(() => ctrl.abort(), (seconds + 8) * 1000);
+      let bytes = 0;
+      let first = null;
+      let last = null;
+      try {
+        const res = await fetch(`/diag/down?bytes=${48 * 1024 * 1024}`, { cache: 'no-store', signal: ctrl.signal });
+        if (!res.ok) return { error: res.status === 429 ? 'O servidor limitou o teste; tente daqui a pouco.' : `O servidor respondeu ${res.status}.` };
+        const reader = res.body.getReader();
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          const now = performance.now();
+          if (first === null) first = now;
+          last = now;
+          bytes += value.byteLength;
+          if (now - first > seconds * 1000) { ctrl.abort(); break; }
+        }
+      } catch (err) { if (!bytes) return { error: 'O download parou.' }; }
+      finally { clearTimeout(guard); }
+      const time = (last ?? 0) - (first ?? 0);
+      return { bytes, ms: round(time), mbps: time > 0 ? round((bytes * 8) / time / 1000, 1) : null };
+    }
+    let noise = null;
+    function payload(bytes) {
+      if (!noise) { noise = new Uint8Array(1024 * 1024); for (let i = 0; i < noise.length; i += 65536) crypto.getRandomValues(noise.subarray(i, i + 65536)); }
+      const parts = [];
+      for (let left = bytes; left > 0; left -= noise.length) parts.push(left >= noise.length ? noise : noise.subarray(0, left));
+      return new Blob(parts, { type: 'application/octet-stream' });
+    }
+    async function uploadOnce(bytes) {
+      const began = performance.now();
+      try {
+        const res = await fetch('/diag/up', { method: 'POST', body: payload(bytes), cache: 'no-store', headers: { 'Content-Type': 'application/octet-stream' } });
+        if (!res.ok) return { error: res.status === 429 ? 'O servidor limitou o teste; tente daqui a pouco.' : `O servidor respondeu ${res.status}.` };
+        const r = await res.json();
+        const client = performance.now() - began;
+        // O tempo do servidor (do primeiro ao último byte) é o mais justo; se veio zerado
+        // (tudo num pedaço só), vale o daqui.
+        const time = r.ms > 50 ? r.ms : client;
+        return { bytes: r.bytes, ms: round(time), mbps: round((r.bytes * 8) / time / 1000, 1) };
+      } catch { return { error: 'O envio parou.' }; }
+    }
+    async function upload(seconds = 5) {
+      const probe = await uploadOnce(1024 * 1024);
+      if (probe.error) return probe;
+      const size = Math.max(2, Math.min(40, Math.round(((probe.mbps || 8) * seconds) / 8))) * 1024 * 1024;
+      if (probe.ms > 3000) return probe;
+      return uploadOnce(size);
+    }
+
+    function turnUrls(servers) {
+      const list = [];
+      for (const server of servers) for (const url of [].concat(server.urls)) if (/^turns?:/.test(url)) list.push({ url, server, transport: /^turns:/.test(url) ? 'TLS' : /transport=tcp/.test(url) ? 'TCP' : 'UDP' });
+      return list;
+    }
+    async function allocate(server, url, timeoutMs = 6000) {
+      const began = performance.now();
+      const pc = new RTCPeerConnection({ iceServers: [{ urls: url, username: server.username, credential: server.credential }], iceTransportPolicy: 'relay' });
+      try {
+        pc.createDataChannel('diag');
+        const found = new Promise((resolve) => {
+          setTimeout(() => resolve(null), timeoutMs);
+          pc.onicecandidate = (e) => { if (!e.candidate) resolve(null); else if (/ typ relay/.test(e.candidate.candidate)) resolve(e.candidate.candidate); };
+        });
+        await pc.setLocalDescription(await pc.createOffer());
+        const cand = await found;
+        return { ok: Boolean(cand), ms: round(performance.now() - began) };
+      } finally { pc.close(); }
+    }
+    // Duas conexões neste navegador, só pelo TURN deste endereço: o caminho de quem assiste
+    // pelo servidor. Mede o tempo para conectar, o atraso (ida e volta pelo servidor) e quanto
+    // passa por segundo (sobe e desce pelo servidor: mostra o limite de banda do TURN).
+    async function relayLoop(server, url, timeoutMs = 10000) {
+      const cfg = { iceServers: [{ urls: url, username: server.username, credential: server.credential }], iceTransportPolicy: 'relay' };
+      const a = new RTCPeerConnection(cfg);
+      const b = new RTCPeerConnection(cfg);
+      const began = performance.now();
+      try {
+        const toA = []; const toB = [];
+        const deliver = (pc, queue, c) => { if (pc.remoteDescription) pc.addIceCandidate(c).catch(() => {}); else queue.push(c); };
+        a.onicecandidate = (e) => { if (e.candidate) deliver(b, toB, e.candidate); };
+        b.onicecandidate = (e) => { if (e.candidate) deliver(a, toA, e.candidate); };
+        const ch = a.createDataChannel('diag', { ordered: true });
+        const remote = new Promise((resolve) => { b.ondatachannel = (e) => resolve(e.channel); });
+        const opened = new Promise((resolve) => { setTimeout(() => resolve(false), timeoutMs); ch.onopen = () => resolve(true); });
+        await a.setLocalDescription(await a.createOffer());
+        await b.setRemoteDescription(a.localDescription);
+        for (const c of toB.splice(0)) await b.addIceCandidate(c).catch(() => {});
+        await b.setLocalDescription(await b.createAnswer());
+        await a.setRemoteDescription(b.localDescription);
+        for (const c of toA.splice(0)) await a.addIceCandidate(c).catch(() => {});
+        if (!(await opened)) return { ok: false, connectMs: null, state: a.iceConnectionState };
+        const connectMs = round(performance.now() - began);
+        const rc = await Promise.race([remote, sleep(3000).then(() => null)]);
+        if (!rc) return { ok: false, connectMs, state: 'sem canal' };
+        rc.binaryType = 'arraybuffer';
+        // Atraso: 20 idas e voltas.
+        const rtts = [];
+        let pending = null;
+        let received = 0;
+        rc.onmessage = (e) => { if (typeof e.data === 'string') rc.send(e.data); else received += e.data.byteLength; };
+        ch.onmessage = (e) => { if (pending && e.data === pending.id) { rtts.push(performance.now() - pending.at); pending.done(); } };
+        for (let i = 0; i < 20; i += 1) {
+          await new Promise((resolve) => { pending = { id: `p${i}`, at: performance.now(), done: resolve }; ch.send(pending.id); setTimeout(resolve, 2000); });
+        }
+        // Banda: 3 s mandando pedaços de 16 KB, sem encher a fila.
+        const chunk = new Uint8Array(16384);
+        received = 0;
+        const start = performance.now();
+        ch.bufferedAmountLowThreshold = 256 * 1024;
+        while (performance.now() - start < 3000) {
+          if (ch.bufferedAmount > 1024 * 1024) { await new Promise((resolve) => { ch.onbufferedamountlow = resolve; setTimeout(resolve, 200); }); continue; }
+          ch.send(chunk);
+        }
+        const sentFor = performance.now() - start;
+        await sleep(400);
+        const elapsed = sentFor + 400;
+        return { ok: true, connectMs, rtt: stats(rtts), mbps: round((received * 8) / elapsed / 1000, 1), bytes: received, route: routeOf(await a.getStats()) };
+      } catch (err) {
+        return { ok: false, error: String(err && err.message || err) };
+      } finally { a.close(); b.close(); }
+    }
+    function routeOf(report) {
+      const health = window.WssNetworkHealth;
+      if (!health) return null;
+      const r = health.routeFromStats(report);
+      return { kind: r.kind, protocol: r.protocol || null };
+    }
+    async function gather(servers, timeoutMs = 5000) {
+      const pc = new RTCPeerConnection({ iceServers: servers });
+      const found = [];
+      try {
+        pc.createDataChannel('diag');
+        const done = new Promise((resolve) => {
+          setTimeout(resolve, timeoutMs);
+          pc.onicecandidate = (e) => { if (!e.candidate) resolve(); else found.push(e.candidate); };
+        });
+        await pc.setLocalDescription(await pc.createOffer());
+        await done;
+      } finally { pc.close(); }
+      const of = (type) => found.filter((c) => c.type === type || new RegExp(` typ ${type}`).test(c.candidate));
+      const host = of('host');
+      const srflx = of('srflx');
+      const relay = of('relay');
+      // O endereço que o servidor vê. Quando é igual ao local (Tailscale, rede local, IP público
+      // direto), o navegador descarta o candidato srflx repetido, mas o do TURN ainda traz o
+      // endereço em relatedAddress. Os endereços em si não vão para o relatório.
+      const hostAddrs = host.map((c) => c.address).filter((a) => a && !/\.local$/.test(a));
+      const seen = new Set([...srflx.map((c) => c.address), ...relay.map((c) => c.relatedAddress)].filter((a) => a && a !== '0.0.0.0' && a !== '::'));
+      // 127.0.0.1 só aparece com o servidor neste mesmo PC: não há NAT no caminho.
+      const loopback = (a) => /^127\./.test(a) || a === '::1';
+      const outside = [...seen].filter((a) => !loopback(a));
+      const nat = !seen.size ? 'unknown' : !outside.length ? 'none' : !hostAddrs.length ? 'found' : outside.every((a) => hostAddrs.includes(a)) ? 'none' : 'nat';
+      return {
+        host: host.length, srflx: srflx.length, relay: relay.length, nat,
+        mdns: host.filter((c) => /\.local$/.test(c.address || '')).length,
+        ipv6: found.some((c) => /:/.test(c.address || '') && !/\.local$/.test(c.address || '')),
+        tcp: found.some((c) => c.protocol === 'tcp'),
+      };
+    }
+    async function codecs() {
+      const names = (caps) => [...new Set((caps?.codecs || []).map((c) => c.mimeType.replace(/^video\//, '')).filter((c) => !/rtx|red|ulpfec|flexfec/i.test(c)))];
+      const send = names(window.RTCRtpSender?.getCapabilities?.('video'));
+      const receive = names(window.RTCRtpReceiver?.getCapabilities?.('video'));
+      const hw = {};
+      if (navigator.mediaCapabilities) {
+        for (const [label, mime] of [['AV1', 'video/AV1'], ['H.264', 'video/H264'], ['H.265', 'video/H265'], ['VP9', 'video/VP9']]) {
+          const video = { contentType: mime, width: 1920, height: 1080, bitrate: 8000000, framerate: 60 };
+          const one = async (fn) => { try { const r = await navigator.mediaCapabilities[fn]({ type: 'webrtc', video }); return { supported: r.supported, smooth: r.smooth, powerEfficient: r.powerEfficient }; } catch { return null; } };
+          hw[label] = { decode: await one('decodingInfo'), encode: await one('encodingInfo') };
+        }
+      }
+      return { send, receive, hw };
+    }
+    // As conexões abertas agora: duas leituras com 1 s entre elas, para a taxa.
+    async function sessionNow() {
+      const list = (deps.connections?.() || []).filter((c) => c.pc && c.pc.connectionState !== 'closed').slice(0, 24);
+      const first = await Promise.all(list.map((c) => c.pc.getStats().catch(() => null)));
+      await sleep(1000);
+      const second = await Promise.all(list.map((c) => c.pc.getStats().catch(() => null)));
+      return list.map((c, i) => describePeer(c, first[i], second[i]));
+    }
+    function describePeer(c, before, now) {
+      const out = { label: c.label, name: c.name || null, state: c.pc.connectionState };
+      if (!now) return out;
+      out.route = routeOf(now);
+      const get = (id) => (id ? now.get(id) : null);
+      let pair = null;
+      now.forEach((r) => { if (r.type === 'transport' && r.selectedCandidatePairId) pair = get(r.selectedCandidatePairId); });
+      if (pair) { out.rttMs = round((pair.currentRoundTripTime || 0) * 1000); out.availableOutMbps = round((pair.availableOutgoingBitrate || 0) / 1e6, 1) || null; }
+      const rate = (r, key) => { const old = before?.get(r.id); return old && r[key] >= old[key] ? round(((r[key] - old[key]) * 8) / ((r.timestamp - old.timestamp) / 1000) / 1e6, 2) : null; };
+      now.forEach((r) => {
+        if (r.type === 'inbound-rtp' && r.kind === 'video') {
+          const lost = r.packetsLost || 0; const got = r.packetsReceived || 0;
+          Object.assign(out, { direction: 'in', codec: get(r.codecId)?.mimeType?.replace(/^video\//, '') || null, mbps: rate(r, 'bytesReceived'),
+            fps: round(r.framesPerSecond, 1), width: r.frameWidth || null, height: r.frameHeight || null,
+            lossPct: got + lost > 0 ? round((lost / (got + lost)) * 100, 2) : null, jitterMs: round((r.jitter || 0) * 1000, 1),
+            freezes: r.freezeCount ?? null, freezeSec: round(r.totalFreezesDuration, 1), framesDropped: r.framesDropped ?? null,
+            decoder: r.decoderImplementation || null, nacks: r.nackCount ?? null, plis: r.pliCount ?? null,
+            jitterBufferMs: r.jitterBufferEmittedCount ? round((r.jitterBufferDelay / r.jitterBufferEmittedCount) * 1000) : null });
+        }
+        if (r.type === 'outbound-rtp' && r.kind === 'video' && !out.direction) {
+          Object.assign(out, { direction: 'out', codec: get(r.codecId)?.mimeType?.replace(/^video\//, '') || null, mbps: rate(r, 'bytesSent'),
+            fps: round(r.framesPerSecond, 1), width: r.frameWidth || null, height: r.frameHeight || null,
+            limitation: r.qualityLimitationReason || null, encoder: r.encoderImplementation || null, targetMbps: round((r.targetBitrate || 0) / 1e6, 2) || null,
+            retransmitted: r.retransmittedPacketsSent ?? null, nacks: r.nackCount ?? null });
+        }
+        if (r.type === 'remote-inbound-rtp' && r.kind === 'video') {
+          out.lossPct = out.lossPct ?? round((r.fractionLost || 0) * 100, 2);
+          out.rttMs = out.rttMs || round((r.roundTripTime || 0) * 1000);
+        }
+      });
+      return out;
+    }
+
+    // ---------- as etapas ----------
+    // O que o app sabe deste PC (uma leitura só: no Windows ela chama o PowerShell).
+    let pcInfo = null;
+    const desktopInfo = () => (pcInfo ||= Promise.resolve(deps.desktop?.connectionInfo?.()).catch(() => null));
+    async function device() {
+      const s = { id: 'device', status: 'ok', notes: [], rows: [], data: {} };
+      const nav = navigator.connection || {};
+      s.data.browser = { userAgent: navigator.userAgent, cores: navigator.hardwareConcurrency || null, memoryGiB: navigator.deviceMemory || null,
+        effectiveType: nav.effectiveType || null, downlinkMbps: nav.downlink ?? null, rttMs: nav.rtt ?? null, saveData: nav.saveData ?? null };
+      s.rows.push(['Sala', deps.version || '—']);
+      const info = await desktopInfo();
+      if (!info) {
+        s.summary = 'No navegador: sem os detalhes da rede deste PC.';
+        if (nav.effectiveType) s.rows.push(['Rede informada pelo navegador', `${nav.effectiveType}${nav.downlink ? `, ${mbps(nav.downlink)}` : ''}`]);
+        return s;
+      }
+      s.data.app = info;
+      if (info.app) s.rows.push(['App', `${info.app.version} · Electron ${info.app.electron}${info.app.hardwareAcceleration ? '' : ' · sem aceleração de vídeo'}`]);
+      s.rows.push(['Sistema', `${info.os?.platform === 'win32' ? 'Windows' : info.os?.platform} ${info.os?.release || ''}`.trim()]);
+      if (info.cpu) s.rows.push(['Processador', `${info.cpu.model || '—'} · ${info.cpu.cores} núcleos`]);
+      if (info.memory) s.rows.push(['Memória livre', `${(info.memory.freeMiB / 1024).toFixed(1).replace('.', ',')} de ${(info.memory.totalMiB / 1024).toFixed(1).replace('.', ',')} GB`]);
+      const real = (info.adapters || []).filter((a) => !a.virtual);
+      const wired = real.find((a) => /802\.3/.test(a.media || '') || /ethernet/i.test(`${a.name} ${a.description}`));
+      const wireless = info.wifi;
+      if (wired) s.rows.push(['Cabo', `${wired.description || wired.name}${wired.linkSpeed ? ` · ${wired.linkSpeed}` : ''}`]);
+      if (wireless) {
+        s.rows.push(['Wi-Fi', [wireless.radio, wireless.band, wireless.channel ? `canal ${wireless.channel}` : null, Number.isFinite(wireless.signal) ? `sinal ${wireless.signal}%` : null].filter(Boolean).join(' · ')]);
+        if (wireless.receiveMbps) s.rows.push(['Wi-Fi: taxa do link', `${mbps(wireless.receiveMbps)} recebendo · ${mbps(wireless.transmitMbps)} enviando`]);
+        if (!wired && Number.isFinite(wireless.signal) && wireless.signal < 60) { s.status = 'warn'; s.notes.push(`Sinal do Wi-Fi fraco: chegue mais perto do roteador ou use cabo.`); }
+        if (!wired && /2[.,]4/.test(wireless.band || '') ) { s.status = 'warn'; s.notes.push('Wi-Fi em 2,4 GHz: use a rede de 5 GHz ou cabo para menos atraso.'); }
+      }
+      if (!wired && !wireless && real.length) s.rows.push(['Rede', real.map((a) => `${a.name}${a.linkSpeed ? ` · ${a.linkSpeed}` : ''}`).join(', ')]);
+      const vpn = (info.adapters || []).filter((a) => a.virtual).map((a) => a.name);
+      if (vpn.length) s.rows.push(['Placas virtuais', vpn.join(', ')]);
+      if (info.onBattery) { s.status = 'warn'; s.notes.push('Na bateria: ligue o notebook na tomada para o desempenho máximo.'); }
+      if (info.proxy === 'proxy') { s.status = 'warn'; s.notes.push('Há um proxy no caminho até o servidor.'); }
+      s.summary = wired ? `Cabo${wired.linkSpeed ? ` de ${wired.linkSpeed}` : ''}.` : wireless ? `Wi-Fi${Number.isFinite(wireless.signal) ? ` com sinal de ${wireless.signal}%` : ''}.` : 'Rede do PC lida.';
+      return s;
+    }
+    let idleRtt = null;
+    async function server() {
+      const s = { id: 'server', status: 'ok', notes: [], rows: [], data: {} };
+      const sockets = [];
+      let offset = null;
+      for (let i = 0; i < 12; i += 1) { const p = await socketPing(); if (p) { sockets.push(p.rtt); offset = p.offset; } await sleep(60); }
+      const http = [];
+      let httpFail = 0;
+      for (let i = 0; i < 10; i += 1) { const t = await httpPing(); if (t == null) httpFail += 1; else http.push(t); await sleep(40); }
+      const sock = stats(sockets);
+      const web = stats(http);
+      idleRtt = sock?.p50 ?? web?.p50 ?? null;
+      const transport = socket.io?.engine?.transport?.name || null;
+      s.data = { socket: sock, http: web, httpFailures: httpFail, transport, clockOffsetMs: round(offset), socketPingsLost: 12 - sockets.length };
+      if (!sock && !web) { s.status = 'fail'; s.summary = 'O servidor não respondeu.'; s.notes.push('Confira se o servidor está ligado e se a sua internet está funcionando.'); return s; }
+      s.rows.push(['Atraso pelo socket', sock ? `${ms(sock.p50)} · pior ${ms(sock.p95)} · variação ${ms(sock.jitter)}` : '—']);
+      s.rows.push(['Atraso pelo HTTP', web ? `${ms(web.p50)} · pior ${ms(web.p95)}` : '—']);
+      if (transport) s.rows.push(['Socket', transport === 'websocket' ? 'WebSocket' : 'polling']);
+      const info = await desktopInfo();
+      if (info?.tcp?.p50 != null) { s.rows.push(['Conexão TCP', `${ms(info.tcp.p50)} · DNS ${ms(info.dns?.ms)}`]); s.data.tcp = info.tcp; s.data.dns = info.dns; }
+      else if (info?.tcp?.error) { s.data.tcp = info.tcp; s.rows.push(['Conexão TCP', `não conectou: ${info.tcp.error}`]); }
+      const summary = await new Promise((resolve) => socket.timeout(5000).emit('diag:server', {}, (err, r) => resolve(err ? null : r)));
+      s.data.server = summary;
+      if (summary && !summary.error) {
+        const load = (summary.load || []).map((v) => String(v).replace('.', ',')).join(' · ');
+        s.rows.push(['Servidor', `versão ${summary.version || '—'} · ${summary.cpus} núcleos · carga ${load}`]);
+        s.rows.push(['Memória do servidor', `${(summary.memory.freeMiB / 1024).toFixed(1).replace('.', ',')} de ${(summary.memory.totalMiB / 1024).toFixed(1).replace('.', ',')} GB livres`]);
+        s.rows.push(['Na sala agora', `${summary.people} ${summary.people === 1 ? 'pessoa' : 'pessoas'} · ${summary.streams} ${summary.streams === 1 ? 'transmissão' : 'transmissões'}`]);
+        if (summary.turn) s.rows.push(['Limite do TURN', summary.turn.maxBps ? `${mbps((summary.turn.maxBps * 8) / 1e6)} por conexão` : 'sem limite']);
+        if (summary.mediamtx) s.rows.push(['MediaMTX', summary.mediamtx.ok ? `respondeu em ${ms(summary.mediamtx.ms)} · ${summary.mediamtx.paths} caminhos` : 'não respondeu']);
+        if (summary.replay?.enabled) {
+          const shm = summary.storage?.shm;
+          s.rows.push(['Replay', `${summary.replay.recording} gravando${shm ? ` · ${(shm.totalMiB / 1024).toFixed(1).replace('.', ',')} GB de memória` : ''}`]);
+          if (shm && shm.totalMiB < 256) { s.status = 'warn'; s.notes.push('O replay está gravando no disco do servidor: adicione shm_size: 2gb ao compose.'); }
+        }
+        if (summary.mediamtx && !summary.mediamtx.ok) { s.status = 'warn'; s.notes.push('O MediaMTX do servidor não respondeu: OBS, replay e transmissões pelo servidor podem falhar.'); }
+        if (summary.cpus && summary.load?.[0] > summary.cpus * 0.9) { s.status = 'warn'; s.notes.push('O processador do servidor está no limite.'); }
+        if (summary.turn?.maxBps && (summary.turn.maxBps * 8) / 1e6 < 20) { s.status = 'warn'; s.notes.push(`O TURN limita cada conexão a ${mbps((summary.turn.maxBps * 8) / 1e6)}: transmissões pelo servidor ficam presas nisso.`); }
+      }
+      if (sock && sock.p50 > 120) { s.status = 'warn'; s.notes.push(`Atraso alto até o servidor (${ms(sock.p50)}).`); }
+      if (sock && sock.jitter > 30) { s.status = 'warn'; s.notes.push(`O atraso varia muito (${ms(sock.jitter)}): a rede está instável.`); }
+      if (httpFail || s.data.socketPingsLost) { s.status = 'warn'; s.notes.push(`${httpFail + s.data.socketPingsLost} pedidos sem resposta.`); }
+      if (transport && transport !== 'websocket') { s.status = 'warn'; s.notes.push('O socket está em polling: um proxy ou firewall bloqueia WebSocket.'); }
+      if (Math.abs(offset) > 2000) { s.notes.push(`O relógio deste aparelho está ${Math.round(Math.abs(offset) / 1000)} s ${offset > 0 ? 'atrasado' : 'adiantado'} em relação ao servidor.`); }
+      s.summary = `${ms(sock?.p50 ?? web?.p50)} até o servidor.`;
+      return s;
+    }
+    async function speed() {
+      const s = { id: 'speed', status: 'ok', notes: [], rows: [], data: {} };
+      let stop = loadedPings();
+      const down = await download();
+      const downLoaded = stats(stop());
+      await sleep(400);
+      stop = loadedPings();
+      const up = await upload();
+      const upLoaded = stats(stop());
+      s.data = { download: down, upload: up, idleRttMs: idleRtt, downloadLoadedRtt: downLoaded, uploadLoadedRtt: upLoaded };
+      if (down.error && up.error) { s.status = 'fail'; s.summary = down.error; return s; }
+      s.rows.push(['Download do servidor', down.error || mbps(down.mbps)]);
+      s.rows.push(['Upload para o servidor', up.error || mbps(up.mbps)]);
+      const rise = (l) => (l && idleRtt != null ? l.p50 - idleRtt : null);
+      const dRise = rise(downLoaded); const uRise = rise(upLoaded);
+      s.rows.push(['Atraso parado', ms(idleRtt)]);
+      s.rows.push(['Atraso baixando', downLoaded ? `${ms(downLoaded.p50)}${dRise > 0 ? ` · +${Math.round(dRise)} ms` : ''}` : '—']);
+      s.rows.push(['Atraso enviando', upLoaded ? `${ms(upLoaded.p50)}${uRise > 0 ? ` · +${Math.round(uRise)} ms` : ''}` : '—']);
+      if (Number.isFinite(down.mbps) && down.mbps < 15) { s.status = 'warn'; s.notes.push(`Download baixo (${mbps(down.mbps)}): assistir em qualidade alta pode travar.`); }
+      if (Number.isFinite(up.mbps) && up.mbps < 8) { s.status = 'warn'; s.notes.push(`Upload baixo (${mbps(up.mbps)}): transmitir em qualidade alta pode travar.`); }
+      const bloat = Math.max(dRise ?? 0, uRise ?? 0);
+      if (bloat > 100) { s.status = 'warn'; s.notes.push(`O atraso sobe ${Math.round(bloat)} ms com a rede ocupada: ative o SQM ou o QoS do roteador, ou deixe uma folga no upload.`); }
+      s.summary = `${down.error ? '—' : mbps(down.mbps)} de download e ${up.error ? '—' : mbps(up.mbps)} de upload.`;
+      return s;
+    }
+    let servers = [];
+    let turns = [];
+    let allocated = [];
+    async function turn() {
+      const s = { id: 'turn', status: 'ok', notes: [], rows: [], data: {} };
+      try { servers = await deps.getIceServers(); } catch { servers = []; }
+      turns = turnUrls(servers);
+      s.data.urls = servers.flatMap((x) => [].concat(x.urls)); // sem usuário nem senha
+      if (!turns.length) { s.status = 'warn'; s.summary = 'O servidor não oferece TURN.'; s.notes.push('Sem TURN, só conecta quem tem caminho direto entre os PCs.'); return s; }
+      const results = [];
+      for (const t of turns) {
+        const r = await allocate(t.server, t.url);
+        results.push({ transport: t.transport, ...r });
+        s.rows.push([`TURN por ${t.transport}`, r.ok ? `respondeu em ${ms(r.ms)}` : r.ms >= 1000 ? `não respondeu em ${Math.round(r.ms / 1000)} s` : 'recusou na hora']);
+      }
+      s.data.allocations = results;
+      allocated = results.filter((r) => r.ok).map((r) => r.transport);
+      const okUdp = results.some((r) => r.transport === 'UDP' && r.ok);
+      const okAny = results.some((r) => r.ok);
+      if (!okAny) { s.status = 'fail'; s.summary = 'Nenhum TURN respondeu.'; s.notes.push('Libere a porta do servidor em TCP e UDP no roteador e no firewall.'); return s; }
+      if (!okUdp && results.some((r) => r.transport === 'UDP')) { s.status = 'warn'; s.notes.push('O TURN por UDP não responde e tudo pelo servidor vai por TCP: libere a porta UDP do servidor.'); }
+      s.summary = `${results.filter((r) => r.ok).map((r) => r.transport).join(', ')} respondendo.`;
+      return s;
+    }
+    async function relay() {
+      const s = { id: 'relay', status: 'ok', notes: [], rows: [], data: {} };
+      if (!turns.length) { s.status = 'skip'; s.summary = 'Sem TURN para testar.'; return s; }
+      if (!allocated.length) { s.status = 'skip'; s.summary = 'Nenhum TURN respondeu.'; return s; }
+      // Só os que responderam (o que não respondeu já está na etapa anterior).
+      const pick = ['UDP', 'TCP', 'TLS'].filter((tr) => allocated.includes(tr)).slice(0, 2).map((tr) => turns.find((t) => t.transport === tr)).filter(Boolean);
+      const results = {};
+      for (const t of pick) {
+        const r = await relayLoop(t.server, t.url);
+        results[t.transport] = r;
+        s.rows.push([`Pelo TURN ${t.transport}`, r.ok ? `${ms(r.rtt?.p50)} de atraso · ${mbps(r.mbps)} · conectou em ${ms(r.connectMs)}` : `não conectou${r.state ? `: ${r.state}` : ''}`]);
+      }
+      s.data = results;
+      const best = results.UDP?.ok ? results.UDP : results.TCP?.ok ? results.TCP : results.TLS?.ok ? results.TLS : null;
+      if (!best) { s.status = 'fail'; s.summary = 'Não conectou pelo TURN.'; s.notes.push('Quem assiste sem caminho direto não vai conseguir ver as transmissões.'); return s; }
+      if (best.mbps < 10) { s.status = 'warn'; s.notes.push(`Só ${mbps(best.mbps)} passam pelo servidor: transmissões pelo TURN ficam limitadas a isso.`); }
+      if (best.rtt?.p50 > 150) { s.status = 'warn'; s.notes.push(`Atraso alto pelo TURN (${ms(best.rtt.p50)}).`); }
+      s.summary = `${ms(best.rtt?.p50)} de atraso e ${mbps(best.mbps)} pelo servidor.`;
+      return s;
+    }
+    async function network() {
+      const s = { id: 'network', status: 'ok', notes: [], rows: [], data: {} };
+      const cand = servers.length ? await gather(servers).catch(() => null) : null;
+      s.data.candidates = cand;
+      if (cand) {
+        const one = cand.host === 1;
+        s.rows.push(['Endereços locais', `${cand.host} ${cand.mdns ? (one ? 'oculto' : 'ocultos') + ' pelo navegador' : one ? 'encontrado' : 'encontrados'}${cand.ipv6 ? ' · IPv6' : ''}`]);
+        s.rows.push(['Endereço público', { none: 'igual ao local', nat: 'atrás de NAT', found: 'descoberto' }[cand.nat] || 'não descoberto']);
+        if (cand.nat === 'unknown' && servers.some((x) => [].concat(x.urls).some((u) => /^(stun|turn):/.test(u)))) { s.status = 'warn'; s.notes.push('O endereço público não foi descoberto: a ligação direta entre PCs deve falhar e tudo vai pelo TURN.'); }
+      }
+      const vpn = await deps.desktop?.networkDiagnostics?.().catch(() => null);
+      s.data.tailscale = vpn;
+      if (vpn?.available && vpn.samples?.length) {
+        const route = vpn.route === 'direct' ? 'direta' : vpn.route === 'derp' ? `pelo DERP ${vpn.relay || ''}`.trim() : 'não identificada';
+        s.rows.push(['Tailscale até o servidor', `${route} · ${ms(vpn.latency?.p50)}`]);
+        if (vpn.route === 'derp') { s.status = 'warn'; s.notes.push('O Tailscale vai pelo DERP até o servidor, com mais atraso: libere UDP no roteador ou ative o UPnP.'); }
+      } else if (vpn && vpn.reason && deps.desktop) s.rows.push(['Tailscale', vpn.reason]);
+      if (vpn?.localNat) {
+        const yes = (v) => (v === true ? 'sim' : v === false ? 'não' : '?');
+        s.rows.push(['UDP', yes(vpn.localNat.UDP)]);
+        s.rows.push(['NAT que muda a porta por destino', yes(vpn.localNat.MappingVariesByDestIP)]);
+        s.rows.push(['UPnP · NAT-PMP · PCP', `${yes(vpn.localNat.UPnP)} · ${yes(vpn.localNat.PMP)} · ${yes(vpn.localNat.PCP)}`]);
+        if (vpn.localNat.MappingVariesByDestIP) { s.status = 'warn'; s.notes.push('O roteador muda a porta a cada destino: a ligação direta entre PCs quase sempre falha.'); }
+        if (vpn.localNat.UDP === false) { s.status = 'warn'; s.notes.push('UDP bloqueado nesta rede: tudo vai por TCP, com mais atraso.'); }
+      }
+      s.summary = !cand ? 'Rede local lida.' : { none: 'Sem NAT até o servidor.', nat: 'Atrás de NAT, com endereço público.', found: 'Endereço público descoberto.' }[cand.nat] || 'Sem endereço público.';
+      if (s.data.tailscale?.route === 'derp') s.summary = 'Tailscale pelo DERP.';
+      return s;
+    }
+    async function media() {
+      const s = { id: 'media', status: 'ok', notes: [], rows: [], data: {} };
+      const c = await codecs();
+      s.data.codecs = c;
+      s.rows.push(['Recebe', c.receive.join(', ') || '—']);
+      s.rows.push(['Envia', c.send.join(', ') || '—']);
+      const hwList = Object.entries(c.hw).filter(([, v]) => v.decode?.powerEfficient).map(([k]) => k);
+      const hwEnc = Object.entries(c.hw).filter(([, v]) => v.encode?.powerEfficient).map(([k]) => k);
+      if (Object.keys(c.hw).length) {
+        s.rows.push(['Decodifica por hardware', hwList.join(', ') || 'nenhum']);
+        s.rows.push(['Codifica por hardware', hwEnc.join(', ') || 'nenhum']);
+      }
+      const gpu = await deps.desktop?.mediaCapabilities?.().catch(() => null);
+      // O que o Chromium diz da GPU: "enabled", "disabled_software", "unavailable_off"...
+      const feature = (v) => (!v ? '—' : /^enabled/.test(v) ? 'ativo' : /unavailable/.test(v) ? 'indisponível' : 'desligado');
+      if (gpu) { s.data.gpu = gpu; if (gpu.features?.video_decode) s.rows.push(['Vídeo na GPU', `decodificar ${feature(gpu.features.video_decode)} · codificar ${feature(gpu.features.video_encode)}`]); }
+      if (!c.receive.some((x) => /^(H264|AV1)$/i.test(x))) { s.status = 'fail'; s.notes.push('Este navegador não recebe H.264 nem AV1: transmissões do OBS e do app não vão aparecer.'); }
+      if (Object.keys(c.hw).length && !hwList.length) { s.status = 'warn'; s.notes.push('Sem decodificação de vídeo por hardware, 1080p60 pode travar: atualize o driver da placa de vídeo.'); }
+      const live = deps.relayStream?.();
+      if (live && deps.testWhep) {
+        const r = await deps.testWhep(live.stream, servers, 10000).catch((err) => ({ ok: false, detail: err.message }));
+        s.data.relayWatch = { name: live.name, ...r };
+        s.rows.push([`Assistir pelo servidor: ${live.name}`, r.detail]);
+        if (!r.ok) { s.status = 'warn'; s.notes.push(`Não foi possível assistir à transmissão de ${live.name} pelo servidor.`); }
+      }
+      s.summary = hwList.length ? `Hardware: ${hwList.join(', ')}.` : `Recebe ${c.receive.join(', ')}.`;
+      return s;
+    }
+    async function session() {
+      const s = { id: 'session', status: 'ok', notes: [], rows: [], data: {} };
+      const peers = await sessionNow();
+      const controls = (await Promise.resolve(deps.controls?.()).catch(() => [])) || [];
+      s.data.connections = peers;
+      s.data.controls = controls;
+      try { s.data.report = await deps.sessionReport?.(); } catch { /* sem relatório da sessão */ }
+      if (!peers.length && !controls.length) { s.status = 'skip'; s.summary = 'Nenhuma transmissão aberta agora.'; return s; }
+      for (const p of peers) {
+        const route = p.route ? `${p.route.kind === 'turn' ? 'TURN' : p.route.kind === 'p2p' ? 'direto' : '?'}${p.route.protocol ? ` ${p.route.protocol.toUpperCase()}` : ''}` : '—';
+        const what = [route, Number.isFinite(p.rttMs) && p.rttMs ? ms(p.rttMs) : null, Number.isFinite(p.mbps) ? mbps(p.mbps) : null,
+          p.width ? `${p.width}x${p.height}${p.fps ? ` ${Math.round(p.fps)} fps` : ''}` : null, p.codec,
+          Number.isFinite(p.lossPct) && p.lossPct > 0 ? `perda ${pct(p.lossPct)}` : null, p.freezes ? `${p.freezes} travadas` : null,
+          p.limitation && p.limitation !== 'none' ? `limitado por ${p.limitation === 'bandwidth' ? 'banda' : p.limitation === 'cpu' ? 'processador' : p.limitation}` : null].filter(Boolean).join(' · ');
+        s.rows.push([`${p.label}${p.name ? ` ${p.name}` : ''}`, what || p.state]);
+        if (p.lossPct > 2) { s.status = 'warn'; s.notes.push(`${p.name || p.label}: ${pct(p.lossPct)} de perda de pacotes.`); }
+        if (p.rttMs > 150) { s.status = 'warn'; s.notes.push(`${p.name || p.label}: atraso de ${ms(p.rttMs)}.`); }
+        if (p.route?.kind === 'turn' && /tcp|tls/.test(p.route.protocol || '')) { s.status = 'warn'; s.notes.push(`${p.name || p.label}: indo pelo TURN em TCP, com mais atraso.`); }
+        if (p.limitation === 'cpu') { s.status = 'warn'; s.notes.push(`${p.name || p.label}: a qualidade está limitada pelo processador.`); }
+      }
+      for (const c of controls.slice(0, 8)) s.rows.push(['Comandos', c.transport === 'webrtc' ? `WebRTC ${c.route === 'turn' ? 'pelo TURN' : c.route === 'p2p' ? 'direto' : ''}`.trim() : 'pelo servidor (Socket.IO)']);
+      const turnCount = peers.filter((p) => p.route?.kind === 'turn').length;
+      s.summary = `${peers.length} ${peers.length === 1 ? 'conexão' : 'conexões'}${turnCount ? `, ${turnCount} pelo TURN` : ''}.`;
+      return s;
+    }
+
+    const RUNNERS = { device, server, speed, turn, relay, network, media, session };
+    async function run() {
+      if (current.running) return current;
+      current = { running: true, startedAt: Date.now(), finishedAt: null, steps: STEPS.map(([id, title]) => ({ id, title, status: 'pending' })), report: null };
+      pcInfo = null;
+      allocated = [];
+      const sections = [];
+      for (const [id, title] of STEPS) {
+        setStep(id, { status: 'running' });
+        let result;
+        try { result = await RUNNERS[id](); }
+        catch (err) { result = { id, status: 'fail', summary: 'A etapa parou com erro.', notes: [], rows: [], data: { error: String(err && err.message || err) } }; }
+        result.title = title;
+        sections.push(result);
+        setStep(id, { status: result.status, summary: result.summary });
+      }
+      const verdict = worst(sections.map((x) => x.status));
+      current.report = {
+        schema: 'wss-connection-report/1', version: deps.version || null, origin: deps.origin || null,
+        generatedAt: new Date().toISOString(), durationMs: Date.now() - current.startedAt, verdict, sections,
+      };
+      current.running = false;
+      current.finishedAt = Date.now();
+      return current;
+    }
+    // Para a página de Configurações (outra janela): uma cópia simples, sem funções.
+    const state = () => JSON.parse(JSON.stringify(current));
+    return { run, state };
+  }
+
+  // O relatório em texto, para colar (o resumo e, no fim, os dados completos em JSON).
+  function toText(report) {
+    if (!report) return '';
+    const mark = { ok: '✓', warn: '!', fail: '✗', skip: '–' };
+    const lines = [`Teste de conexão do Web Screen Share · ${new Date(report.generatedAt).toLocaleString('pt-BR')}`,
+      `Sala ${report.version || '—'} · ${report.origin || ''} · ${Math.round(report.durationMs / 1000)} s`, ''];
+    for (const s of report.sections) {
+      lines.push(`${mark[s.status] || '?'} ${s.title}: ${s.summary || ''}`);
+      for (const [k, v] of s.rows || []) lines.push(`    ${k}: ${v}`);
+      for (const n of s.notes || []) lines.push(`    → ${n}`);
+      lines.push('');
+    }
+    lines.push('Dados completos:', '```json', JSON.stringify(report, null, 1), '```');
+    return lines.join('\n');
+  }
+
+  window.WssConnectionTest = Object.freeze({ create, toText, STEPS });
+})();

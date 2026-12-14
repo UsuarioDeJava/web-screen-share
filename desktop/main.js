@@ -10,7 +10,7 @@
 // - o mouse de quem assiste aparecendo na sua tela, e o controle remoto: quem você
 //   deixar mexe no seu mouse e teclado (Ctrl+Shift+X tira o controle na hora);
 // - o aviso de versão nova do app (instalado: botão de atualizar; portátil: link).
-const { app, BrowserWindow, Menu, Notification, desktopCapturer, dialog, globalShortcut, ipcMain, net, protocol, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, desktopCapturer, dialog, globalShortcut, ipcMain, net, powerMonitor, protocol, screen, session, shell } = require('electron');
 // Galeria: a sala toca os clipes e mostra os prints das pastas por wss-gallery:// (com Range,
 // para avançar e voltar). Tem que ser registrado antes do app ficar pronto.
 // (Os testes que carregam o main.js depois do app pronto seguem sem ele.)
@@ -2091,6 +2091,17 @@ ipcMain.handle('desktop:gamepad-profile-save', (event, value) => { if (!fromServ
 ipcMain.handle('desktop:network-diagnostics', (event) => {
   if (!fromServer(event)) return { available: false, reason: 'Origem não autorizada.' };
   return networkDiagnostics.inspect(config.server);
+});
+// O PC no teste de conexão: rede, Wi-Fi, DNS e TCP até o servidor (sem endereços).
+const connectionInfo = require('./connection-info').createConnectionInfo({
+  onBattery: () => { try { return powerMonitor.isOnBatteryPower(); } catch { return null; } },
+  resolveProxy: (url) => session.defaultSession.resolveProxy(url),
+});
+ipcMain.handle('desktop:connection-info', async (event) => {
+  if (!fromServer(event)) return null;
+  const info = await connectionInfo.inspect(config.server);
+  return { ...info, app: { version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome,
+    hardwareAcceleration: activePreferences.hardwareAcceleration !== false } };
 });
 let mediaCapabilities = null;
 let mediaCapabilitiesAt = 0;

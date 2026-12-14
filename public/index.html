@@ -222,23 +222,6 @@
   </div>
 
 
-  <dialog id="diag-dialog" class="dialog" aria-labelledby="diag-title">
-    <form method="dialog" class="dialog-card">
-      <div class="dialog-head">
-        <h3 id="diag-title">Testar conexão</h3>
-        <button class="icon-btn" type="submit" title="Fechar" aria-label="Fechar">
-          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></span>
-        </button>
-      </div>
-      <p class="dialog-sub">Verifica TURN, relay, codecs e OBS. Se algo falhar, envie o resultado ao administrador.</p>
-      <pre id="diag-output" class="diag-output"></pre>
-      <div class="dialog-actions">
-        <button id="diag-again" class="btn" type="button">Testar de novo</button>
-        <button id="diag-copy" class="btn btn-primary" type="button">Copiar resultado</button>
-        <button id="diag-metrics" class="btn" type="button">Copiar métricas da sessão</button>
-      </div>
-    </form>
-  </dialog>
 
   <!-- Primeira vez neste servidor (com o painel /admin ligado): pergunta, com destaque, se
        a pessoa quer compartilhar os dados de diagnóstico. Começa desligado; só os botões
@@ -511,6 +494,7 @@
   <script src="js/wallpaper.js"></script>
   <script src="js/notices.js"></script>
   <script src="js/tile-order.js"></script>
+  <script src="js/connection-test.js"></script>
   <div id="replay-pop" class="replay-pop" role="dialog" aria-label="Replay" hidden>
     <label class="switch-row"><input id="replay-on" type="checkbox" role="switch"><span><b>Gravar replays</b><small>Ligue em cada transmissão no botão de gravação em cima do vídeo.</small></span></label>
     <label id="replay-own-row" class="switch-row"><input id="replay-own" type="checkbox" role="switch"><span><b>Gravar a minha tela</b><small>Mesmo com a prévia fechada.</small></span></label>

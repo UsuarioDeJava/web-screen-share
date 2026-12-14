@@ -205,6 +205,7 @@ if (receiverPage) {
     saveGamepadProfile: (value) => ipcRenderer.invoke('desktop:gamepad-profile-save', value),
     caps: () => ipcRenderer.invoke('desktop:caps'),
     networkDiagnostics: () => ipcRenderer.invoke('desktop:network-diagnostics'),
+    connectionInfo: () => ipcRenderer.invoke('desktop:connection-info'),
     mediaCapabilities: () => ipcRenderer.invoke('desktop:media-capabilities'),
     controlState: (data) => { const clean=projectControlState(data);nativeCommands.retain(clean.people||[]);ipcRenderer.send('desktop:control-state',clean); },
     hostControl: value => {

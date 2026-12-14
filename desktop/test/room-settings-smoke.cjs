@@ -225,8 +225,8 @@ async function until(check, label, timeout = 12000) {
     await inPanel('document.getElementById("tab-connection").click()');
     await until(() => inPanel('!document.getElementById("run-diagnostics").disabled'), 'diagnóstico disponível');
     await inPanel('document.getElementById("run-diagnostics").click()');
-    await until(() => inPanel('document.getElementById("diagnostic-output").textContent.includes("Fim do teste.")'), 'diagnóstico concluído');
-    assert.equal(await inRoom('document.getElementById("diag-dialog").open'), false);
+    await until(() => inPanel('!document.getElementById("conn-verdict").hidden'), 'diagnóstico concluído', 120000);
+    assert.equal(await inRoom('Boolean(document.getElementById("diag-dialog"))'), false);
     assert.equal(await inRoom('document.getElementById("app").hidden'), false);
     await inPanel('document.getElementById("tab-shortcuts").click()');
     await until(() => inPanel('document.querySelectorAll("#room-shortcuts dt").length > 5'), 'atalhos da sala');
@@ -246,7 +246,8 @@ async function until(check, label, timeout = 12000) {
       await until(async () => (await inPanel('window.desktopSettings.readRoom("obs")')).obsDisplay === value, 'monitor persistido');
       await until(() => inPanel('!document.getElementById("obs-monitor").disabled'), 'seleção aplicada');
       const config = JSON.parse(fs.readFileSync(path.join(process.env.WSS_USER_DATA, 'config.json'), 'utf8'));
-      assert.equal(config.obsDisplay, value);
+      // O monitor fica guardado com id, tamanho e posição para ser achado de novo; 'off' fica como texto.
+      assert.equal(typeof config.obsDisplay === 'object' ? config.obsDisplay?.id : config.obsDisplay, value);
     };
     await selectDisplay('off');
     await selectDisplay(String(monitors.displays[0].id));

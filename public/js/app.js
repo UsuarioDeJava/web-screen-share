@@ -119,8 +119,6 @@
   const btnPeople = $('btn-people');
   const peopleCountEl = $('people-count');
   const topbarConn = $('topbar-conn');
-  const diagDialog = $('diag-dialog');
-  const diagOutput = $('diag-output');
   const btnChat = $('btn-chat');
   const chatUnreadEl = $('chat-unread');
   const chatEl = $('chat');
@@ -2959,37 +2957,6 @@
 
   const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-  function turnServers(servers) {
-    const list = [];
-    for (const server of servers) {
-      for (const url of [].concat(server.urls)) {
-        if (/^turns?:/.test(url)) list.push({ url, server });
-      }
-    }
-    return list;
-  }
-
-  async function gatherRelay(iceServer, timeoutMs) {
-    const started = performance.now();
-    const pc = new RTCPeerConnection({ iceServers: [iceServer], iceTransportPolicy: 'relay' });
-    try {
-      pc.createDataChannel('diag');
-      const found = new Promise((resolve) => {
-        setTimeout(() => resolve(null), timeoutMs);
-        pc.onicecandidate = (e) => {
-          if (!e.candidate) resolve(null);
-          else if (/ typ relay/.test(e.candidate.candidate)) resolve(e.candidate.candidate);
-        };
-      });
-      await pc.setLocalDescription(await pc.createOffer());
-      const candidate = await found;
-      const parts = candidate ? candidate.split(' ') : [];
-      return { ok: Boolean(candidate), address: candidate ? `${parts[4]}:${parts[5]}` : null, ms: Math.round(performance.now() - started) };
-    } finally {
-      pc.close();
-    }
-  }
-
   async function selectedRoute(pc) {
     const report = await pc.getStats();
     let pair = null;
@@ -3001,42 +2968,6 @@
     const remote = pair && report.get(pair.remoteCandidateId);
     const describe = (c) => c && `${c.candidateType} ${c.address || c.ip}:${c.port}${c.relayProtocol ? ` via ${c.relayProtocol}` : ''}`;
     return local ? `${describe(local)} → ${describe(remote)}` : 'sem par escolhido';
-  }
-
-  // Duas conexões neste mesmo navegador, só por TURN: é o caminho de quem assiste sem
-  // transmitir e o único caminho até o servidor do OBS.
-  async function testRelayPair(iceServers, timeoutMs) {
-    const cfg = { iceServers, iceTransportPolicy: 'relay' };
-    const a = new RTCPeerConnection(cfg);
-    const b = new RTCPeerConnection(cfg);
-    try {
-      // Candidatos trocados um a um, como na sala (em lote, duas conexões no mesmo
-      // navegador às vezes não fecham pelo TURN, o que daria um falso negativo).
-      const toA = [];
-      const toB = [];
-      const deliver = (pc, queue, candidate) => {
-        if (pc.remoteDescription) pc.addIceCandidate(candidate).catch(() => {});
-        else queue.push(candidate);
-      };
-      a.onicecandidate = (e) => { if (e.candidate) deliver(b, toB, e.candidate); };
-      b.onicecandidate = (e) => { if (e.candidate) deliver(a, toA, e.candidate); };
-      const channel = a.createDataChannel('diag');
-      const opened = new Promise((resolve) => {
-        setTimeout(() => resolve(false), timeoutMs);
-        channel.onopen = () => resolve(true);
-      });
-      await a.setLocalDescription(await a.createOffer());
-      await b.setRemoteDescription(a.localDescription);
-      for (const c of toB.splice(0)) await b.addIceCandidate(c).catch(() => {});
-      await b.setLocalDescription(await b.createAnswer());
-      await a.setRemoteDescription(b.localDescription);
-      for (const c of toA.splice(0)) await a.addIceCandidate(c).catch(() => {});
-      const ok = await opened;
-      return { ok, route: ok ? await selectedRoute(a) : `estado: ${a.iceConnectionState}` };
-    } finally {
-      a.close();
-      b.close();
-    }
   }
 
   async function testWhep(stream, iceServers, timeoutMs) {
@@ -3086,93 +3017,20 @@
     }
   }
 
-  let diagRunning = false;
-
-  async function printCurrentRoutes(print) {
-    const peers = [...outgoing.values()].map(o => ({ owner: o, pc: o.pc, label: 'Vídeo enviado' }))
-      .concat([...streams.values()].filter(s => s.watching).map(s => ({ owner: s, pc: s.pc, label: 'Vídeo recebido' })));
-    const routes = await Promise.all(peers.slice(0, 16).map(async entry => {
-      const observed = await window.WssNetworkHealth.inspectRoute(entry.pc, { readStats: pc => peerStats.read(pc) });
-      return { ...entry, route: entry.owner.pc === entry.pc ? observed : window.WssNetworkHealth.route() };
-    }));
-    print('Rotas da sessão:');
-    routes.forEach((entry, index) => print(`${entry.label} ${index + 1}: ${entry.route.label}${entry.route.result === 'timeout' ? ' (consulta expirou)' : ''}.`));
-    const controls = [...controlTransport.snapshot(),...await desktop?.receiverSnapshot?.()||[]];
-    controls.slice(0, 16).forEach((s, index) => {
-      const kind = s.route === 'turn' ? 'TURN' : s.route === 'p2p' ? 'P2P WebRTC' : 'desconhecida';
-      print(`Comandos ${index + 1}: ${s.transport === 'webrtc' ? `${kind}, última rota observada` : 'Socket.IO via servidor'}.`);
-    });
-    if (!peers.length && !controls.length) print('Nenhuma conexão de vídeo ou comandos ativa.');
-    if (peers.length > 16 || controls.length > 16) print('Exibição limitada a 16 conexões de cada tipo.');
-    print('P2P WebRTC não confirma LAN nem conexão direta da VPN; DERP entre PCs continua não verificado.');
-    print('');
-  }
-
-  async function runDiagnostics() {
-    if (diagRunning) return;
-    diagRunning = true;
-    const out = [];
-    const print = (line) => {
-      out.push(line);
-      diagOutput.textContent = out.join('\n');
-      diagOutput.scrollTop = diagOutput.scrollHeight;
-    };
-    const mark = (ok) => (ok ? '✓' : '✗');
-    try {
-      print(`Web Screen Share, ${pageVersion ? `versão ${pageVersion}` : 'versão desconhecida'}`);
-      print(`Navegador: ${navigator.userAgent}`);
-      print(`Endereço: ${window.location.origin}${serverStatus.proxy ? ` (aberto por proxy SEM PUBLIC_PORT: TURN indo pra porta ${serverStatus.proxy.port})` : ''}`);
-      await printCurrentRoutes(print);
-      if (desktop?.networkDiagnostics) {
-        print('Verificando a rota Tailscale até o servidor configurado…');
-        const vpn = await desktop.networkDiagnostics();
-        if (vpn.available && vpn.samples?.length) {
-          const label = vpn.route === 'direct' ? 'direta' : vpn.route === 'derp' ? `via DERP (${vpn.relay})` : 'não identificada';
-          print(`Tailscale até o servidor: última rota ${label}; ${vpn.samples.length} resposta(s).`);
-          print(`RTT Tailscale p50/p95: ${vpn.latency.p50.toFixed(1)} / ${vpn.latency.p95.toFixed(1)} ms. Este teste não mede o caminho de vídeo entre jogadores.`);
-        } else print(`Tailscale: ${vpn.reason || 'rota não verificada'}`);
-        if (vpn.localNat) {
-          const indicator = value => value === true ? 'sim' : value === false ? 'não' : '?';
-          print(`Neste PC: UDP disponível ${indicator(vpn.localNat.UDP)}, mapeamento varia por destino ${indicator(vpn.localNat.MappingVariesByDestIP)}.`);
-          print(`Protocolos anunciados pelo roteador: UPnP ${indicator(vpn.localNat.UPnP)}, NAT-PMP ${indicator(vpn.localNat.PMP)}, PCP ${indicator(vpn.localNat.PCP)}.`);
-        }
-      }
-      const servers = await getIceServers();
-      const turns = turnServers(servers);
-      print(`TURN: ${turns.map((t) => t.url).join(', ') || 'nenhum'}`);
-      print('');
-      for (const { url, server } of turns) {
-        const r = await gatherRelay({ urls: url, username: server.username, credential: server.credential }, 6000);
-        const transport = /transport=tcp/.test(url) ? 'TCP' : 'UDP';
-        print(`${mark(r.ok)} TURN por ${transport}: ${r.ok ? `respondeu, endereço ${r.address} (${r.ms} ms)` : `não respondeu em ${Math.round(r.ms / 1000)} s`}`);
-      }
-      if (turns.length) {
-        const pair = await testRelayPair(servers, 10000);
-        print(`${mark(pair.ok)} Conexão completa pelo TURN: ${pair.ok ? `fechou (${pair.route})` : `não fechou (${pair.route})`}`);
-      }
-      const caps = window.RTCRtpReceiver && RTCRtpReceiver.getCapabilities ? RTCRtpReceiver.getCapabilities('video') : null;
-      const codecs = caps ? [...new Set(caps.codecs.map((c) => c.mimeType.replace(/^video\//, '')).filter((c) => !/rtx|red|ulpfec|flexfec/i.test(c)))] : [];
-      const h264 = codecs.some((c) => /^h264$/i.test(c));
-      const av1 = codecs.some(c=>/^av1$/i.test(c));
-      print(`Vídeo OBS via WebRTC · AV1: ${av1?'sim':'não'} · H.264: ${h264?'sim':'não'}`);
-      if (!h264 && !av1) print(OBS_CODEC_ERROR);
-      const obsStream = [...users.values()].find((u) => u.kind === 'obs');
-      if (obsStream) {
-        const r = await testWhep(obsStream.stream, servers, 10000);
-        print(`${mark(r.ok)} Transmissão do OBS de ${obsStream.name}: ${r.detail}`);
-      } else {
-        print('- Transmissão do OBS: ninguém transmitindo pelo OBS agora, teste pulado');
-      }
-    } catch (err) {
-      print(`✗ O teste parou com erro: ${err && err.message ? err.message : err}`);
-    } finally {
-      print('');
-      print('Fim do teste.');
-      diagRunning = false;
-    }
-  }
-
-  $('diag-again').addEventListener('click', runDiagnostics);
+  // O teste de conexão (Configurações › Conexão): public/js/connection-test.js. Criado na
+  // primeira vez que alguém pede (precisa da ponte do app, definida mais abaixo).
+  let connectionTest = null;
+  const connTest = () => (connectionTest ||= window.WssConnectionTest.create({
+    socket, version: pageVersion, origin: location.origin, getIceServers, authHeaders, desktop,
+    connections: () => [
+      ...[...outgoing.entries()].map(([viewerId, o]) => ({ label: 'Enviando para', name: users.get(viewerId)?.name || null, pc: o.pc })),
+      ...[...streams.values()].filter((s) => s.watching && s.pc).map((s) => (s.mine ? { label: 'Sua transmissão', name: null, pc: s.pc } : { label: 'Assistindo', name: s.name || 'alguém', pc: s.pc })),
+    ],
+    controls: async () => [...controlTransport.snapshot(), ...(await desktop?.receiverSnapshot?.() || [])],
+    sessionReport: () => performanceReport(),
+    relayStream: () => { const u = [...users.values()].find((x) => x.kind === 'obs' && x.stream); return u ? { stream: u.stream, name: u.name } : null; },
+    testWhep,
+  }));
   let performanceReportPending = null;
   function performanceReport() {
     if (performanceReportPending) return performanceReportPending;
@@ -3203,31 +3061,6 @@
     })().finally(() => { performanceReportPending = null; });
     return performanceReportPending;
   }
-  async function copySessionMetrics(event) {
-    const button = event.currentTarget;
-    button.disabled = true;
-    try { await navigator.clipboard.writeText(JSON.stringify(await performanceReport(), null, 2)); showToast('Métricas da sessão copiadas.'); }
-    catch { showToast('Não foi possível copiar as métricas.'); }
-    finally { button.disabled = false; }
-  }
-  $('diag-metrics').addEventListener('click', copySessionMetrics);
-  $('diag-copy').addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(diagOutput.textContent);
-      showToast('Resultado copiado.');
-    } catch {
-      const range = document.createRange();
-      range.selectNodeContents(diagOutput);
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-      showToast('Resultado selecionado. Copie com Ctrl+C.');
-    }
-  });
-  diagDialog.addEventListener('click', (e) => {
-    if (e.target === diagDialog) diagDialog.close();
-  });
-
   // ---------- assistir ----------
 
   function addStreamTile(user) {
@@ -9921,7 +9754,12 @@
       if(section==='obs-publication' && desktop?.obsLocal){
         const p=await getObsPublication();return {path:p.path,token:p.token,expiresAt:p.expiresAt-serverOffset};
       }
-      if (section === 'diagnostics') return { available: true, diagnostics: diagOutput.textContent, running: diagRunning };
+      if (section === 'diagnostics') {
+        const st = connTest().state();
+        const text = st.report ? window.WssConnectionTest.toText(st.report) : '';
+        // diagnostics: o texto que as Configurações de versões anteriores mostram.
+        return { available: true, ...st, text, diagnostics: st.running ? st.steps.map((x) => `${x.title}: ${x.status}`).join('\n') : text ? `${text}\nFim do teste.` : '' };
+      }
       if (section === 'media') return { available: true, capture: captureSnapshot(), overlay: { share: desktopOverlay, obs: obsOverlay }, controls: [...controlTransport.snapshot(),...await desktop?.receiverSnapshot?.()||[]], streams: [...streams.values()].map((s) => ({ id: s.id, watching: s.watching, state: s.pc?.connectionState, health: s.healthStats, metrics: s.videoMetrics || null, receiverTargets: Object.values(s.receiverTargets || {}), latencyRecoveries: s.latencyRecoveries || 0 })) };
       if (section === 'obs' || section === 'obs-overlay') {
         const info = await desktop?.displays?.();
@@ -9973,7 +9811,7 @@
           .map((u) => ({ name: u.name, active: controlGrants.has(u.id), devices: controlGrants.get(u.id)?.devices || { keyboard: false, mouse: false, gamepad: false }, disabled: Boolean(problem) })),
         // Com contas: o nick e se ela abre a administração.
         account: accountsMode && account ? { nick: account.nick, admin: Boolean(account.admin) } : null,
-        diagnostics: diagOutput.textContent, serverVersion: sidebarVersionEl.textContent,
+        diagnostics: connectionTest?.state().report ? window.WssConnectionTest.toText(connectionTest.state().report) : '', serverVersion: sidebarVersionEl.textContent,
         // Só os fixos: os que dá para trocar vêm em keys; os globais do app, do próprio app.
         shortcuts: [...keysDialog.querySelectorAll('dt')].filter((node) => !node.hidden && !node.nextElementSibling?.hidden && !node.dataset.keyId && !('keyGlobal' in node.dataset))
           .map((node) => ({ keys: node.textContent.trim(), action: node.nextElementSibling?.textContent.trim() || '' })) };
@@ -10094,7 +9932,7 @@
         if (!account || !account.admin) throw new Error('Só contas com administração.');
         openAdmin();
       } else if (command.type === 'performance-report') return { ok: true, report: await performanceReport() };
-      else if (command.type === 'diagnostics') { runDiagnostics(); }
+      else if (command.type === 'diagnostics') { connTest().run(); }
       else if (command.type === 'obs-check') return { ok: true, check: await obsPortCheck() };
       else if (command.type === 'check-updates') return { ok: true, message: await checkUpdatesNow() };
       else if (command.type === 'obs-display') {

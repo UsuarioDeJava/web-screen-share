@@ -238,6 +238,12 @@
         <section class="card" data-app-only><h2>Tela cheia e aceleração</h2><label for="fullscreen">Modo de tela cheia</label><select id="fullscreen"><option value="borderless">Sem bordas</option><option value="native">Nativa</option><option value="windowed">Dentro da janela</option></select><label class="check"><input id="hardware" type="checkbox"> Usar aceleração de hardware</label><p class="hint">Tela cheia e aceleração valem após reiniciar o app.</p></section>
     </section>
     <section id="panel-connection" role="tabpanel" aria-labelledby="tab-connection" hidden>
+      <section class="card conn-test" id="conn-test"><div class="conn-head"><div><h2>Teste de conexão</h2><p id="conn-hint" class="hint">Leva menos de 1 minuto e usa a rede durante o teste.</p></div><button id="run-diagnostics" type="button" class="btn btn-primary room-control">Testar conexão</button></div>
+        <p id="conn-verdict" class="conn-verdict" role="status" hidden></p>
+        <ol id="conn-steps" class="conn-steps" aria-label="Etapas do teste"></ol>
+        <pre id="diagnostic-output" class="diagnostic-output" hidden></pre>
+        <div class="actions" id="conn-actions" hidden><button id="copy-diagnostics" type="button" class="btn">Copiar relatório</button><button id="save-diagnostics" type="button" class="btn">Baixar relatório</button><span id="conn-when" class="hint"></span></div>
+      </section>
       <section class="card" data-app-only><h2>Servidor da sala</h2><label for="server">Endereço</label><input id="server" type="url" required placeholder="https://meu-servidor:3100"><p class="hint">A troca de servidor vale após reiniciar o app.</p></section>
       <section class="card pair-card" data-app-only><h2>Conectar celular</h2>
         <div class="pair">
@@ -250,7 +256,6 @@
         </div>
         <ul id="mobile-devices" class="pair-devices" aria-label="Celulares pareados"></ul>
       </section>
-      <section class="card"><h2>Teste de conexão</h2><p class="hint">Verifica TURN, relay, codecs e OBS sem interromper a sala.</p><div class="actions"><button id="run-diagnostics" type="button" class="btn btn-primary room-control">Executar teste</button><button id="copy-diagnostics" type="button" class="btn">Copiar resultado</button><button id="copy-session-metrics" type="button" class="btn room-control">Copiar métricas da sessão</button></div><pre id="diagnostic-output" class="diagnostic-output">Nenhum teste executado nesta sessão.</pre></section>
     </section>
     <section id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
       <details data-app-only class="card log-options"><summary>Ambiente e versões</summary><pre id="environment"></pre></details>
