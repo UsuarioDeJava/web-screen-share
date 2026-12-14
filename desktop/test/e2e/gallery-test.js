@@ -101,6 +101,17 @@ async function makeClip(browser, seconds) {
   const thumbs = await gw.evaluate(() => [...document.querySelectorAll('.gallery-item img')].filter((i) => i.complete && i.naturalWidth > 0).length);
   check(thumbs >= 3, `miniaturas feitas no app da Ana e vistas pela Bia (${thumbs})`);
   if (SHOTS) await gw.screenshot({ path: path.join(SHOTS, 'galeria-janela.png') });
+  // A pasta da Ana muda: o app dela manda o índice novo ao servidor e a galeria aberta na Bia
+  // atualiza sozinha (e volta quando o print sai).
+  const extra = path.join(printDir, 'Ana 2026-12-07 10.50.00.png');
+  const anaChanged = () => app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows().find((w) => /^http[^?#]*\/$/.test(w.webContents.getURL())).webContents.send('desktop:gallery-changed', {}); });
+  const printsTab = (n) => gw.waitForFunction((want) => [...document.querySelectorAll('.gallery-tabs [role=tab]')].some((t) => t.textContent.replace(/\s+/g, ' ').trim() === `Prints ${want}`), n, { timeout: 8000 }).then(() => true).catch(() => false);
+  fs.writeFileSync(extra, ICON);
+  await anaChanged();
+  check(await printsTab(2), 'a Ana salvou mais um: a galeria aberta na Bia atualiza sozinha');
+  fs.rmSync(extra);
+  await anaChanged();
+  check(await printsTab(1), 'e tirou: a da Bia acompanha');
   // Filtro por jogo.
   await gw.selectOption('#gallery-game', 'Fortnite');
   check(await gw.locator('.gallery-item').count() === 2, 'filtro Fortnite: só os do momento');
