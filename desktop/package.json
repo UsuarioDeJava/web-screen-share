@@ -53,6 +53,7 @@
       "clip-toast.js",
       "clip-toast-preload.js",
       "connection-info.js",
+      "net-path.js",
       "window-audio-worker.js",
       "xdotool-input.js",
       "keyhook.js",

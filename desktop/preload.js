@@ -206,6 +206,8 @@ if (receiverPage) {
     caps: () => ipcRenderer.invoke('desktop:caps'),
     networkDiagnostics: () => ipcRenderer.invoke('desktop:network-diagnostics'),
     connectionInfo: () => ipcRenderer.invoke('desktop:connection-info'),
+    netPath: () => ipcRenderer.invoke('desktop:net-path'),
+    netPeers: (request) => ipcRenderer.invoke('desktop:net-peers', request),
     mediaCapabilities: () => ipcRenderer.invoke('desktop:media-capabilities'),
     controlState: (data) => { const clean=projectControlState(data);nativeCommands.retain(clean.people||[]);ipcRenderer.send('desktop:control-state',clean); },
     hostControl: value => {

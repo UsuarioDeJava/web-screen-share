@@ -2103,6 +2103,20 @@ ipcMain.handle('desktop:connection-info', async (event) => {
   return { ...info, app: { version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome,
     hardwareAcceleration: activePreferences.hardwareAcceleration !== false } };
 });
+// CGNAT, NAT duplo e VPN no caminho; no Tailscale, a rota de cada ligação (só classes, sem IPs).
+const netPath = require('./net-path').createNetPath();
+const { isIP: isIpAddress } = require('node:net');
+let netPathRunning = null;
+ipcMain.handle('desktop:net-path', (event) => {
+  if (!fromServer(event)) return null;
+  netPathRunning ||= netPath.inspect(config.server).finally(() => { netPathRunning = null; });
+  return netPathRunning;
+});
+ipcMain.handle('desktop:net-peers', (event, request) => {
+  if (!fromServer(event)) return null;
+  const ips = (list) => (Array.isArray(list) ? list : []).filter((ip) => typeof ip === 'string' && isIpAddress(ip.replace(/%.*$/, ''))).slice(0, 12);
+  return netPath.peers({ locals: ips(request?.locals), remotes: ips(request?.remotes) });
+});
 let mediaCapabilities = null;
 let mediaCapabilitiesAt = 0;
 ipcMain.handle('desktop:media-capabilities', async (event) => {

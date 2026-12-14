@@ -255,7 +255,13 @@
       const get = (id) => (id ? now.get(id) : null);
       let pair = null;
       now.forEach((r) => { if (r.type === 'transport' && r.selectedCandidatePairId) pair = get(r.selectedCandidatePairId); });
-      if (pair) { out.rttMs = round((pair.currentRoundTripTime || 0) * 1000); out.availableOutMbps = round((pair.availableOutgoingBitrate || 0) / 1e6, 1) || null; }
+      if (pair) {
+        out.rttMs = round((pair.currentRoundTripTime || 0) * 1000); out.availableOutMbps = round((pair.availableOutgoingBitrate || 0) / 1e6, 1) || null;
+        // Os endereços do par em uso servem só para perguntar ao app por qual VPN a ligação passa;
+        // ficam fora do relatório.
+        const lc = get(pair.localCandidateId); const rc = get(pair.remoteCandidateId);
+        peerAddrs.set(out, { local: lc?.address || lc?.ip || null, remote: rc?.address || rc?.ip || null, networkType: lc?.networkType || null });
+      }
       const rate = (r, key) => { const old = before?.get(r.id); return old && r[key] >= old[key] ? round(((r[key] - old[key]) * 8) / ((r.timestamp - old.timestamp) / 1000) / 1e6, 2) : null; };
       now.forEach((r) => {
         if (r.type === 'inbound-rtp' && r.kind === 'video') {
@@ -284,6 +290,9 @@
     // ---------- as etapas ----------
     // O que o app sabe deste PC (uma leitura só: no Windows ela chama o PowerShell).
     let pcInfo = null;
+    // CGNAT, VPN e roteador: começa junto com o teste, porque leva alguns segundos.
+    let netPathP = Promise.resolve(null);
+    const peerAddrs = new WeakMap();
     const desktopInfo = () => (pcInfo ||= Promise.resolve(deps.desktop?.connectionInfo?.()).catch(() => null));
     async function device() {
       const s = { id: 'device', status: 'ok', notes: [], rows: [], data: {} };
@@ -438,31 +447,64 @@
     }
     async function network() {
       const s = { id: 'network', status: 'ok', notes: [], rows: [], data: {} };
+      const yes = (v) => (v === true ? 'sim' : v === false ? 'não' : '?');
+      const warn = (text) => { s.status = 'warn'; s.notes.push(text); };
       const cand = servers.length ? await gather(servers).catch(() => null) : null;
       s.data.candidates = cand;
+      const [vpn, path] = await Promise.all([deps.desktop?.networkDiagnostics?.().catch(() => null), netPathP]);
+      s.data.tailscale = vpn;
+      s.data.path = path;
+      const ts = path?.tailscale || vpn?.localNat || null;
+      const derp = vpn?.route === 'derp';
+      const hardNat = ts?.MappingVariesByDestIP === true;
+      const nat = path?.nat || null;
+      // Até o servidor: o Tailscale mede a rota; as outras VPNs aparecem pelo nome da placa.
+      if (vpn?.available && vpn.samples?.length) {
+        const route = vpn.route === 'direct' ? 'direto' : vpn.route === 'derp' ? `pelo DERP ${vpn.relay || ''}`.trim() : vpn.route === 'peer-relay' ? 'por peer relay' : 'rota não identificada';
+        s.rows.push(['Até o servidor', `Tailscale ${route} · ${ms(vpn.latency?.p50)}`]);
+      } else if (path?.server) {
+        s.rows.push(['Até o servidor', path.server.via === 'vpn' ? `pela VPN ${path.server.vpn}` : { lan: 'pela rede local', local: 'neste PC', internet: 'pela internet' }[path.server.via] || '?']);
+      }
+      if (path?.vpns?.length) s.rows.push(['VPNs ligadas', path.vpns.join(', ')]);
+      if (path?.internet?.via === 'vpn') s.rows.push(['Internet deste PC', `sai pela VPN ${path.internet.vpn}`]);
+      if (path) {
+        const text = { cgnat: path.sure ? 'CGNAT da operadora' : 'CGNAT provável', double: path.sure ? 'NAT duplo' : 'NAT duplo provável',
+          none: path.sure ? 'nenhum, o roteador tem IP público' : 'provavelmente nenhum', vpn: 'não dá para ver com a internet pela VPN' }[nat] || 'não identificado';
+        s.rows.push(['CGNAT ou NAT duplo', text]);
+      }
       if (cand) {
         const one = cand.host === 1;
         s.rows.push(['Endereços locais', `${cand.host} ${cand.mdns ? (one ? 'oculto' : 'ocultos') + ' pelo navegador' : one ? 'encontrado' : 'encontrados'}${cand.ipv6 ? ' · IPv6' : ''}`]);
-        s.rows.push(['Endereço público', { none: 'igual ao local', nat: 'atrás de NAT', found: 'descoberto' }[cand.nat] || 'não descoberto']);
-        if (cand.nat === 'unknown' && servers.some((x) => [].concat(x.urls).some((u) => /^(stun|turn):/.test(u)))) { s.status = 'warn'; s.notes.push('O endereço público não foi descoberto: a ligação direta entre PCs deve falhar e tudo vai pelo TURN.'); }
+        s.rows.push(['NAT até o servidor', { none: 'não', nat: 'sim', found: 'endereço público descoberto' }[cand.nat] || 'endereço público não descoberto']);
       }
-      const vpn = await deps.desktop?.networkDiagnostics?.().catch(() => null);
-      s.data.tailscale = vpn;
-      if (vpn?.available && vpn.samples?.length) {
-        const route = vpn.route === 'direct' ? 'direta' : vpn.route === 'derp' ? `pelo DERP ${vpn.relay || ''}`.trim() : 'não identificada';
-        s.rows.push(['Tailscale até o servidor', `${route} · ${ms(vpn.latency?.p50)}`]);
-        if (vpn.route === 'derp') { s.status = 'warn'; s.notes.push('O Tailscale vai pelo DERP até o servidor, com mais atraso: libere UDP no roteador ou ative o UPnP.'); }
-      } else if (vpn && vpn.reason && deps.desktop) s.rows.push(['Tailscale', vpn.reason]);
-      if (vpn?.localNat) {
-        const yes = (v) => (v === true ? 'sim' : v === false ? 'não' : '?');
-        s.rows.push(['UDP', yes(vpn.localNat.UDP)]);
-        s.rows.push(['NAT que muda a porta por destino', yes(vpn.localNat.MappingVariesByDestIP)]);
-        s.rows.push(['UPnP · NAT-PMP · PCP', `${yes(vpn.localNat.UPnP)} · ${yes(vpn.localNat.PMP)} · ${yes(vpn.localNat.PCP)}`]);
-        if (vpn.localNat.MappingVariesByDestIP) { s.status = 'warn'; s.notes.push('O roteador muda a porta a cada destino: a ligação direta entre PCs quase sempre falha.'); }
-        if (vpn.localNat.UDP === false) { s.status = 'warn'; s.notes.push('UDP bloqueado nesta rede: tudo vai por TCP, com mais atraso.'); }
+      if (ts) {
+        s.rows.push(['UDP', yes(ts.UDP)]);
+        if (typeof ts.IPv6 === 'boolean') s.rows.push(['IPv6 na internet', yes(ts.IPv6)]);
+        s.rows.push(['NAT que muda a porta por destino', yes(ts.MappingVariesByDestIP)]);
       }
-      s.summary = !cand ? 'Rede local lida.' : { none: 'Sem NAT até o servidor.', nat: 'Atrás de NAT, com endereço público.', found: 'Endereço público descoberto.' }[cand.nat] || 'Sem endereço público.';
-      if (s.data.tailscale?.route === 'derp') s.summary = 'Tailscale pelo DERP.';
+      if (path?.router || ts) {
+        s.rows.push(['UPnP · NAT-PMP · PCP', `${yes(path?.router?.upnp ?? ts?.UPnP)} · ${yes(path?.router?.natpmp ?? ts?.PMP)} · ${yes(ts?.PCP)}`]);
+      }
+      if (vpn && !vpn.available && vpn.reason && (path ? path.vpns?.includes('Tailscale') : deps.desktop)) s.rows.push(['Tailscale', vpn.reason]);
+      // Os avisos: só o que atrapalha agora, com a causa quando ela é conhecida.
+      const cause = nat === 'cgnat' ? 'cgnat' : nat === 'double' ? 'double' : null;
+      if (derp) {
+        warn(cause === 'cgnat' ? 'O Tailscale vai pelo DERP até o servidor por causa do CGNAT da operadora: peça um IP público à operadora.'
+          : cause === 'double' ? 'O Tailscale vai pelo DERP até o servidor por causa do NAT duplo: coloque o modem da operadora em modo bridge.'
+            : 'O Tailscale vai pelo DERP até o servidor, com mais atraso: libere UDP no roteador ou ative o UPnP.');
+      } else if (hardNat) {
+        warn(cause === 'cgnat' ? 'O CGNAT da operadora muda a porta a cada destino e a ligação direta entre PCs quase sempre falha: peça um IP público à operadora.'
+          : cause === 'double' ? 'Com NAT duplo, a porta muda a cada destino e a ligação direta entre PCs quase sempre falha: coloque o modem da operadora em modo bridge.'
+            : 'O roteador muda a porta a cada destino: a ligação direta entre PCs quase sempre falha.');
+      }
+      if (ts?.UDP === false) warn('UDP bloqueado nesta rede: tudo vai por TCP, com mais atraso.');
+      if (cand?.nat === 'unknown' && !path?.server?.vpn && servers.some((x) => [].concat(x.urls).some((u) => /^(stun|turn):/.test(u)))) {
+        warn('O endereço público não foi descoberto: a ligação direta entre PCs deve falhar e tudo vai pelo TURN.');
+      }
+      s.summary = derp ? 'Tailscale pelo DERP.'
+        : nat === 'cgnat' ? (path.sure ? 'A operadora usa CGNAT.' : 'Provável CGNAT da operadora.')
+          : nat === 'double' ? (path.sure ? 'NAT duplo.' : 'Provável NAT duplo.')
+            : !cand ? 'Rede local lida.' : { none: 'Sem NAT até o servidor.', nat: 'Atrás de NAT, com endereço público.', found: 'Endereço público descoberto.' }[cand.nat] || 'Sem endereço público.';
       return s;
     }
     async function media() {
@@ -501,8 +543,27 @@
       s.data.controls = controls;
       try { s.data.report = await deps.sessionReport?.(); } catch { /* sem relatório da sessão */ }
       if (!peers.length && !controls.length) { s.status = 'skip'; s.summary = 'Nenhuma transmissão aberta agora.'; return s; }
+      // Por qual VPN cada ligação passa e, no Tailscale, se vai direto ou pelo DERP.
+      const path = await netPathP;
+      const uniq = (list) => [...new Set(list.filter(Boolean))];
+      const locals = uniq(peers.map((p) => peerAddrs.get(p)?.local));
+      const remotes = uniq(peers.map((p) => peerAddrs.get(p)?.remote));
+      const via = deps.desktop?.netPeers && (locals.length || remotes.length) ? await Promise.resolve(deps.desktop.netPeers({ locals, remotes })).catch(() => null) : null;
       for (const p of peers) {
-        const route = p.route ? `${p.route.kind === 'turn' ? 'TURN' : p.route.kind === 'p2p' ? 'direto' : '?'}${p.route.protocol ? ` ${p.route.protocol.toUpperCase()}` : ''}` : '—';
+        const a = peerAddrs.get(p) || {};
+        const remote = via?.remotes?.[a.remote];
+        const localVpn = via?.locals?.[a.local]?.vpn || (a.networkType === 'vpn' ? 'VPN' : null);
+        if (p.route?.kind === 'turn') { if (path?.server?.via === 'vpn') p.vpn = { name: path.server.vpn, route: null, toServer: true }; }
+        else if (remote?.vpn) p.vpn = { name: remote.vpn, route: remote.route, relay: remote.relay || null, ms: remote.ms ?? null, lan: remote.lan || false };
+        else if (localVpn) p.vpn = { name: localVpn, route: null };
+      }
+      for (const p of peers) {
+        const base = p.route ? `${p.route.kind === 'turn' ? 'TURN' : p.route.kind === 'p2p' ? 'direto' : '?'}${p.route.protocol ? ` ${p.route.protocol.toUpperCase()}` : ''}` : '—';
+        const v = p.vpn;
+        const route = !v ? base : v.toServer ? `${base} pela VPN ${v.name}`
+          : v.route === 'direct' ? `${v.name} direto${v.lan ? ' na rede local' : ''}`
+            : v.route === 'derp' ? `${v.name} pelo DERP ${v.relay || ''}`.trim()
+              : v.route === 'peer-relay' ? `${v.name} por peer relay` : `pela VPN ${v.name}`;
         const what = [route, Number.isFinite(p.rttMs) && p.rttMs ? ms(p.rttMs) : null, Number.isFinite(p.mbps) ? mbps(p.mbps) : null,
           p.width ? `${p.width}x${p.height}${p.fps ? ` ${Math.round(p.fps)} fps` : ''}` : null, p.codec,
           Number.isFinite(p.lossPct) && p.lossPct > 0 ? `perda ${pct(p.lossPct)}` : null, p.freezes ? `${p.freezes} travadas` : null,
@@ -512,10 +573,15 @@
         if (p.rttMs > 150) { s.status = 'warn'; s.notes.push(`${p.name || p.label}: atraso de ${ms(p.rttMs)}.`); }
         if (p.route?.kind === 'turn' && /tcp|tls/.test(p.route.protocol || '')) { s.status = 'warn'; s.notes.push(`${p.name || p.label}: indo pelo TURN em TCP, com mais atraso.`); }
         if (p.limitation === 'cpu') { s.status = 'warn'; s.notes.push(`${p.name || p.label}: a qualidade está limitada pelo processador.`); }
+        if (v?.route === 'derp') {
+          s.status = 'warn';
+          s.notes.push(`${p.name || p.label}: a transmissão passa pelo DERP do Tailscale, com mais atraso e menos banda; ${path?.nat === 'cgnat' ? 'peça um IP público à operadora' : 'ative o UPnP no roteador de um dos dois PCs'}.`);
+        }
       }
-      for (const c of controls.slice(0, 8)) s.rows.push(['Comandos', c.transport === 'webrtc' ? `WebRTC ${c.route === 'turn' ? 'pelo TURN' : c.route === 'p2p' ? 'direto' : ''}`.trim() : 'pelo servidor (Socket.IO)']);
+      for (const c of controls.slice(0, 8)) s.rows.push(['Comandos', c.transport === 'webrtc' ? `WebRTC ${c.route === 'turn' ? 'pelo TURN' : c.route === 'p2p' ? 'direto' : ''}`.trim() : 'pelo servidor']);
       const turnCount = peers.filter((p) => p.route?.kind === 'turn').length;
-      s.summary = `${peers.length} ${peers.length === 1 ? 'conexão' : 'conexões'}${turnCount ? `, ${turnCount} pelo TURN` : ''}.`;
+      const derpCount = peers.filter((p) => p.vpn?.route === 'derp').length;
+      s.summary = `${peers.length} ${peers.length === 1 ? 'conexão' : 'conexões'}${turnCount ? `, ${turnCount} pelo TURN` : ''}${derpCount ? `, ${derpCount} pelo DERP do Tailscale` : ''}.`;
       return s;
     }
 
@@ -524,6 +590,7 @@
       if (current.running) return current;
       current = { running: true, startedAt: Date.now(), finishedAt: null, steps: STEPS.map(([id, title]) => ({ id, title, status: 'pending' })), report: null };
       pcInfo = null;
+      netPathP = Promise.resolve(deps.desktop?.netPath?.()).catch(() => null);
       allocated = [];
       const sections = [];
       for (const [id, title] of STEPS) {

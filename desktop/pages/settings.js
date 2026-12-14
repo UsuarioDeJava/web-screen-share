@@ -1439,7 +1439,7 @@ const CONN_STEPS = [
   ['speed', 'Velocidade', 'Download, upload e atraso com a rede ocupada'],
   ['turn', 'TURN', 'UDP, TCP e TLS'],
   ['relay', 'Caminho pelo TURN', 'Atraso e banda passando pelo servidor'],
-  ['network', 'Rede e NAT', 'Endereço público, Tailscale e NAT'],
+  ['network', 'Rede e NAT', 'CGNAT, VPN e roteador'],
   ['media', 'Vídeo', 'Codecs e hardware'],
   ['session', 'Conexões agora', 'Rota, atraso e perda de cada transmissão'],
 ];

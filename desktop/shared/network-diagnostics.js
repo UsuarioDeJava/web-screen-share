@@ -14,7 +14,9 @@ function parsePing(output) {
     if (!Number.isFinite(ms)) continue;
     const relay = /^DERP\(([^)]+)\)$/.exec(match[1]);
     const direct = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}:\d+$|^\[[a-fA-F0-9:]+\]:\d+$/.test(match[1]);
-    samples.push({ ms, route: relay ? 'derp' : direct ? 'direct' : 'unknown', relay: relay?.[1] || null });
+    // peer-relay(ip:porta:vni:N): outro PC do tailnet repassa os pacotes, sem passar pelo DERP.
+    const peerRelay = /^peer-relay\(/.test(match[1]);
+    samples.push({ ms, route: relay ? 'derp' : direct ? 'direct' : peerRelay ? 'peer-relay' : 'unknown', relay: relay?.[1] || null });
   }
   return { samples, latency: percentiles(samples.map(s => s.ms)), route: samples.at(-1)?.route || 'unknown', relay: samples.at(-1)?.relay || null };
 }

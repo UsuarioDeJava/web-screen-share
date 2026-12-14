@@ -9,6 +9,7 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 
 - **Teste de conexão:** novo, nas Configurações › Conexão. Confere este PC, o servidor, a velocidade e o atraso com a rede cheia, o TURN, a rede, o vídeo e as conexões abertas, e diz o que fazer em cada problema.
 - **Teste de conexão:** o relatório completo pode ser copiado ou baixado para enviar a quem cuida do servidor.
+- **Teste de conexão:** mostra se a operadora usa CGNAT ou se há NAT duplo, qual VPN está no caminho e, no Tailscale, se cada transmissão vai direto ou pelo DERP.
 - **TURN:** quem assiste pelo TURN por TCP recebe a transmissão com muito mais banda e menos atraso.
 
 ## 4.14.4 — 2026-12-14
