@@ -5,6 +5,11 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.15.1 — 2026-12-14
+
+- **Windows:** pesquisar "WSS" no menu Iniciar também acha o app.
+- **Avisos:** os cantos de baixo dos avisos não ficam mais escuros.
+
 ## 4.15.0 — 2026-12-14
 
 - **Teste de conexão:** novo, nas Configurações › Conexão. Confere este PC, o servidor, a velocidade e o atraso com a rede cheia, o TURN, a rede, o vídeo e as conexões abertas, e diz o que fazer em cada problema.

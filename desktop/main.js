@@ -2920,6 +2920,11 @@ if (!gotLock) {
     if (process.platform === 'win32' && velopack.velopackLayout()) {
       velopack.cleanMigration(app.getPath('userData'));
       setTimeout(() => velopack.cleanStaged(velopack.velopackLayout()).catch(() => {}), 5000); // sobras das trocas
+      // O atalho WSS no Menu Iniciar (a pesquisa do Windows acha o app pela sigla).
+      setTimeout(() => {
+        try { require('./start-alias').ensureStartAlias({ shell, layout: velopack.velopackLayout() }); }
+        catch (err) { console.error('Atalho WSS:', err && err.message); }
+      }, 4000);
     }
     Menu.setApplicationMenu(null);
     shortcuts.setActive(['clipAll', 'clipOwn'], true); // valem sempre (sem tecla, nada registra)

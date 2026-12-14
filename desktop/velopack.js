@@ -362,13 +362,17 @@ function swapAtStartup({ platform = process.platform, packaged, argv = process.a
 // Os ganchos do Velopack (--veloapp-install, --veloapp-updated...) rodam o app só para isso
 // e saem; o resto segue. Devolve true se o processo é de um gancho e tem que sair já.
 let restartedByUpdate = false;
-function runVelopackHooks({ argv = process.argv, env = process.env, platform = process.platform, load = () => require('velopack'), layout = () => velopackLayout() } = {}) {
+// Ao desinstalar, tira o atalho WSS do Menu Iniciar (o Velopack só tira os que ele criou).
+function runVelopackHooks({ argv = process.argv, env = process.env, platform = process.platform, load = () => require('velopack'), layout = () => velopackLayout(),
+  onUninstall = () => require('./start-alias').removeStartAlias() } = {}) {
   if (platform !== 'win32') return false;
   const hook = argv.some((a) => /^--veloapp-/i.test(a));
   restartedByUpdate = Boolean(env.VELOPACK_RESTART);
   if (!hook && !layout()) return false;
   try {
-    load().VelopackApp.build().setAutoApplyOnStartup(false).run();
+    const builder = load().VelopackApp.build();
+    if (typeof builder.onBeforeUninstallFastCallback === 'function') builder.onBeforeUninstallFastCallback(() => { try { onUninstall(); } catch { /* segue a desinstalação */ } });
+    builder.setAutoApplyOnStartup(false).run();
   } catch (err) {
     console.error('Velopack:', err && err.message);
   }

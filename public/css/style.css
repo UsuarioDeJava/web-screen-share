@@ -1599,7 +1599,13 @@ body.is-tile-dragging, body.is-tile-dragging * { cursor: move !important; user-s
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: min(360px, calc(100vw - 32px));
+  /* A pilha rola, e o que rola corta tudo o que passa da própria caixa: a sombra dos avisos
+     sobrava só fora da curva dos cantos de baixo, em quadrados escuros. O espaço por dentro
+     deixa a sombra inteira; a margem negativa mantém os avisos no mesmo lugar. */
+  box-sizing: border-box;
+  width: calc(min(360px, 100vw - 32px) + 48px);
+  margin: -4px -24px 0 0;
+  padding: 4px 24px 40px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
