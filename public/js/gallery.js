@@ -5,7 +5,7 @@
 // gallery:read) e faz as miniaturas que faltam.
 // A Galeria abre numa janela própria (gallery.html, como o editor de cenas), que usa a conexão
 // da sala (window.wssGalleryHost). Sem pop-up (bloqueado ou tela de toque), abre por cima da sala.
-//   WssGallery.create({ socket, me(), users(), button, showToast, openSettings, share(item, owner), saveFrame(frame) })
+//   WssGallery.create({ socket, me(), users(), button, showToast, openSettings, share(item, owner), saveFrame(frame), log(text, level) })
 //     -> { open(ownerId?, itemId?, at?), announce(), usersChanged(), close(), isOpen,
 //          track({ game, people, seconds, thumb, folder }) -> { progress(0 a 100), end() } | null }
 //   track: o clipe que está sendo salvo aparece na sua galeria na hora, cinza e com quanto já
@@ -169,9 +169,15 @@
           render();
           host.makeThumbs?.(state.items, (it) => { if (isSelf() && isShown()) { const old = body.querySelector(`.gallery-item[data-id="${it.id}"]`); if (old) old.replaceWith(card(it)); } });
         } else {
+          // Quanto levou fica no log do app quando demora ou falha (a conexão, o servidor ou o app da pessoa).
+          const began = performance.now();
           const r = await new Promise((resolve) => socket.timeout(15000).emit('gallery:list', { owner: state.owner }, (err, value) => resolve(err ? { error: 'Não foi possível abrir essa galeria agora.' } : value)));
+          const secs = (performance.now() - began) / 1000;
+          const took = `${secs.toFixed(1).replace('.', ',')} s`;
+          if (!r || r.error) host.log?.(`Galeria de ${ownerName()}: ${r?.error || 'sem resposta'} (${took}).`, 'warn');
+          else if (secs > 3) host.log?.(`Galeria de ${ownerName()}: a lista levou ${took} (${(r.items || []).length} itens).`, 'warn');
           if (ticket !== state.loading) return;
-          if (!r || r.error) return render(r?.error || 'Não foi possível abrir essa galeria agora.');
+          if (!r || r.error) { if (!quiet) render(r?.error || 'Não foi possível abrir essa galeria agora.'); return; }
           state.token = r.token;
           state.items = r.items || [];
           render();
@@ -578,7 +584,7 @@
       viewer.hidden = true;
       body.hidden = false;
       q('.gallery-filters').classList.remove('is-viewing');
-      if (stale) { stale = false; load(); }
+      if (stale) { stale = false; load({ quiet: true }); }
     }
     q('.gallery-prev').addEventListener('click', () => { const n = neighbor(-1); if (n) view(n.id); });
     q('.gallery-next').addEventListener('click', () => { const n = neighbor(1); if (n) view(n.id); });
@@ -641,11 +647,16 @@
       if (!isShown() || !isSelf()) return;
       if (state.viewing) stale = true; else load({ quiet: true });
     }
-    return { open, close, usersChanged, ownChanged, incomingChanged, get isOpen() { return isShown(); } };
+    // A galeria de outra pessoa mudou: lê de novo, se está nela.
+    function othersChanged(owner) {
+      if (!isShown() || isSelf() || state.owner !== owner) return;
+      if (state.viewing) stale = true; else load({ quiet: true });
+    }
+    return { open, close, usersChanged, ownChanged, othersChanged, incomingChanged, get isOpen() { return isShown(); } };
   }
 
   // ---------- na sala: o que serve a Galeria e o que responde aos outros ----------
-  function create({ socket, me, users, button, showToast, openSettings, share, saveFrame, saveClip }) {
+  function create({ socket, me, users, button, showToast, openSettings, share, saveFrame, saveClip, log = () => {} }) {
     const bridge = window.wssDesktop && typeof window.wssDesktop.galleryList === 'function' ? window.wssDesktop : null;
     // A ponte do app vista pela janela da Galeria (as chamadas saem daqui, da sala).
     const desktop = bridge ? Object.freeze({
@@ -740,17 +751,48 @@
     }
 
     // ---------- a sua galeria para a sala (no app) ----------
+    // O índice (a lista, sem nada do disco) fica no servidor: quem abre a sua galeria recebe na
+    // hora, sem esperar o seu app. Vai ao entrar, quando a pasta muda, quando fica pronta uma
+    // miniatura e de tempos em tempos (o que mudou fora do app).
+    let sharing = false;
+    let publishTimer = null;
+    let publishing = false;
+    let publishAgain = false;
+    async function publish() {
+      if (!bridge || !sharing || !socket.connected) return;
+      if (publishing) { publishAgain = true; return; }
+      publishing = true;
+      try {
+        const r = keep(await bridge.galleryList().catch(() => null));
+        if (r && Array.isArray(r.items) && sharing) {
+          socket.emit('gallery:index', { items: r.items });
+          makeThumbs(r.items, () => schedulePublish(3000));
+        }
+      } finally {
+        publishing = false;
+        if (publishAgain) { publishAgain = false; schedulePublish(); }
+      }
+    }
+    function schedulePublish(ms = 800) {
+      clearTimeout(publishTimer);
+      publishTimer = setTimeout(publish, ms);
+    }
+    if (bridge) setInterval(() => schedulePublish(0), 180000);
     async function announce() {
       if (!bridge || !socket.connected) return;
       const f = await bridge.captureFolders?.().catch(() => null);
-      socket.emit('gallery:state', { on: Boolean(f && (f.clip || f.print)) });
+      sharing = Boolean(f && (f.clip || f.print));
+      socket.emit('gallery:state', { on: sharing });
+      if (sharing) schedulePublish(0);
     }
     if (bridge) {
       socket.on('gallery:list', async (_req, ack) => {
         if (typeof ack !== 'function') return;
         const r = keep(await bridge.galleryList().catch(() => null));
-        ack({ items: r?.items || [] });
-        if (r?.items) makeThumbs(r.items);
+        // Não conseguiu ler a pasta: quem pediu vê o erro, não uma galeria vazia.
+        if (!r || !Array.isArray(r.items)) { ack({ error: 'unavailable' }); return; }
+        ack({ items: r.items });
+        makeThumbs(r.items);
       });
       socket.on('gallery:read', async (req, ack) => {
         if (typeof ack !== 'function') return;
@@ -763,6 +805,13 @@
         try { windowOpen()?.wssGallery?.ownChanged(); } catch { /* fechando */ }
       });
     }
+    // A galeria de alguém mudou (o app dela mandou o índice novo): a tela aberta nela atualiza.
+    socket.on('gallery:changed', (msg) => {
+      const owner = msg && typeof msg.owner === 'string' ? msg.owner : null;
+      if (!owner) return;
+      inline?.othersChanged(owner);
+      try { windowOpen()?.wssGallery?.othersChanged(owner); } catch { /* fechando */ }
+    });
 
     // ---------- abrir: na janela própria ou por cima da sala ----------
     let pending = null; // o que a janela abre ao carregar: { ownerId, itemId }
@@ -770,7 +819,7 @@
     let inline = null;
     const setExpanded = (on) => { if (button) button.setAttribute('aria-expanded', String(on)); };
     const host = Object.freeze({
-      socket, me, users, desktop, showToast, openSettings, share, saveFrame, saveClip, makeThumbs,
+      socket, me, users, desktop, showToast, openSettings, share, saveFrame, saveClip, makeThumbs, log,
       incoming: () => [...incoming.values()],
       pending: () => { const p = pending; pending = null; return p; },
       closed: () => setExpanded(false),

@@ -1,8 +1,12 @@
-// Galeria: o servidor só repassa. A lista, as miniaturas e os pedaços de cada clipe vêm do app
-// de quem salvou, na hora em que alguém pede; nada fica guardado aqui. Quem abre a galeria de
+// Galeria: o servidor repassa o que vem do app de quem salvou. O índice (a lista, sem nada do
+// disco) o app manda sozinho ao entrar e quando a pasta muda: fica na memória enquanto a
+// pessoa está conectada, e quem abre a galeria recebe na hora, sem esperar o app dela (que
+// pode estar ocupado transmitindo). As miniaturas já pedidas também ficam na memória. Os
+// clipes e as fotos vêm do app só quando alguém abre um. Quem abre a galeria de
 // alguém recebe uma chave (token) que vale enquanto os dois estiverem conectados; o player pede
 // /gallery/<chave>/<id>/media com Range e o servidor pede ao app só aquele pedaço (até 1 MB).
-//   createGalleryRelay({ io, users }) -> { attach(socket, allow), serve(req, res), forget(socketId) }
+//   createGalleryRelay({ io, users, log }) -> { attach(socket, allow), serve(req, res), forget(socketId), off(socketId) }
+// A lista que demora ou não vem fica no log (é o que mostra se o app da pessoa está lento).
 const crypto = require('node:crypto');
 
 const CHUNK = 1024 * 1024;
@@ -10,9 +14,43 @@ const TOKEN_TTL = 6 * 3600 * 1000;
 const READ_TIMEOUT = 15000;
 const LIST_TIMEOUT = 10000;
 const ID = /^[a-f0-9]{24}$/;
+const MAX_ITEMS = 5000;
+const THUMB_CACHE = 64 * 1024 * 1024;
 
-function createGalleryRelay({ io, users }) {
+function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIMEOUT }) {
   const tokens = new Map(); // token -> { viewer, owner, expires }
+  const indexes = new Map(); // dono -> itens (o que o app dele mandou)
+  const thumbs = new Map(); // "dono:id" -> Buffer (as mais antigas saem primeiro)
+  let thumbBytes = 0;
+  const dropThumbs = (owner, keep = null) => {
+    for (const [key, buf] of thumbs) {
+      const [who, id] = key.split(':');
+      if (who !== owner || keep?.has(id)) continue;
+      thumbs.delete(key);
+      thumbBytes -= buf.length;
+    }
+  };
+  const keepThumb = (key, buf) => {
+    if (thumbs.has(key)) thumbBytes -= thumbs.get(key).length;
+    thumbs.delete(key);
+    thumbs.set(key, buf);
+    thumbBytes += buf.length;
+    while (thumbBytes > THUMB_CACHE && thumbs.size) {
+      const [oldest, b] = thumbs.entries().next().value;
+      thumbs.delete(oldest);
+      thumbBytes -= b.length;
+    }
+  };
+  // Quem está com a galeria de alguém aberta vê a lista nova sem fazer nada.
+  const tellViewers = (owner) => {
+    const viewers = new Set([...tokens.values()].filter((t) => t.owner === owner).map((t) => t.viewer));
+    for (const id of viewers) io.sockets.sockets.get(id)?.emit('gallery:changed', { owner });
+  };
+  const cleanList = (items) => items.slice(0, MAX_ITEMS).map(cleanItem).filter(Boolean);
+  function storeIndex(owner, items) {
+    indexes.set(owner, items);
+    dropThumbs(owner, new Set(items.filter((i) => i.thumb).map((i) => i.id)));
+  }
 
   const ownerSocket = (id) => {
     const socket = io.sockets.sockets.get(id);
@@ -25,6 +63,14 @@ function createGalleryRelay({ io, users }) {
   });
 
   function attach(socket, allow) {
+    // O índice da sua galeria (o app manda sozinho): { items }.
+    socket.on('gallery:index', (raw) => {
+      const user = users.get(socket.id);
+      if (!user || !user.gallery || !Array.isArray(raw?.items)) return;
+      if (!allow(socket, 'gallery-index', 30, 60000)) return;
+      storeIndex(socket.id, cleanList(raw.items));
+      tellViewers(socket.id);
+    });
     // Quem abre a galeria de alguém: { owner } -> { items, token } (owner: o id na sala).
     socket.on('gallery:list', async (raw, ack) => {
       if (typeof ack !== 'function') return;
@@ -34,11 +80,25 @@ function createGalleryRelay({ io, users }) {
       const ownerId = raw && typeof raw.owner === 'string' ? raw.owner : null;
       const owner = ownerId && ownerSocket(ownerId);
       if (!owner) return ack({ error: 'Essa galeria não está disponível agora.' });
-      const reply = await ask(owner, 'gallery:list', {}, LIST_TIMEOUT);
-      if (!reply || !Array.isArray(reply.items)) return ack({ error: 'Não foi possível abrir essa galeria agora.' });
       const token = crypto.randomBytes(18).toString('base64url');
+      // Com o índice que o app já mandou: na hora.
+      if (indexes.has(ownerId)) {
+        tokens.set(token, { viewer: socket.id, owner: ownerId, expires: Date.now() + TOKEN_TTL });
+        return ack({ token, items: indexes.get(ownerId) });
+      }
+      const began = Date.now();
+      const reply = await ask(owner, 'gallery:list', {}, listTimeout);
+      const secs = ((Date.now() - began) / 1000).toFixed(1);
+      const name = users.get(ownerId)?.name || ownerId;
+      if (!reply || !Array.isArray(reply.items)) {
+        log(reply ? `Galeria: o app de ${name} não conseguiu ler a pasta.` : `Galeria: o app de ${name} não mandou a lista em ${listTimeout / 1000} s.`);
+        return ack({ error: 'Não foi possível abrir essa galeria agora.' });
+      }
+      if (Date.now() - began > 3000) log(`Galeria: o app de ${name} levou ${secs} s para mandar a lista (${reply.items.length} itens).`);
+      const items = cleanList(reply.items);
+      storeIndex(ownerId, items);
       tokens.set(token, { viewer: socket.id, owner: ownerId, expires: Date.now() + TOKEN_TTL });
-      ack({ token, items: reply.items.slice(0, 5000).map(cleanItem).filter(Boolean) });
+      ack({ token, items });
     });
     // Achar a galeria pelo nome (o cartão do chat guarda o nome de quem compartilhou).
     socket.on('gallery:find', (raw, ack) => {
@@ -51,6 +111,12 @@ function createGalleryRelay({ io, users }) {
 
   function forget(socketId) {
     for (const [token, t] of tokens) if (t.viewer === socketId || t.owner === socketId) tokens.delete(token);
+    off(socketId);
+  }
+  // Desligou a galeria (ou saiu): o índice e as miniaturas dela saem da memória.
+  function off(socketId) {
+    indexes.delete(socketId);
+    dropThumbs(socketId);
   }
 
   // /gallery/:token/:id/:part  (part: media ou thumb)
@@ -62,10 +128,16 @@ function createGalleryRelay({ io, users }) {
     const id = req.params.id;
     if (!owner || !ID.test(id)) return res.status(404).end();
     if (req.params.part === 'thumb') {
-      const r = await ask(owner, 'gallery:read', { id, part: 'thumb' }, READ_TIMEOUT);
-      if (!r || !r.data) return res.status(404).end();
+      const key = `${t.owner}:${id}`;
+      let data = thumbs.get(key);
+      if (!data) {
+        const r = await ask(owner, 'gallery:read', { id, part: 'thumb' }, READ_TIMEOUT);
+        if (!r || !r.data) return res.status(404).end();
+        data = Buffer.from(r.data);
+        if (data.length <= 512 * 1024) keepThumb(key, data);
+      }
       res.setHeader('Content-Type', 'image/jpeg');
-      return res.end(Buffer.from(r.data));
+      return res.end(data);
     }
     if (req.params.part !== 'media') return res.status(404).end();
     const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
@@ -120,7 +192,7 @@ function createGalleryRelay({ io, users }) {
   }
 
   setInterval(() => { const now = Date.now(); for (const [token, t] of tokens) if (t.expires < now) tokens.delete(token); }, 600000).unref();
-  return { attach, serve, forget };
+  return { attach, serve, forget, off };
 }
 
 // O que vai para quem vê: só o que a galeria mostra, sem caminho do disco.

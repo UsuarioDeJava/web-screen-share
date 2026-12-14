@@ -1,0 +1,99 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const { createGalleryRelay } = require('../../server/gallery');
+
+const ITEM = (n, thumb = false) => ({ id: String(n).repeat(24).slice(0, 24), kind: 'clip', name: `${n}.mp4`, size: 10, savedAt: n, thumb });
+
+// Um socket de mentira: o que o servidor escuta (send), o que ele manda (emitted) e o que ele
+// pergunta ao app (reply: a resposta; undefined: não responde).
+function fakeSocket(id, reply) {
+  const bus = new EventEmitter();
+  const s = {
+    id, emitted: [], asked: 0, reply,
+    on: (e, fn) => bus.on(e, fn),
+    send: (e, data) => new Promise((resolve) => { bus.emit(e, data, resolve); if (e === 'gallery:index') setTimeout(resolve, 20); }),
+    emit: (e, data) => s.emitted.push([e, data]),
+    timeout: (ms) => ({ emit: (_e, data, cb) => {
+      s.asked += 1;
+      const r = typeof s.reply === 'function' ? s.reply(data) : s.reply;
+      if (r === undefined) setTimeout(() => cb(new Error('timeout')), ms); else setTimeout(() => cb(null, r), 5);
+    } }),
+  };
+  return s;
+}
+function room(ownerReply, opts = {}) {
+  const sockets = new Map();
+  const users = new Map([['v', { name: 'Ana' }], ['o', { name: 'Bia', gallery: true }]]);
+  const owner = fakeSocket('o', ownerReply);
+  const viewer = fakeSocket('v');
+  sockets.set('o', owner); sockets.set('v', viewer);
+  const logs = [];
+  const relay = createGalleryRelay({ io: { sockets: { sockets } }, users, log: (t) => logs.push(t), ...opts });
+  relay.attach(viewer, () => true);
+  relay.attach(owner, () => true);
+  return { viewer, owner, logs, relay, users };
+}
+// Uma resposta HTTP de mentira para /gallery/<chave>/<id>/thumb.
+function fakeRes() {
+  return { headers: {}, status(c) { this.statusCode = c; return this; }, setHeader(k, v) { this.headers[k] = v; }, end(b) { this.body = b; this.done = true; } };
+}
+
+test('galeria dos outros: sem índice, pergunta ao app; a lista chega com a chave', async () => {
+  const { viewer, owner, logs } = room({ items: [ITEM(1)] });
+  const r = await viewer.send('gallery:list', { owner: 'o' });
+  assert.ok(r.token && r.items.length === 1, JSON.stringify(r));
+  assert.equal(owner.asked, 1);
+  assert.deepEqual(logs, []);
+});
+
+test('galeria dos outros: com o índice que o app mandou, a lista vem na hora, sem perguntar ao app', async () => {
+  const { viewer, owner } = room(undefined);
+  await owner.send('gallery:index', { items: [ITEM(1), ITEM(2), { id: 'ruim' }] });
+  const t0 = Date.now();
+  const r = await viewer.send('gallery:list', { owner: 'o' });
+  assert.ok(Date.now() - t0 < 50, 'na hora');
+  assert.equal(owner.asked, 0, 'o app não foi perguntado');
+  assert.deepEqual(r.items.map((i) => i.name), ['1.mp4', '2.mp4']);
+});
+
+test('galeria dos outros: índice novo, quem está com ela aberta é avisado', async () => {
+  const { viewer, owner } = room(undefined);
+  await owner.send('gallery:index', { items: [ITEM(1)] });
+  await viewer.send('gallery:list', { owner: 'o' });
+  await owner.send('gallery:index', { items: [ITEM(1), ITEM(2)] });
+  assert.deepEqual(viewer.emitted.filter(([e]) => e === 'gallery:changed'), [['gallery:changed', { owner: 'o' }]]);
+  const r = await viewer.send('gallery:list', { owner: 'o' });
+  assert.equal(r.items.length, 2);
+});
+
+test('galeria dos outros: a miniatura já pedida vem da memória; desligar a galeria apaga índice e miniaturas', async () => {
+  const { viewer, owner, relay, users } = room((req) => (req.part === 'thumb' ? { data: Buffer.from('jpg') } : undefined));
+  await owner.send('gallery:index', { items: [ITEM(1, true)] });
+  const { token } = await viewer.send('gallery:list', { owner: 'o' });
+  const ask = { params: { token, id: ITEM(1).id, part: 'thumb' }, headers: {}, query: {} };
+  const a = fakeRes(); await relay.serve(ask, a);
+  const b = fakeRes(); await relay.serve(ask, b);
+  assert.equal(String(a.body), 'jpg');
+  assert.equal(String(b.body), 'jpg');
+  assert.equal(owner.asked, 1, 'a segunda veio da memória');
+  relay.off('o');
+  users.get('o').gallery = true;
+  owner.reply = { items: [] };
+  await viewer.send('gallery:list', { owner: 'o' });
+  assert.equal(owner.asked, 2, 'sem índice: pergunta ao app de novo');
+});
+
+test('galeria dos outros: o app não conseguiu ler a pasta, aparece o erro (não uma galeria vazia) e fica no log', async () => {
+  const { viewer, logs } = room({ error: 'unavailable' });
+  const r = await viewer.send('gallery:list', { owner: 'o' });
+  assert.equal(r.error, 'Não foi possível abrir essa galeria agora.');
+  assert.ok(logs.some((l) => /app de Bia não conseguiu ler a pasta/.test(l)), JSON.stringify(logs));
+});
+
+test('galeria dos outros: o app não respondeu, erro e log', async () => {
+  const { viewer, logs } = room(undefined, { listTimeout: 50 });
+  const r = await viewer.send('gallery:list', { owner: 'o' });
+  assert.equal(r.error, 'Não foi possível abrir essa galeria agora.');
+  assert.ok(logs.some((l) => /app de Bia não mandou a lista/.test(l)), JSON.stringify(logs));
+});

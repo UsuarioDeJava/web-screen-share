@@ -72,3 +72,25 @@ test('galeria: o que o app salvou guarda jogo, quem aparece, duração e miniatu
   assert.equal(trashed, abs);
   assert.deepEqual(await g.list(), []);
 });
+
+test('galeria: pedidos juntos usam a mesma leitura, e a miniatura pronta é achada', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { createGallery } = require('../gallery');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-gal-'));
+  const clips = path.join(root, 'clips');
+  const data = path.join(root, 'data');
+  fs.mkdirSync(clips); fs.mkdirSync(data);
+  for (let i = 0; i < 40; i += 1) fs.writeFileSync(path.join(clips, `Jogo_Ana_01-02-26_10-00-${String(i).padStart(2, '0')}.mp4`), 'x');
+  const g = createGallery({ dirs: () => ({ clip: clips, print: null }), dataDir: data });
+  const first = await g.list();
+  fs.mkdirSync(path.join(data, 'gallery-thumbs'), { recursive: true });
+  fs.writeFileSync(path.join(data, 'gallery-thumbs', `${first[0].id}.jpg`), 'jpg');
+  const [a, b] = [g.list(), g.list()];
+  assert.equal(a, b, 'a mesma leitura');
+  const items = await a;
+  assert.equal(items.length, 40);
+  assert.equal(items.find((i) => i.id === first[0].id).thumb, true);
+  assert.equal(items.filter((i) => i.thumb).length, 1);
+});

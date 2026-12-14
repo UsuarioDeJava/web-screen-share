@@ -5,6 +5,13 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.14.4 — 2026-12-14
+
+- **Galeria:** a galeria dos outros abre na hora. O app de cada um deixa a lista no servidor, e só o clipe ou a foto que você abrir vem do PC da pessoa.
+- **Galeria:** a galeria de alguém que está aberta atualiza sozinha quando a pessoa salva ou apaga algo.
+- **Galeria:** se o app de quem tem a galeria não conseguir ler a pasta, aparece o erro, e não uma galeria vazia.
+- **Sala:** a página e as janelas dela baixam bem menos do servidor e abrem mais rápido em conexões lentas.
+
 ## 4.14.3 — 2026-12-13
 
 - **Clipes:** num servidor mais lento, os clipes demoram mais, mas chegam inteiros, com a porcentagem andando.

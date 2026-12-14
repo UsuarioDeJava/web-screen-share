@@ -92,31 +92,50 @@ process.on('uncaughtException', (err) => {
 const app = express();
 const adminRouter = express.Router();
 app.use('/admin', adminRouter);
-app.get('/js/gamepad-view.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'gamepad-view.js')));
-app.get('/js/gamepad.css', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'gamepad.css')));
-app.get('/js/gamepad-client.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'gamepad-client.js')));
-app.get('/js/gamepad-feedback.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'gamepad-feedback.js')));
-app.get('/js/gamepad.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'gamepad.js')));
-app.get('/js/control-wire.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'control-wire.js')));
-app.get('/js/input-pacing.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'input-pacing.js')));
-app.get('/js/experiments.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'experiments.js')));
-app.get('/js/visual-policy.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'visual-policy.js')));
-app.get('/css/visual-policy.css', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'visual-policy.css')));
-app.get('/js/network-health.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'network-health.js')));
-app.get('/js/video-policy.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'video-policy.js')));
-app.get('/js/decoder-health.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'native-video', 'decoder-health.js')));
-// Arquivos que a sala e o app usam iguais (desktop/shared): gamepads, cores e estilos do mouse.
-app.get('/js/color.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'color.js')));
-app.get('/js/fx.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'fx.js')));
-app.get('/js/fx-image.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'fx-image.js')));
-app.get('/css/fx.css', (_req, res) => res.sendFile(path.join(__dirname, '..', 'desktop', 'shared', 'fx.css')));
+// Arquivos que a sala e o app usam iguais (desktop/shared): gamepads, cores, estilos do mouse,
+// política de vídeo e saúde da rede.
+const SHARED_DIR = path.join(__dirname, '..', 'desktop', 'shared');
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const PAGES_DIR = path.join(__dirname, '..', 'desktop', 'pages');
+const SHARED_ROUTES = {
+  '/js/gamepad-view.js': 'gamepad-view.js',
+  '/js/gamepad.css': 'gamepad.css',
+  '/js/gamepad-client.js': 'gamepad-client.js',
+  '/js/gamepad-feedback.js': 'gamepad-feedback.js',
+  '/js/gamepad.js': 'gamepad.js',
+  '/js/control-wire.js': 'control-wire.js',
+  '/js/input-pacing.js': 'input-pacing.js',
+  '/js/experiments.js': 'experiments.js',
+  '/js/visual-policy.js': 'visual-policy.js',
+  '/css/visual-policy.css': 'visual-policy.css',
+  '/js/network-health.js': 'network-health.js',
+  '/js/video-policy.js': 'video-policy.js',
+  '/js/decoder-health.js': 'native-video/decoder-health.js',
+  '/js/color.js': 'color.js',
+  '/js/fx.js': 'fx.js',
+  '/js/fx-image.js': 'fx-image.js',
+  '/css/fx.css': 'fx.css',
+};
+const SETTINGS_FILES = new Set(['settings.html', 'settings.js', 'settings.css', 'common.css', 'settings-web.js', 'camera-measurement.js']);
+// O texto da página comprimido (gzip) para quem aceita: os mesmos arquivos das rotas abaixo e
+// das pastas public e desktop/shared.
+const { createStaticGzip, inside } = require('./static-gzip');
+app.use(createStaticGzip({
+  resolve: (url) => {
+    if (Object.hasOwn(SHARED_ROUTES, url)) return path.join(SHARED_DIR, ...SHARED_ROUTES[url].split('/'));
+    const settings = /^\/settings\/([^/]+)$/.exec(url);
+    if (settings) return SETTINGS_FILES.has(settings[1]) ? path.join(PAGES_DIR, settings[1]) : null;
+    if (url.startsWith('/shared/')) return inside(SHARED_DIR, url.slice('/shared'.length));
+    return inside(PUBLIC_DIR, url === '/' ? '/index.html' : url);
+  },
+}));
+for (const [route, file] of Object.entries(SHARED_ROUTES)) app.get(route, (_req, res) => res.sendFile(path.join(SHARED_DIR, ...file.split('/'))));
 // Configurações: a mesma página do app (desktop/pages/settings.*). No navegador, a sala
 // abre ela num popup por cima de tudo; settings-web.js liga ela na sala e esconde o que
 // só existe no app. Ela carrega os compartilhados por ../shared/.
-const SETTINGS_FILES = new Set(['settings.html', 'settings.js', 'settings.css', 'common.css', 'settings-web.js', 'camera-measurement.js']);
 app.get('/settings/:file', (req, res, next) => {
   if (!SETTINGS_FILES.has(req.params.file)) return next();
-  res.sendFile(path.join(__dirname, '..', 'desktop', 'pages', req.params.file));
+  res.sendFile(path.join(PAGES_DIR, req.params.file));
 });
 // A hora certa (acertada pela hora pública) para a sala: datas festivas e contagens.
 const publicTime = require('./public-time').createPublicTime();
@@ -124,8 +143,8 @@ app.get('/api/time', (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ now: publicTime.now() });
 });
-app.use('/shared', express.static(path.join(__dirname, '..', 'desktop', 'shared')));
-app.use(express.static(path.join(__dirname, '..', 'public')));
+app.use('/shared', express.static(SHARED_DIR));
+app.use(express.static(PUBLIC_DIR));
 
 // Fotos de perfil (PNG, JPG, WebP ou GIF animado), guardadas na memória pelo hash do
 // conteúdo enquanto alguém usa: o endereço nunca muda pra mesma foto, então o navegador
@@ -970,7 +989,7 @@ const scenes = require('./scenes').createScenes({
 app.get('/scene-asset/:file', scenes.serveAsset);
 app.get('/chat-image/:file', chatImages.serve);
 // Galeria: o servidor repassa o que vem do app de quem salvou (server/gallery.js).
-const galleryRelay = require('./gallery').createGalleryRelay({ io, users });
+const galleryRelay = require('./gallery').createGalleryRelay({ io, users, log: (text) => logEvent(text) });
 app.get('/gallery/:token/:id/:part', (req, res) => { galleryRelay.serve(req, res).catch(() => { if (!res.headersSent) res.status(500).end(); else res.destroy(); }); });
 setTimeout(() => chatImages.collect(), 60000).unref();
 setInterval(() => chatImages.collect(), 6 * 3600000).unref();
@@ -1577,7 +1596,7 @@ io.on('connection', (socket) => {
     if (!user || !allow(socket, 'gallery-state', 10, 60000)) return;
     const on = Boolean(raw && raw.on === true);
     if (Boolean(user.gallery) === on) return;
-    if (on) user.gallery = true; else delete user.gallery;
+    if (on) user.gallery = true; else { delete user.gallery; galleryRelay.off(socket.id); }
     toRoom(user.room).emit('user:updated', publicUser(user));
   });
   galleryRelay.attach(socket, allow);

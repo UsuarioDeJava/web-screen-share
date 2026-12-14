@@ -67,6 +67,7 @@ function createGallery({ dirs, dataDir }) {
   const idFor = (kind, rel) => crypto.createHash('sha1').update(`${kind}\0${rel}`).digest('hex').slice(0, 24);
   const idOf = (kind, abs) => { const rel = relOf(kind, abs); return rel ? idFor(kind, rel) : null; };
   let index = new Map(); // id -> { kind, abs, rel, ... } da última leitura
+  let listing = null; // a leitura em andamento
 
   async function scanKind(kind, out) {
     const root = dirs()[kind];
@@ -82,14 +83,26 @@ function createGallery({ dirs, dataDir }) {
         for (const f of inner) if (f.isFile()) entries.push({ folder: e.name, name: f.name });
       }
     }
-    for (const { folder, name } of entries) {
+    // Só os clipes ou prints; o tamanho e a data de vários de uma vez (numa pasta grande ou
+    // num HD, um por um demorava). As miniaturas prontas: uma leitura da pasta delas.
+    const wanted = entries.filter(({ name }) => KINDS[kind].exts.includes(path.extname(name).toLowerCase()) && !name.startsWith('.')).slice(0, MAX_ITEMS);
+    const stats = new Array(wanted.length);
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(16, wanted.length) }, async () => {
+      while (next < wanted.length) {
+        const i = next++;
+        try { stats[i] = await fs.promises.stat(path.join(root, wanted[i].folder, wanted[i].name)); } catch { stats[i] = null; }
+      }
+    }));
+    let thumbs;
+    try { thumbs = new Set(await fs.promises.readdir(thumbDir)); } catch { thumbs = new Set(); }
+    for (let i = 0; i < wanted.length; i += 1) {
       if (out.length >= MAX_ITEMS) return;
+      const { folder, name } = wanted[i];
       const ext = path.extname(name).toLowerCase();
-      if (!KINDS[kind].exts.includes(ext) || name.startsWith('.')) continue;
       const abs = path.join(root, folder, name);
-      let st;
-      try { st = await fs.promises.stat(abs); } catch { continue; }
-      if (!st.isFile() || !st.size) continue;
+      const st = stats[i];
+      if (!st || !st.isFile() || !st.size) continue;
       const rel = folder ? `${folder}/${name}` : name;
       const id = idFor(kind, rel);
       const known = meta[id] || {};
@@ -101,7 +114,7 @@ function createGallery({ dirs, dataDir }) {
         people: Array.isArray(known.people) && known.people.length ? known.people : guess.people,
         seconds: Number.isFinite(known.seconds) ? known.seconds : null,
         width: known.width || null, height: known.height || null,
-        thumb: fs.existsSync(path.join(thumbDir, `${id}.jpg`)),
+        thumb: thumbs.has(`${id}.jpg`),
       };
       out.push(item);
       index.set(id, { ...item, abs, type: KINDS[kind].types[ext] });
@@ -110,13 +123,22 @@ function createGallery({ dirs, dataDir }) {
 
   return {
     idOf,
-    async list() {
-      index = new Map();
-      const out = [];
-      await scanKind('clip', out);
-      await scanKind('print', out);
-      out.sort((a, b) => b.savedAt - a.savedAt);
-      return out;
+    // Vários pedidos juntos (a sua janela e quem abriu a sua galeria) usam a mesma leitura.
+    list() {
+      if (listing) return listing;
+      listing = (async () => {
+        const fresh = new Map();
+        const prev = index;
+        index = fresh;
+        const out = [];
+        try {
+          await scanKind('clip', out);
+          await scanKind('print', out);
+        } catch (err) { index = prev; throw err; }
+        out.sort((a, b) => b.savedAt - a.savedAt);
+        return out;
+      })().finally(() => { listing = null; });
+      return listing;
     },
     // O arquivo de um id da última leitura, conferido de novo no disco e dentro da pasta.
     async file(id) {

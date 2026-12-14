@@ -14,6 +14,9 @@
     document.body.append(note);
     return;
   }
+  // A janela demorou para abrir (os arquivos vêm do servidor): fica no log do app.
+  const opened = performance.now() / 1000;
+  if (opened > 3) { try { host.log?.(`Galeria: a janela levou ${opened.toFixed(1).replace('.', ',')} s para abrir.`, 'warn'); } catch { /* a sala saiu */ } }
   const view = window.WssGallery.createView({ host, windowed: true, onClose: () => window.close() });
   window.wssGallery = view;
   const first = host.pending() || {};
