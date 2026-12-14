@@ -369,7 +369,7 @@
           s.rows.push(['Replay', `${summary.replay.recording} gravando${where === 'memory' ? ` · na memória${gb ? `, ${gb}` : ''}` : where === 'disk' ? ' · no disco do servidor' : gb ? ` · ${gb} de memória` : ''}`]);
           if (where === 'disk') {
             s.status = 'warn';
-            s.notes.push(st.shmEnv ? 'O shm_size está em environment, onde o Docker não lê: coloque shm_size: 2gb no serviço do compose, no mesmo nível de image.'
+            s.notes.push(st.shmEnv ? 'O shm_size em environment só funciona com o contêiner privilegiado: ligue privileged ou coloque shm_size: 2gb no serviço do compose, no mesmo nível de image.'
               : 'O replay está gravando no disco do servidor: coloque shm_size: 2gb no serviço do compose, no mesmo nível de image.');
           }
         }
@@ -609,7 +609,8 @@
         catch (err) { result = { id, status: 'fail', summary: 'A etapa parou com erro.', notes: [], rows: [], data: { error: String(err && err.message || err) } }; }
         result.title = title;
         sections.push(result);
-        setStep(id, { status: result.status, summary: result.summary });
+        // O que a etapa achou já vai junto: dá para abrir e ler antes de o teste acabar.
+        setStep(id, { status: result.status, summary: result.summary, notes: result.notes || [], rows: result.rows || [] });
       }
       const verdict = worst(sections.map((x) => x.status));
       current.report = {

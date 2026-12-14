@@ -1513,11 +1513,12 @@ function renderConn(data) {
   const report = data?.report || null;
   const sections = new Map((report?.sections || []).map((s) => [s.id, s]));
   const steps = new Map((data?.steps || []).map((s) => [s.id, s]));
-  // Rodando: o status e a frase de cada etapa que terminou; as medidas chegam no fim.
+  // Rodando: cada etapa que terminou já mostra o que achou (a sala de antes manda só o status
+  // e a frase; as medidas dela chegam no fim).
   for (const [id, title, hint] of CONN_STEPS) {
     const step = steps.get(id);
     const done = step && !['pending', 'running'].includes(step.status);
-    const section = data?.running ? (done ? { status: step.status, summary: step.summary } : null) : sections.get(id) || null;
+    const section = data?.running ? (done ? { status: step.status, summary: step.summary, notes: step.notes || [], rows: step.rows || [] } : null) : sections.get(id) || null;
     renderConnStep(id, title, hint, step, section);
   }
   const verdict = $('conn-verdict');

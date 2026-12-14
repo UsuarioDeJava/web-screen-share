@@ -10,6 +10,9 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 - **Windows:** pesquisar "WSS" no menu Iniciar também acha o app.
 - **Avisos:** os cantos de baixo dos avisos não ficam mais escuros.
 - **Teste de conexão:** diz se o replay do servidor grava na memória ou no disco e mostra onde colocar o `shm_size` no compose.
+- **Teste de conexão:** cada etapa pronta já mostra o que achou, sem esperar o teste terminar.
+- **Servidor:** com o contêiner privilegiado, a memória do replay também pode ser definida pela variável `SHM_SIZE` (ou `shm_size`) no `environment`.
+- **Abrir com o Windows:** com "Começar minimizado na bandeja", o app não aparece mais na tela quando tinha sido fechado maximizado.
 
 ## 4.15.0 — 2026-12-14
 

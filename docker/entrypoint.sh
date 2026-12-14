@@ -110,21 +110,36 @@ if [ -n "${MEDIAMTX_PUBLIC_HOST:-}" ]; then
   MTX_HOSTS="[127.0.0.1, \"$MEDIAMTX_PUBLIC_HOST\"]"
 fi
 # Replay pelo servidor: o MediaMTX guarda os últimos minutos das transmissões com replay
-# ligado, na memória (/dev/shm). O compose reserva 2 GB para ela (shm_size); com a
-# /dev/shm pequena do Docker (64 MB), vai para o disco do container, com um aviso.
+# ligado, na memória (/dev/shm). O compose reserva 2 GB para ela (shm_size no serviço).
+# Também vale como variável de ambiente (SHM_SIZE ou shm_size, ex.: 2gb): o Docker não lê a
+# variável, mas com o contêiner privilegiado o app aumenta a /dev/shm daqui de dentro. Com a
+# /dev/shm pequena do Docker (64 MB), o replay vai para o disco do container, com um aviso.
+shm_kb() { df -Pk /dev/shm 2>/dev/null | awk 'NR==2 {print $2}'; }
 REPLAY_DIR="${REPLAY_DIR:-}"
 if [ -z "$REPLAY_DIR" ]; then
-  SHM_KB="$(df -Pk /dev/shm 2>/dev/null | awk 'NR==2 {print $2}')"
+  SHM_KB="$(shm_kb)"
+  SHM_WANT="${SHM_SIZE:-${shm_size:-}}"
+  if [ -n "$SHM_WANT" ]; then
+    # 2gb, 512mb, 4G... no formato do mount: 2g, 512m, 4g.
+    SHM_OPT="$(printf '%s' "$SHM_WANT" | tr 'A-Z' 'a-z' | sed 's/b$//')"
+    case "$SHM_OPT" in
+      ''|*[!0-9kmg]*|[!0-9]*)
+        echo "AVISO: SHM_SIZE inválido ($SHM_WANT); use, por exemplo, 2gb." ;;
+      *)
+        if mount -o "remount,size=$SHM_OPT" /dev/shm 2>/dev/null; then
+          SHM_KB="$(shm_kb)"
+          echo "A /dev/shm agora tem $(( ${SHM_KB:-0} / 1024 )) MB, pelo SHM_SIZE=$SHM_WANT."
+        else
+          echo "AVISO: SHM_SIZE=$SHM_WANT só funciona com o contêiner privilegiado; sem isso, use 'shm_size: 2gb' no serviço do compose."
+        fi ;;
+    esac
+  fi
   if [ -n "$SHM_KB" ] && [ "$SHM_KB" -ge 1048576 ]; then
     REPLAY_DIR=/dev/shm/wss-replay
   else
     REPLAY_DIR=/tmp/wss-replay
     echo "AVISO: a /dev/shm tem só $(( ${SHM_KB:-0} / 1024 )) MB; o replay vai para o disco do container."
     echo "Para guardar na memória, adicione 'shm_size: 2gb' ao serviço no compose, no mesmo nível de 'image'."
-    # O engano mais comum: shm_size como variável de ambiente, que o Docker não lê.
-    if env | grep -qi '^shm_\{0,1\}size='; then
-      echo "AVISO: shm_size está em 'environment', onde não vale; tire de lá e ponha no serviço."
-    fi
   fi
 fi
 # O servidor diz no teste de conexão se o replay está na memória ou no disco.

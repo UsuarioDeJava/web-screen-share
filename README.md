@@ -96,7 +96,8 @@ com replay ligado em `/dev/shm`, na memória. O `docker-compose.yml` e o app da 
 já reservam 2 GB para ela (`shm_size: 2gb`); só ocupa o que estiver gravando, e o que passa de
 6 minutos é apagado sozinho. Sem essa linha, a `/dev/shm` do Docker tem 64 MB e o replay vai
 para o disco do container (o log e o teste de conexão avisam). O `shm_size` vai no serviço, no mesmo
-nível de `image`; dentro de `environment` o Docker não lê. Outra pasta: `REPLAY_DIR`.
+nível de `image`. Com o contêiner privilegiado (`privileged: true`), também dá para usar a variável
+`SHM_SIZE=2gb` em `environment`: o app aumenta a `/dev/shm` ao iniciar. Outra pasta: `REPLAY_DIR`.
 
 A loja do CasaOS (pasta `casaos-store/`) é publicada no GitHub Pages por
 [.github/workflows/casaos-store.yml](.github/workflows/casaos-store.yml). **Passo único:**

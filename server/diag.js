@@ -119,7 +119,8 @@ async function serverSummary(summary) {
       userQuota: num(process.env.TURN_USER_QUOTA),
     },
     // Onde o replay grava de fato (o contêiner escolhe pela /dev/shm e exporta REPLAY_DIR) e
-    // se alguém pôs shm_size como variável de ambiente, onde o Docker não lê.
+    // se há shm_size como variável de ambiente (só aumenta a /dev/shm com o contêiner
+    // privilegiado; o Docker mesmo não lê).
     storage: { shm, tmp, replay: await replayWhere(process.env.REPLAY_DIR), shmEnv: Object.keys(process.env).some((k) => /^shm_?size$/i.test(k)) },
     ...(await summary()),
   };

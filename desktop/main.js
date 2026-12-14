@@ -548,11 +548,18 @@ function createMainWindow() {
       additionalArguments: BORDERLESS_FULLSCREEN ? ['--wss-borderless-window'] : [],
     },
   });
-  if (config.maximized) mainWindow.maximize();
+  // maximize() também mostra a janela. Aberta escondida pelo Windows, ela só maximiza quando
+  // aparecer de verdade: pela bandeja, ou ao sair da barra de tarefas.
+  if (config.maximized && !START_HIDDEN) mainWindow.maximize();
+  else if (config.maximized) {
+    const go = () => { if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMaximized()) mainWindow.maximize(); };
+    mainWindow.once(closeToTrayOn() ? 'show' : 'restore', go);
+  }
   mainWindow.once('ready-to-show', () => {
     if (!SELF_TEST) {
       if (START_HIDDEN && closeToTrayOn()) return;
-      if (START_HIDDEN) { mainWindow.showInactive(); mainWindow.minimize(); return; }
+      // Direto para a barra de tarefas, sem aparecer antes na tela.
+      if (START_HIDDEN) { mainWindow.minimize(); return; }
       mainWindow.show();
       if (process.argv.includes('--settings')) openSettings();
     }
