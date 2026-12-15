@@ -856,12 +856,16 @@ const PREF_FIELDS = [
   ['pref-system-keys', 'systemKeys', 'check', 'control-prefs-status'], ['pref-gamepad-limit', 'gamepadLimit', 'number', 'control-prefs-status'],
   ['pref-chat-text', 'chatText', 'text', 'chat-prefs-status'], ['pref-chat-images', 'chatImages', 'text', 'chat-prefs-status'], ['pref-chat-gifs', 'chatGifs', 'text', 'chat-prefs-status'],
   ['pref-print-format', 'printFormat', 'text', 'capture-prefs-status'], ['pref-save-notify', 'saveNotify', 'check', 'capture-prefs-status'], ['pref-clip-game-folder', 'clipGameFolder', 'check', 'dir-status'],
+  ['pref-clip-voice', 'clipVoice', 'check', 'clip-prefs-status'], ['pref-voice-in-clips', 'voiceInClips', 'check', 'voice-prefs-status'],
 ];
 function renderPrefs() {
   const prefs = roomState.prefs;
   for (const id of ['pref-auto-watch', 'pref-system-keys', 'pref-gamepad-limit', 'pref-chat-text', 'pref-print-format']) $(id).closest('.card').hidden = !prefs;
   for (const node of [$('voice-filters'), $('pref-camera'), document.querySelector('label[for="pref-camera"]')]) node.hidden = !prefs;
   if (!api.web) $('save-notify-field').hidden = $('clip-game-folder-field').hidden = !prefs || !('clipGameFolder' in prefs);
+  // A voz nos clipes: só com uma sala que já sabe gravar a voz.
+  $('clip-voice-field').hidden = !prefs || !('clipVoice' in prefs);
+  $('voice-in-clips-field').hidden = !prefs || !('voiceInClips' in prefs);
   $('audio-output-field').hidden = !prefs || !Array.isArray(roomState.outputs);
   if (!prefs) return;
   if (Array.isArray(roomState.outputs)) {

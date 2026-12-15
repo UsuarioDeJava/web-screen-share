@@ -89,6 +89,9 @@ test('replay pelo servidor: o clipe sai do último trecho contínuo, começando 
   const get = m.calls.find((c) => c.startsWith('GET /get'));
   const start = Date.parse(new URL(`http://x${get.slice(4)}`).searchParams.get('start'));
   assert.ok(start > Date.parse(current.replace('938Z', 'Z')), 'começa depois do início do trecho (os microssegundos)');
+  // A sala recebe o mesmo instante que vai para o MediaMTX (o tempo zero do MP4) e a duração.
+  assert.equal(r.start, start, 'o início devolvido é o pedido ao MediaMTX');
+  assert.equal(Number(new URL(`http://x${get.slice(4)}`).searchParams.get('duration')), Number(r.duration.toFixed(3)));
   // A chave vale uma vez só.
   const again = { status(code) { this.statusCode = code; return this; }, end() {} };
   await replay.serve({ params: { token: r.url.split('/').pop() } }, again);

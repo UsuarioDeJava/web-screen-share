@@ -519,7 +519,8 @@ function cleanStyle(raw) {
   return Object.keys(out).length ? out : null;
 }
 
-const voiceState = (raw) => ({ muted: Boolean(raw && raw.muted), deafened: Boolean(raw && raw.deafened) });
+// noClip: a pessoa não quer a voz dela nos clipes dos outros.
+const voiceState = (raw) => ({ muted: Boolean(raw && raw.muted), deafened: Boolean(raw && raw.deafened), ...(raw && raw.noClip === true ? { noClip: true } : {}) });
 
 // ---------- chat, reações e "apontar" ----------
 

@@ -102,7 +102,10 @@ function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () =>
       if (paths.size) wants.set(socket.id, new Set(paths.values())); else wants.delete(socket.id);
       reconcile().then(() => reply({ recording: [...paths].filter(([, path]) => recording.has(path)).map(([id]) => id) }));
     });
-    // { stream, seconds } -> { url, seconds } ou { error }: o clipe sai em /replay/<chave>.
+    // { stream, seconds } -> { url, seconds, start, duration } ou { error }: o clipe sai em
+    // /replay/<chave>. start (ms, relógio do servidor) é o instante do tempo zero do MP4: o
+    // MediaMTX recorta com uma lista de edição, então o vídeo começa nele e não no quadro-chave
+    // de antes. É por ele que a sala alinha a voz da chamada com o vídeo.
     socket.on('replay:clip', async (raw, ack) => {
       if (typeof ack !== 'function') return;
       if (!allow(socket, 'replay-clip', 30, 10000)) return ack({ error: 'Aguarde um instante para salvar de novo.' });
@@ -118,7 +121,7 @@ function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () =>
         if (!span || end - start < 2000) return ack({ error: 'Ainda não há o bastante para um clipe. Tente daqui a pouco.' });
         const token = crypto.randomBytes(18).toString('base64url');
         tokens.set(token, { path, start, duration: (end - start) / 1000, expires: Date.now() + TOKEN_TTL });
-        ack({ url: `/replay/${token}`, seconds: Math.round((end - start) / 1000) });
+        ack({ url: `/replay/${token}`, seconds: Math.round((end - start) / 1000), start, duration: (end - start) / 1000 });
       } catch {
         ack({ error: 'Não foi possível pegar o replay agora.' });
       }

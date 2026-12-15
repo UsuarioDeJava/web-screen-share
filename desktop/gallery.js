@@ -1,8 +1,10 @@
 // Galeria: o que está nas pastas dos clipes e dos prints (Configurações › Clipes e prints).
 // A pasta é a galeria: quem está na sala vê o que tem nela. Lê a pasta e as subpastas de um
-// nível (os momentos do Salvar todos), só vídeos MP4 e imagens. O que o app salvou guarda
-// também o jogo, quem aparece, a duração e uma miniatura (gallery.json e gallery-thumbs na
-// pasta do app); o resto vem do nome do arquivo e da pasta.
+// nível (os momentos do Salvar todos), só vídeos MP4 e imagens. Um clipe com a voz da chamada
+// fica numa pasta só dele, com o nome do vídeo (o vídeo e o WAV da voz dentro): essa pasta vale
+// como o próprio clipe, na raiz ou dentro de um momento. O que o app salvou guarda também o
+// jogo, quem aparece, a duração e uma miniatura (gallery.json e gallery-thumbs na pasta do
+// app); o resto vem do nome do arquivo e da pasta.
 //   createGallery({ dirs, dataDir }) -> {
 //     list() -> [{ id, kind, name, folder, size, savedAt, game, people, seconds, width, height, thumb }],
 //     file(id) -> { path, size, type } | null, record(kind, absPath, meta), setThumb(id, bytes),
@@ -43,6 +45,56 @@ function fromName(kind, file, folder) {
   return out;
 }
 
+// A pasta de um clipe com voz: tem o vídeo com o mesmo nome dela.
+function isClipDir(name, entries) {
+  return entries.some((f) => f.isFile() && path.extname(f.name).toLowerCase() === '.mp4' && f.name.slice(0, -4) === name);
+}
+// O WAV da voz de um vídeo: "Fortnite_Ana_08-12-26_17-03-48_voz.wav".
+const voiceName = (video) => `${video.replace(/\.mp4$/i, '')}_voz.wav`;
+
+// Cortou o vídeo de um clipe com voz (de from a to, em segundos): o WAV ao lado é cortado no
+// mesmo trecho, e o início no comentário anda junto. false: não há voz (ou não deu para ler).
+async function trimVoice(videoPath, from, to) {
+  const file = path.join(path.dirname(videoPath), voiceName(path.basename(videoPath)));
+  let buf;
+  try { buf = await fs.promises.readFile(file); } catch { return false; }
+  if (buf.length < 12 || buf.toString('latin1', 0, 4) !== 'RIFF' || buf.toString('latin1', 8, 12) !== 'WAVE') return false;
+  let fmt = null; let data = null; let comment = '';
+  for (let at = 12; at + 8 <= buf.length;) {
+    const id = buf.toString('latin1', at, at + 4);
+    const size = buf.readUInt32LE(at + 4);
+    const body = at + 8;
+    if (id === 'fmt ') fmt = buf.subarray(body, body + size);
+    else if (id === 'data') data = buf.subarray(body, Math.min(buf.length, body + size));
+    else if (id === 'LIST' && buf.toString('latin1', body, body + 4) === 'INFO') {
+      for (let q = body + 4; q + 8 <= body + size;) {
+        const n = buf.readUInt32LE(q + 4);
+        if (buf.toString('latin1', q, q + 4) === 'ICMT') comment = buf.toString('utf8', q + 8, q + 8 + n).replace(/\0+$/, '');
+        q += 8 + n + (n % 2);
+      }
+    }
+    at = body + size + (size % 2);
+  }
+  if (!fmt || fmt.length < 16 || !data) return false;
+  const rate = fmt.readUInt32LE(4);
+  const block = fmt.readUInt16LE(12);
+  const a = Math.min(data.length, Math.round(from * rate) * block);
+  const b = Math.min(data.length, Math.round(to * rate) * block);
+  const pcm = data.subarray(a, Math.max(a, b));
+  comment = comment.replace(/(\d{4}-\d{2}-\d{2}T[\d:.]+Z)/, (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t + from * 1000).toISOString() : iso; });
+  const text = comment ? Buffer.from(`${comment}\0`, 'utf8') : Buffer.alloc(0);
+  const chunk = (id, body) => { const head = Buffer.alloc(8); head.write(id, 0, 'latin1'); head.writeUInt32LE(body.length, 4); return Buffer.concat([head, body, Buffer.alloc(body.length % 2)]); };
+  const parts = [chunk('fmt ', fmt)];
+  if (text.length) parts.push(chunk('LIST', Buffer.concat([Buffer.from('INFO', 'latin1'), chunk('ICMT', text)])));
+  parts.push(chunk('data', pcm));
+  const body = Buffer.concat([Buffer.from('WAVE', 'latin1'), ...parts]);
+  const out = Buffer.concat([chunk('RIFF', body)]);
+  const tmp = `${file}.corte.tmp`;
+  await fs.promises.writeFile(tmp, out);
+  await fs.promises.rename(tmp, file);
+  return true;
+}
+
 function createGallery({ dirs, dataDir }) {
   const metaFile = path.join(dataDir, 'gallery.json');
   const thumbDir = path.join(dataDir, 'gallery-thumbs');
@@ -74,13 +126,23 @@ function createGallery({ dirs, dataDir }) {
     if (!root) return;
     let top;
     try { top = await fs.promises.readdir(root, { withFileTypes: true }); } catch { return; }
+    // dir: onde o arquivo está, dentro da pasta ('', 'Momento', 'Clipe' ou 'Momento/Clipe');
+    // folder: o momento do Salvar todos, que agrupa na Galeria.
     const entries = [];
+    const list = async (rel) => { try { return await fs.promises.readdir(path.join(root, rel), { withFileTypes: true }); } catch { return []; } };
     for (const e of top) {
-      if (e.isFile()) entries.push({ folder: '', name: e.name });
+      if (e.isFile()) entries.push({ dir: '', folder: '', name: e.name });
       else if (e.isDirectory() && !e.name.startsWith('.')) {
-        let inner = [];
-        try { inner = await fs.promises.readdir(path.join(root, e.name), { withFileTypes: true }); } catch {}
-        for (const f of inner) if (f.isFile()) entries.push({ folder: e.name, name: f.name });
+        const inner = await list(e.name);
+        const own = kind === 'clip' && isClipDir(e.name, inner);
+        for (const f of inner) {
+          if (f.isFile()) entries.push({ dir: e.name, folder: own ? '' : e.name, name: f.name });
+          else if (!own && kind === 'clip' && f.isDirectory() && !f.name.startsWith('.')) {
+            const rel = `${e.name}/${f.name}`;
+            const deeper = await list(rel);
+            if (isClipDir(f.name, deeper)) for (const g of deeper) if (g.isFile()) entries.push({ dir: rel, folder: e.name, name: g.name });
+          }
+        }
       }
     }
     // Só os clipes ou prints; o tamanho e a data de vários de uma vez (numa pasta grande ou
@@ -91,19 +153,20 @@ function createGallery({ dirs, dataDir }) {
     await Promise.all(Array.from({ length: Math.min(16, wanted.length) }, async () => {
       while (next < wanted.length) {
         const i = next++;
-        try { stats[i] = await fs.promises.stat(path.join(root, wanted[i].folder, wanted[i].name)); } catch { stats[i] = null; }
+        try { stats[i] = await fs.promises.stat(path.join(root, wanted[i].dir, wanted[i].name)); } catch { stats[i] = null; }
       }
     }));
     let thumbs;
     try { thumbs = new Set(await fs.promises.readdir(thumbDir)); } catch { thumbs = new Set(); }
+    const voiceNames = new Set(entries.filter((e) => e.dir && /_voz\.wav$/i.test(e.name)).map((e) => `${e.dir}/${e.name}`));
     for (let i = 0; i < wanted.length; i += 1) {
       if (out.length >= MAX_ITEMS) return;
-      const { folder, name } = wanted[i];
+      const { dir, folder, name } = wanted[i];
       const ext = path.extname(name).toLowerCase();
-      const abs = path.join(root, folder, name);
+      const abs = path.join(root, dir, name);
       const st = stats[i];
       if (!st || !st.isFile() || !st.size) continue;
-      const rel = folder ? `${folder}/${name}` : name;
+      const rel = dir ? `${dir}/${name}` : name;
       const id = idFor(kind, rel);
       const known = meta[id] || {};
       const guess = fromName(kind, name, folder);
@@ -115,9 +178,10 @@ function createGallery({ dirs, dataDir }) {
         seconds: Number.isFinite(known.seconds) ? known.seconds : null,
         width: known.width || null, height: known.height || null,
         thumb: thumbs.has(`${id}.jpg`),
+        voice: kind === 'clip' && dir !== folder && voiceNames.has(`${dir}/${voiceName(name)}`),
       };
       out.push(item);
-      index.set(id, { ...item, abs, type: KINDS[kind].types[ext] });
+      index.set(id, { ...item, abs, rel, type: KINDS[kind].types[ext] });
     }
   }
 
@@ -145,7 +209,7 @@ function createGallery({ dirs, dataDir }) {
       if (typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id)) return null;
       if (!index.has(id)) await this.list();
       const item = index.get(id);
-      if (!item || relOf(item.kind, item.abs) !== (item.folder ? `${item.folder}/${item.name}` : item.name)) return null;
+      if (!item || relOf(item.kind, item.abs) !== item.rel) return null;
       try {
         const st = await fs.promises.stat(item.abs);
         return st.isFile() ? { path: item.abs, size: st.size, type: item.type, kind: item.kind, name: item.name } : null;
@@ -196,6 +260,12 @@ function createGallery({ dirs, dataDir }) {
       const item = await this.file(id);
       if (!item) throw new Error('Arquivo não encontrado.');
       await trash(item.path);
+      // A voz vai junto e a pasta do clipe some se ficar vazia.
+      if (item.kind === 'clip' && isClipDir(path.basename(path.dirname(item.path)), [{ name: item.name, isFile: () => true }])) {
+        const voice = path.join(path.dirname(item.path), voiceName(item.name));
+        if (fs.existsSync(voice)) await trash(voice).catch(() => {});
+        await fs.promises.rmdir(path.dirname(item.path)).catch(() => {});
+      }
       delete meta[id];
       saveMeta();
       fs.promises.unlink(path.join(thumbDir, `${id}.jpg`)).catch(() => {});
@@ -205,4 +275,4 @@ function createGallery({ dirs, dataDir }) {
   };
 }
 
-module.exports = { createGallery, fromName };
+module.exports = { createGallery, fromName, isClipDir, voiceName, trimVoice };

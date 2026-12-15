@@ -94,3 +94,46 @@ test('galeria: pedidos juntos usam a mesma leitura, e a miniatura pronta é acha
   assert.equal(items.find((i) => i.id === first[0].id).thumb, true);
   assert.equal(items.filter((i) => i.thumb).length, 1);
 });
+
+test('galeria: clipes com voz em pasta própria, na raiz e dentro de um momento; apagar leva a voz e a pasta', async () => {
+  const { trimVoice } = require('../gallery');
+  const { wav } = require('../../public/js/voice-clip');
+  const clips = tmp(); const data = tmp();
+  const put = (rel, bytes) => { fs.mkdirSync(path.dirname(path.join(clips, rel)), { recursive: true }); fs.writeFileSync(path.join(clips, rel), bytes); };
+  const voz = Buffer.from(wav(new Int16Array(48000).map((_, i) => i % 1000), 48000, { comment: 'Início do vídeo: 2026-12-15T13:24:19.000Z' }));
+  put('Fortnite_Ana_15-12-26_13-24-19/Fortnite_Ana_15-12-26_13-24-19.mp4', 'video-a');
+  put('Fortnite_Ana_15-12-26_13-24-19/Fortnite_Ana_15-12-26_13-24-19_voz.wav', voz);
+  put('Fortnite_15-12-26_13-30/Bia_15-12-26_13-30-02/Bia_15-12-26_13-30-02.mp4', 'video-b');
+  put('Fortnite_15-12-26_13-30/Bia_15-12-26_13-30-02/Bia_15-12-26_13-30-02_voz.wav', voz);
+  put('Fortnite_15-12-26_13-30/Cid_15-12-26_13-30-02.mp4', 'video-c'); // do jeito antigo, direto no momento
+  put('Fortnite_15-12-26_13-30/qualquer/outra.mp4', 'nao'); // pasta qualquer dentro do momento: fora
+  const g = createGallery({ dirs: () => ({ clip: clips, print: null }), dataDir: data });
+  const list = await g.list();
+  const by = Object.fromEntries(list.map((i) => [i.name, i]));
+  assert.deepEqual(Object.keys(by).sort(), ['Bia_15-12-26_13-30-02.mp4', 'Cid_15-12-26_13-30-02.mp4', 'Fortnite_Ana_15-12-26_13-24-19.mp4'], 'só os vídeos; a pasta que não é de clipe fica de fora');
+  assert.equal(by['Fortnite_Ana_15-12-26_13-24-19.mp4'].folder, '', 'a pasta do clipe na raiz não vira um momento');
+  assert.equal(by['Bia_15-12-26_13-30-02.mp4'].folder, 'Fortnite_15-12-26_13-30', 'dentro de um momento, agrupa no momento');
+  assert.equal(by['Cid_15-12-26_13-30-02.mp4'].folder, 'Fortnite_15-12-26_13-30');
+  assert.equal(by['Fortnite_Ana_15-12-26_13-24-19.mp4'].voice, true);
+  assert.equal(by['Bia_15-12-26_13-30-02.mp4'].voice, true);
+  assert.equal(by['Cid_15-12-26_13-30-02.mp4'].voice, false);
+  assert.equal((await g.file(by['Bia_15-12-26_13-30-02.mp4'].id)).size, 7, 'o arquivo dentro da pasta do clipe abre');
+  // Cortar o vídeo corta a voz no mesmo trecho, e o início anda junto.
+  const bia = path.join(clips, 'Fortnite_15-12-26_13-30/Bia_15-12-26_13-30-02');
+  assert.equal(await trimVoice(path.join(bia, 'Bia_15-12-26_13-30-02.mp4'), 0.25, 0.75), true);
+  const cut = fs.readFileSync(path.join(bia, 'Bia_15-12-26_13-30-02_voz.wav'));
+  const at = cut.indexOf('data');
+  assert.equal(cut.readUInt32LE(at + 4), 24000 * 2, 'meio segundo de voz');
+  assert.equal(cut.readInt16LE(at + 8), 12000 % 1000, 'começa na amostra de 0,25 s');
+  assert.match(cut.toString('utf8'), /2026-12-15T13:24:19\.250Z/, 'o início no comentário anda 0,25 s');
+  assert.equal(await trimVoice(path.join(clips, 'Fortnite_15-12-26_13-30/Cid_15-12-26_13-30-02.mp4'), 0, 1), false, 'sem voz, nada');
+  // Apagar: o vídeo e a voz vão para a lixeira e a pasta do clipe some.
+  const trashed = [];
+  const trash = async (file) => { trashed.push(path.relative(clips, file)); fs.rmSync(file); };
+  await g.remove(by['Bia_15-12-26_13-30-02.mp4'].id, trash);
+  assert.equal(trashed.length, 2);
+  assert.equal(fs.existsSync(bia), false, 'a pasta do clipe sumiu');
+  assert.equal(fs.existsSync(path.join(clips, 'Fortnite_15-12-26_13-30')), true, 'o momento fica');
+  await g.remove(by['Cid_15-12-26_13-30-02.mp4'].id, trash);
+  assert.equal(fs.existsSync(path.join(clips, 'Fortnite_15-12-26_13-30')), true, 'apagar um clipe do momento não apaga o momento');
+});

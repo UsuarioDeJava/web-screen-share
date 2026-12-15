@@ -2607,6 +2607,13 @@ async function freePath(dir, name) {
   }
   return path.join(dir, `${stem} ${Date.now()}${ext}`);
 }
+async function freeDir(parent, name) {
+  for (let i = 1; i < 1000; i += 1) {
+    const candidate = path.join(parent, i === 1 ? name : `${name} (${i})`);
+    try { await fs.promises.access(candidate); } catch { return candidate; }
+  }
+  return path.join(parent, `${name} ${Date.now()}`);
+}
 async function isFolder(dir) {
   try { return Boolean(dir) && (await fs.promises.stat(dir)).isDirectory(); } catch { return false; }
 }
@@ -2633,9 +2640,26 @@ async function saveCaptures(kind, files, notify = true, folder = null) {
     dir = path.join(dir, folder);
     await fs.promises.mkdir(dir, { recursive: true });
   }
+  // Clipe com a voz da chamada: uma pasta só dele, com o vídeo e o WAV com o mesmo nome dela
+  // (se a pasta já existe, "Nome (2)", e os arquivos também).
   const targets = [];
-  for (const f of files) targets.push(await freePath(dir, f.name));
-  for (let i = 0; i < files.length; i += 1) await fs.promises.writeFile(targets[i], files[i].data);
+  const voices = [];
+  for (const f of files) {
+    if (f.voice) {
+      const place = await freeDir(dir, f.name.replace(/\.mp4$/i, ''));
+      await fs.promises.mkdir(place, { recursive: true });
+      const stem = path.basename(place);
+      targets.push(path.join(place, `${stem}.mp4`));
+      voices.push(path.join(place, `${stem}_voz.wav`));
+    } else {
+      targets.push(await freePath(dir, f.name));
+      voices.push(null);
+    }
+  }
+  for (let i = 0; i < files.length; i += 1) {
+    await fs.promises.writeFile(targets[i], files[i].data);
+    if (voices[i]) await fs.promises.writeFile(voices[i], files[i].voice);
+  }
   // Galeria: o que a sala sabe agora (jogo, quem aparece, duração) e a miniatura.
   for (let i = 0; i < files.length; i += 1) {
     const id = gallery().record(kind, targets[i], { ...(files[i].info || {}), savedAt: Date.now() });
@@ -2643,7 +2667,8 @@ async function saveCaptures(kind, files, notify = true, folder = null) {
   }
   toPage('desktop:gallery-changed', {});
   lastCaptureDir = path.dirname(targets[0]);
-  log('system', `${files.length === 1 ? (kind === 'clip' ? 'Clipe salvo' : 'Print salvo') : `${files.length} clipes salvos`} em ${lastCaptureDir}.`);
+  const withVoice = voices.filter(Boolean).length;
+  log('system', `${files.length === 1 ? (kind === 'clip' ? 'Clipe salvo' : 'Print salvo') : `${files.length} clipes salvos`}${withVoice ? ' com a voz da chamada' : ''} em ${lastCaptureDir}.`);
   if (notify && kind === 'clip' && Notification.isSupported() && !(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused())) {
     const note = new Notification({ title: files.length === 1 ? 'Clipe salvo' : `${files.length} clipes salvos`, body: lastCaptureDir, icon: ICON, silent: true });
     notifications.add(note);
@@ -2665,7 +2690,10 @@ ipcMain.handle('desktop:save-captures', async (event, value) => {
     if (!data || !data.length || data.length > 1024 * 1024 * 1024) throw new Error('Arquivo inválido.');
     const thumb = f?.thumb instanceof ArrayBuffer ? Buffer.from(f.thumb) : ArrayBuffer.isView(f?.thumb) ? Buffer.from(f.thumb.buffer, f.thumb.byteOffset, f.thumb.byteLength) : null;
     const info = f?.info && typeof f.info === 'object' ? f.info : {};
-    return { name: captureName(kind, f.name), data, thumb: thumb && thumb.length <= 400 * 1024 ? thumb : null,
+    // A voz da chamada (WAV) de um clipe: vai numa pasta com ele.
+    const voice = kind === 'clip' && f?.voice instanceof ArrayBuffer ? Buffer.from(f.voice) : kind === 'clip' && ArrayBuffer.isView(f?.voice) ? Buffer.from(f.voice.buffer, f.voice.byteOffset, f.voice.byteLength) : null;
+    if (voice && (voice.length > 512 * 1024 * 1024 || voice.toString('latin1', 0, 4) !== 'RIFF')) throw new Error('Arquivo inválido.');
+    return { name: captureName(kind, f.name), data, voice, thumb: thumb && thumb.length <= 400 * 1024 ? thumb : null,
       info: { game: typeof info.game === 'string' ? info.game : undefined, people: Array.isArray(info.people) ? info.people : undefined,
         seconds: Number(info.seconds), width: Number(info.width), height: Number(info.height) } };
   });
@@ -2792,7 +2820,9 @@ ipcMain.handle('desktop:gallery-trim', async (event, value) => {
       }
     }
     gallery().trimmed(String(value.id), res.duration);
-    log('system', `Galeria: clipe cortado (${res.duration.toFixed(1)} s, ${Math.round(res.bytes / 1024 / 1024)} MB).`);
+    // A voz da chamada, ao lado, no mesmo trecho.
+    const voice = await require('./gallery').trimVoice(item.path, from, to).catch(() => false);
+    log('system', `Galeria: clipe cortado (${res.duration.toFixed(1)} s, ${Math.round(res.bytes / 1024 / 1024)} MB${voice ? ', com a voz' : ''}).`);
     toPage('desktop:gallery-changed', {});
     return { ok: true, seconds: res.duration, size: res.bytes };
   } catch (err) {

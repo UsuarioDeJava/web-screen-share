@@ -115,6 +115,7 @@
         <div class="switch-list"><label class="switch"><input id="pref-echo" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Cancelamento de eco</label>
         <label class="switch"><input id="pref-noise" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Supressão de ruído</label>
         <label class="switch"><input id="pref-agc" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Ganho automático</label></div></div>
+        <div id="voice-in-clips-field" class="switch-list" hidden><label class="switch"><input id="pref-voice-in-clips" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Permitir minha voz nos clipes dos outros</label></div>
         <p id="voice-prefs-status" class="hint" role="status"></p>
         <h3 class="look-title voice-mode-title">Apertar para falar</h3><div id="voice-ptt" class="key-rows"></div><p id="voice-ptt-status" class="hint" role="status"></p></section>
       <section class="card" id="camera-card" hidden><h2>Câmera</h2><label for="camera-device">Câmera</label><select id="camera-device" class="room-control"></select><label for="pref-camera">Qualidade</label><select id="pref-camera" class="room-control"><option value="480p">480p</option><option value="720p">720p</option><option value="1080p">1080p</option></select><p id="camera-status" class="hint" role="status"></p></section>
@@ -200,7 +201,9 @@
         <label for="clip-seconds">Duração do clipe</label><select id="clip-seconds" class="room-control"><option value="15">15 segundos</option><option value="30">30 segundos</option><option value="60">1 minuto</option><option value="120">2 minutos</option><option value="300">5 minutos</option></select>
         <label for="clip-quality">Qualidade</label><select id="clip-quality" class="room-control"><option value="alta">Alta · 10 Mb/s</option><option value="media">Média · 6 Mb/s</option><option value="baixa">Baixa · 3 Mb/s</option></select>
         <p id="clip-memory" class="hint"></p>
+        <div id="clip-voice-field" hidden><label class="switch"><input id="pref-clip-voice" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Salvar a voz da chamada junto</label><p class="hint">Cada clipe vai numa pasta com o vídeo e a voz em WAV, sincronizados.</p></div>
         <div id="save-notify-field" data-app-only><label class="switch"><input id="pref-save-notify" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Avisar no Windows ao salvar com o app em segundo plano</label></div>
+        <p id="clip-prefs-status" class="hint" role="status"></p>
       </section>
       <section class="card"><h2>Prints</h2><label for="pref-print-format">Formato</label><select id="pref-print-format" class="room-control"><option value="png">PNG</option><option value="jpg">JPG</option></select><p id="capture-prefs-status" class="hint" role="status"></p></section>
       <section class="card" data-app-only id="folders-card"><h2>Pastas</h2><p class="hint">Quem está na sala vê na Galeria tudo o que estiver nestas pastas.</p>

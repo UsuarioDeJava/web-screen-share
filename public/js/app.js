@@ -4830,6 +4830,7 @@
     if (desktopApi?.saveCaptures) {
       // Para a Galeria: o jogo, quem aparece, a duração e uma miniatura.
       const packed = await Promise.all(files.map(async (f) => ({ name: f.name, data: await f.blob.arrayBuffer(),
+        ...(f.voice ? { voice: await f.voice.arrayBuffer() } : {}),
         ...(f.info ? { info: f.info } : {}), ...(f.thumb ? { thumb: new Uint8Array(await f.thumb.arrayBuffer()) } : {}) })));
       const result = await desktopApi.saveCaptures({ kind, files: packed, notify: userPrefs.saveNotify && notify, ...(folder ? { folder } : {}) });
       // Sem pasta, o app não salva: avisa e, com a sala na frente, abre onde escolher (o
@@ -4841,11 +4842,13 @@
       }
       return result;
     }
-    for (const f of files) {
-      const url = URL.createObjectURL(f.blob);
+    // No navegador, cada arquivo baixa separado: o vídeo e, com a voz, o WAV com o mesmo nome.
+    const downloads = files.flatMap((f) => [[f.name, f.blob], ...(f.voice ? [[f.name.replace(/\.mp4$/i, '_voz.wav'), f.voice]] : [])]);
+    for (const [name, blob] of downloads) {
+      const url = URL.createObjectURL(blob);
       const link = el('a');
       link.href = url;
-      link.download = f.name;
+      link.download = name;
       document.body.append(link);
       link.click();
       link.remove();
@@ -4930,12 +4933,36 @@
     }
     return new Blob(chunks, { type: 'video/mp4' });
   }
-  // Pelo servidor: pede o trecho (o vídeo original, recortado lá) e baixa o MP4.
-  async function serverClip(id, onProgress = () => {}, thumb = null) {
+  // A diferença entre o relógio do servidor e o deste PC (ms): o melhor de 5 pings, o que menos
+  // esperou na rede. Com ela, a voz é cortada no mesmo instante em que o vídeo começa.
+  let clockOffset = null;
+  async function serverClockOffset() {
+    if (clockOffset && performance.now() - clockOffset.at < 60000) return clockOffset.value;
+    let best = null;
+    for (let i = 0; i < 5; i += 1) {
+      const t0 = performance.timeOrigin + performance.now();
+      const r = await new Promise((resolve) => socket.timeout(2000).emit('diag:ping', {}, (err, value) => resolve(err ? null : value)));
+      const t1 = performance.timeOrigin + performance.now();
+      if (!Number.isFinite(r?.now)) continue;
+      if (!best || t1 - t0 < best.rtt) best = { rtt: t1 - t0, value: r.now - (t0 + t1) / 2 };
+    }
+    if (best) clockOffset = { at: performance.now(), value: best.value };
+    return best ? best.value : 0;
+  }
+  // Pelo servidor: pede o trecho (o vídeo original, recortado lá) e baixa o MP4. Com a voz:
+  // corta a voz da chamada de start (o tempo zero do MP4) por duration, na hora (antes de o
+  // trecho sair da memória).
+  async function serverClip(id, onProgress = () => {}, thumb = null, { offset = null } = {}) {
     const target = replayTargets().get(id);
     const r = await new Promise((resolve) => socket.timeout(15000).emit('replay:clip', { stream: id, seconds: replay.seconds },
       (err, value) => resolve(err ? { error: 'Não foi possível pegar o replay agora.' } : value || {})));
     if (r.error) return { error: r.error };
+    let voiceWav = null;
+    if (offset !== null && voiceClip && Number.isFinite(r.start) && Number.isFinite(r.duration)) {
+      // O que foi falado no instante t chegou aqui voiceLagMs depois.
+      const v = voiceClip.clip(r.start - offset + voiceLagMs, r.duration, { comment: `Início do vídeo: ${new Date(r.start).toISOString()}` });
+      voiceWav = v ? v.blob : null;
+    }
     const res = await fetch(r.url, { cache: 'no-store' }).catch(() => null);
     if (!res || !res.ok) return { error: 'Não foi possível pegar o replay agora.' };
     const blob = new Blob([await readClip(res, onProgress)], { type: 'video/mp4' });
@@ -4943,7 +4970,7 @@
     // A duração de verdade do arquivo (a gravação começa no primeiro quadro-chave).
     const seconds = Math.max(1, Math.round((await mediaDuration(blob)) ?? r.seconds));
     const game = clipTitle(id, Boolean(target?.own));
-    return { name: clipFileName(game, target?.name), blob, seconds, target: target?.s, game,
+    return { name: clipFileName(game, target?.name), blob, seconds, target: target?.s, game, voice: voiceWav,
       info: { game, people: target?.name ? [target.name] : [], seconds }, thumb: thumb || await frameThumb(target?.s?.video) };
   }
   // O que está acontecendo com o clipe, num aviso só: salvando (na hora que aperta), salvo ou
@@ -4977,9 +5004,14 @@
       progress(Math.floor((ids.reduce((sum, x) => sum + (got.get(x) || 0), 0) / ids.length) * 95));
     };
     if (!quiet) clipStatus('saving', saving);
-    // "Salvar todos" com a pasta ligada: uma pasta para o momento, com o seu nome (o que você
-    // transmite ou joga); cada arquivo com o nome do dele.
-    const folder = group && userPrefs.clipGameFolder && window.wssDesktop?.saveCaptures ? window.wssClipNames.folder(myClipTitle()) : null;
+    // A voz da chamada: gravando e com voz no trecho do clipe. Cada clipe com voz vai numa
+    // pasta só dele (o vídeo e o WAV).
+    const nowMs = performance.timeOrigin + performance.now();
+    const withVoice = !LOCAL_REPLAY && userPrefs.clipVoice && Boolean(voiceClip) && voiceClip.covers(nowMs - replay.seconds * 1000, nowMs) > 0;
+    const offset = withVoice ? await serverClockOffset() : null;
+    // "Salvar todos" com a pasta ligada, ou com a voz: uma pasta para o momento, com o seu nome
+    // (o que você transmite ou joga), e dentro dela os clipes.
+    const folder = group && (userPrefs.clipGameFolder || withVoice) && window.wssDesktop?.saveCaptures ? window.wssClipNames.folder(myClipTitle()) : null;
     // Cada clipe vai para a pasta assim que fica pronto. stop: o que impede todos (sem pasta,
     // não salvou, cancelado).
     const saved = [];
@@ -5007,7 +5039,7 @@
           }
         }
         await Promise.all(ids.map(async (id) => {
-          const r = await serverClip(id, (part) => downloaded(id, part), thumbs.get(id)).catch(() => ({ error: 'Não foi possível pegar o replay agora.' }));
+          const r = await serverClip(id, (part) => downloaded(id, part), thumbs.get(id), { offset }).catch(() => ({ error: 'Não foi possível pegar o replay agora.' }));
           waiting -= 1;
           if (r.error) {
             problem = problem || r.error;
@@ -5045,7 +5077,8 @@
         clipStatus('error', `${saved.length} de ${ids.length} clipes salvos${where}; não foi possível pegar ${missing === 1 ? 'o outro' : `os outros ${missing}`}.`, { actions: open });
         return;
       }
-      clipStatus('saved', saved.length === 1 ? `Clipe de ${saved[0].seconds} s salvo${where}.` : `${saved.length} clipes salvos${where}.`, { actions: open });
+      const voz = saved.some((f) => f.voice) ? ' com a voz da chamada' : '';
+      clipStatus('saved', saved.length === 1 ? `Clipe de ${saved[0].seconds} s salvo${voz}${where}.` : `${saved.length} clipes salvos${voz}${where}.`, { actions: open });
     } finally {
       for (const t of tracks.values()) t?.end();
     }
@@ -5591,11 +5624,11 @@
   // ---------- Configurações: o resto das escolhas (wss-prefs, neste navegador ou app) ----------
   // Os padrões repetem o comportamento de antes de cada opção existir.
   const PREF_DEFAULTS = {
-    echo: true, noise: true, agc: true, output: '', camera: '720p', // Voz e vídeo
+    echo: true, noise: true, agc: true, output: '', camera: '720p', voiceInClips: true, // Voz e vídeo
     autoWatch: true, startMuted: true, watchQuality: DEFAULT_QUALITY, // Assistir
     systemKeys: true, gamepadLimit: 4, // Controle remoto
     chatText: 'normal', chatImages: 'show', chatGifs: 'always', // Aparência › Chat
-    printFormat: 'png', saveNotify: true, clipGameFolder: false, // Clipes e prints
+    printFormat: 'png', saveNotify: true, clipGameFolder: false, clipVoice: true, // Clipes e prints
   };
   const PREF_CHOICES = { camera: ['480p', '720p', '1080p'], watchQuality: Object.keys(PRESETS), chatText: ['small', 'normal', 'large'],
     chatImages: ['show', 'click'], chatGifs: ['always', 'hover'], printFormat: ['png', 'jpg'] };
@@ -5632,6 +5665,8 @@
       syncKeyCapture();
     }
     if (changed('gamepadLimit')) sendGamepadLimit(true);
+    if (changed('voiceInClips') && voice.joined) sendVoiceState();
+    if (changed('clipVoice')) syncVoiceClip();
     applyChatPrefs();
     return { ...userPrefs };
   }
@@ -6597,10 +6632,54 @@
   const voiceAudio = el('div');
   voiceAudio.hidden = true;
   document.body.append(voiceAudio);
+  // A voz da chamada nos clipes (voice-clip.js): com o Replay ligado e você na chamada, a sala
+  // guarda os últimos minutos do que você ouve de cada pessoa e do seu microfone; no clipe,
+  // corta o mesmo trecho do vídeo. Quem desligou "voz nos clipes" fica de fora.
+  const voiceClip = window.WssVoiceClip?.create({ keepSeconds: 30 }) || null;
+  // Quanto a voz dos outros leva para chegar (ms): o pacote do Opus (20 ms) e o tempo que o
+  // WebRTC segura o áudio para tocar sem falhas, medido de cada um. O clipe tira esse tanto
+  // (a voz fica no instante em que foi falada) e o seu microfone espera o mesmo no gravador.
+  let voiceLagMs = 0;
+  let voiceLagAt = 0;
+  async function measureVoiceLag() {
+    if (performance.now() - voiceLagAt < 4000) return voiceLagMs;
+    voiceLagAt = performance.now();
+    const lags = [];
+    for (const peer of voicePeers.values()) {
+      const stats = await peer.pc.getStats().catch(() => null);
+      stats?.forEach((r) => {
+        if (r.type === 'inbound-rtp' && r.kind === 'audio' && r.jitterBufferEmittedCount > 0) lags.push((r.jitterBufferDelay / r.jitterBufferEmittedCount) * 1000);
+      });
+    }
+    if (lags.length) voiceLagMs = Math.min(300, lags.reduce((a, b) => a + b, 0) / lags.length + 20);
+    return voiceLagMs;
+  }
+  function voiceClipSources() {
+    const list = [];
+    if (voice.stream) list.push({ key: 'mic', stream: voice.stream, delay: voiceLagMs / 1000 });
+    for (const [id, peer] of voicePeers) {
+      if (users.get(id)?.voice?.noClip) continue;
+      const stream = peer.audio && peer.audio.srcObject;
+      if (stream) list.push({ key: `peer:${id}`, stream });
+    }
+    return list;
+  }
+  function syncVoiceClip() {
+    if (!voiceClip) return;
+    const want = voice.joined && userPrefs.clipVoice && replaySupported && replay.on && !LOCAL_REPLAY;
+    voiceClip.keep(replay.seconds);
+    if (!want) { if (voiceClip.running) voiceClip.stop(); return; }
+    voiceClip.setSources(voiceClipSources());
+    if (!voiceClip.running) voiceClip.start().then(() => voiceClip.setSources(voiceClipSources())).catch(() => {});
+    measureVoiceLag().catch(() => {});
+  }
+  // As fontes mudam por muitos caminhos (alguém entra, sai, troca o microfone): confere sempre.
+  setInterval(syncVoiceClip, 1000);
   let voiceVolumes = {}; // nick -> volume da voz dessa pessoa (só pra você)
   try { voiceVolumes = JSON.parse(localStorage.getItem('wss-voice-volumes') || '{}') || {}; } catch {}
 
-  const voiceState = () => ({ muted: voice.muted, deafened: voice.deafened });
+  // noClip: a pessoa não quer a voz dela nos clipes dos outros (Configurações › Voz e vídeo).
+  const voiceState = () => ({ muted: voice.muted, deafened: voice.deafened, ...(userPrefs.voiceInClips ? {} : { noClip: true }) });
   const shouldOffer = (peerId) => Boolean(me) && me.id < peerId;
   const micTrack = () => (voice.stream ? voice.stream.getAudioTracks()[0] || null : null);
   function sendTrackToPeers(track) {
