@@ -120,7 +120,7 @@
     let player = null; // o player do clipe aberto (clip-player.js)
     // Os prints: copiar e o menu do botão direito (image-tools.js), com o aviso na linha de baixo.
     const images = window.WssImageTools?.create({ doc: document, desktop, notify: (_kind, text) => { q('.gallery-viewer-status').textContent = text; } }) || null;
-    const printItem = (item) => ({ url: mediaUrl(item), noun: 'imagem', link: false, title: (item.people || []).join(', ') || item.game || 'Print',
+    const printItem = (item) => ({ url: mediaUrl(item), noun: 'imagem', title: (item.people || []).join(', ') || item.game || 'Print',
       stem: String(item.name || 'print').replace(/\.[^.]+$/, '') });
     let stale = false; // a sua pasta mudou com um item aberto: lê de novo ao voltar
     let shareMenu = null; // compartilhar do começo ou do momento

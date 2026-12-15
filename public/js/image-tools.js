@@ -1,6 +1,6 @@
 // Imagens na sala (chat, fotos de perfil e prints da Galeria): o menu do botão direito e o
 // visualizador.
-// Menu: ver, copiar a imagem, copiar o link, abrir no navegador e salvar. No app, salvar vai
+// Menu: ver, copiar a imagem e salvar. No app, salvar vai
 // direto numa das pastas de Configurações › Clipes e prints (com as subpastas dela) ou deixa
 // escolher onde; no navegador, baixa.
 // Visualizador: passa pelas imagens da conversa (← e →), mostra quem mandou, quando, o tamanho
@@ -9,16 +9,13 @@
 // última vez.
 //   WssImageTools.create({ doc, desktop, notify(kind, text, action?) })
 //     -> { menu(event, image, { view }), viewer(dialog) -> { open(list, index), close() },
-//          copy(image), copyLink(image), save(image, where), canCopy(image) }
-//   image: { url, stem (o nome do arquivo, sem extensão), noun ('imagem' ou 'foto'), title,
-//            subtitle, link (true: o endereço vale fora daqui, dá para copiar e abrir) }
+//          copy(image), save(image, where), canCopy(image) }
+//   image: { url, stem (o nome do arquivo, sem extensão), noun ('imagem' ou 'foto'), title, subtitle }
 //   where: null (onde salvou da última vez), 'ask' (escolher) ou { folder, sub }
 (() => {
   const ICON = {
     view: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-    link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
-    open: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
     save: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
     folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
     saveAs: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v5"/><path d="M7 3v5h8M16 19h6M19 16v6"/>',
@@ -75,21 +72,6 @@
         notify('ok', `${Noun(image)} copiada.`);
       } catch { notify('error', `Não foi possível copiar a ${image.noun || 'imagem'}.`); }
     }
-    async function copyLink(image) {
-      const text = abs(image.url);
-      try { await win.navigator.clipboard.writeText(text); } catch {
-        const area = el('textarea');
-        area.value = text;
-        area.style.cssText = 'position:fixed;opacity:0;left:-9999px';
-        doc.body.append(area);
-        area.select();
-        const ok = doc.execCommand('copy');
-        area.remove();
-        if (!ok) { notify('error', 'Não foi possível copiar o link.'); return; }
-      }
-      notify('ok', 'Link copiado.');
-    }
-    const openLink = (image) => win.open(abs(image.url), '_blank', 'noopener');
     const lastWhere = () => { try { const v = JSON.parse(win.localStorage.getItem(LAST) || 'null'); return v && typeof v.folder === 'string' ? v : null; } catch { return null; } };
     async function save(image, where = null) {
       try {
@@ -227,7 +209,6 @@
       const items = [];
       if (view) items.push({ label: `Ver ${image.noun || 'imagem'}`, icon: 'view', run: view });
       if (canCopy(image)) items.push({ label: `Copiar ${image.noun || 'imagem'}`, icon: 'copy', run: () => copy(image) });
-      if (image.link) items.push({ label: 'Copiar link', icon: 'link', run: () => copyLink(image) }, { label: 'Abrir no navegador', icon: 'open', run: () => openLink(image) });
       items.push({ sep: true });
       if (desktop?.saveImage) items.push({ label: 'Salvar em', icon: 'save', sub: () => saveItems(image) });
       else items.push({ label: `Salvar ${image.noun || 'imagem'}`, icon: 'save', run: () => save(image) });
@@ -247,7 +228,6 @@
           <div class="iv-actions">
             <button type="button" class="icon-btn iv-size"></button>
             <button type="button" class="icon-btn iv-copy" aria-label="Copiar imagem" data-tip="Copiar imagem" data-tip-sub="Ctrl+C">${svg('copy')}</button>
-            <button type="button" class="icon-btn iv-open" aria-label="Abrir no navegador" data-tip="Abrir no navegador">${svg('open')}</button>
             <button type="button" class="icon-btn iv-save" aria-label="Salvar imagem" data-tip="Salvar imagem" data-tip-sub="Ctrl+S">${svg('save')}</button>
             <button type="button" class="icon-btn iv-close" aria-label="Fechar" data-tip="Fechar" data-tip-sub="Esc">${svg('close')}</button>
           </div>
@@ -306,14 +286,13 @@
         q('.iv-copy').dataset.tip = `Copiar ${it.noun || 'imagem'}`;
         q('.iv-save').setAttribute('aria-label', `Salvar ${it.noun || 'imagem'}`);
         q('.iv-save').dataset.tip = `Salvar ${it.noun || 'imagem'}`;
-        q('.iv-open').hidden = !it.link;
         dialog.setAttribute('aria-label', it.title ? `${Noun(it)} de ${it.title}` : Noun(it));
       }
       // O tamanho do arquivo: o que o navegador já sabe dele ou, sem isso, pergunta ao servidor.
       async function learnSize(it) {
         const entry = win.performance.getEntriesByName(abs(it.url)).at(-1);
         let n = entry ? entry.decodedBodySize || entry.encodedBodySize : 0;
-        if (!n && it.link) {
+        if (!n && /^(\/(?!\/)|https?:)/.test(it.url)) {
           const res = await win.fetch(it.url, { method: 'HEAD', cache: 'force-cache' }).catch(() => null);
           n = Number(res?.headers.get('content-length')) || 0;
         }
@@ -371,7 +350,6 @@
       q('.iv-next').addEventListener('click', () => show(index + 1));
       q('.iv-size').addEventListener('click', toggleSize);
       q('.iv-copy').addEventListener('click', () => copy(current()));
-      q('.iv-open').addEventListener('click', () => openLink(current()));
       q('.iv-save').addEventListener('click', (e) => { if (desktop?.saveImage) menuSave(e); else save(current()); });
       q('.iv-close').addEventListener('click', () => dialog.close());
       async function menuSave(e) {
@@ -406,7 +384,7 @@
       };
     }
 
-    return { menu, viewer, copy, copyLink, save, canCopy, closeMenus };
+    return { menu, viewer, copy, save, canCopy, closeMenus };
   }
 
   window.WssImageTools = Object.freeze({ create });

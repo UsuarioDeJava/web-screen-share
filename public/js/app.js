@@ -6382,7 +6382,7 @@
   // A imagem para o menu e o visualizador: quem mandou, quando, e o nome do arquivo ao salvar.
   const fullDate = (t) => { const d = new Date(t); return `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; };
   function chatImageItem(d) {
-    return { url: d.url, width: d.width, height: d.height, noun: 'imagem', link: true, title: d.author || '', subtitle: d.at ? fullDate(d.at) : '',
+    return { url: d.url, width: d.width, height: d.height, noun: 'imagem', title: d.author || '', subtitle: d.at ? fullDate(d.at) : '',
       stem: window.wssClipNames.file('', d.author || 'Imagem', new Date(d.at || Date.now())).replace(/\.mp4$/i, '') };
   }
   // Abrir uma imagem do chat: o visualizador passa pelas outras da mesma conversa (← e →).
@@ -7375,7 +7375,7 @@
     const url = face && /url\("?([^")]+)"?\)/.exec(face.style.backgroundImage || '')?.[1];
     if (!url || !imageTools) return;
     const name = face.dataset.name || face.closest('[data-name]')?.dataset.name || '';
-    const item = { url, noun: 'foto', link: true, title: name, subtitle: 'Foto de perfil', stem: `${window.wssClipNames.clean(name) || 'Foto'}_foto` };
+    const item = { url, noun: 'foto', title: name, subtitle: 'Foto de perfil', stem: `${window.wssClipNames.clean(name) || 'Foto'}_foto` };
     imageTools.menu(e, item, { view: () => imageViewer?.open([item], 0) });
   });
 
