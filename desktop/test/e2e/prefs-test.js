@@ -9,6 +9,7 @@ const { webSettings, appSettings } = require('./settings-helper.js');
 const fs = require('fs'); const os = require('os'); const path = require('path');
 const { io } = require(path.resolve(__dirname, '..', '..', '..', 'bots', 'node_modules', 'socket.io-client'));
 const BASE = 'http://localhost:3002';
+const SHOTS = process.env.SHOTS;
 const ROOT = path.resolve(__dirname, '..', '..');
 const ICON = fs.readFileSync(path.join(ROOT, 'pages', 'icon.png'));
 // GIF 2×1 de dois quadros (o primeiro preto, o segundo branco).
@@ -182,6 +183,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await panel.click('#tab-clips'); await sleep(300);
   check(await panel.isVisible('#pref-save-notify') && await panel.isChecked('#pref-save-notify'), 'Clipes e prints: aviso ao salvar, ligado');
   await panel.selectOption('#pref-print-format', 'jpg'); await sleep(300);
+  // Voz nos clipes: desligar e religar as duas opções passa no filtro do app.
+  const roomPrefs = () => win.evaluate(() => JSON.parse(localStorage.getItem('wss-prefs') || '{}'));
+  await panel.locator('label:has(#pref-clip-voice)').click(); await sleep(400);
+  check(await panel.isChecked('#pref-clip-voice') === false && (await roomPrefs()).clipVoice === false && await panel.textContent('#clip-prefs-status') !== 'Configuração inválida.', `Clipes: desligar a voz da chamada (${await panel.textContent('#clip-prefs-status')})`);
+  await panel.locator('label:has(#pref-clip-voice)').click(); await sleep(400);
+  check((await roomPrefs()).clipVoice === true, 'e religar');
+  await panel.click('#tab-voice'); await sleep(400);
+  const gap = await panel.evaluate(() => document.querySelector('#voice-in-clips-field .switch').getBoundingClientRect().top - document.querySelector('label:has(#pref-agc)').getBoundingClientRect().bottom);
+  check(await panel.isVisible('#pref-voice-in-clips') && await panel.textContent('#voice-in-clips-field h3') === 'Clipes' && gap > 30, `Voz e vídeo › Clipes: com título e espaço próprio (${Math.round(gap)}px)`);
+  await panel.locator('label:has(#pref-voice-in-clips)').click(); await sleep(400);
+  check(await panel.isChecked('#pref-voice-in-clips') === false && (await roomPrefs()).voiceInClips === false && await panel.textContent('#voice-prefs-status') !== 'Configuração inválida.', `desligar a minha voz nos clipes dos outros (${await panel.textContent('#voice-prefs-status')})`);
+  if (SHOTS) await panel.screenshot({ path: path.join(SHOTS, 'prefs-voice-clips.png') });
+  await panel.locator('label:has(#pref-voice-in-clips)').click(); await sleep(400);
+  check((await roomPrefs()).voiceInClips === true, 'e religar');
   await panel.keyboard.press('Escape'); await sleep(500);
   await win.reload(); await win.waitForSelector('#app:not([hidden])', { timeout: 20000 }); await sleep(800);
   check(Math.abs(await zoom() - 1.25) < 0.001, 'recarregou: continua em 125%');
