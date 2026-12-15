@@ -1,5 +1,6 @@
 // A voz da chamada nos clipes. A Ana transmite pelo app (captura de jogo de mentira) e grava o
-// replay da própria tela; a Bia, no navegador, entra na chamada com um microfone de mentira que
+// replay da própria tela. Primeiro fora da chamada, com um microfone que apita: o clipe da tela
+// dela sai com o microfone dela, na hora certa. Depois a Bia, no navegador, entra na chamada com um microfone de mentira que
 // apita em horas conhecidas. A Ana salva o clipe da tela dela: uma pasta com o nome do clipe, o
 // MP4 e o WAV da voz dentro, com a mesma duração; cada apito cai no WAV na hora certa em
 // relação ao começo do vídeo. No "Salvar todos", a pasta do momento com a do clipe dentro. E a
@@ -20,9 +21,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const FAKE_MIC = () => {
   window.__beeps = [];
   const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  window.__originalMic = original;
   navigator.mediaDevices.getUserMedia = async (c) => {
     if (!c || !c.audio || c.video) return original(c);
     const ctx = new AudioContext({ sampleRate: 48000 });
+    ctx.resume().catch(() => {});
     const dest = ctx.createMediaStreamDestination();
     const osc = ctx.createOscillator(); osc.frequency.value = 1000;
     const gain = ctx.createGain(); gain.gain.value = 0;
@@ -98,6 +101,8 @@ function clipFolders(dir) {
     await win.fill('#nick', `Ana${Date.now() % 1000}`); await win.click('#login-btn');
     await win.waitForSelector('#app:not([hidden])'); await sleep(1200);
     await win.locator('#consent-no').click({ timeout: 1500 }).catch(() => {});
+    // O microfone da Ana apita (antes de transmitir: o gravador abre o microfone ao começar).
+    await win.evaluate(FAKE_MIC);
     // A Ana transmite o jogo e grava o replay da própria tela.
     const pickerP = app.waitForEvent('window');
     await win.click('#btn-share');
@@ -112,6 +117,42 @@ function clipFolders(dir) {
     await win.keyboard.press('Escape');
     await win.waitForFunction(() => document.getElementById('btn-replay').classList.contains('is-recording'), null, { timeout: 10000 }).catch(() => {});
     check(await win.evaluate(() => document.getElementById('btn-replay').classList.contains('is-recording')), 'a Ana grava o replay da própria tela');
+    // O atalho global "salvar o clipe da minha tela", como o app manda à sala.
+    const send = (type) => app.evaluate(({ BrowserWindow }, t) => {
+      BrowserWindow.getAllWindows().find((w) => /^http[^?#]*\/$/.test(w.webContents.getURL())).webContents.send('desktop:clip-key', { type: t });
+    }, type);
+    // Cada apito no WAV, na hora do relógio, contra a hora em que apitou: { found, median, spread }.
+    const sync = (voz, beeps) => {
+      const start = Date.parse((/Início do vídeo: (\S+Z)/.exec(voz.comment) || [])[1]);
+      const found = onsets(voz).map((t) => start + t * 1000);
+      const delays = found.map((at) => { const near = beeps.reduce((best, b) => (Math.abs(b - at) < Math.abs(best - at) ? b : best), Infinity); return at - near; });
+      const sorted = [...delays].sort((a, b) => a - b);
+      return { start, found: found.length, median: sorted[sorted.length >> 1], spread: sorted.length ? sorted.at(-1) - sorted[0] : Infinity, min: sorted[0], max: sorted.at(-1) };
+    };
+
+    // ---------- fora da chamada: o clipe da tela da Ana sai com o microfone dela ----------
+    await sleep(9000);
+    const solo = await win.evaluate(() => window.__beeps.length);
+    check(solo > 5, `a Ana fora da chamada, com o microfone apitando (${solo} apitos)`);
+    await send('own');
+    for (let i = 0; i < 40 && !clipFolders(clipDir).length; i += 1) await sleep(500);
+    await sleep(1000);
+    const soloFolder = clipFolders(clipDir)[0];
+    const soloFiles = soloFolder ? fs.readdirSync(soloFolder.dir).sort() : [];
+    check(soloFolder && soloFiles.join() === `${soloFolder.name}.mp4,${soloFolder.name}_voz.wav`, `fora da chamada, o clipe da tela dela sai com a voz (${soloFiles})`);
+    if (soloFolder) {
+      const voz = readWav(path.join(soloFolder.dir, `${soloFolder.name}_voz.wav`));
+      const r = sync(voz, await win.evaluate(() => window.__beeps.slice()));
+      console.log(`  apitos da Ana no WAV: ${r.found}; atraso: mediana ${Math.round(r.median)} ms, de ${Math.round(r.min)} a ${Math.round(r.max)} ms`);
+      check(r.found >= 5 && Math.abs(r.median) < 50 && r.spread < 60, 'o microfone dela na hora certa, contado do começo do vídeo');
+      // Tira da pasta, para o resto do teste começar do zero.
+      fs.renameSync(soloFolder.dir, path.join(os.tmpdir(), `${path.basename(soloFolder.dir)}-${Date.now()}`));
+    }
+    // Para a chamada, o microfone dela volta a ser o normal (sem apitos). Os apitos dela até
+    // aqui ainda estão nos últimos segundos do replay: contam junto com os da Bia.
+    await win.evaluate(() => { navigator.mediaDevices.getUserMedia = window.__originalMic; });
+    const joinedAt = Date.now();
+
     // As duas na chamada; a Bia com o microfone que apita.
     await win.click('#btn-voice');
     const bctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -126,10 +167,6 @@ function clipFolders(dir) {
     await sleep(12000);
     const beeps1 = await bia.evaluate(() => window.__beeps.length);
     check(beeps1 > 5, `a Bia está apitando na chamada (${beeps1} apitos)`);
-    // O atalho global "salvar o clipe da minha tela", como o app manda à sala.
-    const send = (type) => app.evaluate(({ BrowserWindow }, t) => {
-      BrowserWindow.getAllWindows().find((w) => /^http[^?#]*\/$/.test(w.webContents.getURL())).webContents.send('desktop:clip-key', { type: t });
-    }, type);
     await send('own');
     for (let i = 0; i < 40 && !clipFolders(clipDir).length; i += 1) await sleep(500);
     await sleep(1000);
@@ -146,9 +183,17 @@ function clipFolders(dir) {
       const start = Date.parse((/Início do vídeo: (\S+Z)/.exec(voz.comment) || [])[1]);
       check(Number.isFinite(start), `o início do vídeo no comentário do WAV (${new Date(start).toISOString()})`);
       // Cada apito no WAV, na hora do relógio, contra a hora em que a Bia apitou.
-      const beeps = await bia.evaluate(() => window.__beeps.slice());
-      const found = onsets(voz).map((t) => start + t * 1000);
-      const delays = found.map((at) => { const near = beeps.reduce((best, b) => (Math.abs(b - at) < Math.abs(best - at) ? b : best), Infinity); return at - near; });
+      const anaBeeps = await win.evaluate((until) => window.__beeps.filter((t) => t < until), joinedAt + 3000);
+      const biaBeeps = await bia.evaluate(() => window.__beeps.slice());
+      const nearest = (list, at) => list.reduce((best, b) => (Math.abs(b - at) < Math.abs(best - at) ? b : best), Infinity);
+      // Os apitos da Bia; os da Ana (de antes de entrar) contam à parte.
+      const found = onsets(voz).map((t) => start + t * 1000).filter((at) => Math.abs(nearest(biaBeeps, at) - at) <= Math.abs(nearest(anaBeeps, at) - at));
+      const anaAt = onsets(voz).map((t) => start + t * 1000).filter((at) => !found.includes(at)).map((at) => Math.round(at - nearest(anaBeeps, at)));
+      if (anaAt.length) {
+        console.log(`  apitos da Ana, de antes da chamada, no mesmo clipe: ${anaAt.length}, atraso ${anaAt.join(', ')} ms`);
+        check(anaAt.every((d) => Math.abs(d) < 60), 'o microfone dela de antes da chamada continua perto da hora certa');
+      }
+      const delays = found.map((at) => at - nearest(biaBeeps, at));
       const sorted = [...delays].sort((a, b) => a - b);
       const median = sorted[sorted.length >> 1];
       console.log(`  apitos no WAV: ${found.length}; atraso da voz em relação à hora do apito: mediana ${Math.round(median)} ms, de ${Math.round(sorted[0])} a ${Math.round(sorted.at(-1))} ms`);
