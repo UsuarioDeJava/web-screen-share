@@ -118,6 +118,17 @@ test('galeria: clipes com voz em pasta própria, na raiz e dentro de um momento;
   assert.equal(by['Bia_15-12-26_13-30-02.mp4'].voice, true);
   assert.equal(by['Cid_15-12-26_13-30-02.mp4'].voice, false);
   assert.equal((await g.file(by['Bia_15-12-26_13-30-02.mp4'].id)).size, 7, 'o arquivo dentro da pasta do clipe abre');
+  // A voz de cada clipe (para tocar junto na Galeria): o WAV ao lado; sem voz, nada.
+  const biaVoice = await g.file(by['Bia_15-12-26_13-30-02.mp4'].id, 'voice');
+  assert.deepEqual([biaVoice.type, biaVoice.size, path.basename(biaVoice.path)], ['audio/wav', voz.length, 'Bia_15-12-26_13-30-02_voz.wav']);
+  assert.equal(await g.file(by['Cid_15-12-26_13-30-02.mp4'].id, 'voice'), null);
+  // O início do vídeo que o app salvou (alinha os clipes do momento) e o corte que o adianta.
+  const biaAbs = path.join(clips, 'Fortnite_15-12-26_13-30/Bia_15-12-26_13-30-02/Bia_15-12-26_13-30-02.mp4');
+  const biaId = g.record('clip', biaAbs, { start: 1765805402000.5, seconds: 30 });
+  assert.equal((await g.list()).find((i) => i.id === biaId).start, 1765805402000.5);
+  g.trimmed(biaId, 10, 2.25);
+  assert.equal((await g.list()).find((i) => i.id === biaId).start, 1765805404251, 'cortado a partir de 2,25 s: começa 2,25 s depois');
+  assert.equal((await g.list()).find((i) => i.name === 'Cid_15-12-26_13-30-02.mp4').start, null, 'sem o início salvo: null');
   // Cortar o vídeo corta a voz no mesmo trecho, e o início anda junto.
   const bia = path.join(clips, 'Fortnite_15-12-26_13-30/Bia_15-12-26_13-30-02');
   assert.equal(await trimVoice(path.join(bia, 'Bia_15-12-26_13-30-02.mp4'), 0.25, 0.75), true);

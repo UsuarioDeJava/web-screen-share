@@ -4980,7 +4980,7 @@
     const seconds = Math.max(1, Math.round((await mediaDuration(blob)) ?? r.seconds));
     const game = clipTitle(id, Boolean(target?.own));
     return { name: clipFileName(game, target?.name), blob, seconds, target: target?.s, game, voice: voiceWav,
-      info: { game, people: target?.name ? [target.name] : [], seconds }, thumb: thumb || await frameThumb(target?.s?.video) };
+      info: { game, people: target?.name ? [target.name] : [], seconds, ...(Number.isFinite(r.start) ? { start: r.start } : {}) }, thumb: thumb || await frameThumb(target?.s?.video) };
   }
   // O que está acontecendo com o clipe, num aviso só: salvando (na hora que aperta), salvo ou
   // o erro. Com o app atrás (o atalho no jogo), o app mostra o mesmo no canto da tela.
@@ -5016,7 +5016,8 @@
     // A voz da chamada: gravando e com voz no trecho do clipe. Cada clipe com voz vai numa
     // pasta só dele (o vídeo e o WAV).
     const nowMs = performance.timeOrigin + performance.now();
-    const withVoice = !LOCAL_REPLAY && userPrefs.clipVoice && Boolean(voiceClip) && voiceClip.covers(nowMs - replay.seconds * 1000, nowMs) > 0;
+    const withVoice = !LOCAL_REPLAY && userPrefs.clipVoice && Boolean(voiceClip) && voiceClip.covers(nowMs - replay.seconds * 1000, nowMs) > 0
+      && ids.some((id) => voiceForClip(Boolean(replayTargets().get(id)?.own)));
     const offset = withVoice ? await serverClockOffset() : null;
     // "Salvar todos" com a pasta ligada, ou com a voz: uma pasta para o momento, com o seu nome
     // (o que você transmite ou joga), e dentro dela os clipes.
@@ -5048,7 +5049,7 @@
           }
         }
         await Promise.all(ids.map(async (id) => {
-          const r = await serverClip(id, (part) => downloaded(id, part), thumbs.get(id), { offset }).catch(() => ({ error: 'Não foi possível pegar o replay agora.' }));
+          const r = await serverClip(id, (part) => downloaded(id, part), thumbs.get(id), { offset: voiceForClip(Boolean(replayTargets().get(id)?.own)) ? offset : null }).catch(() => ({ error: 'Não foi possível pegar o replay agora.' }));
           waiting -= 1;
           if (r.error) {
             problem = problem || r.error;
@@ -5667,7 +5668,7 @@
     try { localStorage.setItem('wss-prefs', JSON.stringify(userPrefs)); } catch {}
     const changed = (key) => before[key] !== userPrefs[key];
     // Filtros do microfone: na voz, pega o microfone de novo com eles.
-    if ((changed('echo') || changed('noise') || changed('agc')) && voice.joined) switchMic(micDevice);
+    if ((changed('echo') || changed('noise') || changed('agc')) && (voice.joined || clipMic)) switchMic(micDevice);
     if (changed('output')) applySinkAll();
     if (changed('systemKeys')) {
       if (keysCaptured && desktop && typeof desktop.captureKeys === 'function') desktop.captureKeys(userPrefs.systemKeys).catch(() => {});
@@ -6643,12 +6644,15 @@
   document.body.append(voiceAudio);
   // A voz da chamada nos clipes (voice-clip.js): com o Replay ligado e você na chamada, a sala
   // guarda os últimos minutos do que você ouve de cada pessoa e do seu microfone; no clipe,
-  // corta o mesmo trecho do vídeo. Quem desligou "voz nos clipes" fica de fora.
+  // corta o mesmo trecho do vídeo. Quem desligou "voz nos clipes" fica de fora. Fora da
+  // chamada, com a sua tela no replay, guarda só o seu microfone, para os clipes da sua tela.
   const voiceClip = window.WssVoiceClip?.create({ keepSeconds: 30 }) || null;
   // Quanto a voz dos outros leva para chegar (ms): o pacote do Opus (20 ms) e o tempo que o
   // WebRTC segura o áudio para tocar sem falhas, medido de cada um. O clipe tira esse tanto
   // (a voz fica no instante em que foi falada) e o seu microfone espera o mesmo no gravador.
-  let voiceLagMs = 0;
+  // Antes da primeira medida, um valor típico: o microfone gravado antes (fora da chamada) e o
+  // de depois ficam perto um do outro quando a medida chega.
+  let voiceLagMs = 60;
   let voiceLagAt = 0;
   async function measureVoiceLag() {
     if (performance.now() - voiceLagAt < 4000) return voiceLagMs;
@@ -6663,9 +6667,41 @@
     if (lags.length) voiceLagMs = Math.min(300, lags.reduce((a, b) => a + b, 0) / lags.length + 20);
     return voiceLagMs;
   }
+  // O microfone fora da chamada (só para o gravador): o escolhido, com os filtros. No navegador,
+  // só se já tiver permissão (sem pedir do nada ao começar a transmitir).
+  let clipMic = null; // { stream } enquanto aberto (ou abrindo)
+  let clipMicFailedAt = 0;
+  let lastCallAt = 0; // a última vez (Date.now) que você estava na chamada
+  function closeClipMic() {
+    clipMic?.stream?.getTracks().forEach((t) => t.stop());
+    clipMic = null;
+  }
+  async function openClipMic() {
+    if (clipMic || Date.now() - clipMicFailedAt < 30000) return;
+    const mine = { stream: null };
+    clipMic = mine;
+    try {
+      if (!desktop) {
+        const perm = await navigator.permissions?.query({ name: 'microphone' }).catch(() => null);
+        if (perm && perm.state !== 'granted') throw new Error('sem permissão');
+      }
+      const stream = await getMic();
+      if (clipMic !== mine) { stream.getTracks().forEach((t) => t.stop()); return; }
+      mine.stream = stream;
+      syncVoiceClip();
+    } catch {
+      if (clipMic === mine) clipMic = null;
+      clipMicFailedAt = Date.now();
+    }
+  }
+  const ownInReplay = () => [...replayTargets().values()].some((t) => t.own);
+  // Clipe de outra pessoa sai com a voz só se você estava na chamada no trecho dele; o da sua
+  // tela, sempre (fora da chamada, é o seu microfone).
+  const voiceForClip = (own) => own || voice.joined || Date.now() - lastCallAt < (replay.seconds + 2) * 1000;
   function voiceClipSources() {
     const list = [];
     if (voice.stream) list.push({ key: 'mic', stream: voice.stream, delay: voiceLagMs / 1000 });
+    else if (!voice.joined && clipMic?.stream) list.push({ key: 'mic', stream: clipMic.stream, delay: voiceLagMs / 1000 });
     for (const [id, peer] of voicePeers) {
       if (users.get(id)?.voice?.noClip) continue;
       const stream = peer.audio && peer.audio.srcObject;
@@ -6675,7 +6711,12 @@
   }
   function syncVoiceClip() {
     if (!voiceClip) return;
-    const want = voice.joined && userPrefs.clipVoice && replaySupported && replay.on && !LOCAL_REPLAY;
+    if (voice.joined) lastCallAt = Date.now();
+    const can = userPrefs.clipVoice && replaySupported && replay.on && !LOCAL_REPLAY;
+    const solo = can && !voice.joined && ownInReplay();
+    if (solo) openClipMic(); else if (clipMic) closeClipMic();
+    // Saiu da chamada transmitindo: o gravador segue (com o que já tem) enquanto o microfone abre.
+    const want = can && (voice.joined || (solo && (Boolean(clipMic?.stream) || (voiceClip.running && Boolean(clipMic)))));
     voiceClip.keep(replay.seconds);
     if (!want) { if (voiceClip.running) voiceClip.stop(); return; }
     voiceClip.setSources(voiceClipSources());
@@ -10159,6 +10200,8 @@
   async function switchMic(deviceId) {
     micDevice = deviceId;
     try { localStorage.setItem('wss-voice-mic', deviceId); } catch {}
+    // O microfone do gravador fora da chamada abre de novo com a escolha nova.
+    if (clipMic) { closeClipMic(); clipMicFailedAt = 0; syncVoiceClip(); }
     if (!voice.joined) return;
     let stream;
     try { stream = await getMic(); } catch { showToast('Não foi possível abrir este microfone.'); return; }

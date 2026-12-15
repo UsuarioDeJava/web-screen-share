@@ -5,6 +5,12 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.17.0 — 2026-12-15
+
+- **Galeria:** o clipe toca com a voz da chamada junto. O botão do microfone no player, ou a tecla V, liga e desliga a voz.
+- **Galeria:** "Assistir juntos" na pasta de um momento do "Salvar todos": os clipes lado a lado, no mesmo tempo, com a voz da chamada. O alto-falante de cada clipe escolhe o som do jogo, e o duplo clique deixa um clipe sozinho na tela.
+- **Clipes:** o clipe da sua tela sai com o seu microfone mesmo fora da chamada.
+
 ## 4.16.1 — 2026-12-15
 
 - **Prints:** com uma cena no ar, o print sai com a cena por cima, como aparece na sala.

@@ -119,7 +119,7 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
     dropThumbs(socketId);
   }
 
-  // /gallery/:token/:id/:part  (part: media ou thumb)
+  // /gallery/:token/:id/:part  (part: media, voice ou thumb; voice é a voz da chamada do clipe, em WAV)
   async function serve(req, res) {
     res.setHeader('Cache-Control', 'private, no-store');
     const t = tokens.get(req.params.token);
@@ -139,19 +139,22 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
       res.setHeader('Content-Type', 'image/jpeg');
       return res.end(data);
     }
-    if (req.params.part !== 'media') return res.status(404).end();
+    if (req.params.part !== 'media' && req.params.part !== 'voice') return res.status(404).end();
+    const part = req.params.part;
+    // Um app antigo não conhece a voz e mandaria o vídeo: só passa WAV.
+    const wrong = (r) => part === 'voice' && r && r.data && r.type !== 'audio/wav';
     const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
     // Com Range: um pedaço só (até 1 MB); o player pede o próximo quando precisar.
     if (range && (range[1] || range[2])) {
       let start = range[1] ? Number(range[1]) : null;
       let end = range[2] ? Number(range[2]) : null;
-      let first = await ask(owner, 'gallery:read', { id, part: 'media', start: start ?? 0, end: start === null ? 0 : (end ?? start + CHUNK - 1) }, READ_TIMEOUT);
-      if (!first || !first.data || !Number.isFinite(first.size)) return res.status(first ? 404 : 504).end();
+      let first = await ask(owner, 'gallery:read', { id, part, start: start ?? 0, end: start === null ? 0 : (end ?? start + CHUNK - 1) }, READ_TIMEOUT);
+      if (!first || !first.data || !Number.isFinite(first.size) || wrong(first)) return res.status(first ? 404 : 504).end();
       const size = first.size;
       if (start === null) { // "bytes=-N": os últimos N
         start = Math.max(0, size - end);
         end = size - 1;
-        first = await ask(owner, 'gallery:read', { id, part: 'media', start, end }, READ_TIMEOUT);
+        first = await ask(owner, 'gallery:read', { id, part, start, end }, READ_TIMEOUT);
         if (!first || !first.data) return res.status(504).end();
       }
       if (start >= size) { res.setHeader('Content-Range', `bytes */${size}`); return res.status(416).end(); }
@@ -169,8 +172,8 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
     let size = null;
     for (;;) {
       if (!users.has(t.viewer)) return res.destroy();
-      const r = await ask(owner, 'gallery:read', { id, part: 'media', start: at, end: at + CHUNK - 1 }, READ_TIMEOUT);
-      if (!r || !r.data || !Number.isFinite(r.size)) {
+      const r = await ask(owner, 'gallery:read', { id, part, start: at, end: at + CHUNK - 1 }, READ_TIMEOUT);
+      if (!r || !r.data || !Number.isFinite(r.size) || wrong(r)) {
         if (size === null) return res.status(r ? 404 : 504).end();
         return res.destroy();
       }
@@ -204,6 +207,7 @@ function cleanItem(item) {
     id: item.id, kind: item.kind, name: str(item.name, 200), folder: str(item.folder, 160), size: num(item.size),
     savedAt: num(item.savedAt), game: str(item.game, 80), people: Array.isArray(item.people) ? item.people.filter((p) => typeof p === 'string').map((p) => p.slice(0, 80)).slice(0, 8) : [],
     seconds: num(item.seconds), width: num(item.width), height: num(item.height), thumb: item.thumb === true,
+    voice: item.voice === true, start: num(item.start),
   };
 }
 

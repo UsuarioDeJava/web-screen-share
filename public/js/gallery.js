@@ -23,6 +23,7 @@
     scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/>',
     trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     share: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6M9 10h6"/>',
+    together: '<rect x="2" y="3" width="9" height="8" rx="1.5"/><rect x="13" y="3" width="9" height="8" rx="1.5"/><rect x="2" y="13" width="9" height="8" rx="1.5"/><path d="m15.5 14.5 5 2.5-5 2.5z" fill="currentColor"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
   // A chave da sua galeria nesta execução do app (vem com a lista; o app recusa sem ela).
@@ -130,6 +131,8 @@
     const isSelf = () => state.owner === SELF;
     // O tamanho no endereço: cortado, o arquivo muda e o player não usa o que já tinha guardado.
     const mediaUrl = (item, download = false) => (isSelf() ? `wss-gallery://media/${item.id}?v=${item.size || 0}&k=${ownKey}` : `/gallery/${state.token}/${item.id}/media${download ? '?download=1' : ''}`);
+    // A voz da chamada do clipe (o WAV na pasta dele), quando tem.
+    const voiceUrl = (item) => (!item.voice ? null : isSelf() ? `wss-gallery://voice/${item.id}?v=${item.size || 0}&k=${ownKey}` : `/gallery/${state.token}/${item.id}/voice`);
     const thumbUrl = (item) => (isSelf() ? `wss-gallery://thumb/${item.id}?v=${item.thumbV || 0}&k=${ownKey}` : `/gallery/${state.token}/${item.id}/thumb`);
     const ownerName = () => (isSelf() ? me()?.name : users().get(state.owner)?.name) || '';
 
@@ -251,6 +254,15 @@
         const head = el('h4', g.moment ? 'gallery-group-head is-moment' : 'gallery-group-head');
         if (g.moment) head.append(iconEl('folder'));
         head.append(el('span', 'gallery-group-label', g.label), el('small', null, g.items.length === 1 ? '1 item' : `${g.items.length} itens`));
+        // Os clipes do momento juntos, no mesmo relógio.
+        const clips = g.items.filter((i) => i.kind === 'clip' && !i.incoming);
+        if (g.moment && clips.length >= 2) {
+          const b = el('button', 'btn gallery-together');
+          b.type = 'button';
+          b.append(iconEl('together'), el('span', 'btn-label', 'Assistir juntos'));
+          b.addEventListener('click', () => viewTogether(g.label, clips));
+          head.append(b);
+        }
         const grid = el('div', 'gallery-grid');
         grid.append(...g.items.map(card));
         section.append(head, grid);
@@ -359,6 +371,7 @@
       if (item.kind === 'clip') {
         player = window.WssClipPlayer.create({
           src: mediaUrl(item),
+          voice: voiceUrl(item),
           start: at,
           range: to > at ? { a: at, b: to } : null,
           onRange: () => paintRangeActions(),
@@ -460,6 +473,39 @@
       }
       q('.gallery-prev').disabled = !neighbor(-1);
       q('.gallery-next').disabled = !neighbor(1);
+    }
+    // Assistir juntos: os clipes de um momento em grade, num relógio só, com a voz da chamada.
+    function viewTogether(label, items) {
+      closeShareMenu();
+      if (player) { player.destroy(); player = null; }
+      rangeAction = null;
+      state.viewing = `together:${items[0].id}`;
+      viewer.hidden = false;
+      body.hidden = true;
+      q('.gallery-filters').classList.add('is-viewing');
+      q('.gallery-viewer-title b').textContent = label;
+      q('.gallery-viewer-title span').textContent = `${items.length} clipes`;
+      q('.gallery-viewer-status').textContent = '';
+      q('.gallery-viewer-actions').replaceChildren();
+      media.replaceChildren();
+      let failed = 0;
+      player = window.WssClipPlayer.createGroup({
+        clips: items.map((i) => ({ src: mediaUrl(i), voice: voiceUrl(i), start: i.start, label: (i.people || []).join(', ') || i.game || 'Clipe' })),
+        onError: () => {
+          failed += 1;
+          q('.gallery-viewer-status').textContent = isSelf() ? `Não foi possível abrir ${failed === 1 ? 'um dos clipes' : `${failed} clipes`}.` : `Não foi possível tocar ${failed === 1 ? 'um dos clipes' : `${failed} clipes`}. Talvez ${ownerName()} tenha saído da sala.`;
+        },
+      });
+      player.videos.forEach((v, k) => v.addEventListener('loadedmetadata', () => {
+        const item = items[k];
+        if (isSelf() && Number.isFinite(v.duration) && !Number.isFinite(item.seconds)) { item.seconds = v.duration; desktop.learn({ id: item.id, seconds: v.duration, width: v.videoWidth, height: v.videoHeight }); }
+      }, { once: true }));
+      const total = () => { const d = player?.duration?.(); if (d) q('.gallery-viewer-title span').textContent = `${items.length} clipes · ${duration(d)}`; };
+      player.videos.forEach((v) => v.addEventListener('loadedmetadata', () => setTimeout(total, 0), { once: true }));
+      media.append(player.el);
+      player.focus();
+      q('.gallery-prev').disabled = true;
+      q('.gallery-next').disabled = true;
     }
     let rangeAction = null;
     let cutting = false;

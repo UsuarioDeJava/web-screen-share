@@ -2695,7 +2695,7 @@ ipcMain.handle('desktop:save-captures', async (event, value) => {
     if (voice && (voice.length > 512 * 1024 * 1024 || voice.toString('latin1', 0, 4) !== 'RIFF')) throw new Error('Arquivo inválido.');
     return { name: captureName(kind, f.name), data, voice, thumb: thumb && thumb.length <= 400 * 1024 ? thumb : null,
       info: { game: typeof info.game === 'string' ? info.game : undefined, people: Array.isArray(info.people) ? info.people : undefined,
-        seconds: Number(info.seconds), width: Number(info.width), height: Number(info.height) } };
+        seconds: Number(info.seconds), width: Number(info.width), height: Number(info.height), start: Number(info.start) } };
   });
   // A pasta nova: um nome só, sem caminho nem caracteres que o Windows não aceita.
   const folder = typeof value.folder === 'string' ? value.folder.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 120) : '';
@@ -2710,7 +2710,8 @@ const { Readable } = require('node:stream');
 let galleryStore = null;
 const gallery = () => (galleryStore ||= require('./gallery').createGallery({
   dirs: () => ({ clip: captureDir('clip'), print: captureDir('print') }), dataDir: app.getPath('userData') }));
-// wss-gallery://media/<id> (o arquivo, com Range) e wss-gallery://thumb/<id> (a miniatura).
+// wss-gallery://media/<id> (o arquivo, com Range), wss-gallery://voice/<id> (a voz da chamada do
+// clipe, com Range) e wss-gallery://thumb/<id> (a miniatura).
 // Só a sala lê (fetch, com Origin): um wallpaper, que roda isolado (origem "null"), não.
 // A chave desta execução do app: só a sala e a janela da Galeria a recebem (pela lista), então
 // nada que roda dentro da sala sem acesso a ela (o wallpaper, isolado num iframe, ou um worker
@@ -2726,7 +2727,7 @@ async function galleryProtocol(request) {
       const file = gallery().thumbFile(id);
       return file ? new Response(await fs.promises.readFile(file), { headers: { ...cors, 'Content-Type': 'image/jpeg' } }) : new Response(null, { status: 404, headers: cors });
     }
-    const item = url.host === 'media' ? await gallery().file(id) : null;
+    const item = url.host === 'media' || url.host === 'voice' ? await gallery().file(id, url.host) : null;
     if (!item) return new Response(null, { status: 404, headers: cors });
     const range = parseRange(request.headers.get('range'), item.size);
     if (range === false) return new Response(null, { status: 416, headers: { ...cors, 'Content-Range': `bytes */${item.size}` } });
@@ -2758,12 +2759,12 @@ ipcMain.handle('desktop:gallery-list', async (event) => {
 const GALLERY_CHUNK = 1024 * 1024;
 ipcMain.handle('desktop:gallery-read', async (event, value) => {
   if (!galleryOk(event)) return null;
-  const part = value?.part === 'thumb' ? 'thumb' : 'media';
+  const part = ['thumb', 'voice'].includes(value?.part) ? value.part : 'media';
   if (part === 'thumb') {
     const file = gallery().thumbFile(String(value?.id || ''));
     return file ? { data: await fs.promises.readFile(file), type: 'image/jpeg' } : null;
   }
-  const item = await gallery().file(String(value?.id || ''));
+  const item = await gallery().file(String(value?.id || ''), part);
   if (!item) return null;
   const start = Math.max(0, Math.floor(Number(value.start) || 0));
   if (start >= item.size) return { data: new Uint8Array(0), size: item.size, type: item.type, start };
@@ -2819,7 +2820,7 @@ ipcMain.handle('desktop:gallery-trim', async (event, value) => {
         await new Promise((r) => setTimeout(r, 150));
       }
     }
-    gallery().trimmed(String(value.id), res.duration);
+    gallery().trimmed(String(value.id), res.duration, from);
     // A voz da chamada, ao lado, no mesmo trecho.
     const voice = await require('./gallery').trimVoice(item.path, from, to).catch(() => false);
     log('system', `Galeria: clipe cortado (${res.duration.toFixed(1)} s, ${Math.round(res.bytes / 1024 / 1024)} MB${voice ? ', com a voz' : ''}).`);

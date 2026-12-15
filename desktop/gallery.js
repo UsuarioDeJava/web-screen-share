@@ -6,8 +6,10 @@
 // jogo, quem aparece, a duração e uma miniatura (gallery.json e gallery-thumbs na pasta do
 // app); o resto vem do nome do arquivo e da pasta.
 //   createGallery({ dirs, dataDir }) -> {
-//     list() -> [{ id, kind, name, folder, size, savedAt, game, people, seconds, width, height, thumb }],
-//     file(id) -> { path, size, type } | null, record(kind, absPath, meta), setThumb(id, bytes),
+//     list() -> [{ id, kind, name, folder, size, savedAt, game, people, seconds, width, height, thumb,
+//       voice, start }],
+//     file(id, part?) -> { path, size, type } | null (part 'voice': o WAV), record(kind, absPath, meta),
+//     setThumb(id, bytes),
 //     thumbFile(id) -> caminho | null, remove(id), idOf(kind, absPath) }
 const fs = require('node:fs');
 const path = require('node:path');
@@ -176,6 +178,8 @@ function createGallery({ dirs, dataDir }) {
         game: known.game ?? guess.game ?? '',
         people: Array.isArray(known.people) && known.people.length ? known.people : guess.people,
         seconds: Number.isFinite(known.seconds) ? known.seconds : null,
+        // O instante do tempo zero do vídeo (ms, relógio do servidor): alinha os clipes do momento.
+        start: Number.isFinite(known.start) ? known.start : null,
         width: known.width || null, height: known.height || null,
         thumb: thumbs.has(`${id}.jpg`),
         voice: kind === 'clip' && dir !== folder && voiceNames.has(`${dir}/${voiceName(name)}`),
@@ -205,13 +209,17 @@ function createGallery({ dirs, dataDir }) {
       return listing;
     },
     // O arquivo de um id da última leitura, conferido de novo no disco e dentro da pasta.
-    async file(id) {
+    // part 'voice': a voz da chamada (WAV) ao lado do clipe, na pasta dele.
+    async file(id, part = 'media') {
       if (typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id)) return null;
       if (!index.has(id)) await this.list();
       const item = index.get(id);
       if (!item || relOf(item.kind, item.abs) !== item.rel) return null;
+      if (part === 'voice' && !item.voice) return null;
+      const abs = part === 'voice' ? path.join(path.dirname(item.abs), voiceName(item.name)) : item.abs;
       try {
-        const st = await fs.promises.stat(item.abs);
+        const st = await fs.promises.stat(abs);
+        if (part === 'voice') return st.isFile() ? { path: abs, size: st.size, type: 'audio/wav', kind: item.kind, name: voiceName(item.name) } : null;
         return st.isFile() ? { path: item.abs, size: st.size, type: item.type, kind: item.kind, name: item.name } : null;
       } catch { return null; }
     },
@@ -222,7 +230,7 @@ function createGallery({ dirs, dataDir }) {
       const clean = {};
       if (typeof info.game === 'string') clean.game = info.game.slice(0, 80);
       if (Array.isArray(info.people)) clean.people = info.people.filter((p) => typeof p === 'string').map((p) => p.slice(0, 80)).slice(0, 8);
-      for (const key of ['seconds', 'width', 'height', 'savedAt']) if (Number.isFinite(info[key]) && info[key] >= 0) clean[key] = info[key];
+      for (const key of ['seconds', 'width', 'height', 'savedAt', 'start']) if (Number.isFinite(info[key]) && info[key] >= 0) clean[key] = info[key];
       meta[id] = { ...(meta[id] || {}), ...clean };
       saveMeta();
       return id;
@@ -249,10 +257,12 @@ function createGallery({ dirs, dataDir }) {
       meta[id] = { ...(meta[id] || {}), ...clean };
       saveMeta();
     },
-    // Cortado: a duração nova e a miniatura fora (a sala faz outra).
-    trimmed(id, seconds) {
+    // Cortado a partir de from (s): a duração nova, o começo mais tarde e a miniatura fora (a
+    // sala faz outra).
+    trimmed(id, seconds, from = 0) {
       if (typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id)) return;
-      meta[id] = { ...(meta[id] || {}), seconds: Math.round(seconds * 10) / 10 };
+      const prev = meta[id] || {};
+      meta[id] = { ...prev, seconds: Math.round(seconds * 10) / 10, ...(Number.isFinite(prev.start) && from > 0 ? { start: Math.round(prev.start + from * 1000) } : {}) };
       saveMeta();
       fs.promises.unlink(path.join(thumbDir, `${id}.jpg`)).catch(() => {});
     },

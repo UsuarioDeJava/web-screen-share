@@ -2,14 +2,18 @@
 // quadro, quadro a quadro (, e .), velocidade, volume, repetir, tela cheia e salvar o quadro.
 // Atalhos como os do YouTube, com o player em foco:
 //   Espaço/K tocar e pausar · ←/→ 5 s · J/L 10 s · , e . um quadro · < e > velocidade
-//   Home/End começo e fim · 0 a 9 pula para 0% a 90% · M som · ↑/↓ volume · F tela cheia
+//   Home/End começo e fim · 0 a 9 pula para 0% a 90% · M som · V voz da chamada · ↑/↓ volume · F tela cheia
 //   A e B marcam o começo e o fim de um trecho (Delete tira): tocando, para no B (com Repetir,
 //   volta para o A)
-//   WssClipPlayer.create({ src, start, range: { a, b }, autoplay, onError, onRange(range),
+//   WssClipPlayer.create({ src, voice, start, range: { a, b }, autoplay, onError, onRange(range),
 //     onSaveFrame({ blob, width, height, time }) })
-//     -> { el, video, focus(), handleKey(event), thumb(), range(), setRange(a, b), destroy() }
-//   start: o segundo em que começa (o cartão do chat com o momento). thumb(): o quadro na tela
-//   em JPEG, até 480 px (a miniatura do cartão).
+//     -> { el, video, voice, focus(), handleKey(event), thumb(), range(), setRange(a, b), destroy() }
+//   voice: o WAV da voz da chamada do clipe (o tempo zero é o do vídeo): toca junto, com o volume
+//   do player, e o botão da voz liga e desliga. start: o segundo em que começa (o cartão do chat
+//   com o momento). thumb(): o quadro na tela em JPEG, até 480 px (a miniatura do cartão).
+//   WssClipPlayer.follow(master, slave, { offset }) -> { sync(), setOffset(s), stop() }
+//   slave (vídeo ou áudio) acompanha master: toca, pausa, pula e muda a velocidade junto, no
+//   tempo do master menos offset (s); fora do próprio trecho, fica parado.
 (() => {
   const ICON = {
     play: '<path d="M7 4.5v15l12.5-7.5z" fill="currentColor" stroke="none"/>',
@@ -26,6 +30,8 @@
     markA: '<path d="M9 4H6v16h3"/><path d="M14 12h6M17 9l3 3-3 3"/>',
     markB: '<path d="M15 4h3v16h-3"/><path d="M10 12H4M7 9l-3 3 3 3"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
+    mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/>',
+    micOff: '<path d="M2 2l20 20"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33M9 9v2a3 3 0 0 0 5.12 2.12M19 10v1a7 7 0 0 1-.11 1.23M5 10v1a7 7 0 0 0 12 4.95M12 18v4"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
     full: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
     exitFull: '<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>',
@@ -52,12 +58,67 @@
   function loadPrefs() {
     try {
       const p = JSON.parse(localStorage.getItem(PREFS) || '{}');
-      return { volume: Number.isFinite(p.volume) ? Math.min(1, Math.max(0, p.volume)) : 1, muted: p.muted === true, loop: p.loop === true };
-    } catch { return { volume: 1, muted: false, loop: false }; }
+      return { volume: Number.isFinite(p.volume) ? Math.min(1, Math.max(0, p.volume)) : 1, muted: p.muted === true, loop: p.loop === true, voice: p.voice !== false };
+    } catch { return { volume: 1, muted: false, loop: false, voice: true }; }
   }
   function savePrefs(p) { try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch { /* sem armazenamento */ } }
 
-  function create({ src, start = 0, range: initialRange = null, autoplay = true, onError, onRange, onSaveFrame } = {}) {
+  // Leva slave (vídeo ou áudio) para o tempo t (s do slave). running: deve estar tocando, em
+  // rate. A diferença pequena (até 250 ms) some aos poucos, com o slave um pouco mais rápido ou
+  // mais lento (até nudge: no que se ouve, pouco; num vídeo sem som, mais); a grande, pulando
+  // para o lugar. Fora do próprio trecho, fica parado na ponta. Devolve se t está dentro do slave.
+  function steer(slave, t, running, rate, force = false, nudge = 0.06) {
+    if (slave.readyState < 1) return false;
+    const end = Number.isFinite(slave.duration) ? slave.duration : Infinity;
+    const inside = t >= 0 && t < end - 0.03;
+    if (!inside) {
+      if (!slave.paused) slave.pause();
+      const at = Math.min(Math.max(0, t), Math.max(0, end - 0.03));
+      if (Math.abs(slave.currentTime - at) > 0.05) slave.currentTime = at;
+      if (slave.playbackRate !== rate) slave.playbackRate = rate;
+      return false;
+    }
+    const diff = slave.currentTime - t;
+    let want = rate;
+    if (force || !running || Math.abs(diff) > 0.25) { if (Math.abs(diff) > 0.02) slave.currentTime = t; }
+    else if (Math.abs(diff) > 0.03) want = rate * (1 - Math.max(-nudge, Math.min(nudge, diff * (nudge > 0.1 ? 1.5 : 1))));
+    if (slave.playbackRate !== want) slave.playbackRate = want;
+    if (running && slave.paused) slave.play().catch(() => {});
+    if (!running && !slave.paused) slave.pause();
+    return true;
+  }
+  // Um vídeo ou áudio que anda junto com outro (master), no tempo dele menos offset.
+  function follow(master, slave, { offset = 0 } = {}) {
+    let off = offset;
+    let stopped = false;
+    function sync(force = false) {
+      if (stopped) return;
+      const running = !master.paused && !master.seeking && !master.ended && master.readyState >= 3;
+      steer(slave, master.currentTime - off, running, master.playbackRate, force);
+    }
+    const onEvent = () => sync();
+    const onJump = () => sync(true);
+    const events = ['play', 'playing', 'pause', 'waiting', 'ended', 'ratechange'];
+    for (const ev of events) master.addEventListener(ev, onEvent);
+    for (const ev of ['seeking', 'seeked']) master.addEventListener(ev, onJump);
+    slave.addEventListener('loadedmetadata', onJump);
+    const timer = setInterval(() => { if (!master.paused) sync(); }, 200);
+    sync(true);
+    return {
+      sync: () => sync(true),
+      setOffset(s) { off = s; sync(true); },
+      stop() {
+        stopped = true;
+        clearInterval(timer);
+        for (const ev of events) master.removeEventListener(ev, onEvent);
+        for (const ev of ['seeking', 'seeked']) master.removeEventListener(ev, onJump);
+        slave.removeEventListener('loadedmetadata', onJump);
+        slave.pause();
+      },
+    };
+  }
+
+  function create({ src, voice = null, start = 0, range: initialRange = null, autoplay = true, onError, onRange, onSaveFrame } = {}) {
     const prefs = loadPrefs();
     const root = el('div', 'vp is-paused');
     root.tabIndex = 0;
@@ -71,6 +132,15 @@
     video.muted = prefs.muted;
     video.loop = prefs.loop;
     video.src = src;
+    // A voz da chamada, num áudio que segue o vídeo.
+    let voiceAudio = null;
+    let voiceOn = prefs.voice;
+    if (voice) {
+      voiceAudio = el('audio');
+      voiceAudio.preload = 'auto';
+      voiceAudio.src = voice;
+      voiceAudio.addEventListener('error', () => { voiceBtn?.remove(); voiceFollow?.stop(); voiceFollow = null; }, { once: true });
+    }
 
     const feedback = el('div', 'vp-feedback');
     feedback.setAttribute('aria-hidden', 'true');
@@ -122,6 +192,7 @@
     const frameBackBtn = button('frameBack', 'Quadro anterior', ',', () => stepFrame(-1), 'vp-frame');
     const frameNextBtn = button('frameNext', 'Próximo quadro', '.', () => stepFrame(1), 'vp-frame');
     const muteBtn = button('volume', 'Silenciar', 'M', () => setMuted(!video.muted));
+    const voiceBtn = voiceAudio ? button('mic', 'Desligar a voz da chamada', 'V', () => setVoice(!voiceOn), 'vp-voice') : null;
     const volume = el('input', 'vp-volume');
     volume.type = 'range';
     volume.min = '0';
@@ -132,6 +203,7 @@
     volume.addEventListener('keydown', (e) => e.stopPropagation());
     const volumeBox = el('div', 'vp-volume-box');
     volumeBox.append(muteBtn, volume);
+    if (voiceBtn) volumeBox.append(voiceBtn);
     const time = el('span', 'vp-time');
     const speedBtn = el('button', 'vp-speed', '1x');
     speedBtn.type = 'button';
@@ -197,6 +269,7 @@
     let lastMedia = null;
     let scrubbing = false;
     let wasPlaying = false;
+    let voiceFollow = null;
 
     // O quadro na tela e a duração de um quadro (a mediana entre quadros seguidos tocando).
     const rvfc = typeof video.requestVideoFrameCallback === 'function';
@@ -265,6 +338,7 @@
       volume.style.setProperty('--fill', `${v * 100}%`);
       setIcon(muteBtn, v === 0 ? 'mute' : v < 0.5 ? 'volumeLow' : 'volume', video.muted || v === 0 ? 'Ativar som' : 'Silenciar');
       prefs.volume = video.volume; prefs.muted = video.muted;
+      if (voiceAudio) { voiceAudio.volume = video.volume; voiceAudio.muted = video.muted || !voiceOn; }
       savePrefs(prefs);
     }
     function paintRate() {
@@ -382,6 +456,20 @@
       const at = SPEEDS.indexOf(video.playbackRate);
       const next = SPEEDS[Math.min(SPEEDS.length - 1, Math.max(0, (at < 0 ? SPEEDS.indexOf(1) : at) + dir))];
       setRate(next);
+    }
+    // A voz da chamada: ligada ou não (fica salvo), com o mesmo volume do vídeo.
+    function paintVoice() {
+      if (!voiceBtn) return;
+      setIcon(voiceBtn, voiceOn ? 'mic' : 'micOff', voiceOn ? 'Desligar a voz da chamada' : 'Ligar a voz da chamada');
+      voiceBtn.classList.toggle('is-off', !voiceOn);
+    }
+    function setVoice(on) {
+      if (!voiceAudio) return;
+      voiceOn = on;
+      prefs.voice = on;
+      paintVoice();
+      paintVolume();
+      flash(on ? 'mic' : 'micOff', on ? 'Voz ligada' : 'Voz desligada');
     }
     function setMuted(m) {
       video.muted = m;
@@ -650,6 +738,7 @@
       else if (k === 'End') { seekTo(video.duration); }
       else if (/^[0-9]$/.test(k) && !e.shiftKey) seekTo((Number(k) / 10) * video.duration);
       else if (lower === 'm') setMuted(!video.muted);
+      else if (lower === 'v' && voiceAudio) setVoice(!voiceOn);
       else if (k === 'ArrowUp') stepVolume(1);
       else if (k === 'ArrowDown') stepVolume(-1);
       else if (lower === 'f') toggleFull();
@@ -684,7 +773,8 @@
     for (const ev of ['playing', 'canplay', 'seeked', 'pause']) video.addEventListener(ev, () => root.classList.remove('is-waiting'));
     video.addEventListener('error', () => { root.classList.add('is-error'); if (onError) onError(video.error); });
 
-    paintPlay(); paintVolume(); paintRate(); paintLoop(); paintFull(); paintProgress();
+    paintPlay(); paintVolume(); paintRate(); paintLoop(); paintFull(); paintProgress(); paintVoice();
+    if (voiceAudio) voiceFollow = follow(video, voiceAudio);
     video.addEventListener('durationchange', paintRange);
     if (initialRange && Number.isFinite(initialRange.a)) {
       video.addEventListener('loadedmetadata', () => setRange(initialRange.a, Number.isFinite(initialRange.b) ? initialRange.b : null), { once: true });
@@ -700,6 +790,7 @@
     return {
       el: root,
       video,
+      voice: voiceAudio,
       focus: () => root.focus({ preventScroll: true }),
       handleKey,
       range: () => (rangeA != null && rangeB != null ? { a: rangeA, b: rangeB } : null),
@@ -716,15 +807,455 @@
       },
       destroy() {
         destroyed = true;
+        voiceFollow?.stop();
         clearTimeout(idleTimer); clearTimeout(feedbackTimer); clearTimeout(previewTimer);
         document.removeEventListener('fullscreenchange', paintFull);
         document.removeEventListener('pointerdown', outside, true);
         if (fullElement() === root) document.exitFullscreen?.().catch(() => {});
-        for (const v of [video, previewVideo]) { if (!v) continue; v.pause(); v.removeAttribute('src'); v.load(); }
+        for (const v of [video, previewVideo, voiceAudio]) { if (!v) continue; v.pause(); v.removeAttribute('src'); v.load(); }
         root.remove();
       },
     };
   }
 
-  window.WssClipPlayer = Object.freeze({ create });
+  // Onde cada clipe do momento entra no relógio comum (s). clips: [{ start, duration, voice }].
+  // Com o start (ms, o instante do tempo zero) de todos, por ele; senão, pelo fim (o Salvar
+  // todos corta todos na mesma hora). A voz da chamada é a mesma em todos os clipes do momento
+  // (o que você ouvia), então toca uma só: a do clipe que começa antes (e, empatado, o maior).
+  //   -> { offsets: [s], total: s, voice: índice | -1 }
+  function align(clips) {
+    const dur = clips.map((c) => (Number.isFinite(c.duration) ? c.duration : 0));
+    let offsets;
+    if (clips.length && clips.every((c) => Number.isFinite(c.start))) {
+      const first = Math.min(...clips.map((c) => c.start));
+      offsets = clips.map((c) => (c.start - first) / 1000);
+    } else {
+      const longest = Math.max(0, ...dur);
+      offsets = dur.map((d) => longest - d);
+    }
+    const total = Math.max(0, ...offsets.map((o, i) => o + dur[i]));
+    let voice = -1;
+    clips.forEach((c, i) => {
+      if (!c.voice) return;
+      if (voice < 0 || offsets[i] < offsets[voice] - 0.001 || (Math.abs(offsets[i] - offsets[voice]) <= 0.001 && dur[i] > dur[voice])) voice = i;
+    });
+    return { offsets, total, voice };
+  }
+
+  // Os clipes de um momento lado a lado, num relógio só, com a voz da chamada uma vez e o som do
+  // jogo de um clipe por vez (o alto-falante de cada um escolhe; clique toca e pausa, duplo
+  // clique deixa um clipe sozinho na tela).
+  //   WssClipPlayer.createGroup({ clips: [{ src, voice, start, label }], autoplay, onError(clip) })
+  //     -> { el, videos, voice, focus(), handleKey(event), time(), duration(), offsets(), playing(), seekTo(s), destroy() }
+  function createGroup({ clips = [], autoplay = true, onError } = {}) {
+    const prefs = loadPrefs();
+    const root = el('div', 'vp vp-group is-paused');
+    root.tabIndex = 0;
+    root.setAttribute('role', 'group');
+    root.setAttribute('aria-label', 'Clipes juntos');
+    const grid = el('div', 'vp-grid');
+    const cols = clips.length <= 1 ? 1 : clips.length <= 4 ? 2 : 3;
+    grid.style.setProperty('--cols', String(cols));
+    grid.style.setProperty('--rows', String(Math.max(1, Math.ceil(clips.length / cols))));
+    let soundAt = 0;
+    let solo = null;
+    const tiles = clips.map((c, i) => {
+      const tile = el('div', 'vp-tile');
+      const video = el('video', 'vp-tile-video');
+      video.playsInline = true;
+      video.preload = 'auto';
+      video.muted = true;
+      video.src = c.src;
+      const name = el('span', 'vp-tile-name', c.label || '');
+      const sound = el('button', 'icon-btn vp-btn vp-tile-sound');
+      sound.type = 'button';
+      sound.innerHTML = svg('volume');
+      sound.setAttribute('aria-label', `Ouvir o jogo de ${c.label || 'este clipe'}`);
+      sound.dataset.tip = 'Ouvir o jogo deste clipe';
+      sound.addEventListener('click', (e) => { e.stopPropagation(); setSound(i); root.focus({ preventScroll: true }); });
+      sound.addEventListener('dblclick', (e) => e.stopPropagation());
+      tile.append(video, name, sound);
+      tile.addEventListener('click', () => { toggle(); root.focus({ preventScroll: true }); });
+      tile.addEventListener('dblclick', () => setSolo(solo === i ? null : i));
+      const t = { clip: c, tile, video, off: 0, failed: false };
+      video.addEventListener('error', () => { t.failed = true; tile.classList.add('is-error'); onError?.(c); layout(); }, { once: true });
+      video.addEventListener('loadedmetadata', () => layout());
+      video.addEventListener('playing', () => {
+        if (!starting?.waiting.has(video)) return;
+        lead = Math.min(0.4, Math.max(0.03, lead * 0.5 + ((performance.now() - starting.at) / 1000) * 0.5));
+        starting.waiting.delete(video);
+        if (!starting.waiting.size) sync();
+      });
+      return t;
+    });
+    grid.append(...tiles.map((t) => t.tile));
+    // A voz: um áudio só, o do clipe escolhido no alinhamento.
+    const voiceAudio = el('audio');
+    voiceAudio.preload = 'auto';
+    let voiceAt = -1;
+    let voiceOff = 0;
+    let voiceOn = prefs.voice;
+    voiceAudio.addEventListener('error', () => { if (voiceAt >= 0) { voiceAt = -1; voiceBtn.hidden = true; starting?.waiting.delete(voiceAudio); } });
+    voiceAudio.addEventListener('playing', () => { if (starting?.waiting.delete(voiceAudio) && !starting.waiting.size) sync(); });
+
+    const feedback = el('div', 'vp-feedback');
+    feedback.setAttribute('aria-hidden', 'true');
+    const spinner = el('div', 'vp-spinner');
+    spinner.setAttribute('aria-hidden', 'true');
+    const big = el('button', 'vp-big');
+    big.type = 'button';
+    big.setAttribute('aria-label', 'Reproduzir');
+    big.innerHTML = svg('play');
+    const seek = el('div', 'vp-seek');
+    seek.setAttribute('role', 'slider');
+    seek.setAttribute('aria-label', 'Posição');
+    seek.setAttribute('aria-valuemin', '0');
+    seek.tabIndex = -1;
+    const track = el('div', 'vp-track');
+    const played = el('div', 'vp-played');
+    const knob = el('div', 'vp-knob');
+    track.append(played, knob);
+    seek.append(track);
+    function button(name, label, key, onClick, cls = '') {
+      const b = el('button', `icon-btn vp-btn ${cls}`.trim());
+      b.type = 'button';
+      b.innerHTML = svg(name);
+      b.setAttribute('aria-label', label);
+      b.dataset.tip = label;
+      if (key) b.dataset.tipSub = key;
+      b.addEventListener('click', (e) => { e.stopPropagation(); onClick(); root.focus({ preventScroll: true }); });
+      return b;
+    }
+    const setIcon = (b, name, label) => { b.innerHTML = svg(name); b.setAttribute('aria-label', label); b.dataset.tip = label; };
+    const playBtn = button('play', 'Reproduzir', 'K', () => toggle(), 'vp-play');
+    const muteBtn = button('volume', 'Silenciar', 'M', () => setMuted(!prefs.muted));
+    const volume = el('input', 'vp-volume');
+    volume.type = 'range';
+    volume.min = '0';
+    volume.max = '1';
+    volume.step = '0.05';
+    volume.setAttribute('aria-label', 'Volume');
+    volume.addEventListener('input', () => { prefs.volume = Number(volume.value); if (prefs.muted && prefs.volume > 0) prefs.muted = false; paintVolume(); });
+    volume.addEventListener('keydown', (e) => e.stopPropagation());
+    const voiceBtn = button('mic', 'Desligar a voz da chamada', 'V', () => setVoice(!voiceOn), 'vp-voice');
+    voiceBtn.hidden = true;
+    const volumeBox = el('div', 'vp-volume-box');
+    volumeBox.append(muteBtn, volume, voiceBtn);
+    const time = el('span', 'vp-time');
+    const speedBtn = el('button', 'vp-speed', '1x');
+    speedBtn.type = 'button';
+    speedBtn.setAttribute('aria-label', 'Velocidade');
+    speedBtn.setAttribute('aria-haspopup', 'menu');
+    speedBtn.setAttribute('aria-expanded', 'false');
+    const speedMenu = el('div', 'vp-speed-menu');
+    speedMenu.setAttribute('role', 'menu');
+    speedMenu.hidden = true;
+    for (const r of SPEEDS) {
+      const item = el('button', 'vp-speed-item', r === 1 ? 'Normal' : speedLabel(r));
+      item.type = 'button';
+      item.setAttribute('role', 'menuitemradio');
+      item.dataset.rate = String(r);
+      item.addEventListener('click', (e) => { e.stopPropagation(); setRate(r); closeSpeed(); root.focus({ preventScroll: true }); });
+      speedMenu.append(item);
+    }
+    speedBtn.addEventListener('click', (e) => { e.stopPropagation(); if (speedMenu.hidden) { speedMenu.hidden = false; speedBtn.setAttribute('aria-expanded', 'true'); } else closeSpeed(); });
+    function closeSpeed() { speedMenu.hidden = true; speedBtn.setAttribute('aria-expanded', 'false'); }
+    const outside = (e) => { if (!speedMenu.hidden && !speedMenu.contains(e.target) && e.target !== speedBtn) closeSpeed(); };
+    document.addEventListener('pointerdown', outside, true);
+    const speedBox = el('div', 'vp-speed-box');
+    speedBox.append(speedBtn, speedMenu);
+    const fullBtn = button('full', 'Tela cheia', 'F', () => toggleFull());
+    const row = el('div', 'vp-row');
+    const left = el('div', 'vp-left');
+    left.append(playBtn, volumeBox, time);
+    const right = el('div', 'vp-right');
+    right.append(speedBox, fullBtn);
+    row.append(left, right);
+    const bar = el('div', 'vp-bar');
+    bar.append(seek, row);
+    bar.addEventListener('click', (e) => e.stopPropagation());
+    bar.addEventListener('dblclick', (e) => e.stopPropagation());
+    root.append(grid, spinner, big, feedback, bar);
+
+    // ---------- o relógio comum ----------
+    let destroyed = false;
+    let total = 0;
+    let pos = 0; // onde estava (s) em at (performance.now)
+    let at = performance.now();
+    let playing = false;
+    let holding = false; // um clipe que devia tocar está carregando: o relógio espera
+    // Ao começar a tocar, o relógio espera os vídeos começarem de verdade e se acerta por eles
+    // (cada um leva um tanto para sair do lugar).
+    let starting = null; // { at, waiting: Set de vídeos }
+    let lead = 0.12; // quanto um vídeo parado leva para sair do lugar (s), medido ao começar
+    let rate = 1;
+    let scrubbing = false;
+    const now = () => (playing && !holding && !starting ? Math.min(total, pos + ((performance.now() - at) / 1000) * rate) : pos);
+    const setPos = (t) => { pos = Math.max(0, Math.min(total || 0, t)); at = performance.now(); };
+    function layout() {
+      if (destroyed) return;
+      const live = tiles.filter((t) => !t.failed);
+      if (live.some((t) => t.video.readyState < 1)) return;
+      const keep = now();
+      const a = align(tiles.map((t) => ({ start: t.clip.start, duration: t.failed ? 0 : t.video.duration, voice: Boolean(t.clip.voice) && !t.failed })));
+      tiles.forEach((t, i) => { t.off = a.offsets[i]; });
+      total = a.total;
+      if (a.voice !== voiceAt) {
+        voiceAt = a.voice;
+        if (voiceAt >= 0) { voiceAudio.src = tiles[voiceAt].clip.voice; voiceOff = tiles[voiceAt].off; } else voiceAudio.removeAttribute('src');
+      } else if (voiceAt >= 0) voiceOff = tiles[voiceAt].off;
+      voiceBtn.hidden = voiceAt < 0;
+      setPos(keep);
+      root.classList.add('is-ready');
+      sync(true);
+      paint();
+      if (playing) play(); // o autoplay: espera os vídeos saírem do lugar
+    }
+    function sync(force = false) {
+      if (destroyed || !total) return;
+      let t = now();
+      if (playing && t >= total - 0.01) { setPos(total); playing = false; paintPlay(); t = total; }
+      // Todos começaram (ou passou 1,5 s): o relógio sai de onde eles estão.
+      if (starting && (!starting.waiting.size || performance.now() - starting.at > 1500)) {
+        const live = tiles.filter((x) => !x.failed && !x.video.paused && x.video.currentTime > 0);
+        if (live.length) setPos(live.reduce((sum, x) => sum + x.video.currentTime + x.off, 0) / live.length);
+        else setPos(pos);
+        starting = null;
+        t = now();
+      }
+      // Saindo do lugar: só garante que tocam; o relógio se acerta quando todos saírem.
+      if (starting) {
+        for (const m of starting.waiting) if (m.paused) m.play().catch(() => {});
+        return;
+      }
+      let stalled = false;
+      for (const x of tiles) {
+        if (x.failed) continue;
+        // Vai entrar daqui a pouco: começa a tocar antes, pelo tempo que leva para sair do lugar.
+        const tt = t - x.off;
+        if (playing && !holding && !force && tt < 0 && tt > -(lead * rate + 0.05) && (x.preroll || x.video.currentTime < 0.05)) {
+          if (x.video.paused) { x.preroll = true; x.video.playbackRate = rate; x.video.play().catch(() => {}); }
+          x.tile.classList.add('is-out');
+          continue;
+        }
+        x.preroll = false;
+        const inside = steer(x.video, t - x.off, playing && !holding, rate, force && !starting, x.video.muted ? 0.25 : 0.08);
+        // Apagado: ainda não entrou, ou já acabou e os outros continuam.
+        x.tile.classList.toggle('is-out', !inside && (tt < 0 || x.off + (x.video.duration || 0) < total - 0.1));
+        if (playing && inside && x.video.readyState < 3) stalled = true;
+      }
+      if (voiceAt >= 0) steer(voiceAudio, t - voiceOff, playing && !holding, rate, force && !starting, 0.08);
+      // Carregando: o relógio para onde está e volta quando todos podem tocar.
+      if (stalled !== holding) { if (stalled) setPos(t); holding = stalled; if (!stalled) at = performance.now(); root.classList.toggle('is-waiting', stalled); }
+    }
+    let lastSync = 0;
+    function frame() {
+      if (destroyed) return;
+      if (playing) {
+        if (performance.now() - lastSync > 150) { lastSync = performance.now(); sync(); }
+        paintProgress();
+        requestAnimationFrame(frame);
+      }
+    }
+
+    // ---------- a tela ----------
+    function paintProgress() {
+      const t = now();
+      const p = total ? Math.min(1, t / total) : 0;
+      played.style.width = `${p * 100}%`;
+      knob.style.left = `${p * 100}%`;
+      time.textContent = `${clock(t)} / ${clock(total)}`;
+      seek.setAttribute('aria-valuemax', String(Math.round(total)));
+      seek.setAttribute('aria-valuenow', String(Math.round(t)));
+      seek.setAttribute('aria-valuetext', `${clock(t)} de ${clock(total)}`);
+    }
+    function paintPlay() {
+      const ended = !playing && total && pos >= total - 0.01;
+      root.classList.toggle('is-paused', !playing);
+      if (!playing) root.classList.remove('is-idle');
+      const name = ended ? 'replay' : playing ? 'pause' : 'play';
+      const label = ended ? 'Ver de novo' : playing ? 'Pausar' : 'Reproduzir';
+      setIcon(playBtn, name, label);
+      big.innerHTML = svg(ended ? 'replay' : 'play');
+      big.setAttribute('aria-label', label);
+    }
+    function paintVolume() {
+      const v = prefs.muted ? 0 : prefs.volume;
+      volume.value = String(v);
+      volume.style.setProperty('--fill', `${v * 100}%`);
+      setIcon(muteBtn, v === 0 ? 'mute' : v < 0.5 ? 'volumeLow' : 'volume', prefs.muted || v === 0 ? 'Ativar som' : 'Silenciar');
+      setIcon(voiceBtn, voiceOn ? 'mic' : 'micOff', voiceOn ? 'Desligar a voz da chamada' : 'Ligar a voz da chamada');
+      voiceBtn.classList.toggle('is-off', !voiceOn);
+      tiles.forEach((t, i) => {
+        t.video.volume = prefs.volume;
+        t.video.muted = prefs.muted || i !== soundAt;
+        t.tile.classList.toggle('is-sound', i === soundAt);
+        t.tile.querySelector('.vp-tile-sound').setAttribute('aria-pressed', String(i === soundAt));
+      });
+      voiceAudio.volume = prefs.volume;
+      voiceAudio.muted = prefs.muted || !voiceOn;
+      savePrefs(prefs);
+    }
+    function paint() { paintPlay(); paintProgress(); paintVolume(); }
+    let feedbackTimer = 0;
+    function flash(iconName, text = '') {
+      feedback.replaceChildren();
+      if (iconName) { const i = el('span', 'vp-feedback-icon'); i.innerHTML = svg(iconName); feedback.append(i); }
+      if (text) feedback.append(el('span', 'vp-feedback-text', text));
+      feedback.classList.remove('is-on');
+      void feedback.offsetWidth;
+      feedback.classList.add('is-on');
+      clearTimeout(feedbackTimer);
+      feedbackTimer = setTimeout(() => feedback.classList.remove('is-on'), 650);
+    }
+
+    // ---------- ações ----------
+    function play() {
+      if (!total) { playing = true; paintPlay(); return; }
+      if (pos >= total - 0.01) setPos(0);
+      setPos(now());
+      // Os vídeos que vão tocar agora: o relógio espera cada um sair do lugar.
+      const t = pos;
+      const waiting = new Set(tiles.filter((x) => !x.failed && t - x.off >= 0 && t - x.off < (x.video.duration || 0) - 0.03).map((x) => x.video));
+      if (voiceAt >= 0 && t - voiceOff >= 0 && t - voiceOff < (voiceAudio.duration || 0) - 0.03) waiting.add(voiceAudio);
+      playing = true;
+      holding = false;
+      starting = null;
+      sync(true);
+      starting = waiting.size ? { at: performance.now(), waiting } : null;
+      paintPlay();
+      showControls();
+      requestAnimationFrame(frame);
+    }
+    function pause() { setPos(now()); starting = null; playing = false; sync(true); paintPlay(); paintProgress(); }
+    function toggle() { if (playing) { pause(); flash('pause'); } else { play(); flash('play'); } }
+    function seekTo(t) {
+      setPos(t);
+      if (playing) play(); // tocando: espera os vídeos saírem do lugar de novo
+      else sync(true);
+      paintProgress(); paintPlay();
+    }
+    function seekBy(s) { seekTo(now() + s); flash(s < 0 ? 'back' : 'forward', `${s > 0 ? '+' : ''}${s} s`); }
+    function setRate(r) { setPos(now()); rate = r; sync(true); speedBtn.textContent = speedLabel(r); speedBtn.classList.toggle('is-changed', r !== 1);
+      for (const item of speedMenu.children) item.setAttribute('aria-checked', String(Number(item.dataset.rate) === r)); }
+    function stepRate(dir) { const i = SPEEDS.indexOf(rate); const next = SPEEDS[Math.min(SPEEDS.length - 1, Math.max(0, (i < 0 ? 3 : i) + dir))]; setRate(next); flash(null, speedLabel(next)); }
+    function setMuted(m) { prefs.muted = m; if (!m && prefs.volume === 0) prefs.volume = 0.5; paintVolume(); }
+    function stepVolume(dir) { prefs.muted = false; prefs.volume = Math.min(1, Math.max(0, Math.round((prefs.volume + dir * 0.1) * 100) / 100)); paintVolume(); flash(prefs.volume === 0 ? 'mute' : 'volume', `${Math.round(prefs.volume * 100)}%`); }
+    function setVoice(on) { if (voiceAt < 0) return; voiceOn = on; prefs.voice = on; paintVolume(); flash(on ? 'mic' : 'micOff', on ? 'Voz ligada' : 'Voz desligada'); }
+    function setSound(i) { soundAt = i; paintVolume(); }
+    function setSolo(i) {
+      solo = i;
+      grid.classList.toggle('is-solo', i != null);
+      tiles.forEach((t, k) => t.tile.classList.toggle('is-solo', k === i));
+      if (i != null) setSound(i);
+    }
+    let windowFull = false;
+    const fullElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+    function toggleFull() {
+      if (fullElement() === root) { document.exitFullscreen?.().catch(() => {}); return; }
+      if (windowFull) { windowFull = false; paintFull(); return; }
+      const req = root.requestFullscreen?.();
+      if (req && req.catch) req.catch(() => { windowFull = true; paintFull(); }); else if (!req) { windowFull = true; paintFull(); }
+    }
+    function paintFull() {
+      const on = fullElement() === root || windowFull;
+      root.classList.toggle('is-full', on);
+      root.classList.toggle('is-window-full', windowFull);
+      setIcon(fullBtn, on ? 'exitFull' : 'full', on ? 'Sair da tela cheia' : 'Tela cheia');
+    }
+    document.addEventListener('fullscreenchange', paintFull);
+
+    // A barra: clicar ou arrastar leva todos juntos.
+    const timeAt = (clientX) => { const r = track.getBoundingClientRect(); return (Math.min(r.width, Math.max(0, clientX - r.left)) / Math.max(1, r.width)) * total; };
+    let wasPlaying = false;
+    seek.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !total) return;
+      seek.setPointerCapture(e.pointerId);
+      scrubbing = true;
+      wasPlaying = playing;
+      if (playing) pause();
+      root.classList.add('is-scrubbing');
+      seekTo(timeAt(e.clientX));
+    });
+    let scrubAt = 0;
+    seek.addEventListener('pointermove', (e) => { if (scrubbing && performance.now() - scrubAt > 80) { scrubAt = performance.now(); seekTo(timeAt(e.clientX)); } });
+    const endScrub = (e) => {
+      if (!scrubbing) return;
+      scrubbing = false;
+      root.classList.remove('is-scrubbing');
+      seekTo(timeAt(e.clientX));
+      if (wasPlaying) play();
+    };
+    seek.addEventListener('pointerup', endScrub);
+    seek.addEventListener('pointercancel', endScrub);
+
+    let idleTimer = 0;
+    function showControls() {
+      root.classList.remove('is-idle');
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => { if (playing && !scrubbing && speedMenu.hidden && !bar.matches(':hover')) root.classList.add('is-idle'); }, 2500);
+    }
+    root.addEventListener('pointermove', showControls);
+    root.addEventListener('pointerleave', () => { if (playing) root.classList.add('is-idle'); });
+    big.addEventListener('click', (e) => { e.stopPropagation(); play(); root.focus({ preventScroll: true }); });
+
+    function handleKey(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return false;
+      const k = e.key;
+      const lower = k.length === 1 ? k.toLowerCase() : k;
+      if (lower === ' ' || lower === 'k') toggle();
+      else if (k === 'ArrowLeft') seekBy(-5);
+      else if (k === 'ArrowRight') seekBy(5);
+      else if (lower === 'j') seekBy(-10);
+      else if (lower === 'l') seekBy(10);
+      else if (k === '<') stepRate(-1);
+      else if (k === '>') stepRate(1);
+      else if (k === 'Home') seekTo(0);
+      else if (k === 'End') seekTo(total);
+      else if (/^[0-9]$/.test(k) && !e.shiftKey) seekTo((Number(k) / 10) * total);
+      else if (lower === 'm') setMuted(!prefs.muted);
+      else if (lower === 'v') setVoice(!voiceOn);
+      else if (k === 'ArrowUp') stepVolume(1);
+      else if (k === 'ArrowDown') stepVolume(-1);
+      else if (lower === 'f') toggleFull();
+      else if (k === 'Escape' && windowFull) { windowFull = false; paintFull(); }
+      else return false;
+      e.preventDefault();
+      e.stopPropagation();
+      return true;
+    }
+    root.addEventListener('keydown', (e) => {
+      if (e.target.closest('.vp-speed-menu, input')) return;
+      if (e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
+      handleKey(e);
+    });
+
+    setRate(1);
+    paint();
+    paintFull();
+    if (autoplay) play();
+    return {
+      el: root,
+      videos: tiles.map((t) => t.video),
+      voice: voiceAudio,
+      focus: () => root.focus({ preventScroll: true }),
+      handleKey,
+      time: () => now(),
+      duration: () => total,
+      offsets: () => tiles.map((t) => t.off),
+      playing: () => playing && !holding,
+      seekTo,
+      destroy() {
+        destroyed = true;
+        clearTimeout(idleTimer); clearTimeout(feedbackTimer);
+        document.removeEventListener('fullscreenchange', paintFull);
+        document.removeEventListener('pointerdown', outside, true);
+        if (fullElement() === root) document.exitFullscreen?.().catch(() => {});
+        for (const v of [...tiles.map((t) => t.video), voiceAudio]) { v.pause(); v.removeAttribute('src'); v.load(); }
+        root.remove();
+      },
+    };
+  }
+
+  window.WssClipPlayer = Object.freeze({ create, createGroup, follow, align });
 })();

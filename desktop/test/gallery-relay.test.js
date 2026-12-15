@@ -97,3 +97,21 @@ test('galeria dos outros: o app não respondeu, erro e log', async () => {
   assert.equal(r.error, 'Não foi possível abrir essa galeria agora.');
   assert.ok(logs.some((l) => /app de Bia não mandou a lista/.test(l)), JSON.stringify(logs));
 });
+
+test('galeria dos outros: a voz do clipe passa pelo servidor só em WAV, e o índice leva a voz e o início', async () => {
+  const wav = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(40)]);
+  let type = 'audio/wav';
+  const { viewer, owner, relay } = room((req) => (req.part === 'voice' ? { data: wav, size: wav.length, type, name: 'a_voz.wav', start: req.start } : undefined));
+  await owner.send('gallery:index', { items: [{ ...ITEM(1), voice: true, start: 1765805402000 }, ITEM(2)] });
+  const { token, items } = await viewer.send('gallery:list', { owner: 'o' });
+  assert.deepEqual(items.map((i) => [i.voice, i.start]), [[true, 1765805402000], [false, null]]);
+  const ask = { params: { token, id: ITEM(1).id, part: 'voice' }, headers: { range: 'bytes=0-' }, query: {} };
+  const a = fakeRes(); await relay.serve(ask, a);
+  assert.deepEqual([a.statusCode, a.headers['Content-Type'], a.headers['Content-Range'], a.body.length], [206, 'audio/wav', `bytes 0-${wav.length - 1}/${wav.length}`, wav.length]);
+  // Um app antigo manda o vídeo no lugar da voz: não passa.
+  type = 'video/mp4';
+  const b = fakeRes(); await relay.serve(ask, b);
+  assert.equal(b.statusCode, 404);
+  const c = fakeRes(); await relay.serve({ ...ask, params: { ...ask.params, part: 'outra' } }, c);
+  assert.equal(c.statusCode, 404, 'só media, voice e thumb');
+});
