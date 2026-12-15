@@ -10,7 +10,7 @@
 // - o mouse de quem assiste aparecendo na sua tela, e o controle remoto: quem você
 //   deixar mexe no seu mouse e teclado (Ctrl+Shift+X tira o controle na hora);
 // - o aviso de versão nova do app (instalado: botão de atualizar; portátil: link).
-const { app, BrowserWindow, Menu, Notification, desktopCapturer, dialog, globalShortcut, ipcMain, net, powerMonitor, protocol, screen, session, shell } = require('electron');
+const { app, BrowserWindow, ClipboardItem, Menu, Notification, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, net, powerMonitor, protocol, screen, session, shell } = require('electron');
 // Galeria: a sala toca os clipes e mostra os prints das pastas por wss-gallery:// (com Range,
 // para avançar e voltar). Tem que ser registrado antes do app ficar pronto.
 // (Os testes que carregam o main.js depois do app pronto seguem sem ele.)
@@ -799,6 +799,7 @@ function settingsState() {
     tray: { supported: TRAY_SUPPORTED, on: closeToTrayOn() },
     app: appOptionsState(),
     captureDirs: captureDirsState(),
+    imageFolders: imageFoldersState(),
     games: gamesState(),
     environment: {
       app: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome,
@@ -2751,6 +2752,79 @@ function parseRange(header, size) {
   return start <= end && start < size ? [start, end] : false;
 }
 const galleryOk = (event) => fromServer(event);
+// ---------- Imagens (o menu do botão direito numa imagem da sala) ----------
+// As pastas para salvar (Downloads sempre, mais as de Configurações › Clipes e prints), salvar
+// numa delas (ou numa subpasta, ou escolhendo onde), copiar e mostrar na pasta o que salvou.
+const imageSave = require('./image-save');
+const imageFolderList = () => imageSave.folders(config, app.getPath('downloads'));
+const imageFoldersState = () => imageFolderList().map(({ id, name, path: dir, fixed }) => ({ id, name, path: dir, ...(fixed ? { fixed } : {}) }));
+const savedImages = new Set();
+ipcMain.handle('desktop:image-folders', (event) => (fromServer(event) ? imageFolderList().map((f) => ({ id: f.id, name: f.name, subfolders: imageSave.subfolders(f.path) })) : null));
+ipcMain.handle('desktop:image-save', async (event, value) => {
+  if (!fromServer(event)) return { error: 'Não foi possível salvar a imagem.' };
+  const data = ArrayBuffer.isView(value?.data) ? Buffer.from(value.data.buffer, value.data.byteOffset, value.data.byteLength) : value?.data instanceof ArrayBuffer ? Buffer.from(value.data) : null;
+  const kind = data ? imageSave.kindOf(data) : null;
+  if (!kind || data.length > imageSave.MAX_BYTES) return { error: 'Essa imagem não pode ser salva.' };
+  const name = imageSave.clean(value.name, 80) || 'imagem';
+  let dir; let label;
+  if (value.ask === true) {
+    const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+    const result = await dialog.showSaveDialog(parent, { title: 'Salvar imagem', defaultPath: require('node:path').join(app.getPath('downloads'), `${name}.${kind}`), filters: [{ name: 'Imagem', extensions: [kind] }] });
+    if (result.canceled || !result.filePath) return { canceled: true };
+    try { await fs.promises.writeFile(result.filePath, data); } catch (err) { log('system', `Imagem: não foi possível salvar (${err.code || err.message}).`, 'warn'); return { error: 'Não foi possível salvar a imagem nessa pasta.' }; }
+    savedImages.add(result.filePath);
+    return { ok: true, path: result.filePath, folder: require('node:path').basename(require('node:path').dirname(result.filePath)) };
+  }
+  const folder = imageFolderList().find((f) => f.id === (typeof value.folder === 'string' ? value.folder : 'downloads')) || imageFolderList()[0];
+  dir = folder.path; label = folder.name;
+  if (typeof value.sub === 'string' && value.sub) {
+    if (!imageSave.subfolders(folder.path).includes(value.sub)) return { error: 'Essa pasta não existe mais.' };
+    dir = require('node:path').join(folder.path, value.sub);
+    label = value.sub;
+  }
+  try {
+    const file = imageSave.write(dir, name, data);
+    savedImages.add(file);
+    log('system', `Imagem salva em ${label} (${Math.max(1, Math.round(data.length / 1024))} KB).`);
+    return { ok: true, path: file, folder: label };
+  } catch (err) {
+    log('system', `Imagem: não foi possível salvar (${err.code || err.message}).`, 'warn');
+    return { error: 'Não foi possível salvar a imagem nessa pasta.' };
+  }
+});
+// A sala manda em PNG; o clipboard do Electron (o do W3C, assíncrono) leva para o sistema.
+ipcMain.handle('desktop:image-copy', async (event, value) => {
+  if (!fromServer(event)) return false;
+  const data = ArrayBuffer.isView(value) ? Buffer.from(value.buffer, value.byteOffset, value.byteLength) : value instanceof ArrayBuffer ? Buffer.from(value) : null;
+  if (!data || data.length > imageSave.MAX_BYTES || imageSave.kindOf(data) !== 'png') return false;
+  try {
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([data], { type: 'image/png' }) })]);
+    return true;
+  } catch (err) {
+    log('system', `Imagem: não foi possível copiar (${err.message}).`, 'warn');
+    return false;
+  }
+});
+ipcMain.handle('desktop:image-reveal', (event, file) => {
+  if (!fromServer(event) || !savedImages.has(file)) return false;
+  shell.showItemInFolder(file);
+  return true;
+});
+// Configurações › Clipes e prints › Imagens: adicionar (escolhendo a pasta) e tirar.
+async function imageDirAction(value) {
+  let list = Array.isArray(config.imageFolders) ? config.imageFolders : [];
+  if (value?.op === 'add') {
+    const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+    const result = await dialog.showOpenDialog(parent, { title: 'Pasta para salvar imagens', defaultPath: app.getPath('pictures'), properties: ['openDirectory', 'createDirectory'] });
+    if (result.canceled || !result.filePaths?.[0]) return imageFoldersState();
+    list = imageSave.addFolder(list, result.filePaths[0]);
+  } else if (value?.op === 'remove' && typeof value.id === 'string') list = imageSave.removeFolder(list, value.id);
+  else throw new Error('Ação inválida.');
+  const previous = config.imageFolders;
+  config.imageFolders = list;
+  if (!saveConfig()) { config.imageFolders = previous; throw new Error('Não foi possível salvar.'); }
+  return imageFoldersState();
+}
 ipcMain.handle('desktop:gallery-list', async (event) => {
   if (!galleryOk(event)) return null;
   return { folders: { clip: Boolean(captureDir('clip')), print: Boolean(captureDir('print')) }, items: await gallery().list(), key: GALLERY_KEY };
@@ -3013,6 +3087,7 @@ if (!gotLock) {
       setCloseToTray,
       setAppOption,
       captureDirAction,
+      imageDirAction,
       gamesAction,
       wallpaperStore: (value) => wallpaperStore.action(value),
     });

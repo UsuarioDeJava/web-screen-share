@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('desktopSettings', {
   setCloseToTray: (value) => ipcRenderer.invoke('settings:close-to-tray', value === true),
   appOption: (value) => ipcRenderer.invoke('settings:app-option', value),
   captureDir: (value) => ipcRenderer.invoke('settings:capture-dir', value),
+  imageDir: (value) => ipcRenderer.invoke('settings:image-dir', value),
   gamesAction: (value) => ipcRenderer.invoke('settings:games', value),
   mobilePairing: () => ipcRenderer.invoke('settings:mobile-pairing'),
   mobileDevices: () => ipcRenderer.invoke('settings:mobile-devices'),

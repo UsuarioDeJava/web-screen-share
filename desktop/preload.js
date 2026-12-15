@@ -177,6 +177,11 @@ if (receiverPage) {
     galleryRemove: (id) => ipcRenderer.invoke('desktop:gallery-remove', String(id || '')),
     galleryTrim: (value) => ipcRenderer.invoke('desktop:gallery-trim', value),
     onGalleryChanged: (callback) => ipcRenderer.on('desktop:gallery-changed', () => callback()),
+    // Imagens (o menu do botão direito): as pastas para salvar, salvar, copiar e mostrar na pasta.
+    imageFolders: () => ipcRenderer.invoke('desktop:image-folders'),
+    saveImage: (value) => ipcRenderer.invoke('desktop:image-save', value),
+    copyImage: (data) => ipcRenderer.invoke('desktop:image-copy', data),
+    revealImage: (file) => ipcRenderer.invoke('desktop:image-reveal', String(file || '')),
     onClipKey: (callback) => ipcRenderer.on('desktop:clip-key', (_event, value) => callback(value)),
     onNotificationClick: (callback) => ipcRenderer.on('desktop:notification-click', (_event, value) => callback(value)),
     changeServer: () => ipcRenderer.send('desktop:change-server'),

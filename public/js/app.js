@@ -5459,7 +5459,7 @@
     if (msg.text) linkify(body, command ? msg.text.slice(command[0].length) : msg.text, mentionPattern());
     li.querySelector('.chat-image')?.remove();
     li.querySelector('.chat-share')?.remove();
-    if (msg.image) body.after(chatImageNode(msg.image));
+    if (msg.image) body.after(chatImageNode(msg.image, msg));
     if (msg.share) body.after(shareCardNode(msg.share));
     if (msg.edited) body.append(el('span', 'chat-edited', 'editado'));
     li.classList.toggle('mention', mentionsMe(msg));
@@ -6333,10 +6333,12 @@
     attachChatImage(file);
   });
   // A imagem na mensagem: miniatura no tamanho certo desde o começo (a lista não pula) e,
-  // clicando, ela inteira por cima da sala.
-  function chatImageNode(image) {
+  // clicando, ela inteira por cima da sala. Botão direito: o menu da imagem (image-tools.js).
+  function chatImageNode(image, msg = null) {
     const button = el('button', 'chat-image');
     button.type = 'button';
+    button.imageData = { ...image, author: msg?.name || '', at: msg?.at || 0 };
+    button.addEventListener('contextmenu', (e) => imageTools?.menu(e, chatImageItem(button.imageData), { view: () => openChatImage(button) }));
     button.setAttribute('aria-label', 'Ver a imagem');
     const ratio = image.width / image.height;
     const width = Math.round(Math.min(260, image.width, 200 * ratio));
@@ -6369,22 +6371,27 @@
         if (button.classList.contains('is-hidden')) {
           button.classList.remove('is-hidden'); button.querySelector('.chat-image-veil')?.remove();
           button.setAttribute('aria-label', 'Ver a imagem'); show();
-        } else openChatImage(image);
+        } else openChatImage(button);
       });
     } else {
       show();
-      button.addEventListener('click', () => openChatImage(image));
+      button.addEventListener('click', () => openChatImage(button));
     }
     return button;
   }
-  const imageView = $('image-view');
-  function openChatImage(image) {
-    $('image-view-img').src = image.url;
-    $('image-view-open').href = image.url;
-    imageView.showModal();
+  // A imagem para o menu e o visualizador: quem mandou, quando, e o nome do arquivo ao salvar.
+  const fullDate = (t) => { const d = new Date(t); return `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; };
+  function chatImageItem(d) {
+    return { url: d.url, width: d.width, height: d.height, noun: 'imagem', link: true, title: d.author || '', subtitle: d.at ? fullDate(d.at) : '',
+      stem: window.wssClipNames.file('', d.author || 'Imagem', new Date(d.at || Date.now())).replace(/\.mp4$/i, '') };
   }
-  imageView.addEventListener('click', (e) => { if (e.target === imageView || e.target.id === 'image-view-img') imageView.close(); });
-  imageView.addEventListener('close', () => $('image-view-img').removeAttribute('src'));
+  // Abrir uma imagem do chat: o visualizador passa pelas outras da mesma conversa (← e →).
+  function openChatImage(button) {
+    const list = button.closest('ol, ul, .chat-list') || chatEl;
+    const all = [...list.querySelectorAll('.chat-image')].filter((b) => b.imageData);
+    const at = Math.max(0, all.indexOf(button));
+    imageViewer?.open(all.map((b) => chatImageItem(b.imageData)), at);
+  }
 
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -7359,6 +7366,18 @@
   // desenhando ou reagindo) aparece também na sua tela de verdade, numa camada por cima
   // de tudo que fica de fora da captura. No navegador, o rodapé oferece o app.
   const desktop = window.wssDesktop || null;
+  // As ferramentas de imagem: o menu do botão direito e o visualizador (image-tools.js).
+  const imageTools = window.WssImageTools?.create({ desktop, notify: (kind, text, action) => notices.show({ id: 'image-tools', kind, text, timeout: kind === 'error' ? 8000 : 4000, actions: action ? [action] : [] }) }) || null;
+  const imageViewer = imageTools?.viewer($('image-view')) || null;
+  // A foto de alguém (na lista, no chat, no perfil): botão direito com ver, copiar e salvar.
+  document.addEventListener('contextmenu', (e) => {
+    const face = e.target.closest?.('.avatar.has-photo');
+    const url = face && /url\("?([^")]+)"?\)/.exec(face.style.backgroundImage || '')?.[1];
+    if (!url || !imageTools) return;
+    const name = face.dataset.name || face.closest('[data-name]')?.dataset.name || '';
+    const item = { url, noun: 'foto', link: true, title: name, subtitle: 'Foto de perfil', stem: `${window.wssClipNames.clean(name) || 'Foto'}_foto` };
+    imageTools.menu(e, item, { view: () => imageViewer?.open([item], 0) });
+  });
 
   // ---------- Configurações: iguais no app e no navegador ----------
   // No app, a janela de Configurações dele. No navegador, a MESMA página

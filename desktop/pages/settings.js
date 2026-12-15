@@ -194,6 +194,7 @@ async function load() {
   }
   if (value.app) renderAppOptions(value.app);
   if (value.captureDirs) renderCaptureDirs(value.captureDirs);
+  if (value.imageFolders) renderImageFolders(value.imageFolders);
   if (value.games) renderGames(value.games);
   $('environment').textContent = `Electron ${value.environment.electron} · Chromium ${value.environment.chrome}\n${value.environment.platform}\nModo ativo: ${value.active.fullscreen} · aceleração ${value.active.hardwareAcceleration ? 'habilitada' : 'desabilitada'}\nServidor ativo: ${value.activeServer || 'não configurado'}\n${value.environment.displays.join('\n')}`;
   snapshot = value.log;
@@ -726,6 +727,44 @@ for (const kind of ['clip', 'print']) {
     catch (error) { $('dir-status').textContent = cleanError(error); }
   });
 }
+// Configurações › Clipes e prints › Imagens: as pastas do "Salvar em" (Downloads sempre).
+function renderImageFolders(list) {
+  if (!Array.isArray(list)) return;
+  $('image-folders-card').hidden = false;
+  $('image-folders').replaceChildren(...list.map((f) => {
+    const row = document.createElement('div');
+    row.className = 'folder-row';
+    const text = document.createElement('div');
+    text.className = 'folder-text';
+    const name = document.createElement('b');
+    name.textContent = f.name;
+    const where = document.createElement('span');
+    where.className = 'folder-path';
+    where.textContent = f.path;
+    text.append(name, where);
+    row.append(text);
+    if (!f.fixed) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn';
+      remove.textContent = 'Remover';
+      remove.setAttribute('aria-label', `Remover ${f.name}`);
+      remove.addEventListener('click', async () => {
+        $('image-folders-status').textContent = '';
+        try { renderImageFolders(await api.imageDir({ op: 'remove', id: f.id })); } catch (error) { $('image-folders-status').textContent = cleanError(error); }
+      });
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+      actions.append(remove);
+      row.append(actions);
+    }
+    return row;
+  }));
+}
+$('image-folder-add').addEventListener('click', async () => {
+  $('image-folders-status').textContent = '';
+  try { renderImageFolders(await api.imageDir({ op: 'add' })); } catch (error) { $('image-folders-status').textContent = cleanError(error); }
+});
 function renderPresence() {
   renderClips();
   $('presence-card').hidden = typeof roomState.presence !== 'boolean';

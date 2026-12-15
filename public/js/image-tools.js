@@ -1,0 +1,413 @@
+// Imagens na sala (chat, fotos de perfil e prints da Galeria): o menu do botão direito e o
+// visualizador.
+// Menu: ver, copiar a imagem, copiar o link, abrir no navegador e salvar. No app, salvar vai
+// direto numa das pastas de Configurações › Clipes e prints (com as subpastas dela) ou deixa
+// escolher onde; no navegador, baixa.
+// Visualizador: passa pelas imagens da conversa (← e →), mostra quem mandou, quando, o tamanho
+// em pixels e em bytes, e alterna entre ajustar à janela e o tamanho original (clique na imagem;
+// no tamanho original, arrasta para ver o resto). Ctrl+C copia; Ctrl+S salva onde salvou da
+// última vez.
+//   WssImageTools.create({ doc, desktop, notify(kind, text, action?) })
+//     -> { menu(event, image, { view }), viewer(dialog) -> { open(list, index), close() },
+//          copy(image), copyLink(image), save(image, where), canCopy(image) }
+//   image: { url, stem (o nome do arquivo, sem extensão), noun ('imagem' ou 'foto'), title,
+//            subtitle, link (true: o endereço vale fora daqui, dá para copiar e abrir) }
+//   where: null (onde salvou da última vez), 'ask' (escolher) ou { folder, sub }
+(() => {
+  const ICON = {
+    view: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+    open: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+    save: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+    folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    saveAs: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v5"/><path d="M7 3v5h8M16 19h6M19 16v6"/>',
+    chevron: '<path d="m9 18 6-6-6-6"/>',
+    left: '<path d="m15 18-6-6 6-6"/>',
+    right: '<path d="m9 18 6-6-6-6"/>',
+    close: '<path d="M18 6 6 18M6 6l12 12"/>',
+    fit: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
+    actual: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 9v6M12 10.5v.01M12 13.5v.01M16 9v6"/>',
+  };
+  const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
+  const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp', 'image/avif': 'avif' };
+  const LAST = 'wss-image-save-last';
+  const isGif = (url) => /\.gif(?:$|[?#])/i.test(url);
+  function bytes(n) {
+    if (!Number.isFinite(n) || n <= 0) return '';
+    return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+  }
+
+  function create({ doc = document, desktop = null, notify = () => {} } = {}) {
+    const win = doc.defaultView || window;
+    const el = (tag, className, text) => {
+      const node = doc.createElement(tag);
+      if (className) node.className = className;
+      if (text != null) node.textContent = text;
+      return node;
+    };
+    const abs = (url) => new URL(url, win.location.href).href;
+    const Noun = (image) => (image.noun === 'foto' ? 'Foto' : 'Imagem');
+
+    // ---------- copiar, salvar ----------
+    async function fetchBlob(url) {
+      const res = await win.fetch(url, { cache: 'force-cache' });
+      if (!res.ok) throw new Error('fetch');
+      return res.blob();
+    }
+    async function toPng(blob) {
+      if (blob.type === 'image/png') return blob;
+      const bitmap = await win.createImageBitmap(blob);
+      const canvas = el('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext('2d').drawImage(bitmap, 0, 0);
+      bitmap.close?.();
+      return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('png'))), 'image/png'));
+    }
+    // GIF não: viraria um quadro parado.
+    const canCopy = (image) => !isGif(image.url) && (Boolean(desktop?.copyImage) || Boolean(win.isSecureContext && win.navigator.clipboard?.write && win.ClipboardItem));
+    async function copy(image) {
+      try {
+        const png = await toPng(await fetchBlob(image.url));
+        if (desktop?.copyImage) { if (!await desktop.copyImage(new Uint8Array(await png.arrayBuffer()))) throw new Error('copy'); }
+        else await win.navigator.clipboard.write([new win.ClipboardItem({ 'image/png': png })]);
+        notify('ok', `${Noun(image)} copiada.`);
+      } catch { notify('error', `Não foi possível copiar a ${image.noun || 'imagem'}.`); }
+    }
+    async function copyLink(image) {
+      const text = abs(image.url);
+      try { await win.navigator.clipboard.writeText(text); } catch {
+        const area = el('textarea');
+        area.value = text;
+        area.style.cssText = 'position:fixed;opacity:0;left:-9999px';
+        doc.body.append(area);
+        area.select();
+        const ok = doc.execCommand('copy');
+        area.remove();
+        if (!ok) { notify('error', 'Não foi possível copiar o link.'); return; }
+      }
+      notify('ok', 'Link copiado.');
+    }
+    const openLink = (image) => win.open(abs(image.url), '_blank', 'noopener');
+    const lastWhere = () => { try { const v = JSON.parse(win.localStorage.getItem(LAST) || 'null'); return v && typeof v.folder === 'string' ? v : null; } catch { return null; } };
+    async function save(image, where = null) {
+      try {
+        const blob = await fetchBlob(image.url);
+        if (!desktop?.saveImage) {
+          const a = el('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `${image.stem || 'imagem'}.${EXT[blob.type] || 'png'}`;
+          doc.body.append(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+          return;
+        }
+        const target = where === 'ask' ? { ask: true } : where || lastWhere() || {};
+        const r = await desktop.saveImage({ data: new Uint8Array(await blob.arrayBuffer()), name: image.stem || 'imagem', ...target });
+        if (r?.canceled) return;
+        if (!r?.ok) throw new Error(r?.error || '');
+        if (target.folder) { try { win.localStorage.setItem(LAST, JSON.stringify({ folder: target.folder, ...(target.sub ? { sub: target.sub } : {}) })); } catch { /* sem armazenamento */ } }
+        notify('ok', `${Noun(image)} salva em ${r.folder}.`, desktop.revealImage ? { label: 'Mostrar na pasta', run: () => desktop.revealImage(r.path) } : null);
+      } catch (err) {
+        notify('error', err?.message && /^[A-ZÁÉÍÓÚ]/.test(err.message) ? err.message : `Não foi possível salvar a ${image.noun || 'imagem'}.`);
+      }
+    }
+    // As pastas do app, cada uma com as subpastas dela (um nível), e escolher onde.
+    async function saveItems(image) {
+      const folders = (await desktop.imageFolders().catch(() => null)) || [];
+      const items = folders.map((f) => (f.subfolders?.length
+        ? { label: f.name, icon: 'folder', sub: () => [{ label: 'Nesta pasta', icon: 'folder', run: () => save(image, { folder: f.id }) }, { sep: true },
+          ...f.subfolders.map((s) => ({ label: s, icon: 'folder', run: () => save(image, { folder: f.id, sub: s }) }))] }
+        : { label: f.name, icon: 'folder', run: () => save(image, { folder: f.id }) }));
+      return [...items, { sep: true }, { label: 'Escolher onde salvar…', icon: 'saveAs', run: () => save(image, 'ask') }];
+    }
+
+    // ---------- o menu ----------
+    const menus = [];
+    function closeMenus(from = 0) {
+      for (const m of menus.splice(from)) { m.el.remove(); m.owner?.setAttribute('aria-expanded', 'false'); }
+      if (!menus.length) detach();
+    }
+    const onDown = (e) => { if (!menus.some((m) => m.el.contains(e.target))) closeMenus(); };
+    const onKey = (e) => {
+      const level = menus.length - 1;
+      const top = menus[level];
+      if (!top) return;
+      const buttons = [...top.el.querySelectorAll('.img-menu-item:not(:disabled)')];
+      const at = buttons.indexOf(doc.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const owner = top.owner; closeMenus(level); owner?.focus(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); buttons[(at + 1) % buttons.length]?.focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); buttons[(at - 1 + buttons.length) % buttons.length]?.focus(); }
+      else if (e.key === 'ArrowRight' && doc.activeElement?.getAttribute('aria-haspopup')) { e.preventDefault(); doc.activeElement.click(); }
+      else if (e.key === 'ArrowLeft' && level > 0) { e.preventDefault(); const owner = top.owner; closeMenus(level); owner?.focus(); }
+      else if (e.key === 'Tab') closeMenus();
+    };
+    const onAway = () => closeMenus();
+    let attached = false;
+    function attach() {
+      if (attached) return;
+      attached = true;
+      doc.addEventListener('pointerdown', onDown, true);
+      doc.addEventListener('keydown', onKey, true);
+      win.addEventListener('blur', onAway);
+      win.addEventListener('resize', onAway);
+      doc.addEventListener('scroll', onAway, true);
+    }
+    function detach() {
+      if (!attached) return;
+      attached = false;
+      doc.removeEventListener('pointerdown', onDown, true);
+      doc.removeEventListener('keydown', onKey, true);
+      win.removeEventListener('blur', onAway);
+      win.removeEventListener('resize', onAway);
+      doc.removeEventListener('scroll', onAway, true);
+    }
+    // items: [{ label, icon, run } | { label, icon, sub: () => items } | { sep: true }]
+    function openMenu(items, { x, y, owner = null, level = 0, focus = false } = {}) {
+      closeMenus(level);
+      const box = el('div', 'img-menu');
+      box.setAttribute('role', 'menu');
+      for (const it of items) {
+        if (it.sep) { if (box.lastChild && !box.lastChild.classList.contains('img-menu-sep')) box.append(el('div', 'img-menu-sep')); continue; }
+        const b = el('button', 'img-menu-item');
+        b.type = 'button';
+        b.setAttribute('role', 'menuitem');
+        const i = el('span', 'img-menu-icon');
+        i.innerHTML = it.icon ? svg(it.icon) : '';
+        b.append(i, el('span', 'img-menu-label', it.label));
+        if (it.sub) {
+          b.setAttribute('aria-haspopup', 'menu');
+          b.setAttribute('aria-expanded', 'false');
+          const c = el('span', 'img-menu-more');
+          c.innerHTML = svg('chevron');
+          b.append(c);
+          const openSub = async (byKey) => {
+            if (b.getAttribute('aria-expanded') === 'true') return;
+            const list = await it.sub();
+            if (!b.isConnected) return;
+            const r = b.getBoundingClientRect();
+            b.setAttribute('aria-expanded', 'true');
+            openMenu(list, { x: r.right - 4, y: r.top - 6, owner: b, level: level + 1, focus: byKey });
+          };
+          b.addEventListener('click', () => openSub(true));
+          b.addEventListener('pointerenter', () => openSub(false));
+        } else {
+          b.addEventListener('click', () => { closeMenus(); it.run(); });
+          b.addEventListener('pointerenter', () => closeMenus(level + 1));
+        }
+        box.append(b);
+      }
+      if (box.lastChild?.classList.contains('img-menu-sep')) box.lastChild.remove();
+      box.style.left = '0px';
+      box.style.top = '0px';
+      doc.body.append(box);
+      const w = box.offsetWidth, h = box.offsetHeight;
+      const vw = win.innerWidth, vh = win.innerHeight;
+      // Um submenu abre para o mesmo lado que o de cima abriu (sem cobrir o menu de trás).
+      let left = x;
+      let dir = 'right';
+      if (level > 0 && owner) {
+        const ownerLeft = owner.getBoundingClientRect().left;
+        const fitsLeft = ownerLeft - w + 4 >= 8;
+        if ((menus[level - 1]?.dir === 'left' && fitsLeft) || (left + w > vw - 8 && fitsLeft)) { left = ownerLeft - w + 4; dir = 'left'; }
+      } else if (left + w > vw - 8) left = vw - 8 - w;
+      box.style.left = `${Math.max(8, left)}px`;
+      box.style.top = `${Math.max(8, Math.min(y, vh - 8 - h))}px`;
+      menus.push({ el: box, owner, dir });
+      attach();
+      if (focus) box.querySelector('.img-menu-item')?.focus();
+      return box;
+    }
+    // O menu de uma imagem, no lugar do clique (ou embaixo de um botão: event com o botão).
+    async function menu(event, image, { view = null } = {}) {
+      event.preventDefault?.();
+      event.stopPropagation?.();
+      const items = [];
+      if (view) items.push({ label: `Ver ${image.noun || 'imagem'}`, icon: 'view', run: view });
+      if (canCopy(image)) items.push({ label: `Copiar ${image.noun || 'imagem'}`, icon: 'copy', run: () => copy(image) });
+      if (image.link) items.push({ label: 'Copiar link', icon: 'link', run: () => copyLink(image) }, { label: 'Abrir no navegador', icon: 'open', run: () => openLink(image) });
+      items.push({ sep: true });
+      if (desktop?.saveImage) items.push({ label: 'Salvar em', icon: 'save', sub: () => saveItems(image) });
+      else items.push({ label: `Salvar ${image.noun || 'imagem'}`, icon: 'save', run: () => save(image) });
+      const at = event.currentTarget instanceof win.Element && event.type !== 'contextmenu' ? event.currentTarget.getBoundingClientRect() : null;
+      return openMenu(items, at ? { x: at.left, y: at.bottom + 6, focus: event.detail === 0 } : { x: event.clientX, y: event.clientY, focus: event.detail === 0 });
+    }
+
+    // ---------- o visualizador ----------
+    function viewer(dialog) {
+      dialog.classList.add('image-view');
+      dialog.innerHTML = `
+        <div class="iv-stage"><img id="image-view-img" class="iv-img" alt="" draggable="false"></div>
+        <button type="button" class="icon-btn iv-nav iv-prev" aria-label="Anterior" data-tip="Anterior" data-tip-sub="←">${svg('left')}</button>
+        <button type="button" class="icon-btn iv-nav iv-next" aria-label="Próxima" data-tip="Próxima" data-tip-sub="→">${svg('right')}</button>
+        <div class="iv-bar">
+          <div class="iv-info"><b class="iv-title"></b><span class="iv-meta"></span></div>
+          <div class="iv-actions">
+            <button type="button" class="icon-btn iv-size"></button>
+            <button type="button" class="icon-btn iv-copy" aria-label="Copiar imagem" data-tip="Copiar imagem" data-tip-sub="Ctrl+C">${svg('copy')}</button>
+            <button type="button" class="icon-btn iv-open" aria-label="Abrir no navegador" data-tip="Abrir no navegador">${svg('open')}</button>
+            <button type="button" class="icon-btn iv-save" aria-label="Salvar imagem" data-tip="Salvar imagem" data-tip-sub="Ctrl+S">${svg('save')}</button>
+            <button type="button" class="icon-btn iv-close" aria-label="Fechar" data-tip="Fechar" data-tip-sub="Esc">${svg('close')}</button>
+          </div>
+        </div>`;
+      const q = (sel) => dialog.querySelector(sel);
+      const stage = q('.iv-stage');
+      const img = q('.iv-img');
+      let list = [];
+      let index = 0;
+      let mode = null; // 'fit' (ajustada à janela) ou 'real' (tamanho original); null: o que couber
+      let size = 0;
+      const current = () => list[index];
+      const nat = () => ({ w: img.naturalWidth || current()?.width || 0, h: img.naturalHeight || current()?.height || 0 });
+      const room = () => ({ w: Math.max(50, stage.clientWidth - 32), h: Math.max(50, stage.clientHeight - 32) });
+      const fitScale = () => { const n = nat(), r = room(); return n.w && n.h ? Math.min(r.w / n.w, r.h / n.h) : 1; };
+      // O tamanho da imagem na tela: ajustada (cabe inteira, maior ou menor) ou 1:1.
+      function layout() {
+        const n = nat();
+        if (!n.w) return;
+        const fits = n.w <= room().w && n.h <= room().h;
+        const m = mode || (fits ? 'real' : 'fit');
+        const s = m === 'fit' ? fitScale() : 1;
+        img.style.width = `${Math.round(n.w * s)}px`;
+        img.style.height = `${Math.round(n.h * s)}px`;
+        stage.classList.toggle('is-real', m === 'real' && !fits);
+        const other = m === 'fit' ? 'Tamanho original' : 'Ajustar à janela';
+        const btn = q('.iv-size');
+        btn.innerHTML = svg(m === 'fit' ? 'actual' : 'fit');
+        btn.setAttribute('aria-label', other);
+        btn.dataset.tip = other;
+        btn.hidden = Math.abs(fitScale() - 1) < 0.02;
+        img.classList.toggle('can-grow', m === 'fit' && fitScale() < 0.98);
+        img.classList.toggle('can-shrink', m === 'real' && !fits);
+        dialog.dataset.mode = m;
+      }
+      function toggleSize() {
+        const n = nat();
+        if (!n.w) return;
+        const fits = n.w <= room().w && n.h <= room().h;
+        const m = mode || (fits ? 'real' : 'fit');
+        mode = m === 'fit' ? 'real' : 'fit';
+        layout();
+      }
+      function paintInfo() {
+        const it = current();
+        if (!it) return;
+        q('.iv-title').textContent = it.title || '';
+        const n = nat();
+        q('.iv-meta').textContent = [it.subtitle, n.w ? `${n.w} × ${n.h} px` : '', bytes(size), list.length > 1 ? `${index + 1} de ${list.length}` : ''].filter(Boolean).join(' · ');
+        q('.iv-prev').hidden = list.length < 2;
+        q('.iv-next').hidden = list.length < 2;
+        q('.iv-prev').disabled = index <= 0;
+        q('.iv-next').disabled = index >= list.length - 1;
+        q('.iv-copy').hidden = !canCopy(it);
+        q('.iv-copy').setAttribute('aria-label', `Copiar ${it.noun || 'imagem'}`);
+        q('.iv-copy').dataset.tip = `Copiar ${it.noun || 'imagem'}`;
+        q('.iv-save').setAttribute('aria-label', `Salvar ${it.noun || 'imagem'}`);
+        q('.iv-save').dataset.tip = `Salvar ${it.noun || 'imagem'}`;
+        q('.iv-open').hidden = !it.link;
+        dialog.setAttribute('aria-label', it.title ? `${Noun(it)} de ${it.title}` : Noun(it));
+      }
+      // O tamanho do arquivo: o que o navegador já sabe dele ou, sem isso, pergunta ao servidor.
+      async function learnSize(it) {
+        const entry = win.performance.getEntriesByName(abs(it.url)).at(-1);
+        let n = entry ? entry.decodedBodySize || entry.encodedBodySize : 0;
+        if (!n && it.link) {
+          const res = await win.fetch(it.url, { method: 'HEAD', cache: 'force-cache' }).catch(() => null);
+          n = Number(res?.headers.get('content-length')) || 0;
+        }
+        if (current() === it) { size = n; paintInfo(); }
+      }
+      function show(i) {
+        if (!list.length) return;
+        index = Math.max(0, Math.min(list.length - 1, i));
+        const it = current();
+        mode = null;
+        size = 0;
+        img.style.width = '';
+        img.style.height = '';
+        stage.classList.remove('is-real');
+        delete dialog.dataset.mode; // volta quando a imagem nova carregar e tiver o tamanho certo
+        img.src = it.url;
+        paintInfo();
+        stage.scrollTo(0, 0);
+      }
+      img.addEventListener('load', () => { layout(); paintInfo(); learnSize(current()); });
+      // Clique na imagem: alterna o tamanho; arrastando (no tamanho original), anda pela imagem.
+      let drag = null;
+      img.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        drag = { x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop, moved: false };
+        img.setPointerCapture(e.pointerId);
+      });
+      img.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+        if (drag.moved && stage.classList.contains('is-real')) { stage.scrollLeft = drag.left - dx; stage.scrollTop = drag.top - dy; img.classList.add('is-dragging'); }
+      });
+      const endDrag = () => { img.classList.remove('is-dragging'); };
+      img.addEventListener('pointerup', (e) => {
+        const d = drag;
+        drag = null;
+        endDrag();
+        if (d && !d.moved && e.button === 0 && !q('.iv-size').hidden) {
+          // No tamanho original, a imagem cresce a partir de onde clicou.
+          const r = img.getBoundingClientRect();
+          const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+          toggleSize();
+          if (stage.classList.contains('is-real')) {
+            stage.scrollLeft = fx * img.offsetWidth - stage.clientWidth / 2;
+            stage.scrollTop = fy * img.offsetHeight - stage.clientHeight / 2;
+          }
+        }
+      });
+      img.addEventListener('pointercancel', () => { drag = null; endDrag(); });
+      // Fora da imagem: fecha.
+      stage.addEventListener('click', (e) => { if (e.target === stage) dialog.close(); });
+      dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+      q('.iv-prev').addEventListener('click', () => show(index - 1));
+      q('.iv-next').addEventListener('click', () => show(index + 1));
+      q('.iv-size').addEventListener('click', toggleSize);
+      q('.iv-copy').addEventListener('click', () => copy(current()));
+      q('.iv-open').addEventListener('click', () => openLink(current()));
+      q('.iv-save').addEventListener('click', (e) => { if (desktop?.saveImage) menuSave(e); else save(current()); });
+      q('.iv-close').addEventListener('click', () => dialog.close());
+      async function menuSave(e) {
+        const r = e.currentTarget.getBoundingClientRect();
+        const items = await saveItems(current());
+        const box = openMenu(items, { x: r.left, y: r.top, focus: e.detail === 0 });
+        // Em cima do botão (a barra fica embaixo).
+        box.style.top = `${Math.max(8, r.top - box.offsetHeight - 6)}px`;
+        box.style.left = `${Math.max(8, Math.min(r.right - box.offsetWidth, win.innerWidth - 8 - box.offsetWidth))}px`;
+      }
+      img.addEventListener('contextmenu', (e) => { const it = current(); if (it) menu(e, it); });
+      dialog.addEventListener('keydown', (e) => {
+        if (menus.length || e.altKey || e.metaKey) return;
+        const ctrl = e.ctrlKey;
+        if (!ctrl && e.key === 'ArrowLeft' && index > 0) { e.preventDefault(); show(index - 1); }
+        else if (!ctrl && e.key === 'ArrowRight' && index < list.length - 1) { e.preventDefault(); show(index + 1); }
+        else if (ctrl && (e.key === 'c' || e.key === 'C') && !String(win.getSelection?.() || '') && canCopy(current())) { e.preventDefault(); copy(current()); }
+        else if (ctrl && (e.key === 's' || e.key === 'S')) { e.preventDefault(); save(current()); }
+      });
+      win.addEventListener('resize', () => { if (dialog.open) layout(); });
+      dialog.addEventListener('close', () => { closeMenus(); img.removeAttribute('src'); list = []; });
+      return {
+        open(items, at = 0) {
+          list = items.filter((it) => it && it.url);
+          if (!list.length) return;
+          if (!dialog.open) dialog.showModal();
+          show(at);
+          q('.iv-close').focus({ preventScroll: true });
+        },
+        close: () => dialog.close(),
+        get index() { return index; },
+      };
+    }
+
+    return { menu, viewer, copy, copyLink, save, canCopy, closeMenus };
+  }
+
+  window.WssImageTools = Object.freeze({ create });
+})();

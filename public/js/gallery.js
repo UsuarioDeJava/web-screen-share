@@ -23,6 +23,7 @@
     scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/>',
     trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     share: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6M9 10h6"/>',
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     together: '<rect x="2" y="3" width="9" height="8" rx="1.5"/><rect x="13" y="3" width="9" height="8" rx="1.5"/><rect x="2" y="13" width="9" height="8" rx="1.5"/><path d="m15.5 14.5 5 2.5-5 2.5z" fill="currentColor"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
@@ -117,6 +118,10 @@
 
     const state = { owner: null, kind: 'clip', items: [], token: null, loading: 0, viewing: null, ownFolders: null };
     let player = null; // o player do clipe aberto (clip-player.js)
+    // Os prints: copiar e o menu do botão direito (image-tools.js), com o aviso na linha de baixo.
+    const images = window.WssImageTools?.create({ doc: document, desktop, notify: (_kind, text) => { q('.gallery-viewer-status').textContent = text; } }) || null;
+    const printItem = (item) => ({ url: mediaUrl(item), noun: 'imagem', link: false, title: (item.people || []).join(', ') || item.game || 'Print',
+      stem: String(item.name || 'print').replace(/\.[^.]+$/, '') });
     let stale = false; // a sua pasta mudou com um item aberto: lê de novo ao voltar
     let shareMenu = null; // compartilhar do começo ou do momento
     function closeShareMenu() {
@@ -390,6 +395,7 @@
         img.alt = '';
         img.src = mediaUrl(item);
         img.addEventListener('error', () => { q('.gallery-viewer-status').textContent = 'Não foi possível abrir este print.'; });
+        img.addEventListener('contextmenu', (e) => images?.menu(e, printItem(item)));
         media.append(img);
         viewer.focus({ preventScroll: true });
       }
@@ -435,6 +441,7 @@
         sh.setAttribute('aria-haspopup', 'menu');
         actions.append(sh);
       }
+      if (item.kind === 'print' && images?.canCopy(printItem(item))) actions.append(action('copy', 'Copiar imagem', () => images.copy(printItem(item))));
       if (isSelf()) {
         actions.append(action('folder', 'Abrir na pasta', () => desktop.reveal(item.id)));
         const del = action('trash', 'Apagar', async () => {
@@ -711,6 +718,9 @@
       remove: (id) => bridge.galleryRemove(String(id)),
       trim: (id, from, to) => bridge.galleryTrim({ id: String(id), from: Number(from), to: Number(to) }),
       learn: (info) => bridge.galleryLearn({ id: String(info.id), seconds: Number(info.seconds), width: Number(info.width) || 0, height: Number(info.height) || 0 }),
+      // As imagens (image-tools.js): salvar nas pastas do app e copiar (com um app que já sabe).
+      ...(bridge.saveImage ? { imageFolders: () => bridge.imageFolders(), saveImage: (value) => bridge.saveImage(value), revealImage: (file) => bridge.revealImage(file) } : {}),
+      ...(bridge.copyImage ? { copyImage: (data) => bridge.copyImage(data) } : {}),
     }) : null;
     // ---------- miniaturas que faltam (no seu app) ----------
     // onThumb(item): a tela troca o cartão quando a miniatura fica pronta.
