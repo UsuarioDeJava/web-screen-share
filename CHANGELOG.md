@@ -5,6 +5,11 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.16.1 — 2026-12-15
+
+- **Prints:** com uma cena no ar, o print sai com a cena por cima, como aparece na sala.
+- **Configurações:** as opções de voz nos clipes voltaram a desligar normalmente, e a de Voz e vídeo ficou num bloco próprio.
+
 ## 4.16.0 — 2026-12-15
 
 - **Clipes:** com você na chamada, o clipe sai com a voz da chamada num arquivo WAV separado, sincronizado com o vídeo. Cada clipe fica numa pasta com o vídeo e a voz; no "Salvar todos", a pasta do momento junta as pastas dos clipes.

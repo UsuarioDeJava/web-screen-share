@@ -87,6 +87,21 @@ test('ações da sala aceitam só comandos conhecidos e fotos limitadas', () => 
   assert.throws(() => validateRoomAction({ type: 'image-get', which: '../../etc' }));
 });
 
+test('toda opção da sala nas Configurações passa no filtro do app (senão: "Configuração inválida")', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const page = fs.readFileSync(path.join(__dirname, '..', 'pages', 'settings.js'), 'utf8');
+  const fields = [.../const PREF_FIELDS = \[([\s\S]*?)\n\];/.exec(page)[1].matchAll(/\['[a-z-]+', '([a-zA-Z]+)', '([a-z]+)'/g)];
+  assert.ok(fields.length > 15, `achou as opções (${fields.length})`);
+  const filter = /const ROOM_PREFS = \{([\s\S]*?)\n\};/.exec(fs.readFileSync(path.join(__dirname, '..', 'room-settings.js'), 'utf8'))[1];
+  const known = new Set([...filter.matchAll(/([a-zA-Z]+): \(v\) =>/g)].map((m) => m[1]));
+  assert.deepEqual(fields.map((m) => m[1]).filter((key) => !known.has(key)), []);
+  for (const [, key, kind] of fields) {
+    if (kind !== 'check') continue;
+    for (const on of [true, false]) assert.deepEqual(validateRoomAction({ type: 'prefs-set', prefs: { [key]: on } }), { type: 'prefs-set', prefs: { [key]: on } });
+  }
+});
+
 test('toda ação que as Configurações mandam passa no filtro do app (senão: "Configuração inválida")', () => {
   const fs = require('node:fs');
   const path = require('node:path');

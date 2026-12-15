@@ -4,6 +4,9 @@
 //
 // WssScene.mount(host, video, { editing, since, chat }) -> { set(layers, sceneId), nodeOf(id),
 //   frame(), layout(), chat(), destroy() }
+// WssScene.snapshot(layers, { width, height, since, chat, offset }) -> Promise<imagem | null>:
+//   a cena parada, transparente, no tamanho do vídeo (para o print). É o mesmo desenho, montado
+//   fora da tela e virado imagem, então sai igual ao que aparece na sala.
 //   host: o elemento onde o vídeo está (a camada vai dentro dele); video: o <video> (o tamanho
 //   do quadro); editing: no editor (sem animação de entrada, camadas clicáveis); since(): quando
 //   a transmissão começou (o tempo ao vivo); chat(): as mensagens da sala ({ id, name, text,
@@ -277,5 +280,56 @@
     return { root, set, layout, destroy, chat, nodeOf: (id) => items.get(id)?.node || null, frame: () => frame, scene: () => sceneId };
   }
 
-  window.WssScene = Object.freeze({ mount, FONT_STACKS });
+  // ---------- a cena como imagem (o print) ----------
+  // O CSS das camadas e as imagens das cenas vão dentro da imagem (ela não busca nada fora).
+  let cssText = null;
+  async function sceneCss() {
+    if (cssText !== null) return cssText;
+    const sheet = [...document.styleSheets].find((x) => /\/scene\.css(\?|$)/.test(x.href || ''));
+    try { cssText = await (await fetch(sheet ? sheet.href : 'css/scene.css')).text(); } catch { cssText = ''; }
+    return cssText;
+  }
+  const inlined = new Map(); // endereço -> data URL
+  async function inline(src) {
+    if (!src || src.startsWith('data:')) return src;
+    if (!inlined.has(src)) {
+      inlined.set(src, (async () => {
+        const blob = await (await fetch(src)).blob();
+        return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
+      })().catch(() => { inlined.delete(src); return ''; }));
+    }
+    return inlined.get(src);
+  }
+  async function snapshot(layers, { width, height, since, chat, offset } = {}) {
+    const W = Math.round(width); const H = Math.round(height);
+    // Parada: sem entrada nem animação (a foto é do instante, com tudo no lugar).
+    const list = (layers || []).filter((l) => l && l.visible).map((l) => ({ ...l, enter: 'none', loop: 'none' }));
+    if (!list.length || !(W > 0) || !(H > 0)) return null;
+    const host = document.createElement('div');
+    host.style.cssText = `position:fixed;left:${-W - 200}px;top:0;width:${W}px;height:${H}px;visibility:hidden;pointer-events:none;contain:strict`;
+    document.body.append(host);
+    const frameOf = { videoWidth: W, videoHeight: H, parentElement: null, addEventListener() {}, removeEventListener() {} };
+    const view = mount(host, frameOf, { editing: true, since, chat, offset });
+    try {
+      view.set(list, 'print');
+      view.chat();
+      const root = view.root;
+      root.classList.remove('scn-edit');
+      for (const n of root.querySelectorAll('.scn-chat-new')) n.classList.remove('scn-chat-new');
+      for (const img of root.querySelectorAll('img')) img.setAttribute('src', await inline(img.getAttribute('src')));
+      const css = (await sceneCss()).replace(/\]\]>/g, '');
+      const body = new XMLSerializer().serializeToString(root);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject x="0" y="0" width="${W}" height="${H}">`
+        + `<div xmlns="http://www.w3.org/1999/xhtml" style="position:relative;margin:0;width:${W}px;height:${H}px"><style><![CDATA[${css}]]></style>${body}</div></foreignObject></svg>`;
+      const image = new Image();
+      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      await image.decode();
+      return image;
+    } finally {
+      view.destroy();
+      host.remove();
+    }
+  }
+
+  window.WssScene = Object.freeze({ mount, snapshot, FONT_STACKS });
 })();

@@ -4540,14 +4540,26 @@
     try { c.getContext('2d').drawImage(source, 0, 0, c.width, c.height); } catch { return Promise.resolve(null); }
     return new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.8));
   }
-  // Print do quadro atual na resolução de verdade da transmissão, baixado como PNG.
-  function capture(s) {
+  // Print do quadro atual na resolução de verdade da transmissão, baixado como PNG. Com uma
+  // cena no ar, ela vai por cima, como aparece na sala.
+  async function capture(s) {
     const { video } = s;
     if (!video.videoWidth) return;
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
-    canvas.getContext('2d').drawImage(video, 0, 0);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0);
+    const flash = el('span', 'fx-flash');
+    flash.addEventListener('animationend', () => flash.remove());
+    s.fx.append(flash);
+    const owner = sceneOwnerOf(s);
+    const live = owner && scenesOn ? liveScenes.get(owner) : null;
+    if (live?.layers?.length && window.WssScene?.snapshot) {
+      const scene = await window.WssScene.snapshot(live.layers, { width: canvas.width, height: canvas.height,
+        since: () => users.get(owner)?.since || 0, offset: () => serverOffset, chat: sceneChat }).catch(() => null);
+      if (scene) ctx.drawImage(scene, 0, 0, canvas.width, canvas.height);
+    }
     const jpg = userPrefs.printFormat === 'jpg';
     const name = `${s.name.replace(/[\\/:*?"<>|]+/g, '_')} ${fileStamp(new Date())}.${jpg ? 'jpg' : 'png'}`;
     const own = s.mine || s === selfTile;
@@ -4557,9 +4569,6 @@
       const thumb = await frameThumb(canvas);
       storeCaptures('print', [{ name, blob, info, thumb }]).catch(() => showToast('Não foi possível salvar o print; confira a pasta em Configurações › Clipes e prints.'));
     }, jpg ? 'image/jpeg' : 'image/png', 0.92);
-    const flash = el('span', 'fx-flash');
-    flash.addEventListener('animationend', () => flash.remove());
-    s.fx.append(flash);
   }
 
   // ---------- replay: os últimos segundos das transmissões, para salvar como clipe ----------
