@@ -1,8 +1,8 @@
 // Imagens na sala (image-tools.js). A Bia (navegador) manda três imagens no chat: pequena, média e
 // grande; o Dan tem foto de perfil. A Ana (app), com uma pasta "Imagens" (com a subpasta Memes):
-// botão direito numa imagem: Ver, Copiar imagem, Copiar link, Abrir no navegador e Salvar em ›
-// Downloads / Imagens › Nesta pasta, Memes / Escolher onde salvar…; salvar em Memes (o tipo
-// certo, sem apagar nada) com o aviso e "Mostrar na pasta"; copiar a imagem e o link. O
+// botão direito numa imagem: Ver, Copiar imagem e Salvar em › Downloads / Imagens › Nesta pasta,
+// Memes / Escolher onde salvar…; salvar em Memes (o tipo certo, sem apagar nada) com o aviso e
+// "Mostrar na pasta"; copiar a imagem. O
 // visualizador passa pelas três (← →, "2 de 3"), mostra o tamanho em pixels, alterna ajustar à
 // janela e o tamanho original, e Ctrl+S salva onde salvou da última vez. A foto do Dan tem o
 // mesmo menu. Configurações › Clipes e prints › Imagens: tirar e adicionar pasta. Na Galeria, o
@@ -86,7 +86,7 @@ const png = (file, size, color) => { execFileSync('ffmpeg', ['-v', 'error', '-y'
 
     // ---------- botão direito numa imagem ----------
     await nth(win, 1).click({ button: 'right' });
-    check(JSON.stringify(await menuLabels(win)) === JSON.stringify(['Ver imagem', 'Copiar imagem', 'Copiar link', 'Abrir no navegador', 'Salvar em']), `o menu da imagem (${await menuLabels(win)})`);
+    check(JSON.stringify(await menuLabels(win)) === JSON.stringify(['Ver imagem', 'Copiar imagem', 'Salvar em']), `o menu da imagem (${await menuLabels(win)})`);
     await win.locator('.img-menu-item', { hasText: 'Salvar em' }).hover();
     await until(() => win.evaluate(() => document.querySelectorAll('.img-menu').length === 2));
     check(JSON.stringify(await menuLabels(win, 1)) === JSON.stringify(['Downloads', 'Imagens', 'Escolher onde salvar…']), `Salvar em: as pastas (${await menuLabels(win, 1)})`);
@@ -106,16 +106,11 @@ const png = (file, size, color) => { execFileSync('ffmpeg', ['-v', 'error', '-y'
     const notice = await until(() => win.evaluate(() => [...document.querySelectorAll('.notice')].map((n) => ({ text: n.querySelector('.notice-text')?.textContent, actions: [...n.querySelectorAll('.notice-actions button')].map((b) => b.textContent) })).find((n) => /salva em/.test(n.text || ''))));
     check(notice && notice.text === 'Imagem salva em Memes.' && notice.actions.includes('Mostrar na pasta'), `o aviso, com Mostrar na pasta (${JSON.stringify(notice)})`);
     check(await win.evaluate(() => document.querySelectorAll('.img-menu').length === 0), 'o menu fecha');
-    // Copiar a imagem (pequena) e o link.
+    // Copiar a imagem (pequena).
     await nth(win, 0).click({ button: 'right' });
     await win.locator('.img-menu-item', { hasText: 'Copiar imagem' }).click();
     const clip = await until(() => clipImage(app));
     check(clip && clip.width === 160 && clip.height === 120, `Copiar imagem: vai para a área de transferência (${JSON.stringify(clip)})`);
-    await nth(win, 0).click({ button: 'right' });
-    await win.locator('.img-menu-item', { hasText: 'Copiar link' }).click();
-    const src = await win.evaluate((k) => new URL(document.querySelectorAll('#chat-list .chat-image img')[k].getAttribute('src'), location.href).href, total - 3);
-    const link = await until(() => app.evaluate(async ({ clipboard }) => (await clipboard.readText()) || null));
-    check(link === src, `Copiar link: o endereço da imagem (${link})`);
 
     // ---------- o visualizador ----------
     await nth(win, 1).click();
@@ -153,7 +148,7 @@ const png = (file, size, color) => { execFileSync('ffmpeg', ['-v', 'error', '-y'
     const face = win.locator('#chat-list .avatar.has-photo').last();
     await face.waitFor({ timeout: 8000 }).catch(() => {});
     await face.click({ button: 'right' });
-    check(JSON.stringify(await menuLabels(win)) === JSON.stringify(['Ver foto', 'Copiar foto', 'Copiar link', 'Abrir no navegador', 'Salvar em']), `a foto de perfil tem o mesmo menu (${await menuLabels(win)})`);
+    check(JSON.stringify(await menuLabels(win)) === JSON.stringify(['Ver foto', 'Copiar foto', 'Salvar em']), `a foto de perfil tem o mesmo menu (${await menuLabels(win)})`);
     await win.locator('.img-menu-item', { hasText: 'Ver foto' }).click();
     await win.waitForFunction(() => document.getElementById('image-view').open, null, { timeout: 5000 }).catch(() => {});
     v = await info();
@@ -197,7 +192,8 @@ const png = (file, size, color) => { execFileSync('ffmpeg', ['-v', 'error', '-y'
     // ---------- a Bia, no navegador: Salvar imagem baixa ----------
     await nth(bia, 1).click({ button: 'right' });
     const biaLabels = await menuLabels(bia);
-    check(biaLabels.at(-1) === 'Salvar imagem' && biaLabels.includes('Copiar link'), `no navegador, Salvar imagem (${biaLabels})`);
+    check(JSON.stringify(biaLabels) === JSON.stringify(['Ver imagem', 'Copiar imagem', 'Salvar imagem']), `no navegador, Salvar imagem (${biaLabels})`);
+    check(await win.locator('.iv-open').count() === 0, 'o visualizador sem Abrir no navegador');
     const [dl] = await Promise.all([bia.waitForEvent('download', { timeout: 8000 }), bia.locator('.img-menu-item', { hasText: 'Salvar imagem' }).click()]);
     check(new RegExp(`^${biaNick}_\\d\\d-\\d\\d-\\d\\d_\\d\\d-\\d\\d-\\d\\d\\.(png|webp|jpg)$`).test(dl.suggestedFilename()), `baixa com o nome certo (${dl.suggestedFilename()})`);
   } finally {
