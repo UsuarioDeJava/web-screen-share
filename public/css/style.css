@@ -169,6 +169,14 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 }
 .btn-danger:hover { border-color: transparent; background: var(--grad-danger) border-box; filter: brightness(1.1); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; filter: none; transform: none; }
+/* Parar transmissão com o menu grudado (Trocar transmissão), como um botão só. */
+.share-split { display: inline-flex; align-items: stretch; }
+.share-split.split #btn-share { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.share-more { width: 30px; padding: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; box-shadow: inset 1px 0 0 rgb(0 0 0 / 0.22), inset 0 1px 0 rgb(var(--ink-rgb) / 0.2), var(--glow); }
+.share-more[hidden] { display: none; }
+.share-more svg { width: 15px; height: 15px; transition: transform 0.15s; }
+.share-more[aria-expanded=true] svg { transform: rotate(180deg); }
+.share-more:active, .share-split.split #btn-share:active { transform: none; }
 
 .icon-btn {
   display: inline-flex;
@@ -2793,6 +2801,7 @@ button.room-head:focus-visible { outline: 2px solid rgb(var(--accent-rgb) / 0.7)
 .img-menu-icon svg, .img-menu-more svg { width: 16px; height: 16px; }
 .img-menu-label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .img-menu-more { display: grid; place-items: center; color: var(--muted); }
+.img-menu-item:disabled { opacity: 0.5; cursor: default; background: transparent; }
 .img-menu-sep { height: 1px; margin: 4px 6px; background: rgb(var(--ink-rgb) / 0.1); }
 
 /* "Jogando X" na lista de pessoas. */

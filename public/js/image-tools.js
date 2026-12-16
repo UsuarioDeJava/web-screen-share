@@ -26,6 +26,7 @@
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
     fit: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
     actual: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 9v6M12 10.5v.01M12 13.5v.01M16 9v6"/>',
+    swap: '<path d="M16 3l4 4-4 4M20 7H8M8 21l-4-4 4-4M4 17h12"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
   const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp', 'image/avif': 'avif' };
@@ -157,6 +158,7 @@
         if (it.sep) { if (box.lastChild && !box.lastChild.classList.contains('img-menu-sep')) box.append(el('div', 'img-menu-sep')); continue; }
         const b = el('button', 'img-menu-item');
         b.type = 'button';
+        b.disabled = it.disabled === true;
         b.setAttribute('role', 'menuitem');
         const i = el('span', 'img-menu-icon');
         i.innerHTML = it.icon ? svg(it.icon) : '';
@@ -387,7 +389,7 @@
     }
 
     // Um menu qualquer no lugar do clique (ex.: o do botão de print).
-    const popup = (event, items) => { event.preventDefault?.(); return openMenu(items, { x: event.clientX, y: event.clientY, focus: event.detail === 0 }); };
+    const popup = (event, items, { owner = null } = {}) => { event.preventDefault?.(); return openMenu(items, { x: event.clientX, y: event.clientY, owner, focus: event.detail === 0 }); };
     return { menu, popup, viewer, copy, save, canCopy, closeMenus };
   }
 

@@ -22,7 +22,9 @@ if (args[1].startsWith('follow:')) {
   let at = 0;
   if (every && rects.length > 1) setInterval(() => { at = (at + 1) % rects.length; tell(rects[at], 'switch'); }, every).unref();
 }
-if (process.env.WSS_FAKE_GAME_FAIL === 'hook') setTimeout(() => done(3, { error: 'O gancho não carregou no jogo (anti-cheat ou permissão).', stage: 'load', fallback: true }), 300);
+// WSS_FAKE_GAME_FAIL_SOURCE: só essa fonte (expressão regular) falha como o gancho (trocar transmissão).
+const failSource = process.env.WSS_FAKE_GAME_FAIL_SOURCE ? new RegExp(process.env.WSS_FAKE_GAME_FAIL_SOURCE).test(args[1]) : false;
+if (process.env.WSS_FAKE_GAME_FAIL === 'hook' || failSource) setTimeout(() => done(3, { error: 'O gancho não carregou no jogo (anti-cheat ou permissão).', stage: 'load', fallback: true }), 300);
 else if (process.env.WSS_FAKE_GAME_FAIL === 'encoder') setTimeout(() => done(1, { error: 'InvalidOperationException: nenhum codificador H.264 da placa aceitou', stage: 'encoder' }), 300);
 else {
   const bytes = fs.readFileSync(process.env.WSS_FAKE_GAME_H264);

@@ -896,6 +896,9 @@ ipcMain.on('desktop:mobile-send',(event,value)=>{
 // pede de novo, sem abrir o seletor). gamePage: a sala carregada sabe lidar com a captura
 // nativa (servidor novo).
 let nativeChoice=null,nativeFallback=null,gamePage=false;
+// Trocar transmissão: a sala avisa antes de pedir a tela (shareSwitch); com a captura nativa
+// no ar, a fonte troca na mesma publicação e pendingSwitch guarda o que vale quando ela entrar.
+let shareSwitch=0,pendingSwitch=null;
 // A placa não tem codificador H.264 que aceite (nem em 1280x720): por 10 minutos, vai direto pela
 // captura do navegador; depois tenta a nativa de novo (sem precisar reiniciar o app).
 let nativeNoEncoderAt=0;
@@ -995,13 +998,26 @@ const gameCapture=require('./game-capture').createGameCapture({
     if(value.type==='live' && nativeChoice?.exePath && !gameList('notGameExes').includes(nativeChoice.exePath.toLowerCase()) && !gameList('gameExes').includes(nativeChoice.exePath.toLowerCase()))rememberGame(nativeChoice.exePath,true);
     if(value.type==='fallback' && value.stage==='encoder')nativeNoEncoderAt=Date.now();
     if(value.type==='fallback' && nativeChoice){nativeFallback={choice:nativeChoice,at:Date.now()};log('stream',`Captura nativa não ligou (${value.stage||'?'}): ${value.error||''}. Usando a captura do navegador.`,'warn');}
-    if(['fallback','ended','error','stopped'].includes(value.type))nativeChoice=null;
+    if(value.type==='switched' && pendingSwitch?.token===value.token){
+      const done=pendingSwitch;pendingSwitch=null;
+      nativeChoice=done.nativeChoice;
+      log('stream',`Transmissão trocada para ${value.kind} (${value.title||value.name||'?'}).`,'info');
+      // Saiu do monitor virtual: ele desliga.
+      if(virtualToken===value.token)stopVirtualDisplay();
+      if(nativeChoice?.exePath && value.kind==='game' && !gameList('notGameExes').includes(nativeChoice.exePath.toLowerCase()) && !gameList('gameExes').includes(nativeChoice.exePath.toLowerCase()))rememberGame(nativeChoice.exePath,true);
+    }
+    if(value.type==='switch-failed' && pendingSwitch?.token===value.token){
+      picked=pendingSwitch.picked;pendingSwitch=null;
+      log('stream',`Trocar transmissão: a fonte nova não ligou (${value.stage||'?'}): ${value.error||''}`,'warn');
+    }
+    if(['fallback','ended','error','stopped'].includes(value.type)){nativeChoice=null;if(pendingSwitch?.token===value.token)pendingSwitch=null;}
     toPage('desktop:game-capture',value);
   },
 });
 // A sala (re)carregou: uma transmissão pela captura do navegador que estava no ar acabou junto.
 ipcMain.on('desktop:game-capture-ready',(event)=>{if(!fromServer(event))return;gamePage=true;if(virtualToken==='browser')stopVirtualDisplay();});
 ipcMain.on('desktop:game-capture-stop',(event,token)=>{if(fromServer(event))gameCapture.stop(String(token||''));});
+ipcMain.on('desktop:share-switch',(event)=>{if(fromServer(event))shareSwitch=Date.now();});
 // "Jogando X" (Windows): o jogo na frente, se for um que o app conhece ou reconhece (o mesmo
 // exame do seletor, uma vez por programa). A sala mostra na lista, se a pessoa deixar.
 const gameKindCache = new Map(); // caminho -> é jogo
@@ -1173,7 +1189,7 @@ function pickSource(options = {}) {
       if (!win.isDestroyed()) win.close();
     };
     // games: hwnd -> ficha do jogo (game-capture.js classify), uma vez por janela por seletor.
-    picker = { win, finish, nativeWindow: options.nativeWindow === true, games: new Map(), kinds: new Map() };
+    picker = { win, finish, nativeWindow: options.nativeWindow === true, switching: options.switching === true, games: new Map(), kinds: new Map() };
     win.on('closed', () => finish(null));
     win.once('ready-to-show', () => win.show());
     win.loadFile(path.join(PAGES, 'picker.html'));
@@ -1229,7 +1245,7 @@ const followOffered = () => nativeOffered() && !picker?.nativeWindow
 // O monitor virtual vai pela captura nativa e, sem ela, pela do navegador.
 const virtualOffered = () => Boolean(picker) && !picker.nativeWindow && virtualDisplay.available();
 ipcMain.handle('picker:info', async () => ({ theme: await roomThemeCss(), themeBase: roomThemeBase(), systemAudio: (SYSTEM_AUDIO || nativeOffered()) && !picker?.nativeWindow, windowAudio: windowAudio.supported && !picker?.nativeWindow,
-  overlay: OVERLAY_SUPPORTED, nativeWindow: !!picker?.nativeWindow, gameCapture: gameOffered(), nativeCapture: nativeOffered(),
+  overlay: OVERLAY_SUPPORTED, nativeWindow: !!picker?.nativeWindow, switching: !!picker?.switching, gameCapture: gameOffered(), nativeCapture: nativeOffered(),
   virtual: virtualOffered() ? { resolutions: VD_RESOLUTIONS, rates: VD_RATES, mode: cleanVirtualMode(config.virtualMode) || VD_DEFAULT } : null }));
 
 // Janela ou jogo: o que o usuário marcou (pelo caminho do programa) vale mais que o reconhecido.
@@ -3147,17 +3163,23 @@ if (!gotLock) {
     // "Compartilhar tela" na sala abre o seletor do app.
     ses.setDisplayMediaRequestHandler(async (request, callback) => {
       const origin = request.securityOrigin || (request.frame ? request.frame.url : '');
-      let choice = null;
+      let choice = null, switching = false;
       if (isServerUrl(origin)) {
+        switching = Boolean(shareSwitch) && Date.now() - shareSwitch < 15000;
+        shareSwitch = 0;
         // A captura nativa não ligou: a mesma tela ou janela, na captura do navegador.
-        if (nativeFallback && Date.now() - nativeFallback.at < 60000) choice = nativeFallback.choice;
-        else choice = await pickSource();
+        if (!switching && nativeFallback && Date.now() - nativeFallback.at < 60000) choice = nativeFallback.choice;
+        else choice = await pickSource({ switching });
         nativeFallback = null;
       }
       if (!choice || !mainWindow) {
         callback({});
         return;
       }
+      // Trocar transmissão com a captura nativa no ar (menos para o monitor virtual, que liga
+      // do zero): a fonte nova entra na mesma publicação.
+      const swapping = switching && !choice.virtual && Boolean(choice.native) && gameCapture.active();
+      const previousPicked = picked;
       const display = resolveCaptureDisplay(choice, screen.getAllDisplays());
       picked = { kind: choice.kind, displayId: display ? String(display.id) : choice.displayId || null, virtual: choice.virtualScreen === true,
         hwnd: choice.kind === 'window' ? hwndOf(choice.source?.id) : null };
@@ -3211,13 +3233,29 @@ if (!gotLock) {
             const here = displayMatching({ x: cursor.x, y: cursor.y, width: 1, height: 1 }) || screen.getDisplayNearestPoint(cursor);
             const physical = process.platform === 'win32' && screen.dipToScreenPoint ? screen.dipToScreenPoint(cursor) : cursor;
             picked = { kind: 'screen', displayId: String(here.id), follow: true };
-            started = gameCapture.start({ sourceId: 'special:follow', kind: 'follow', point: { x: Math.round(physical.x), y: Math.round(physical.y) }, name: 'a tela ativa', sound, title: captureTitle(choice, 'screen', here) });
+            const options = { sourceId: 'special:follow', kind: 'follow', point: { x: Math.round(physical.x), y: Math.round(physical.y) }, name: 'a tela ativa', sound, title: captureTitle(choice, 'screen', here) };
             // Se a captura nativa não ligar: a tela onde o mouse está, pela captura do navegador.
             const screenSource = [...lastSources.values()].find((s) => String(s.id).startsWith('screen:') && String(s.display_id) === String(here.id));
-            nativeChoice = screenSource ? { source: screenSource, kind: 'screen', displayId: String(here.id), audio: choice.audio, windowAudio: false, native: false, gameCapture: false } : null;
+            const fallbackChoice = screenSource ? { source: screenSource, kind: 'screen', displayId: String(here.id), audio: choice.audio, windowAudio: false, native: false, gameCapture: false } : null;
+            if (swapping) {
+              const { token } = gameCapture.switchTo(options);
+              pendingSwitch = { token, picked: previousPicked, nativeChoice: fallbackChoice };
+              toPage('desktop:game-capture', { type: 'switching', token, follow: true });
+              callback({});
+              return;
+            }
+            started = gameCapture.start(options);
+            nativeChoice = fallbackChoice;
           }
           toPage('desktop:game-capture', { type: 'started', ...started, virtual: Boolean(choice.virtual), follow: Boolean(choice.follow) });
         } catch (e) {
+          if (swapping) {
+            picked = previousPicked;
+            log('stream', `Trocar transmissão: ${e.message}`, 'warn');
+            toPage('desktop:game-capture', { type: 'switch-failed', token: gameCapture.active()?.token, error: e.message });
+            callback({});
+            return;
+          }
           if (choice.virtual) { virtualToken = virtualToken || 'starting'; stopVirtualDisplay(); }
           nativeChoice = null;
           log('stream', `${choice.virtual ? 'Monitor virtual' : 'Captura Ativa'}: ${e.message}`, 'warn');
@@ -3232,11 +3270,27 @@ if (!gotLock) {
           const busy = obsLocal.session();
           if (busy && !['game', 'app'].includes(busy.source)) throw Error(busy.source === 'camera' ? 'A câmera do celular já está transmitindo.' : 'O OBS já está transmitindo.');
           const sound = choice.windowAudio ? 'window' : choice.audio ? 'system' : null;
-          const started = gameCapture.start({ sourceId: choice.source.id, kind, point: kind === 'screen' ? screenCenter(display) : null,
-            name: kind === 'screen' ? 'a tela' : choice.source.name, sound, title: captureTitle(choice, kind, display) });
+          const options = { sourceId: choice.source.id, kind, point: kind === 'screen' ? screenCenter(display) : null,
+            name: kind === 'screen' ? 'a tela' : choice.source.name, sound, title: captureTitle(choice, kind, display) };
+          if (swapping) {
+            const { token } = gameCapture.switchTo(options);
+            pendingSwitch = { token, picked: previousPicked, nativeChoice: { ...choice, native: false, gameCapture: false } };
+            toPage('desktop:game-capture', { type: 'switching', token });
+            callback({});
+            return;
+          }
+          const started = gameCapture.start(options);
           nativeChoice = { ...choice, native: false, gameCapture: false };
           toPage('desktop:game-capture', { type: 'started', ...started });
         } catch (e) {
+          if (swapping) {
+            // A transmissão continua com a fonte de antes.
+            picked = previousPicked;
+            log('stream', `Trocar transmissão: ${e.message}`, 'warn');
+            toPage('desktop:game-capture', { type: 'switch-failed', token: gameCapture.active()?.token, error: e.message });
+            callback({});
+            return;
+          }
           nativeChoice = null;
           nativeFallback = { choice: { ...choice, native: false, gameCapture: false }, at: Date.now() };
           toPage('desktop:game-capture', { type: 'fallback', kind, error: e.message });

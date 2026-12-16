@@ -148,6 +148,8 @@ if (receiverPage) {
     // Captura de jogo: { type: started|live|restarting|fallback|ended|error|stopped, token, ... }.
     onGameCapture: (callback) => { ipcRenderer.on('desktop:game-capture', (_event, value) => callback(value)); ipcRenderer.send('desktop:game-capture-ready'); },
     gameCaptureStop: (token) => ipcRenderer.send('desktop:game-capture-stop', String(token || '')),
+    // Trocar transmissão: o próximo pedido de tela abre o seletor no modo troca.
+    shareSwitch: () => ipcRenderer.send('desktop:share-switch'),
     // Uma linha no log do app (Configurações > Log), pra achar a causa de travamentos.
     activity: (entry) => ipcRenderer.send('desktop:activity', { category: String(entry?.category || 'stream'), level: String(entry?.level || 'info'),
       direction: String(entry?.direction || 'in'), message: String(entry?.message || '').slice(0, 1600), flush: entry?.flush === true }),

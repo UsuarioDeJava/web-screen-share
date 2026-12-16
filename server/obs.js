@@ -260,6 +260,19 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
       }
     },
     close() { closed = true; clearInterval(timer); httpClient.close(); },
+    // A captura do app trocou de fonte na mesma publicação: jogo ou programa, e o nome dos clipes.
+    // Devolve a transmissão mudada, ou null.
+    retitle(ownerId, { source, title } = {}) {
+      if (!ownerId || !['app', 'game'].includes(source)) return null;
+      const stream = [...streams.values()].find((s) => s.ownerId === ownerId && ['app', 'game'].includes(s.source));
+      if (!stream) return null;
+      const clean = String(title || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (stream.source === source && (stream.title || '') === clean) return null;
+      stream.source = source;
+      if (clean) stream.title = clean; else delete stream.title;
+      publishSources.set(stream.stream, { source, ...(clean ? { title: clean } : {}) });
+      return stream;
+    },
     // Alguém entrou ou saiu: as transmissões pelo endereço antigo (com contas) acham o dono de novo.
     refreshOwners() { for (const pathId of streams.keys()) this.refreshOwner(pathId); },
     refreshOwner(pathId) {

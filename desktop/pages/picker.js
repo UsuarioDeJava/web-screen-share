@@ -237,6 +237,12 @@ document.addEventListener('keydown', (event) => {
   info = await window.picker.info();
   // O tema da sala (as variáveis dele).
   if (info && info.theme && window.WssThemeTokens) window.WssThemeTokens.apply(info.theme, info.themeBase);
+  // Trocar a transmissão no ar: o mesmo seletor, com outro título e botão.
+  if (info && info.switching) {
+    document.getElementById('picker-title').textContent = 'Trocar transmissão';
+    document.title = 'Trocar transmissão';
+    shareBtn.textContent = 'Trocar';
+  }
   fillVirtual();
   renderHint();
   renderAudio();

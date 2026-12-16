@@ -1643,6 +1643,14 @@ io.on('connection', (socket) => {
     toRoom(user.room).emit('user:updated', publicUser(user));
     roomsChanged();
   });
+  // Trocar transmissão: a captura do app mudou de fonte sem parar (jogo ou programa, e o nome).
+  socket.on('obs:source', (raw) => {
+    const user = users.get(socket.id);
+    if (!user || !obs || !raw || typeof raw !== 'object' || !allow(socket, 'obs-source', 20, 60000)) return;
+    const stream = obs.retitle(user.id, { source: raw.source === 'game' ? 'game' : 'app', title: typeof raw.title === 'string' ? raw.title : '' });
+    const room = stream && streamRooms.get(stream.id);
+    if (room) toRoom(room).emit('user:updated', publicUser(stream));
+  });
   socket.on('asset:permit', (kind, ack) => {
     if (typeof ack !== 'function') return;
     // Imagem de cena: só com o editor de uma cena aberto.

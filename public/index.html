@@ -148,7 +148,12 @@
             <span id="sharing-count" class="sharing-count" aria-label="controles conectados" hidden>0</span>
           </button>
           <button id="btn-camera" class="btn camera-btn" type="button" title="Câmera" aria-haspopup="dialog" aria-controls="media-dialog" hidden></button>
-          <button id="btn-share" class="btn btn-primary" type="button"></button>
+          <div id="share-split" class="share-split">
+            <button id="btn-share" class="btn btn-primary" type="button"></button>
+            <button id="btn-share-more" class="btn btn-danger share-more" type="button" data-tip="Opções da transmissão" aria-label="Opções da transmissão" aria-haspopup="menu" aria-expanded="false" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+          </div>
           <button id="btn-scene" class="btn scene-btn" type="button" aria-haspopup="dialog" hidden>
             <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></svg></span>
             <span class="btn-label">Cena</span>

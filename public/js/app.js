@@ -87,6 +87,8 @@
   const connText = $('conn-text');
   const btnLeave = $('btn-leave');
   const btnShare = $('btn-share');
+  const btnShareMore = $('btn-share-more');
+  const shareSplit = $('share-split');
   const shareHint = $('share-hint');
   const liveCountEl = $('live-count');
   const gridEl = $('grid');
@@ -1706,6 +1708,11 @@
     btnShare.setAttribute('aria-label', label);
     btnShare.className = sharing ? 'btn btn-danger' : 'btn btn-primary';
     btnShare.disabled = !me || capturePending || captureProbePending;
+    // Grudado no Parar transmissão: o menu com Trocar transmissão.
+    btnShareMore.hidden = !sharing;
+    btnShareMore.disabled = btnShare.disabled;
+    shareSplit.classList.toggle('split', sharing);
+    if (!sharing && btnShareMore.getAttribute('aria-expanded') === 'true') imageTools?.closeMenus();
     $('btn-capture-settings').disabled = !me;
     renderCaptureSettings();
   }
@@ -2047,6 +2054,18 @@
     else if (localStream) stopSharing();
     else startSharing();
   });
+  // O menu do Parar transmissão. Um clique com ele aberto só fecha.
+  let shareMoreWasOpen = false;
+  window.addEventListener('pointerdown', (e) => { if (btnShareMore.contains(e.target)) shareMoreWasOpen = btnShareMore.getAttribute('aria-expanded') === 'true'; }, true);
+  btnShareMore.addEventListener('click', (e) => {
+    if (shareMoreWasOpen || btnShareMore.getAttribute('aria-expanded') === 'true') { shareMoreWasOpen = false; imageTools?.closeMenus(); return; }
+    if (!imageTools) return;
+    const r = shareSplit.getBoundingClientRect();
+    btnShareMore.setAttribute('aria-expanded', 'true');
+    imageTools.popup({ clientX: r.left, clientY: r.bottom + 6, detail: e.detail }, [
+      { label: 'Trocar transmissão', icon: 'swap', disabled: Boolean(localGame?.switching), run: switchSharing },
+    ], { owner: btnShareMore });
+  });
 
   // Captura nativa (app no Windows): tela, janela e jogo pela placa; o app publica sozinho
   // pelo repasse do OBS. Se não ligar, vai pela captura do navegador (sem abrir o seletor de novo).
@@ -2068,6 +2087,8 @@
     // A "Ativa" foi para outra tela: as marcações vão junto (no app) e a prévia direta também.
     if (value.type === 'display') { followDirectPreview(); return; }
     if (value.type === 'started') {
+      // Trocou da captura do navegador para a nativa: a do navegador sai.
+      if (localStream) stopSharing();
       localGame = { token: value.token, name: value.name || '', kind: value.kind || 'game', live: false,
         virtual: value.virtual === true, follow: value.follow === true, title: typeof value.title === 'string' ? value.title : '' };
       if (localGame.kind === 'game') showToast('Ligando a captura de jogo…');
@@ -2089,6 +2110,23 @@
       return;
     }
     if (!localGame || value.token !== localGame.token) return;
+    // Trocar transmissão pela captura nativa: a fonte nova liga ao lado e entra no lugar da
+    // antiga, na mesma publicação.
+    if (value.type === 'switching') { localGame.switching = true; return; }
+    if (value.type === 'switched') {
+      Object.assign(localGame, { switching: false, name: value.name || '', kind: value.kind || localGame.kind,
+        title: typeof value.title === 'string' ? value.title : '', virtual: false, follow: value.kind === 'follow' });
+      syncPresence();
+      socket.emit('obs:source', { source: localGame.kind === 'game' ? 'game' : 'app', title: localGame.title });
+      if (localGame.live) startDesktopOverlay();
+      followDirectPreview();
+      return;
+    }
+    if (value.type === 'switch-failed') {
+      localGame.switching = false;
+      showToast('Não foi possível trocar a transmissão; a anterior continua no ar.', 7000);
+      return;
+    }
     if (value.type === 'live') {
       localGame.live = true;
       syncPresence();
@@ -2113,8 +2151,23 @@
     }
     capturePending = true;
     const attempt = ++captureAttempt, owner = me.id;
-    let options = { ...captureOptions };
     renderShareButton();
+    const picked = await pickCapture();
+    capturePending = false;
+    if (!picked) { renderShareButton(); return; }
+    if (!me || me.id !== owner || localStream || attempt !== captureAttempt) {
+      picked.stream.getTracks().forEach((t) => t.stop());
+      renderShareButton();
+      return;
+    }
+    await adoptStream(picked.stream, picked.options);
+  }
+
+  // O seletor do navegador (no app, o do app). Devolve { stream, options } ou null (cancelou ou
+  // não deu; o erro já aparece). No app, a captura nativa também volta como null: ela avisa
+  // pelo onGameCapture.
+  async function pickCapture() {
+    let options = { ...captureOptions };
     let stream;
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({
@@ -2141,25 +2194,32 @@
       const cancelled = err.name === 'NotAllowedError' || err.name === 'AbortError'
         || (window.wssDesktop && /invalid capture constraints/i.test(err.message));
       if (!cancelled) { reporting.fault('capture_failed', undefined, undefined, `${err.name || 'Erro'}: ${err.message || ''}`); showToast(`Não foi possível compartilhar a tela: ${err.message}`); }
-      capturePending = false; renderShareButton();
-      return;
+      return null;
     }
-    capturePending = false;
-    if (!me || me.id !== owner || localStream || attempt !== captureAttempt) {
-      stream.getTracks().forEach((t) => t.stop());
-      renderShareButton();
-      return;
-    }
+    return { stream, options };
+  }
+
+  async function adoptStream(stream, options) {
     await useWindowAudio(stream);
     if (!me || localStream || stream.getVideoTracks()[0]?.readyState !== 'live') {
       stopWindowAudio();
       stream.getTracks().forEach((t) => t.stop());
+      renderShareButton();
       return;
     }
     localStream = stream;
     activeCapture = options;
     shareStartedAt = Date.now();
-    // Eventos pertencem a esta captura; uma track antiga nunca encerra a nova.
+    if (!watchCapture(stream)) { stopSharing(); showToast('A fonte foi encerrada antes de a transmissão começar.'); return; }
+    users.get(me.id).sharing = true;
+    socket.emit('share', true, shareStartedAt + serverOffset);
+    renderSelfTile();
+    renderAll();
+    startDesktopOverlay();
+  }
+
+  // Eventos pertencem a esta captura; uma track antiga nunca encerra a nova.
+  function watchCapture(stream) {
     try {
       captureMonitor = Video.observeCapture(stream.getVideoTracks()[0], {
         onChange(state, before) {
@@ -2174,14 +2234,77 @@
         onEnded() { if (localStream === stream) stopSharing(); },
       });
       captureState = captureMonitor.read();
+      return true;
     } catch {
-      stopSharing(); showToast('A fonte foi encerrada antes de a transmissão começar.'); return;
+      return false;
     }
-    users.get(me.id).sharing = true;
-    socket.emit('share', true, shareStartedAt + serverOffset);
+  }
+
+  // Trocar transmissão: o seletor de novo, e a fonte escolhida entra no lugar da atual sem
+  // encerrar. Pelo navegador, as conexões com quem assiste continuam (replaceTrack); com a
+  // captura nativa no ar, o app troca a fonte na mesma publicação (switching/switched).
+  async function switchSharing() {
+    if (capturePending || captureProbePending || !me || (!localStream && !localGame) || localGame?.switching) return;
+    capturePending = true;
+    const attempt = captureAttempt, owner = me.id;
+    renderShareButton();
+    desktop?.shareSwitch?.();
+    const picked = await pickCapture();
+    capturePending = false;
+    if (!picked) { renderShareButton(); return; }
+    const { stream, options } = picked;
+    if (!me || me.id !== owner || attempt !== captureAttempt || (!localStream && !localGame)) {
+      stream.getTracks().forEach((t) => t.stop());
+      renderShareButton();
+      return;
+    }
+    // Da captura nativa para a do navegador: a nativa sai e esta entra.
+    if (localGame) { stopGameCapture(); await adoptStream(stream, options); return; }
+    await replaceStream(stream, options);
+  }
+
+  async function replaceStream(stream, options) {
+    const old = localStream;
+    // O som do programa da fonte antiga: o app já trocou para o da nova (ou desligou).
+    const oldAudio = windowAudio;
+    windowAudio = null;
+    await useWindowAudio(stream);
+    const video = stream.getVideoTracks()[0];
+    if (localStream !== old || !me || video?.readyState !== 'live') {
+      closeRoomAudio(windowAudio);
+      if (localStream === old) windowAudio = oldAudio;
+      else { windowAudio = null; closeRoomAudio(oldAudio); }
+      stream.getTracks().forEach((t) => t.stop());
+      renderShareButton();
+      return;
+    }
+    closeRoomAudio(oldAudio);
+    captureMonitor?.close(); captureMonitor = null; captureState = null;
+    localStream = stream;
+    activeCapture = options;
+    if (!watchCapture(stream)) { stopSharing(); showToast('A fonte nova foi encerrada antes de entrar na transmissão.'); return; }
+    const audio = stream.getAudioTracks()[0] || null;
+    for (const [viewerId, o] of [...outgoing]) {
+      if (await swapTracks(o, video, audio)) continue;
+      // Sem como trocar nesta conexão (ela não tinha som): liga de novo com a fonte nova.
+      if (outgoing.get(viewerId) === o && localStream === stream) await startOutgoing(viewerId, o.quality, o.decoderCapabilities);
+    }
+    old.getTracks().forEach((t) => t.stop());
+    for (const o of outgoing.values()) applyQuality(o);
     renderSelfTile();
     renderAll();
     startDesktopOverlay();
+  }
+
+  async function swapTracks(o, video, audio) {
+    if (o.closed || !o.sender || (audio && !o.audioSender)) return false;
+    try {
+      await o.sender.replaceTrack(video);
+      if (o.audioSender) await o.audioSender.replaceTrack(audio);
+      return !o.closed;
+    } catch {
+      return false;
+    }
   }
 
   // App (Windows): "só o som deste programa", escolhido no seletor. O app pega o som do
@@ -2219,12 +2342,14 @@
       showToast('Não foi possível capturar só o som do programa. Usando o som do PC.');
     }
   }
+  function closeRoomAudio(entry) {
+    if (!entry) return;
+    entry.unsubscribe?.();
+    entry.ctx.close().catch(() => {});
+  }
   function stopWindowAudio() {
-    if (windowAudio) {
-      windowAudio.unsubscribe?.();
-      windowAudio.ctx.close().catch(() => {});
-      windowAudio = null;
-    }
+    closeRoomAudio(windowAudio);
+    windowAudio = null;
     desktop?.windowAudioStop?.();
   }
 
@@ -2266,7 +2391,7 @@
     if (localStream !== source || !users.has(viewerId)) return;
     const codecPreference = Video.selectCodec(activeCapture?.codec || 'auto', encoderCapabilities, decoderCapabilities);
     const pc = new RTCPeerConnection({ iceServers });
-    const o = { pc, sid: ++sidCounter, quality: Object.hasOwn(PRESETS, quality) ? quality : DEFAULT_QUALITY, pending: [],
+    const o = { pc, sid: ++sidCounter, quality: Object.hasOwn(PRESETS, quality) ? quality : DEFAULT_QUALITY, pending: [], decoderCapabilities,
       sampler: Video.createMetrics('outbound'), rate: previousRate || Video.createRateController({ realtime: transportExperiments.videoOptions.realtime }), policyRevision: 0, codecPreference, encoderCapabilities };
     outgoing.set(viewerId, o);
     for (const track of localStream.getTracks()) {
@@ -2277,6 +2402,7 @@
       const sender = initial ? pc.addTransceiver(track, { direction: 'sendonly', streams: [localStream], sendEncodings: [{
         maxBitrate: initial.maxBitrate, maxFramerate: initial.maxFramerate, scaleResolutionDownBy: initial.scaleResolutionDownBy,
       }] }).sender : pc.addTrack(track, localStream);
+      if (track.kind === 'audio') o.audioSender = sender;
       if (track.kind === 'video') {
         o.sender = sender;
         o.policy = initial;

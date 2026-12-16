@@ -49,14 +49,16 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
     const win = new BrowserWindow({ show: false, width: 200, height: 100, webPreferences: {
       preload: path.join(__dirname, 'game-audio-preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
     row.audioWin = win;
-    row.audio = createWindowAudio({
-      send: (pcm) => { if (row.audioReady && !win.isDestroyed()) win.webContents.send('game-audio:pcm', pcm); },
+    row.audioReady = false;
+    const audio = row.audio = createWindowAudio({
+      send: (pcm) => { if (row.audioReady && row.audioWin === win && !win.isDestroyed()) win.webContents.send('game-audio:pcm', pcm); },
       log: (message) => log(message),
     });
+    const current = () => active === row && row.audioWin === win && !win.isDestroyed();
     win.loadFile(path.join(__dirname, 'pages/game-audio.html')).then(async () => {
-      if (active !== row || !(sound.system ? row.audio.startSystem() : row.audio.start(sound.window))) return;
-      const status = await row.audio.status();
-      if (active !== row || win.isDestroyed()) return;
+      if (!current() || !(sound.system ? audio.startSystem() : audio.start(sound.window))) return;
+      const status = await audio.status();
+      if (!current()) return;
       if (!status.ok) { log(`Captura nativa sem som: ${status.error || 'indisponível'}`); return; }
       win.webContents.send('game-audio:start', { rate: status.rate, channels: status.channels });
     }).catch((e) => log(`Captura nativa sem som: ${e.message}`));
@@ -75,14 +77,36 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
     if (active?.audioWin?.webContents === event.sender) log(`Captura nativa: codificador de som falhou (${String(error).slice(0, 200)})`);
   });
 
+  function stopAudio(row) {
+    try { row.audio?.stop(); } catch {}
+    try { if (row.audioWin && !row.audioWin.isDestroyed()) row.audioWin.destroy(); } catch {}
+    row.audio = null; row.audioWin = null; row.audioReady = false;
+  }
+  // sound: 'window' (o som do programa da janela), 'system' (o do PC menos o app) ou nada.
+  function soundFor(sound, kind, sourceId) {
+    if (sound === 'window' && kind !== 'screen' && kind !== 'follow') return { window: sourceId };
+    if (sound === 'system') return { system: true };
+    return null;
+  }
+  const sameSound = (a, b) => (a?.system === b?.system) && (a?.window === b?.window);
+
   function cleanup(row) {
     if (row.cleaned) return;
     row.cleaned = true;
     clearTimeout(row.offerTimer);
-    try { row.audio?.stop(); } catch {}
-    try { if (row.audioWin && !row.audioWin.isDestroyed()) row.audioWin.destroy(); } catch {}
+    stopAudio(row);
     if (row.session) obs.endSession(row.session);
     if (active === row) active = null;
+  }
+
+  function sourceOf({ sourceId, kind, point }) {
+    if (kind === 'screen' || kind === 'follow') {
+      if (!point || !Number.isSafeInteger(point.x) || !Number.isSafeInteger(point.y)) throw Error('A tela não foi encontrada.');
+      return `${kind}:${point.x},${point.y}`;
+    }
+    const match = /^window:(\d+):/.exec(String(sourceId || ''));
+    if (!match || !['game', 'window'].includes(kind)) throw Error('Escolha uma janela.');
+    return `${kind}:${match[1]}`;
   }
 
   // kind: game | window (sourceId "window:<hwnd>:0" do seletor) | screen (point: o centro da
@@ -90,15 +114,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
   // mouse está agora). sound: 'window' (o som do programa), 'system' (o do PC menos o app) ou nada.
   // title: o nome que vai escondido para a sala (o dos clipes de quem assiste).
   function start({ sourceId, kind = 'game', point = null, name, sound = null, title = '' }) {
-    let source;
-    if (kind === 'screen' || kind === 'follow') {
-      if (!point || !Number.isSafeInteger(point.x) || !Number.isSafeInteger(point.y)) throw Error('A tela não foi encontrada.');
-      source = `${kind}:${point.x},${point.y}`;
-    } else {
-      const match = /^window:(\d+):/.exec(String(sourceId || ''));
-      if (!match || !['game', 'window'].includes(kind)) throw Error('Escolha uma janela.');
-      source = `${kind}:${match[1]}`;
-    }
+    const source = sourceOf({ sourceId, kind, point });
     if (!available()) throw Error('Captura nativa indisponível neste app.');
     if (!obs.ready()) throw Error('Entre na sala pra transmitir.');
     const settings = QUALITIES[quality()] || QUALITIES[DEFAULT_QUALITY];
@@ -119,12 +135,12 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
     child.on('message', async (msg) => {
       if (!msg || typeof msg !== 'object') return;
       // O relatório do worker vai pro log mesmo depois de parar (é o que diz o que aconteceu).
-      if (msg.report && (msg.report.compatible || msg.report.stage === 'encoder')) log(`Captura nativa, ${kind}, codificador: ${encoderLine(msg.report)}`);
-      if (msg.report) log(`Captura nativa, ${kind} (${msg.type}): ${JSON.stringify(msg.report).slice(0, 4000)}`);
+      if (msg.report && (msg.report.compatible || msg.report.stage === 'encoder')) log(`Captura nativa, ${row.kind}, codificador: ${encoderLine(msg.report)}`);
+      if (msg.report) log(`Captura nativa, ${row.kind} (${msg.type}): ${JSON.stringify(msg.report).slice(0, 4000)}`);
       if (row.cleaned) return;
       if (msg.type === 'offer') {
         try {
-          const started = await obs.game(String(msg.sdp || ''), kind, row.title);
+          const started = await obs.game(String(msg.sdp || ''), row.kind, row.title);
           if (row.cleaned) { if (started) obs.endSession(started.row.id); return; }
           if (!started) throw Error('Já tem uma transmissão pelo OBS ou pela câmera.');
           row.session = started.row.id;
@@ -133,6 +149,22 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
         return;
       }
       if (msg.type === 'monitor') { if (msg.rect) onMonitor(msg.rect, row.token); return; }
+      // A fonte nova entrou no ar: o som e o nome vão junto.
+      if (msg.type === 'switched') {
+        const next = row.next;
+        row.next = null;
+        if (next) {
+          Object.assign(row, { kind: next.kind, sourceId: next.sourceId, name: next.name, title: next.title });
+          if (!sameSound(row.sound, next.sound)) { stopAudio(row); row.sound = next.sound; if (next.sound) startAudio(row, next.sound); }
+        }
+        tell({ type: 'switched', name: row.name, kind: row.kind, title: row.title });
+        return;
+      }
+      if (msg.type === 'switch-failed') {
+        row.next = null;
+        tell({ type: 'switch-failed', error: msg.error ? String(msg.error).slice(0, 300) : undefined, stage: msg.stage || undefined });
+        return;
+      }
       if (msg.type === 'live') tell({ type: 'live' });
       else if (msg.type === 'restarting') tell({ type: 'restarting' });
       else if (['fallback', 'ended', 'error', 'stopped'].includes(msg.type)) {
@@ -142,9 +174,20 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
       }
     });
     child.send({ type: 'initialize', executable, hookDir, source, ...settings });
-    if (sound === 'window' && kind !== 'screen' && kind !== 'follow') startAudio(row, { window: sourceId });
-    else if (sound === 'system') startAudio(row, { system: true });
+    row.sound = soundFor(sound, kind, sourceId);
+    if (row.sound) startAudio(row, row.sound);
     return { token: row.token, name: row.name, kind, title: row.title };
+  }
+
+  // Outra fonte na transmissão no ar, sem encerrar: a publicação continua a mesma e a fonte
+  // antiga só sai quando a nova manda imagem (switched); se a nova não ligar, switch-failed.
+  function switchTo({ sourceId, kind = 'game', point = null, name, sound = null, title = '' }) {
+    const row = active;
+    if (!row || row.cleaned || row.done || !row.child.connected) throw Error('Nenhuma transmissão no ar.');
+    const source = sourceOf({ sourceId, kind, point });
+    row.next = { kind, sourceId, name: String(name || ''), title: String(title || ''), sound: soundFor(sound, kind, sourceId) };
+    row.child.send({ type: 'switch', source });
+    return { token: row.token };
   }
 
   function stop(token) {
@@ -185,7 +228,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
     });
   }
 
-  return { available, start, stop, classify, active: () => (active ? { token: active.token, name: active.name, kind: active.kind, sourceId: active.sourceId } : null) };
+  return { available, start, switchTo, stop, classify, active: () => (active ? { token: active.token, name: active.name, kind: active.kind, sourceId: active.sourceId } : null) };
 }
 
 module.exports = { createGameCapture, QUALITIES, DEFAULT_QUALITY };

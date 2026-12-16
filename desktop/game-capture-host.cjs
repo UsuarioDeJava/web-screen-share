@@ -2,8 +2,10 @@
 // gancho do OBS, janela ou tela pela WGC + codificador H.264 da placa), empacota em RTP e publica pelo repasse local do OBS
 // (obs-local.js), que leva pra sala no ritmo e com reenvio. O som (Opus, já codificado pelo
 // app) chega por mensagem; sem som, vai silêncio (o servidor espera as duas trilhas).
-// Mensagens do app: initialize, answer, audio, stop. Pro app: offer, connected, live,
-// fallback (o gancho não ligou: usar a captura normal), ended, error, stopped.
+// Mensagens do app: initialize, answer, audio, switch, stop. Pro app: offer, connected, live,
+// fallback (o gancho não ligou: usar a captura normal), switched, switch-failed, ended, error, stopped.
+// Trocar a fonte (switch): o worker novo liga ao lado do antigo e entra no lugar dele no
+// primeiro quadro, na mesma publicação; se não ligar, o antigo continua.
 const {spawn}=require('node:child_process');
 const crypto=require('node:crypto');
 const rtc=require('node-datachannel');
@@ -19,21 +21,39 @@ const SILENCE=Buffer.from([0xf8,0xff,0xfe]); // 20 ms de silêncio (Opus)
 // Pedidos de quadro-chave ao codificador: o motor aceita 4 a cada 10 s, com 500 ms entre eles.
 const KEY_WINDOW=10500,KEY_MAX=4,KEY_GAP=700,KEY_IDLE=10000;
 const EXIT_HOOK=3,EXIT_RESIZED=4;
+const SOURCE=/^(?:(?:game|window):\d+|(?:screen|follow):-?\d+,-?\d+)$/;
 
-let config,pc,video,audio,videoConfig,audioConfig,packer,child,parser,stopEvent;
-let closing=false,connected=false,frames=0,received=0,restarts=0,lastKeySeen=0,needKey=true,drainSent=false,audioTimer;
-const keyTimes=[];let stderr='',lastReport=null;
+// child: o worker que está no ar. pending: o da fonte nova, enquanto não manda o primeiro quadro.
+let config,pc,video,audio,videoConfig,audioConfig,packer,child=null,pending=null;
+let closing=false,connected=false,frames=0,received=0,restarts=0,lastKeySeen=0,needKey=true,audioTimer;
+const keyTimes=[];let lastReport=null;
 const post=value=>{if(process.connected)process.send(value);};
+
+// Um evento de parar por worker (ele fica marcado depois de usado). Fora do Windows (só nos
+// testes, com o worker de mentira): parar = SIGTERM.
+function stopEventFor(){
+  if(process.platform==='win32')return createStopEvent();
+  const stop={name:'Local\\WSS-Native-Stop-test',proc:null,signal(){stop.proc?.kill('SIGTERM');},close(){}};
+  return stop;
+}
+// Para um worker que saiu do ar (trocado ou abandonado); o que ele ainda mandar é descartado.
+function retire(proc){
+  if(!proc || proc.retired)return;
+  proc.retired=true;
+  try{proc.stop.signal();}catch{}
+  setTimeout(()=>{if(proc.exitCode===null)proc.kill();},5000).unref();
+}
 
 function finish(code){
   clearInterval(audioTimer);
   try{pc?.close();}catch{}
-  try{stopEvent?.close();}catch{}
+  for(const proc of [child,pending])try{proc?.stop.close();}catch{}
   setTimeout(()=>{rtc.cleanup();process.exit(code);},50).unref();
 }
 function end(){
   if(closing)return;closing=true;
-  if(child){try{stopEvent?.signal();}catch{}setTimeout(()=>child?.kill(),5000).unref();}
+  if(pending){retire(pending);pending=null;}
+  if(child){const proc=child;try{proc.stop.signal();}catch{}setTimeout(()=>{if(proc.exitCode===null)proc.kill();},5000).unref();}
   else{post({type:'stopped',frames,restarts,report:lastReport});finish(0);}
 }
 function fatal(error){post({type:'error',error:String(error?.message||error).slice(0,500),report:lastReport});end();}
@@ -105,32 +125,56 @@ function keyAllowed(now){
   return keyTimes.length<KEY_MAX && (!keyTimes.length || now-keyTimes.at(-1)>=KEY_GAP);
 }
 
-function worker(){
-  parser=new NativeFrameParser({version:4,maxPayload:MAX_FRAME});
-  stderr='';drainSent=false;
-  const args=['--run',config.source,String(process.pid),config.hookDir,String(config.fps),String(config.maxWidth),String(config.maxHeight),String(config.bitrate)];
-  const proc=child=spawn(config.executable,args,{windowsHide:true,env:{...process.env,WSS_NATIVE_STOP_EVENT:stopEvent.name},stdio:['pipe','pipe','pipe']});
+function worker(source,stop=stopEventFor(),next=false){
+  const args=['--run',source,String(process.pid),config.hookDir,String(config.fps),String(config.maxWidth),String(config.maxHeight),String(config.bitrate)];
+  const proc=spawn(config.executable,args,{windowsHide:true,env:{...process.env,WSS_NATIVE_STOP_EVENT:stop.name},stdio:['pipe','pipe','pipe']});
+  stop.proc=proc;
+  Object.assign(proc,{source,stop,parser:new NativeFrameParser({version:4,maxPayload:MAX_FRAME}),stderrText:'',got:0,drainSent:false,retired:false,failure:null});
+  if(next)pending=proc;else child=proc;
   // Avisos do worker no meio do caminho (uma linha de JSON): a captura "Ativa" foi pra outra tela.
   let pendingLine='';
   proc.stderr.on('data',bytes=>{
-    const text=bytes.toString();stderr=(stderr+text).slice(-262144);
+    const text=bytes.toString();proc.stderrText=(proc.stderrText+text).slice(-262144);
     pendingLine=(pendingLine+text).slice(-4096);
     let at;
     while((at=pendingLine.indexOf('\n'))>=0){
       const line=pendingLine.slice(0,at).trim();pendingLine=pendingLine.slice(at+1);
       if(!line.startsWith('{"event":"monitor"'))continue;
-      try{const e=JSON.parse(line);const n=[e.left,e.top,e.right,e.bottom];if(child===proc&&n.every(Number.isSafeInteger)&&e.right>e.left&&e.bottom>e.top)post({type:'monitor',rect:{x:e.left,y:e.top,width:e.right-e.left,height:e.bottom-e.top}});}catch{}
+      try{
+        const e=JSON.parse(line);const n=[e.left,e.top,e.right,e.bottom];
+        if(!n.every(Number.isSafeInteger) || e.right<=e.left || e.bottom<=e.top)continue;
+        proc.monitor={x:e.left,y:e.top,width:e.right-e.left,height:e.bottom-e.top};
+        if(child===proc)post({type:'monitor',rect:proc.monitor});
+      }catch{}
     }
   });
   proc.stdin.on('error',()=>{});
-  proc.on('error',fatal);
+  proc.on('error',error=>{
+    if(proc===pending){proc.failure=String(error?.message||error);return;}
+    if(proc===child)fatal(error);
+  });
+  const ack=(frame,key,drain)=>{
+    const b=Buffer.alloc(12);
+    b.writeUInt32LE(frame.sequence,0);b.writeUInt32LE((key?1:0)|(drain?4:0),4);b.writeUInt32LE(0,8);
+    proc.stdin.write(b);
+  };
   proc.stdout.on('data',bytes=>{
-    if(child!==proc)return;
     try{
-      const list=parser.push(bytes);
+      const list=proc.parser.push(bytes);
       if(!list.length)return;
       if(list.length!==1)throw Error('Quadros demais de uma vez.');
       const frame=list[0];
+      // Fora do ar: só confirma (pedindo pra parar) até ele sair.
+      if(proc.retired || (proc!==child && proc!==pending)){ack(frame,false,true);return;}
+      proc.got++;
+      // Primeiro quadro da fonte nova: ela entra no lugar da antiga, na mesma publicação.
+      if(proc===pending){
+        const old=child;
+        child=proc;pending=null;needKey=true;restarts=0;
+        retire(old);
+        post({type:'switched'});
+        if(proc.monitor)post({type:'monitor',rect:proc.monitor});
+      }
       // Primeira imagem do jogo: só agora publica (o servidor derruba quem fica 2 s sem mandar nada).
       if(received++===0 && !pc && !closing)peer().then(sdp=>{if(!closing)post({type:'offer',sdp});},fatal);
       if(connected && !closing){
@@ -147,35 +191,56 @@ function worker(){
       const now=performance.now();
       let key=false;
       if(connected && !closing && (needKey || now-lastKeySeen>KEY_IDLE) && keyAllowed(now)){key=true;keyTimes.push(now);needKey=false;if(now-lastKeySeen>KEY_IDLE)lastKeySeen=now;}
-      const drain=closing && !drainSent;if(drain)drainSent=true;
-      const ack=Buffer.alloc(12);
-      ack.writeUInt32LE(frame.sequence,0);ack.writeUInt32LE((key?1:0)|(drain?4:0),4);ack.writeUInt32LE(0,8);
-      proc.stdin.write(ack);
-    }catch(error){fatal(error);}
+      const drain=closing && !proc.drainSent;if(drain)proc.drainSent=true;
+      ack(frame,key,drain);
+    }catch(error){
+      if(proc===pending){proc.failure=String(error?.message||error);retire(proc);}
+      else if(proc===child)fatal(error);
+    }
   });
   proc.on('exit',code=>{
-    if(child!==proc)return;
-    child=null;
     let report=null;
-    try{report=JSON.parse(stderr.trim().split('\n').at(-1));}catch{}
+    try{report=JSON.parse(proc.stderrText.trim().split('\n').at(-1));}catch{}
+    // A fonte nova não ligou: a antiga continua no ar.
+    if(proc===pending){
+      pending=null;
+      try{proc.stop.close();}catch{}
+      post({type:'switch-failed',error:proc.failure||report?.error||'A fonte nova não iniciou.',stage:report?.stage||null,report});
+      return;
+    }
+    if(child!==proc){try{proc.stop.close();}catch{}return;}
+    child=null;
     lastReport=report;
-    if(closing){post({type:'stopped',frames,restarts,report});finish(0);return;}
     // Mudou de tamanho (o jogo, de tela cheia pra janela; a janela): liga de novo, mesma publicação.
-    if(code===EXIT_RESIZED && restarts<20){restarts++;needKey=true;post({type:'restarting',report});worker();return;}
+    if(!closing && code===EXIT_RESIZED && restarts<20){restarts++;needKey=true;post({type:'restarting',report});worker(proc.source,proc.stop);return;}
+    try{proc.stop.close();}catch{}
+    if(closing){post({type:'stopped',frames,restarts,report});finish(0);return;}
+    // A fonte antiga acabou (o jogo fechou) no meio da troca: a nova assume quando mandar imagem.
+    if(pending){child=pending;pending=null;needKey=true;post({type:'switched'});return;}
     // Nunca saiu imagem: não deu pra capturar (ou não tem codificador da placa).
     if(received===0 && code!==0){post({type:'fallback',error:report?.error||'A captura não ligou.',stage:report?.stage||null,report});closing=true;finish(0);return;}
     if(code===0){post({type:'ended',report});closing=true;finish(0);return;}
     post({type:'error',error:report?.error||'A captura parou.',report});closing=true;finish(1);
   });
+  return proc;
 }
 
 function initialize(value){
   if(config)throw Error('Já iniciou.');
-  if(!/^(?:(?:game|window):\d+|(?:screen|follow):-?\d+,-?\d+)$/.test(String(value.source||'')))throw Error('Fonte inválida.');
+  if(!SOURCE.test(String(value.source||'')))throw Error('Fonte inválida.');
   config=value;
-  // Fora do Windows (só nos testes, com o worker de mentira): parar = SIGTERM.
-  stopEvent=process.platform==='win32'?createStopEvent():{name:'Local\\WSS-Native-Stop-test',signal(){child?.kill('SIGTERM');},close(){}};
-  worker();
+  worker(config.source);
+}
+
+// Outra fonte na mesma publicação. Uma troca no meio de outra fica com a mais nova.
+function switchSource(value){
+  if(!config || closing)return;
+  const source=String(value.source||'');
+  if(!SOURCE.test(source)){post({type:'switch-failed',error:'Fonte inválida.'});return;}
+  if(pending){const old=pending;pending=null;retire(old);}
+  config={...config,source};
+  if(!child){worker(source);return;}
+  worker(source,stopEventFor(),true);
 }
 
 process.on('message',value=>{
@@ -185,7 +250,8 @@ process.on('message',value=>{
     else if(value.type==='answer' && pc && !closing)pc.setRemoteDescription(String(value.sdp),'answer');
     else if(value.type==='audio' && Array.isArray(value.packets)){
       for(const p of value.packets)if(p && p.length>0 && p.length<=1500)audioQueue.push(Buffer.from(p));
-    }else if(value.type==='stop')end();
+    }else if(value.type==='switch')switchSource(value);
+    else if(value.type==='stop')end();
   }catch(error){fatal(error);}
 });
 process.on('disconnect',end);

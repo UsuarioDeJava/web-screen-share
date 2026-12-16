@@ -82,7 +82,7 @@ test('captura nativa: tela e janela pelo mesmo worker, com a qualidade escolhida
   assert.match(main, /native: game \|\| nativeOffered\(\)/);
   assert.match(main, /const nativeOffered = \(\) => gameOffered\(\) && windowAudio\.supported && !pendingPreferences\.browserCapture/);
   const host = fs.readFileSync(path.join(root, 'game-capture-host.cjs'), 'utf8');
-  assert.match(host, /\['--run',config\.source,/);
+  assert.match(host, /\['--run',source,String\(process\.pid\),config\.hookDir,/);
   const settings = fs.readFileSync(path.join(root, 'pages/settings.html'), 'utf8');
   assert.deepEqual([...settings.matchAll(/<option value="(\d+p\d+)"/g)].map((m) => m[1]), CAPTURE_QUALITIES);
 });
