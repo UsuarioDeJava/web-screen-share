@@ -13,6 +13,18 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const ICON = fs.readFileSync(path.join(ROOT, 'pages', 'icon.png'));
 let failures = 0;
 const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); if (!ok) failures += 1; };
+// A Galeria do app fica pronta (escondida) logo depois de entrar na sala: o clique só mostra.
+// Devolve a página dela, já visível (pronta de antes ou aberta agora).
+async function galleryPage(app, click) {
+  await click();
+  for (let i = 0; i < 150; i += 1) {
+    const page = app.windows().find((w) => /\/gallery\.html/.test(w.url()));
+    const shown = page && await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((b) => !b.isDestroyed() && /\/gallery\.html/.test(b.webContents.getURL()) && b.isVisible())).catch(() => false);
+    if (shown) return page;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('a Galeria não abriu');
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Um clipe de verdade, feito pelo mesmo gravador da sala (com o índice para pular).
@@ -290,14 +302,14 @@ async function makeClip(browser, seconds) {
   check(cardInfo && /Fortnite/.test(cardInfo.text) && /Clipe de Ana\S* · a partir de 0:07/.test(cardInfo.text) && /^▶0:07/.test(cardInfo.text) && cardInfo.img > 0,
     `a Ana vê o cartão no chat, com o quadro do momento e o tempo (${JSON.stringify(cardInfo)})`);
   if (SHOTS) await ana.screenshot({ path: path.join(SHOTS, 'galeria-cartao.png') });
-  const [ag] = await Promise.all([app.waitForEvent('window', { timeout: 10000 }), ana.locator('#chat-list .chat-share').nth(-2).click()]);
+  const ag = await galleryPage(app, () => ana.locator('#chat-list .chat-share').nth(-2).click());
   ag.on('pageerror', (e) => errors.push(`ana galeria: ${e.message}`));
   await ag.waitForFunction(() => { const v = document.querySelector('.gallery-media video'); return v && v.readyState >= 2 && v.currentTime > 0; }, null, { timeout: 15000 }).catch(() => {});
   const startedAt = await ag.evaluate(() => document.querySelector('.gallery-media video')?.currentTime || 0);
   check(startedAt >= 6.9 && startedAt < 9.5, `o cartão abre o clipe no momento compartilhado (${startedAt.toFixed(2)} s)`);
   const own = await ag.evaluate(() => ({ owner: document.getElementById('gallery-owner').value, src: document.querySelector('.gallery-media video')?.getAttribute('src') || '',
     actions: [...document.querySelectorAll('.gallery-viewer-actions .gallery-action:not([hidden])')].map((a) => a.textContent.trim()) }));
-  check(/gallery\.html$/.test(ag.url()) && own.owner === 'self' && own.src.startsWith('wss-gallery://media/') && own.actions.join('|') === 'Compartilhar no chat|Abrir na pasta|Apagar',
+  check(/gallery\.html(?:\?|$)/.test(ag.url()) && own.owner === 'self' && own.src.startsWith('wss-gallery://media/') && own.actions.join('|') === 'Compartilhar no chat|Abrir na pasta|Apagar',
     `no app, o cartão abre a janela da própria galeria naquele clipe, direto do disco (${JSON.stringify(own)})`);
   // O cartão do trecho: abre na mesma janela, com o trecho marcado, e para no B.
   await ana.locator('#chat-list .chat-share').last().click();

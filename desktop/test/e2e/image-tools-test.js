@@ -19,6 +19,18 @@ const SHOTS = process.env.SHOTS || null;
 const kindOf = require(path.join(ROOT, 'image-save.js')).kindOf;
 let failures = 0;
 const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); if (!ok) failures += 1; };
+// A Galeria do app fica pronta (escondida) logo depois de entrar na sala: o clique só mostra.
+// Devolve a página dela, já visível (pronta de antes ou aberta agora).
+async function galleryPage(app, click) {
+  await click();
+  for (let i = 0; i < 150; i += 1) {
+    const page = app.windows().find((w) => /\/gallery\.html/.test(w.url()));
+    const shown = page && await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((b) => !b.isDestroyed() && /\/gallery\.html/.test(b.webContents.getURL()) && b.isVisible())).catch(() => false);
+    if (shown) return page;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('a Galeria não abriu');
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // A imagem na área de transferência (o clipboard novo do Electron, assíncrono): largura e altura do PNG.
 const clipImage = (app) => app.evaluate(async ({ clipboard }) => {
@@ -172,9 +184,7 @@ const png = (file, size, color) => { execFileSync('ffmpeg', ['-v', 'error', '-y'
     await panel.keyboard.press('Escape');
 
     // ---------- o print na Galeria ----------
-    const gwP = app.waitForEvent('window');
-    await win.click('#btn-gallery');
-    const gw = await gwP;
+    const gw = await galleryPage(app, () => win.click('#btn-gallery'));
     gw.on('pageerror', (e) => errors.push(`galeria: ${e.message}`));
     await gw.waitForSelector('.gallery-tabs [data-kind="print"]', { timeout: 10000 });
     await gw.click('.gallery-tabs [data-kind="print"]');

@@ -14,6 +14,18 @@ const BASE = 'http://localhost:3002';
 const H264 = path.join(__dirname, 'game/test.h264');
 let failures = 0;
 const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); if (!ok) failures += 1; };
+// A Galeria do app fica pronta (escondida) logo depois de entrar na sala: o clique só mostra.
+// Devolve a página dela, já visível (pronta de antes ou aberta agora).
+async function galleryPage(app, click) {
+  await click();
+  for (let i = 0; i < 150; i += 1) {
+    const page = app.windows().find((w) => /\/gallery\.html/.test(w.url()));
+    const shown = page && await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((b) => !b.isDestroyed() && /\/gallery\.html/.test(b.webContents.getURL()) && b.isVisible())).catch(() => false);
+    if (shown) return page;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('a Galeria não abriu');
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Os pedaços do MP4 (moof): o número de cada um, o tempo da trilha de vídeo e se o primeiro
@@ -338,7 +350,7 @@ async function playable(page, bytes) {
   }, type);
   // A Galeria aberta na sua pasta: o clipe aparece na hora, cinza, com quanto já chegou, e
   // vira o clipe de verdade quando termina (com a rede lenta, para dar tempo de ver).
-  const [gw] = await Promise.all([app.waitForEvent('window', { timeout: 10000 }), win.click('#btn-gallery')]);
+  const gw = await galleryPage(app, () => win.click('#btn-gallery'));
   gw.on('pageerror', (e) => errors.push(`galeria da Ana: ${e.message}`));
   await gw.waitForSelector('.gallery-page .gallery-body', { timeout: 10000 }).catch(() => {});
   await sleep(800);
@@ -366,7 +378,7 @@ async function playable(page, bytes) {
   check(inc.every((x) => x.gray !== false), 'cinza: o quadro da hora que apertou ou, sem a prévia, o ícone');
   const after = await gw.evaluate(() => ({ incoming: document.querySelectorAll('.gallery-item.is-incoming').length, clips: document.querySelectorAll('.gallery-item.is-clip:not(.is-incoming)').length, first: document.querySelector('.gallery-item')?.tagName }));
   check(after.incoming === 0 && after.clips === 1 && after.first === 'BUTTON', `pronto: vira o clipe de verdade, que abre (${JSON.stringify(after)})`);
-  await gw.close().catch(() => {});
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((b) => /\/gallery\.html/.test(b.webContents.getURL()))?.close()).catch(() => {});
   console.log('aviso da Ana:', await win.evaluate(() => (() => { const els = [...document.querySelectorAll('#notices .notice:not(.is-leaving)')].sort((a, b) => b._notice.seq - a._notice.seq); return els[0]?.querySelector('.notice-text')?.textContent || ''; })()));
   let clips = fs.readdirSync(clipDir);
   check(clips.length === 1 && /^Jogo de teste[^_]*_/.test(clips[0]) && clips[0].includes(`_${ana}_`) && clips[0].endsWith('.mp4'), `atalho "minha tela": salvo na pasta, sem perguntar (${clips})`);
