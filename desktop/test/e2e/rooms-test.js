@@ -134,6 +134,7 @@ const tileOf = (page, name) => page.evaluate((n) => {
   await cid.screenshot({ path: `${SHOTS}/rooms-menu.png` });
   await cid.press('.room-menu-new input', 'Enter');
   await cid.waitForFunction(() => document.getElementById('room-title').textContent.includes('Pelo menu'), null, { timeout: 5000 }).catch(() => {});
+  await cid.waitForSelector('.room-menu', { state: 'hidden', timeout: 2000 }).catch(() => {});
   check((await title(cid)).includes('Pelo menu') && await cid.isHidden('.room-menu'), 'criou pelo menu e entrou');
   // Celular: a sala atual vira um chip na faixa de cima, que abre o menu.
   const ctx = await browser.newContext({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 1 });

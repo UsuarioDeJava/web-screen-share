@@ -115,9 +115,12 @@ const clearClip = (app) => app.evaluate(({ clipboard }) => clipboard.writeText('
     await win.keyboard.press('Control+y');
     await win.click('.mk-done');
     await win.waitForFunction(() => !document.querySelector('dialog.mk[open]'), null, { timeout: 5000 });
+    // A imagem nova (a conversa já tem as de antes).
+    const biaBefore = await bia.evaluate(() => document.querySelectorAll('#chat-list .chat-image img').length);
     await win.press('#chat-input', 'Enter');
-    const red = await until(() => bia.evaluate(async () => {
+    const red = await until(() => bia.evaluate(async (n) => {
       const imgs = [...document.querySelectorAll('#chat-list .chat-image img')];
+      if (imgs.length <= n) return null;
       const img = imgs[imgs.length - 1];
       if (!img || !img.complete || !img.naturalWidth) return null;
       const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
@@ -128,7 +131,7 @@ const clearClip = (app) => app.evaluate(({ clipboard }) => clipboard.writeText('
       const band = ctx.getImageData(Math.round(c.width * 0.1), Math.round(c.height * 0.15), Math.round(c.width * 0.15), Math.round(c.height * 0.08)).data;
       let textRed = 0; for (let i = 0; i < band.length; i += 4) if (band[i] > 200 && band[i + 1] < 120 && band[i + 2] < 120) textRed += 1;
       return { w: c.width, h: c.height, mid: [r, g, b], corner: [r0, g0, b0], textRed };
-    }), 15000);
+    }, biaBefore), 15000);
     check(red && red.w === 640 && red.h === 400 && red.mid[0] > 200 && red.mid[1] < 120 && red.corner[2] > red.corner[0] && red.textRed > 20,
       `a Bia recebe a imagem com a seta e o texto, no tamanho original (${JSON.stringify(red)})`);
     // Cancelar não muda nada (o botão de imagem limpa o campo antes de escolher).

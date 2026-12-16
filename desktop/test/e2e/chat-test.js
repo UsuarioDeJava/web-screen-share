@@ -45,6 +45,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (SHOTS) await bruno.screenshot({ path: `${SHOTS}/chat-mention.png` });
   await bruno.press('#chat-input', 'Enter');
   check((await bruno.inputValue('#chat-input')) === `Bora! Chama ${RUN} a @Carla Souza `, `Enter completa o nick (${await bruno.inputValue('#chat-input')})`);
+  await bruno.waitForSelector('.chat-form .mention-list', { state: 'hidden', timeout: 2000 }).catch(() => {});
   check(await bruno.isHidden('.chat-form .mention-list'), 'a lista fecha');
   await bruno.press('#chat-input', 'Enter');
   await bruno.waitForSelector('#chat-compose', { state: 'hidden' });

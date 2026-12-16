@@ -336,12 +336,16 @@ async function makeClip(browser, seconds) {
   const replay = await ag.evaluate(() => { const v = document.querySelector('.gallery-media video'); return { d: v?.duration || 0, sub: document.querySelector('.gallery-viewer-title span').textContent }; });
   check(Math.abs(replay.d - 3.2) < 0.25 && /· 0:03 ·/.test(replay.sub), `e toca o clipe cortado, com a duração nova (${JSON.stringify(replay)})`);
   if (SHOTS) await ag.screenshot({ path: path.join(SHOTS, 'galeria-cortado.png') });
-  // Apagar um print (duas vezes: confirmar).
+  // Apagar um print: segurar o botão. Um clique só não apaga.
   await ag.click('.gallery-viewer-close');
   await ag.click('.gallery-tabs [data-kind=print]');
   await ag.locator('.gallery-item').first().click();
   await ag.click('.gallery-viewer-actions .gallery-action:has-text("Apagar")');
-  await ag.click('.gallery-viewer-actions .gallery-action:has-text("Confirmar")');
+  await sleep(600);
+  check(fs.readdirSync(printDir).length === 1, 'um clique em Apagar não apaga');
+  const delBox = await ag.locator('.gallery-viewer-actions .gallery-action:has-text("Apagar"), .gallery-viewer-actions .gallery-action:has-text("Segure para apagar")').first().boundingBox();
+  await ag.mouse.move(delBox.x + delBox.width / 2, delBox.y + delBox.height / 2);
+  await ag.mouse.down(); await sleep(1300); await ag.mouse.up();
   await sleep(1000);
   check(fs.readdirSync(printDir).length === 0, `apagou o print (${fs.readdirSync(printDir)})`);
   check(/Nenhum print ainda/.test(await ag.textContent('.gallery-body')), 'a aba fica vazia');
