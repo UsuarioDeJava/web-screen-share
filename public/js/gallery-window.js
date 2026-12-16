@@ -14,9 +14,11 @@
     document.body.append(note);
     return;
   }
+  // Pronta de antemão (no app): abre escondida e aparece quando pedirem.
+  const background = new URLSearchParams(location.search).get('fundo') === '1';
   // A janela demorou para abrir (os arquivos vêm do servidor): fica no log do app.
   const opened = performance.now() / 1000;
-  if (opened > 3) { try { host.log?.(`Galeria: a janela levou ${opened.toFixed(1).replace('.', ',')} s para abrir.`, 'warn'); } catch { /* a sala saiu */ } }
+  if (opened > 3 && !background) { try { host.log?.(`Galeria: a janela levou ${opened.toFixed(1).replace('.', ',')} s para abrir.`, 'warn'); } catch { /* a sala saiu */ } }
   const view = window.WssGallery.createView({ host, windowed: true, onClose: () => window.close() });
   window.wssGallery = view;
   const first = host.pending() || {};
@@ -37,4 +39,10 @@
     saveSize();
     try { host.closed(); } catch { /* a sala já saiu */ }
   });
+  // O app escondeu a janela (fechar só esconde): o que tocava para e o botão da sala volta.
+  window.wssGalleryHidden = () => {
+    saveSize();
+    view.suspend();
+    try { host.closed(); } catch { /* a sala já saiu */ }
+  };
 })();

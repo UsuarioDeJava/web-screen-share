@@ -6946,6 +6946,7 @@
     return { message: 'Trecho salvo nos seus clipes.' };
   }
   gallery = window.WssGallery?.create({ socket, me: () => me, users: () => users, button: $('btn-gallery'), showToast, openSettings, share: shareGalleryItem,
+    busy: () => capturePending || captureProbePending,
     saveFrame: window.wssDesktop?.saveCaptures ? saveGalleryFrame : null, saveClip: window.wssDesktop?.saveCaptures ? saveGalleryClip : null,
     log: (message, level = 'info') => { try { window.wssDesktop?.activity?.({ category: 'connection', direction: 'in', level, message }); } catch {} } }) || null;
   function syncGalleryButton() {

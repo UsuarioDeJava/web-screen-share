@@ -5,9 +5,10 @@
 // como o próprio clipe, na raiz ou dentro de um momento. O que o app salvou guarda também o
 // jogo, quem aparece, a duração e uma miniatura (gallery.json e gallery-thumbs na pasta do
 // app); o resto vem do nome do arquivo e da pasta.
-//   createGallery({ dirs, dataDir }) -> {
+//   createGallery({ dirs, dataDir, onChange }) -> {
 //     list() -> [{ id, kind, name, folder, size, savedAt, game, people, seconds, width, height, thumb,
 //       voice, start }],
+//     invalidate() (a pasta mudou por fora: a próxima lista lê de novo),
 //     file(id, part?) -> { path, size, type } | null (part 'voice': o WAV), record(kind, absPath, meta),
 //     setThumb(id, bytes),
 //     thumbFile(id) -> caminho | null, remove(id), idOf(kind, absPath) }
@@ -97,7 +98,14 @@ async function trimVoice(videoPath, from, to) {
   return true;
 }
 
-function createGallery({ dirs, dataDir }) {
+// A lista fica na memória: abrir a Galeria não espera o disco (um HD parado leva segundos para
+// voltar a girar). As pastas ficam vigiadas: mudou algo por fora do app, a lista fica velha e
+// onChange avisa na hora (a Galeria lê de novo, sem piscar). Com mais de RESCAN_MS, a lista
+// ainda sai da memória, e o disco é lido por trás (o que o vigia não pegou). O que o próprio
+// app muda (salvar, apagar, cortar, miniatura) lê de novo antes de responder.
+const RESCAN_MS = 15000;
+
+function createGallery({ dirs, dataDir, onChange = () => {}, rescanMs = RESCAN_MS }) {
   const metaFile = path.join(dataDir, 'gallery.json');
   const thumbDir = path.join(dataDir, 'gallery-thumbs');
   let meta = {};
@@ -122,6 +130,33 @@ function createGallery({ dirs, dataDir }) {
   const idOf = (kind, abs) => { const rel = relOf(kind, abs); return rel ? idFor(kind, rel) : null; };
   let index = new Map(); // id -> { kind, abs, rel, ... } da última leitura
   let listing = null; // a leitura em andamento
+  let queued = null; // a leitura de novo, depois da que está em andamento
+  let freshPending = false; // a leitura em andamento foi pedida porque a lista estava velha
+  let cached = null; // a última lista lida
+  let cachedKey = '';
+  let scannedAt = 0;
+  let stale = true;
+  const keyOf = (items) => JSON.stringify(items);
+  // O vigia de cada pasta (a dos clipes e a dos prints), refeito quando a pasta muda.
+  const watchers = new Map(); // pasta -> { close }
+  let watchTimer = null;
+  const changedOutside = () => {
+    clearTimeout(watchTimer);
+    watchTimer = setTimeout(() => { stale = true; try { onChange(); } catch { /* sem a sala */ } }, 400);
+    watchTimer.unref?.();
+  };
+  function syncWatchers() {
+    const want = new Set(Object.values(dirs()).filter(Boolean));
+    for (const [dir, w] of watchers) if (!want.has(dir)) { try { w.close(); } catch {} watchers.delete(dir); }
+    for (const dir of want) {
+      if (watchers.has(dir)) continue;
+      try {
+        const w = fs.watch(dir, { recursive: true, persistent: false }, changedOutside);
+        w.on('error', () => { try { w.close(); } catch {} watchers.delete(dir); });
+        watchers.set(dir, w);
+      } catch { /* sem vigia: fica a leitura por trás */ }
+    }
+  }
 
   async function scanKind(kind, out) {
     const root = dirs()[kind];
@@ -193,7 +228,21 @@ function createGallery({ dirs, dataDir }) {
     idOf,
     // Vários pedidos juntos (a sua janela e quem abriu a sua galeria) usam a mesma leitura.
     list() {
-      if (listing) return listing;
+      if (stale || !cached) return this.scan();
+      if (freshPending && listing) return listing;
+      if (Date.now() - scannedAt > rescanMs && !listing) this.scan().catch(() => {});
+      return Promise.resolve(cached);
+    },
+    invalidate() { stale = true; },
+    scan() {
+      if (listing) {
+        if (!stale) return listing;
+        // Mudou durante uma leitura: lê de novo depois dela.
+        return (queued ||= listing.catch(() => {}).then(() => { queued = null; return this.scan(); }));
+      }
+      const wasStale = stale || !cached;
+      freshPending = wasStale;
+      stale = false;
       listing = (async () => {
         const fresh = new Map();
         const prev = index;
@@ -202,10 +251,18 @@ function createGallery({ dirs, dataDir }) {
         try {
           await scanKind('clip', out);
           await scanKind('print', out);
-        } catch (err) { index = prev; throw err; }
+        } catch (err) { index = prev; stale = true; throw err; }
         out.sort((a, b) => b.savedAt - a.savedAt);
+        const key = keyOf(out);
+        const changed = Boolean(cached) && key !== cachedKey;
+        cached = out;
+        cachedKey = key;
+        scannedAt = Date.now();
+        syncWatchers();
+        // Mudou por fora (lida por trás): quem está com a Galeria aberta lê de novo.
+        if (changed && !wasStale) { try { onChange(); } catch { /* sem a sala */ } }
         return out;
-      })().finally(() => { listing = null; });
+      })().finally(() => { listing = null; freshPending = false; });
       return listing;
     },
     // O arquivo de um id da última leitura, conferido de novo no disco e dentro da pasta.
@@ -233,6 +290,7 @@ function createGallery({ dirs, dataDir }) {
       for (const key of ['seconds', 'width', 'height', 'savedAt', 'start']) if (Number.isFinite(info[key]) && info[key] >= 0) clean[key] = info[key];
       meta[id] = { ...(meta[id] || {}), ...clean };
       saveMeta();
+      stale = true;
       return id;
     },
     async setThumb(id, bytes) {
@@ -241,6 +299,8 @@ function createGallery({ dirs, dataDir }) {
       if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
       await fs.promises.mkdir(thumbDir, { recursive: true });
       await fs.promises.writeFile(path.join(thumbDir, `${id}.jpg`), bytes);
+      const item = cached?.find((i) => i.id === id);
+      if (item) { item.thumb = true; cachedKey = keyOf(cached); }
       return true;
     },
     thumbFile(id) {
@@ -256,6 +316,12 @@ function createGallery({ dirs, dataDir }) {
       if (!Object.keys(clean).length) return;
       meta[id] = { ...(meta[id] || {}), ...clean };
       saveMeta();
+      const item = cached?.find((i) => i.id === id);
+      if (item) {
+        if (clean.seconds && !Number.isFinite(item.seconds)) item.seconds = clean.seconds;
+        if (clean.width && !item.width) { item.width = clean.width; item.height = clean.height || item.height; }
+        cachedKey = keyOf(cached);
+      }
     },
     // Cortado a partir de from (s): a duração nova, o começo mais tarde e a miniatura fora (a
     // sala faz outra).
@@ -264,6 +330,7 @@ function createGallery({ dirs, dataDir }) {
       const prev = meta[id] || {};
       meta[id] = { ...prev, seconds: Math.round(seconds * 10) / 10, ...(Number.isFinite(prev.start) && from > 0 ? { start: Math.round(prev.start + from * 1000) } : {}) };
       saveMeta();
+      stale = true;
       fs.promises.unlink(path.join(thumbDir, `${id}.jpg`)).catch(() => {});
     },
     async remove(id, trash) {
@@ -280,6 +347,7 @@ function createGallery({ dirs, dataDir }) {
       saveMeta();
       fs.promises.unlink(path.join(thumbDir, `${id}.jpg`)).catch(() => {});
       index.delete(id);
+      stale = true;
       return true;
     },
   };

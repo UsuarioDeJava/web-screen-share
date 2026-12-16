@@ -115,3 +115,20 @@ test('galeria dos outros: a voz do clipe passa pelo servidor só em WAV, e o ín
   const c = fakeRes(); await relay.serve({ ...ask, params: { ...ask.params, part: 'outra' } }, c);
   assert.equal(c.statusCode, 404, 'só media, voice e thumb');
 });
+
+test('galeria dos outros: as miniaturas mais novas vêm do app assim que o índice chega, e a chave é a mesma ao abrir de novo', async () => {
+  const asked = [];
+  const { viewer, owner, relay } = room((data) => { asked.push(data.id); return { data: Buffer.from([0xff, 0xd8, 1, 2]), type: 'image/jpeg' }; });
+  await owner.send('gallery:index', { items: [ITEM(1, true), ITEM(2, true), ITEM(3, false)] });
+  for (let i = 0; i < 50 && asked.length < 2; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(asked.sort(), [ITEM(1).id, ITEM(2).id], 'só as que têm miniatura');
+  const first = await viewer.send('gallery:list', { owner: 'o' });
+  const again = await viewer.send('gallery:list', { owner: 'o' });
+  assert.equal(first.token, again.token, 'a mesma chave');
+  const before = owner.asked;
+  const res = fakeRes();
+  await relay.serve({ params: { token: first.token, id: ITEM(1).id, part: 'thumb' }, query: { v: '10' }, headers: {} }, res);
+  assert.equal(owner.asked, before, 'da memória, sem perguntar ao app');
+  assert.equal(res.headers['Content-Type'], 'image/jpeg');
+  assert.match(res.headers['Cache-Control'], /max-age=86400/);
+});

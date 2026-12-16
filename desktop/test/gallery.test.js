@@ -87,12 +87,51 @@ test('galeria: pedidos juntos usam a mesma leitura, e a miniatura pronta é acha
   const first = await g.list();
   fs.mkdirSync(path.join(data, 'gallery-thumbs'), { recursive: true });
   fs.writeFileSync(path.join(data, 'gallery-thumbs', `${first[0].id}.jpg`), 'jpg');
+  g.invalidate();
   const [a, b] = [g.list(), g.list()];
   assert.equal(a, b, 'a mesma leitura');
   const items = await a;
   assert.equal(items.length, 40);
   assert.equal(items.find((i) => i.id === first[0].id).thumb, true);
   assert.equal(items.filter((i) => i.thumb).length, 1);
+});
+
+test('galeria: a lista sai da memória na hora e o disco é lido por trás; mudou, avisa', async () => {
+  const { createGallery } = require('../gallery');
+  const clips = tmp(); const data = tmp();
+  fs.writeFileSync(path.join(clips, 'Jogo_Ana_01-02-26_10-00-00.mp4'), 'x');
+  let changes = 0;
+  const g = createGallery({ dirs: () => ({ clip: clips, print: null }), dataDir: data, rescanMs: 50, onChange: () => { changes += 1; } });
+  const first = await g.list();
+  assert.equal(first.length, 1);
+  fs.writeFileSync(path.join(clips, 'Jogo_Ana_01-02-26_10-00-01.mp4'), 'x');
+  // Logo depois: a mesma lista, sem ler o disco.
+  assert.equal(await g.list(), first);
+  await new Promise((r) => setTimeout(r, 80));
+  // Velha: sai da memória e lê por trás; a leitura acha o arquivo novo e avisa.
+  assert.equal((await g.list()).length, 1);
+  for (let i = 0; i < 50 && !changes; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(changes >= 1);
+  assert.equal((await g.list()).length, 2);
+  // O que o app grava lê de novo antes de responder.
+  const file = path.join(clips, 'Jogo_Ana_01-02-26_10-00-02.mp4');
+  fs.writeFileSync(file, 'x');
+  g.record('clip', file, { game: 'Jogo' });
+  assert.equal((await g.list()).length, 3);
+});
+
+test('galeria: a pasta mudou por fora do app (vigiada): avisa e a lista lê de novo', async () => {
+  const { createGallery } = require('../gallery');
+  const clips = tmp(); const data = tmp();
+  fs.mkdirSync(path.join(clips, 'Momento'));
+  fs.writeFileSync(path.join(clips, 'Jogo_Ana_01-02-26_10-00-00.mp4'), 'x');
+  let changes = 0;
+  const g = createGallery({ dirs: () => ({ clip: clips, print: null }), dataDir: data, rescanMs: 60000, onChange: () => { changes += 1; } });
+  assert.equal((await g.list()).length, 1);
+  fs.writeFileSync(path.join(clips, 'Momento', 'Jogo_Bia_01-02-26_10-00-05.mp4'), 'x');
+  for (let i = 0; i < 300 && !changes; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(changes >= 1, 'avisou');
+  assert.equal((await g.list()).length, 2, 'e a lista tem o novo, dentro da pasta do momento');
 });
 
 test('galeria: clipes com voz em pasta própria, na raiz e dentro de um momento; apagar leva a voz e a pasta', async () => {

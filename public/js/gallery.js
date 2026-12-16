@@ -138,7 +138,7 @@
     const mediaUrl = (item, download = false) => (isSelf() ? `wss-gallery://media/${item.id}?v=${item.size || 0}&k=${ownKey}` : `/gallery/${state.token}/${item.id}/media${download ? '?download=1' : ''}`);
     // A voz da chamada do clipe (o WAV na pasta dele), quando tem.
     const voiceUrl = (item) => (!item.voice ? null : isSelf() ? `wss-gallery://voice/${item.id}?v=${item.size || 0}&k=${ownKey}` : `/gallery/${state.token}/${item.id}/voice`);
-    const thumbUrl = (item) => (isSelf() ? `wss-gallery://thumb/${item.id}?v=${item.thumbV || 0}&k=${ownKey}` : `/gallery/${state.token}/${item.id}/thumb`);
+    const thumbUrl = (item) => (isSelf() ? `wss-gallery://thumb/${item.id}?v=${item.thumbV || 0}&k=${ownKey}` : `/gallery/${state.token}/${item.id}/thumb?v=${item.size || 0}`);
     const ownerName = () => (isSelf() ? me()?.name : users().get(state.owner)?.name) || '';
 
     function owners() {
@@ -170,7 +170,10 @@
       try {
         if (isSelf()) {
           reading += 1;
+          const began = performance.now();
           const r = keep(await desktop.list().finally(() => { reading -= 1; }));
+          const secs = (performance.now() - began) / 1000;
+          if (secs > 2) host.log?.(`Galeria: a sua pasta levou ${secs.toFixed(1).replace('.', ',')} s para ler (${(r?.items || []).length} itens).`, 'warn');
           if (ticket !== state.loading) return;
           state.ownFolders = r?.folders || null;
           state.items = r?.items || [];
@@ -705,11 +708,19 @@
       if (!isShown() || isSelf() || state.owner !== owner) return;
       if (state.viewing) stale = true; else load({ quiet: true });
     }
-    return { open, close, usersChanged, ownChanged, othersChanged, incomingChanged, get isOpen() { return isShown(); } };
+    // A janela se escondeu (no app, fechar só esconde): o que tocava para.
+    function suspend() { closeShareMenu(); closeViewer(); }
+    // Apareceu de novo: a lista de quem estava aberta, lida de novo sem esvaziar.
+    function refresh() {
+      renderOwners();
+      if (!state.owner) { open(); return; }
+      if (state.viewing) stale = true; else load({ quiet: true });
+    }
+    return { open, close, usersChanged, ownChanged, othersChanged, incomingChanged, suspend, refresh, get isOpen() { return isShown(); } };
   }
 
   // ---------- na sala: o que serve a Galeria e o que responde aos outros ----------
-  function create({ socket, me, users, button, showToast, openSettings, share, saveFrame, saveClip, log = () => {} }) {
+  function create({ socket, me, users, button, showToast, openSettings, share, saveFrame, saveClip, log = () => {}, busy = () => false }) {
     const bridge = window.wssDesktop && typeof window.wssDesktop.galleryList === 'function' ? window.wssDesktop : null;
     // A ponte do app vista pela janela da Galeria (as chamadas saem daqui, da sala).
     const desktop = bridge ? Object.freeze({
@@ -836,6 +847,7 @@
     if (bridge) setInterval(() => schedulePublish(0), 180000);
     async function announce() {
       if (!bridge || !socket.connected) return;
+      if (appWindow && !prewarmTimer && !windowOpen()) prewarmTimer = setTimeout(prewarm, 2500);
       const f = await bridge.captureFolders?.().catch(() => null);
       sharing = Boolean(f && (f.clip || f.print));
       socket.emit('gallery:state', { on: sharing });
@@ -882,6 +894,17 @@
     });
     window.wssGalleryHost = host;
     const windowOpen = () => (win && !win.closed ? win : null);
+    // No app, a janela fica pronta (escondida) logo depois de entrar na sala e, fechada, só se
+    // esconde: abrir a Galeria não espera a janela nem a página carregar.
+    const appWindow = window.wssDesktop?.galleryBackground === true && !matchMedia('(hover: none) and (pointer: coarse)').matches;
+    let prewarmTimer = null;
+    function prewarm() {
+      prewarmTimer = null;
+      if (!appWindow || windowOpen() || inline?.isOpen || !me()) return;
+      // Com o seletor de tela aberto, deixa para depois.
+      if (busy()) { prewarmTimer = setTimeout(prewarm, 2500); return; }
+      win = window.open('/gallery.html?fundo=1', 'wss-gallery', windowFeatures());
+    }
     const inlineView = () => inline || (inline = createView({ host, onClose: () => setExpanded(false) }));
     window.addEventListener('pagehide', () => { const w = windowOpen(); if (w) w.close(); });
     function windowFeatures() {
@@ -900,8 +923,12 @@
     function open(ownerId = null, itemId = null, at = 0, to = null) {
       const w = windowOpen();
       if (w) {
-        // Aberta: troca para o que foi pedido (ainda carregando: abre nisso ao carregar).
-        if (w.wssGallery) { if (ownerId || itemId) w.wssGallery.open(ownerId, itemId, at, to); } else pending = { ownerId, itemId, at, to };
+        // Aberta (ou escondida): troca para o que foi pedido (ainda carregando: abre nisso ao carregar).
+        if (w.wssGallery) {
+          if (ownerId || itemId) w.wssGallery.open(ownerId, itemId, at, to);
+          else w.wssGallery.refresh();
+        } else pending = { ownerId, itemId, at, to };
+        setExpanded(true);
         w.focus();
         window.wssDesktop?.showAppWindow?.('gallery'); // minimizada, o foco sozinho não traz de volta
         return;

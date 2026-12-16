@@ -8,6 +8,8 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 ## 4.18.0 — 2026-12-16
 
 - **Transmissão:** "Trocar transmissão", no menu ao lado de Parar transmissão, troca a tela, a janela ou o jogo sem encerrar. Quem assiste continua no mesmo quadro.
+- **Galeria:** abre na hora no app. A janela já fica pronta, e a lista da sua pasta não espera o disco.
+- **Galeria:** o que você põe ou tira da pasta aparece na hora, e as miniaturas da galeria dos outros já esperam no servidor.
 - **Imagens:** botão direito numa imagem do chat, numa foto de perfil ou num print da Galeria: ver, copiar e salvar. No app, "Salvar em" leva direto para uma das suas pastas, com as subpastas dela.
 - **Imagens:** o visualizador passa pelas imagens da conversa com ← e →, mostra quem mandou, quando, a resolução e o tamanho, e um clique alterna entre ajustar à janela e o tamanho original. Ctrl+C copia e Ctrl+S salva.
 - **Configurações:** em Clipes e prints › Imagens, as pastas que aparecem em "Salvar em".

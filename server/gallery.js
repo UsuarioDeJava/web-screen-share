@@ -16,6 +16,9 @@ const LIST_TIMEOUT = 10000;
 const ID = /^[a-f0-9]{24}$/;
 const MAX_ITEMS = 5000;
 const THUMB_CACHE = 64 * 1024 * 1024;
+// As miniaturas mais novas de cada galeria vêm do app assim que o índice chega: quem abre já
+// recebe da memória, sem esperar o app da pessoa (ocupado transmitindo, por exemplo).
+const PREFETCH = 60;
 
 function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIMEOUT }) {
   const tokens = new Map(); // token -> { viewer, owner, expires }
@@ -47,9 +50,37 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
     for (const id of viewers) io.sockets.sockets.get(id)?.emit('gallery:changed', { owner });
   };
   const cleanList = (items) => items.slice(0, MAX_ITEMS).map(cleanItem).filter(Boolean);
+  const prefetching = new Set();
+  async function prefetch(owner) {
+    if (prefetching.has(owner)) return;
+    prefetching.add(owner);
+    try {
+      const want = (indexes.get(owner) || []).filter((i) => i.thumb && !thumbs.has(`${owner}:${i.id}`)).slice(0, PREFETCH);
+      for (const item of want) {
+        const socket = ownerSocket(owner);
+        if (!socket || indexes.get(owner)?.every((i) => i.id !== item.id)) break;
+        const key = `${owner}:${item.id}`;
+        if (thumbs.has(key)) continue;
+        const r = await ask(socket, 'gallery:read', { id: item.id, part: 'thumb' }, READ_TIMEOUT);
+        if (r && r.data && r.data.length <= 512 * 1024 && indexes.has(owner)) keepThumb(key, Buffer.from(r.data));
+      }
+    } finally { prefetching.delete(owner); }
+  }
   function storeIndex(owner, items) {
     indexes.set(owner, items);
     dropThumbs(owner, new Set(items.filter((i) => i.thumb).map((i) => i.id)));
+    prefetch(owner).catch(() => {});
+  }
+  // A mesma chave para quem já abriu essa galeria: os endereços das miniaturas não mudam, e o
+  // navegador usa as que já tem.
+  function tokenFor(viewer, owner) {
+    const now = Date.now();
+    for (const [token, t] of tokens) {
+      if (t.viewer === viewer && t.owner === owner && t.expires > now) { t.expires = now + TOKEN_TTL; return token; }
+    }
+    const token = crypto.randomBytes(18).toString('base64url');
+    tokens.set(token, { viewer, owner, expires: now + TOKEN_TTL });
+    return token;
   }
 
   const ownerSocket = (id) => {
@@ -80,12 +111,8 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
       const ownerId = raw && typeof raw.owner === 'string' ? raw.owner : null;
       const owner = ownerId && ownerSocket(ownerId);
       if (!owner) return ack({ error: 'Essa galeria não está disponível agora.' });
-      const token = crypto.randomBytes(18).toString('base64url');
       // Com o índice que o app já mandou: na hora.
-      if (indexes.has(ownerId)) {
-        tokens.set(token, { viewer: socket.id, owner: ownerId, expires: Date.now() + TOKEN_TTL });
-        return ack({ token, items: indexes.get(ownerId) });
-      }
+      if (indexes.has(ownerId)) return ack({ token: tokenFor(socket.id, ownerId), items: indexes.get(ownerId) });
       const began = Date.now();
       const reply = await ask(owner, 'gallery:list', {}, listTimeout);
       const secs = ((Date.now() - began) / 1000).toFixed(1);
@@ -97,8 +124,7 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
       if (Date.now() - began > 3000) log(`Galeria: o app de ${name} levou ${secs} s para mandar a lista (${reply.items.length} itens).`);
       const items = cleanList(reply.items);
       storeIndex(ownerId, items);
-      tokens.set(token, { viewer: socket.id, owner: ownerId, expires: Date.now() + TOKEN_TTL });
-      ack({ token, items });
+      ack({ token: tokenFor(socket.id, ownerId), items });
     });
     // Achar a galeria pelo nome (o cartão do chat guarda o nome de quem compartilhou).
     socket.on('gallery:find', (raw, ack) => {
@@ -137,6 +163,8 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
         if (data.length <= 512 * 1024) keepThumb(key, data);
       }
       res.setHeader('Content-Type', 'image/jpeg');
+      // O endereço muda quando a miniatura muda (?v=): o navegador guarda.
+      if (req.query?.v) res.setHeader('Cache-Control', 'private, max-age=86400');
       return res.end(data);
     }
     if (req.params.part !== 'media' && req.params.part !== 'voice') return res.status(404).end();

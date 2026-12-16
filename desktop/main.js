@@ -580,7 +580,9 @@ function createMainWindow() {
   // exceções são o editor de cenas e a Galeria, que abrem numa janela própria do app.
   webContents.setWindowOpenHandler(({ url }) => {
     const kind = appWindowOf(url);
-    if (kind) return { action: 'allow', overrideBrowserWindowOptions: appWindowOptions(kind) };
+    // A Galeria pronta de antemão (?fundo=1): abre escondida e aparece na hora quando pedirem.
+    const hidden = kind === 'gallery' && /[?&]fundo=1(?:&|$)/.test(url);
+    if (kind) return { action: 'allow', overrideBrowserWindowOptions: { ...appWindowOptions(kind), ...(hidden ? { show: false } : {}) } };
     if (/^https?:/i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
@@ -590,6 +592,17 @@ function createMainWindow() {
     win.setMenu(null);
     appWindows.set(kind, win);
     win.on('closed', () => { if (appWindows.get(kind) === win) appWindows.delete(kind); });
+    // Fechar a Galeria só esconde: abre de novo na hora, já com a lista. A página para o que
+    // estava tocando. Sai de verdade quando a sala recarrega ou o app fecha.
+    if (kind === 'gallery') {
+      win.on('close', (event) => {
+        if (quitting || !mainWindow || mainWindow.isDestroyed()) return;
+        event.preventDefault();
+        if (win.isFullScreen()) win.setFullScreen(false);
+        win.hide();
+        win.webContents.executeJavaScript('window.wssGalleryHidden && window.wssGalleryHidden()').catch(() => {});
+      });
+    }
     if (!visibleBounds(win.getBounds())) centerOnRoom(win);
     win.webContents.setWindowOpenHandler(({ url: link }) => {
       if (/^https?:/i.test(link) && !isServerUrl(link)) shell.openExternal(link);
@@ -606,6 +619,9 @@ function createMainWindow() {
     if (!details.isMainFrame || details.isSameDocument) return;
     gameCapture.stop();obsLocal.stop();mobileLocal.close();cameraRelay.stop();
     gamePage = false; nativeFallback = null;
+    // A Galeria escondida é da página que está saindo.
+    const galleryWin = appWindows.get('gallery');
+    if (galleryWin && !galleryWin.isDestroyed()) galleryWin.destroy();
     lastInputBatch.delete(webContents);
     updates.pageGone();
     roomSettings?.cancel();
@@ -2584,6 +2600,8 @@ ipcMain.on('desktop:show-app-window', (event, kind) => {
   if (win.isMinimized()) win.restore();
   if (!visibleBounds(win.getBounds())) centerOnRoom(win);
   win.show();
+  // Escondida depois de minimizada: o lugar só vale depois de aparecer.
+  if (!visibleBounds(win.getBounds())) centerOnRoom(win);
   win.focus();
 });
 ipcMain.on('desktop:clip-status', (event, value) => {
@@ -2726,7 +2744,9 @@ ipcMain.handle('desktop:save-captures', async (event, value) => {
 const { Readable } = require('node:stream');
 let galleryStore = null;
 const gallery = () => (galleryStore ||= require('./gallery').createGallery({
-  dirs: () => ({ clip: captureDir('clip'), print: captureDir('print') }), dataDir: app.getPath('userData') }));
+  dirs: () => ({ clip: captureDir('clip'), print: captureDir('print') }), dataDir: app.getPath('userData'),
+  // A pasta mudou por fora do app (lida por trás): a Galeria aberta lê de novo.
+  onChange: () => toPage('desktop:gallery-changed', {}) }));
 // wss-gallery://media/<id> (o arquivo, com Range), wss-gallery://voice/<id> (a voz da chamada do
 // clipe, com Range) e wss-gallery://thumb/<id> (a miniatura).
 // Só a sala lê (fetch, com Origin): um wallpaper, que roda isolado (origem "null"), não.
@@ -2979,6 +2999,7 @@ async function captureDirAction(value) {
   const previous = config.captureDirs;
   config.captureDirs = dirs;
   if (!saveConfig()) { config.captureDirs = previous; throw new Error('Não foi possível salvar.'); }
+  galleryStore?.invalidate();
   toPage('desktop:gallery-changed', {});
   return captureDirsState();
 }
