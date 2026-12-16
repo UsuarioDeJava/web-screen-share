@@ -46,7 +46,8 @@ const lastImage = (page) => page.evaluate(() => {
   // Abrir inteira.
   await bia.locator('#chat-list .chat-msg:last-child .chat-image').click();
   check(await bia.evaluate(() => document.getElementById('image-view').open && document.getElementById('image-view-img').getAttribute('src').startsWith('/chat-image/')), 'clicar abre a imagem inteira');
-  await bia.keyboard.press('Escape'); await sleep(200);
+  await bia.keyboard.press('Escape');
+  await bia.waitForFunction(() => !document.getElementById('image-view').open, null, { timeout: 2000 }).catch(() => {});
   check(!(await bia.evaluate(() => document.getElementById('image-view').open)), 'Esc fecha');
 
   // Colar (sem texto: só a imagem).
