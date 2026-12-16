@@ -141,7 +141,8 @@
         if (e.button !== 0) return;
         if (!input.hidden) { placeText(); return; }
         const p = at(e);
-        if (tool === 'text') { openText(p); return; }
+        // O clique não pode levar o foco para fora do campo que abre aqui.
+        if (tool === 'text') { e.preventDefault(); openText(p); return; }
         canvas.setPointerCapture(e.pointerId);
         draft = tool === 'pen' ? { type: 'pen', color, w: unit, pts: [p] } : { type: tool, color, w: unit, x1: p.x, y1: p.y, x2: p.x, y2: p.y };
         paintAll();
@@ -178,16 +179,19 @@
         input.style.fontSize = `${Math.max(12, textSize * scale)}px`;
         input.style.color = color;
         input.focus();
+        setTimeout(() => { if (!input.hidden) input.focus(); });
       }
       function placeText() {
         const text = input.value.replace(/\s+$/, '');
         input.hidden = true;
+        // O foco sai do campo na hora: Ctrl+Z e as teclas das ferramentas voltam a valer.
+        if (doc.activeElement === input) q(`.mk-tool[data-tool="${tool}"]`)?.focus({ preventScroll: true });
         if (text && textAt) commit(() => shapes.push({ type: 'text', color, x: textAt.x, y: textAt.y, size: textSize, text }));
         textAt = null;
       }
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); placeText(); }
-        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); input.hidden = true; textAt = null; }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); input.hidden = true; textAt = null; q(`.mk-tool[data-tool="${tool}"]`)?.focus({ preventScroll: true }); }
         e.stopPropagation();
       });
       input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight}px`; });
