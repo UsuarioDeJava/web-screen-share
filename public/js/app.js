@@ -1772,9 +1772,11 @@
       const dx = was.x - now.x, dy = was.y - now.y, sx = was.w / now.w, sy = was.h / now.h;
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) continue;
       for (const a of tile.getAnimations()) if (a.id === 'tile-slide') a.cancel();
+      // O que cresce (o fixado) passa por cima dos outros.
+      const z = sx > 1.02 ? 3 : 2;
       tile.animate([
-        { transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
-        { transformOrigin: '0 0', transform: 'none' },
+        { transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, zIndex: z },
+        { transformOrigin: '0 0', transform: 'none', zIndex: z },
       ], { duration: 320, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }).id = 'tile-slide';
     }
   }
@@ -5372,6 +5374,8 @@
       chatTimer = null;
       if (!chatShown || chatDocked) return;
       if (chatEl.matches(':hover') || chatTyping() || chatPickerOpen()) return; // em cima, digitando ou escolhendo reação: espera
+      // Com uma imagem do chat aberta: fica, para a imagem voltar para a miniatura ao fechar.
+      if (document.getElementById('image-view')?.open) { scheduleChatHide(1000); return; }
       setChatShown(false);
     }, ms);
   }
