@@ -10,7 +10,7 @@
 // - o mouse de quem assiste aparecendo na sua tela, e o controle remoto: quem você
 //   deixar mexe no seu mouse e teclado (Ctrl+Shift+X tira o controle na hora);
 // - o aviso de versão nova do app (instalado: botão de atualizar; portátil: link).
-const { app, BrowserWindow, ClipboardItem, Menu, Notification, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, net, powerMonitor, protocol, screen, session, shell } = require('electron');
+const { app, BrowserWindow, ClipboardItem, Menu, Notification, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, net, powerMonitor, protocol, screen, session, shell } = require('electron');
 // Galeria: a sala toca os clipes e mostra os prints das pastas por wss-gallery:// (com Range,
 // para avançar e voltar). Tem que ser registrado antes do app ficar pronto.
 // (Os testes que carregam o main.js depois do app pronto seguem sem ele.)
@@ -2809,6 +2809,39 @@ ipcMain.handle('desktop:image-reveal', (event, file) => {
   if (!fromServer(event) || !savedImages.has(file)) return false;
   shell.showItemInFolder(file);
   return true;
+});
+// Arrastar para fora (para a área de trabalho, o Discord, uma pasta): a imagem do chat vira um
+// arquivo temporário com o nome certo (preparado quando aperta o mouse); os seus clipes e prints
+// da Galeria vão como estão na pasta. O arrastar começa na janela onde está o mouse.
+const DRAG_DIR = path.join(app.getPath('temp'), 'wss-arrastar');
+const dragFiles = new Set();
+try { fs.rmSync(DRAG_DIR, { recursive: true, force: true }); } catch { /* sem a pasta */ }
+app.on('will-quit', () => { try { fs.rmSync(DRAG_DIR, { recursive: true, force: true }); } catch { /* em uso */ } });
+ipcMain.handle('desktop:drag-prepare', async (event, value) => {
+  if (!fromServer(event)) return null;
+  const data = ArrayBuffer.isView(value?.data) ? Buffer.from(value.data.buffer, value.data.byteOffset, value.data.byteLength) : value?.data instanceof ArrayBuffer ? Buffer.from(value.data) : null;
+  const kind = data ? imageSave.kindOf(data) : null;
+  if (!kind || data.length > imageSave.MAX_BYTES) return null;
+  const dir = path.join(DRAG_DIR, require('node:crypto').randomBytes(6).toString('hex'));
+  const file = path.join(dir, `${imageSave.clean(value.name, 80) || 'imagem'}.${kind}`);
+  try { await fs.promises.mkdir(dir, { recursive: true }); await fs.promises.writeFile(file, data); } catch { return null; }
+  dragFiles.add(file);
+  return file;
+});
+function dragIcon(file) {
+  let img = /\.(png|jpe?g)$/i.test(file) ? nativeImage.createFromPath(file) : null;
+  if (!img || img.isEmpty()) img = nativeImage.createFromPath(path.join(__dirname, 'pages', 'icon.png'));
+  return img.isEmpty() ? img : img.resize({ width: 72 });
+}
+ipcMain.on('desktop:drag-start', async (event, value) => {
+  if (!fromServer(event)) return;
+  let file = null;
+  if (typeof value?.file === 'string' && dragFiles.has(value.file)) file = value.file;
+  else if (typeof value?.gallery === 'string') file = (await gallery().file(value.gallery).catch(() => null))?.path || null;
+  if (!file) return;
+  const target = value.where === 'gallery' ? appWindows.get('gallery')?.webContents : event.sender;
+  if (!target || target.isDestroyed()) return;
+  try { target.startDrag({ file, icon: dragIcon(file) }); } catch (err) { log('system', `Arrastar: ${err.message}`, 'warn'); }
 });
 // Configurações › Clipes e prints › Imagens: adicionar (escolhendo a pasta) e tirar.
 async function imageDirAction(value) {

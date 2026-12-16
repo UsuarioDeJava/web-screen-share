@@ -3273,7 +3273,13 @@
     btnClose.addEventListener('click', () => (s.mine ? setSelfPreview(false) : stopWatching(s)));
     base.video.addEventListener('playing', () => setStatus(s, ''));
     btnReact.addEventListener('click', () => toggleReactions(s));
-    btnShot.addEventListener('click', () => capture(s));
+    // Clique salva o print; Shift+clique copia; botão direito, as duas opções.
+    btnShot.dataset.tipSub = 'Shift: copiar';
+    btnShot.addEventListener('click', (e) => capture(s, { copy: e.shiftKey }));
+    btnShot.addEventListener('contextmenu', (e) => imageTools?.popup(e, [
+      { label: 'Salvar print', icon: 'save', run: () => capture(s) },
+      ...(imageTools.canCopy() ? [{ label: 'Copiar print', icon: 'copy', run: () => capture(s, { copy: true }) }] : []),
+    ]));
     if (btnPip) {
       btnPip.addEventListener('click', () => togglePip(s));
       base.video.addEventListener('enterpictureinpicture', () => btnPip.classList.add('active'));
@@ -4542,7 +4548,8 @@
   }
   // Print do quadro atual na resolução de verdade da transmissão, baixado como PNG. Com uma
   // cena no ar, ela vai por cima, como aparece na sala.
-  async function capture(s) {
+  // copy: o print vai para a área de transferência (para colar no Discord, por exemplo), sem arquivo.
+  async function capture(s, { copy = false } = {}) {
     const { video } = s;
     if (!video.videoWidth) return;
     const canvas = document.createElement('canvas');
@@ -4559,6 +4566,10 @@
       const scene = await window.WssScene.snapshot(live.layers, { width: canvas.width, height: canvas.height,
         since: () => users.get(owner)?.since || 0, offset: () => serverOffset, chat: sceneChat }).catch(() => null);
       if (scene) ctx.drawImage(scene, 0, 0, canvas.width, canvas.height);
+    }
+    if (copy) {
+      canvas.toBlob((blob) => { if (blob) imageTools?.copy({ blob, noun: 'print' }); }, 'image/png');
+      return;
     }
     const jpg = userPrefs.printFormat === 'jpg';
     const name = `${s.name.replace(/[\\/:*?"<>|]+/g, '_')} ${fileStamp(new Date())}.${jpg ? 'jpg' : 'png'}`;
@@ -6257,9 +6268,22 @@
     chatAttachment = { blob: file, url: URL.createObjectURL(file), name: file.name || 'Imagem colada' };
     $('chat-attach-img').src = chatAttachment.url;
     $('chat-attach-name').textContent = chatAttachment.name;
+    $('chat-attach-edit').hidden = file.type === 'image/gif' || !window.WssImageMarkup;
     chatAttachEl.hidden = false;
     chatInput.focus();
   }
+  // Marcar a imagem anexada (image-markup.js): a marcada entra no lugar dela, em PNG.
+  $('chat-attach-edit').addEventListener('click', async () => {
+    const current = chatAttachment;
+    if (!current || !window.WssImageMarkup) return;
+    const marked = await window.WssImageMarkup.open(current.blob);
+    if (marked && chatAttachment === current) {
+      URL.revokeObjectURL(current.url);
+      chatAttachment = { blob: marked, url: URL.createObjectURL(marked), name: current.name };
+      $('chat-attach-img').src = chatAttachment.url;
+    }
+    chatInput.focus();
+  });
   function clearChatAttachment() {
     if (chatAttachment) URL.revokeObjectURL(chatAttachment.url);
     chatAttachment = null;
@@ -6339,6 +6363,7 @@
     button.type = 'button';
     button.imageData = { ...image, author: msg?.name || '', at: msg?.at || 0 };
     button.addEventListener('contextmenu', (e) => imageTools?.menu(e, chatImageItem(button.imageData), { view: () => openChatImage(button) }));
+    dragOut(button, () => chatImageItem(button.imageData));
     button.setAttribute('aria-label', 'Ver a imagem');
     const ratio = image.width / image.height;
     const width = Math.round(Math.min(260, image.width, 200 * ratio));
@@ -6378,6 +6403,25 @@
       button.addEventListener('click', () => openChatImage(button));
     }
     return button;
+  }
+  // No app: arrastar a imagem para fora (área de trabalho, Discord, uma pasta) como arquivo, com
+  // o mesmo nome de quando salva. Ao apertar o mouse o app já prepara o arquivo.
+  function dragOut(node, item) {
+    const bridge = window.wssDesktop;
+    if (!bridge?.prepareDrag || !bridge.startDrag) return;
+    node.draggable = true;
+    let ready = null;
+    node.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || ready) return;
+      const it = item();
+      ready = fetch(it.url, { cache: 'force-cache' }).then((r) => (r.ok ? r.arrayBuffer() : null))
+        .then((buf) => (buf ? bridge.prepareDrag({ data: new Uint8Array(buf), name: it.stem }) : null)).catch(() => null);
+      ready.then((file) => { if (!file) ready = null; });
+    });
+    node.addEventListener('dragstart', (e) => {
+      e.preventDefault();
+      ready?.then((file) => { if (file) bridge.startDrag({ file }); });
+    });
   }
   // A imagem para o menu e o visualizador: quem mandou, quando, e o nome do arquivo ao salvar.
   const fullDate = (t) => { const d = new Date(t); return `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; };
@@ -6535,6 +6579,7 @@
     { id: 'fullscreen', label: 'Tela cheia', def: 'KeyF' },
     { id: 'pin', label: 'Fixar em destaque', def: 'KeyP' },
     { id: 'capture', label: 'Capturar imagem da transmissão', def: 'KeyS' },
+    { id: 'copyShot', label: 'Copiar imagem da transmissão', def: 'Shift+KeyS' },
     { id: 'clip', label: 'Salvar clipe', def: 'KeyR' },
   ];
   const FIXED_KEYS = { Digit1: 'Reagir', Digit2: 'Reagir', Digit3: 'Reagir', Digit4: 'Reagir', Digit5: 'Reagir', Digit6: 'Reagir',
@@ -6624,6 +6669,7 @@
     else if (action === 'fullscreen') toggleFullscreen(s);
     else if (action === 'pin') togglePin(s);
     else if (action === 'capture') capture(s);
+    else if (action === 'copyShot') capture(s, { copy: true });
     else if (action === 'clip') saveClip(s);
     else if (reaction) sendReaction(s.id, REACTIONS[Number(key) - 1]);
     else return;

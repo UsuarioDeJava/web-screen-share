@@ -182,6 +182,9 @@ if (receiverPage) {
     saveImage: (value) => ipcRenderer.invoke('desktop:image-save', value),
     copyImage: (data) => ipcRenderer.invoke('desktop:image-copy', data),
     revealImage: (file) => ipcRenderer.invoke('desktop:image-reveal', String(file || '')),
+    // Arrastar para fora: a imagem vira um arquivo (prepareDrag) e o arrastar começa (startDrag).
+    prepareDrag: (value) => ipcRenderer.invoke('desktop:drag-prepare', value),
+    startDrag: (value) => ipcRenderer.send('desktop:drag-start', value),
     onClipKey: (callback) => ipcRenderer.on('desktop:clip-key', (_event, value) => callback(value)),
     onNotificationClick: (callback) => ipcRenderer.on('desktop:notification-click', (_event, value) => callback(value)),
     changeServer: () => ipcRenderer.send('desktop:change-server'),

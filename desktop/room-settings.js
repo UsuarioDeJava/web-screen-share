@@ -294,7 +294,7 @@ function validateRoomAction(value) {
   if (['wallpaper-list', 'wallpaper-folder', 'wallpaper-customize'].includes(value.type)) return { type: value.type };
   if (value.type === 'wallpaper-use' && (value.id === null || (typeof value.id === 'string' && value.id.length > 0 && value.id.length <= 255 && !/[\\/\0]/.test(value.id) && !/^\.\.?$/.test(value.id)))) return { type: value.type, id: value.id };
   // Atalhos da sala: a tecla nova (KeyboardEvent.code com Ctrl, Alt e Shift) ou null (desligado).
-  if (value.type === 'key-set' && ['voice', 'ptt', 'chat', 'mute', 'fullscreen', 'pin', 'capture', 'clip'].includes(value.id)
+  if (value.type === 'key-set' && ['voice', 'ptt', 'chat', 'mute', 'fullscreen', 'pin', 'capture', 'copyShot', 'clip'].includes(value.id)
     && (value.binding === null || require('./shared/keys').valid(value.binding))) return { type: value.type, id: value.id, binding: value.binding };
   if (value.type === 'keys-reset') return { type: value.type };
   if (value.type === 'notify-set' && ['mentions', 'live', 'preview', 'messages', 'flash'].includes(value.key) && typeof value.on === 'boolean') return { type: value.type, key: value.key, on: value.on };

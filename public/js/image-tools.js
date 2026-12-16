@@ -8,8 +8,9 @@
 // no tamanho original, arrasta para ver o resto). Ctrl+C copia; Ctrl+S salva onde salvou da
 // última vez.
 //   WssImageTools.create({ doc, desktop, notify(kind, text, action?) })
-//     -> { menu(event, image, { view }), viewer(dialog) -> { open(list, index), close() },
+//     -> { menu(event, image, { view }), popup(event, items), viewer(dialog) -> { open(list, index), close() },
 //          copy(image), save(image, where), canCopy(image) }
+//   copy(image) também aceita { blob, noun } (uma imagem já pronta, como o print).
 //   image: { url, stem (o nome do arquivo, sem extensão), noun ('imagem' ou 'foto'), title, subtitle }
 //   where: null (onde salvou da última vez), 'ask' (escolher) ou { folder, sub }
 (() => {
@@ -44,7 +45,7 @@
       return node;
     };
     const abs = (url) => new URL(url, win.location.href).href;
-    const Noun = (image) => (image.noun === 'foto' ? 'Foto' : 'Imagem');
+    const Noun = (image) => (image.noun === 'foto' ? 'Foto' : image.noun === 'print' ? 'Print' : 'Imagem');
 
     // ---------- copiar, salvar ----------
     async function fetchBlob(url) {
@@ -63,14 +64,15 @@
       return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('png'))), 'image/png'));
     }
     // GIF não: viraria um quadro parado.
-    const canCopy = (image) => !isGif(image.url) && (Boolean(desktop?.copyImage) || Boolean(win.isSecureContext && win.navigator.clipboard?.write && win.ClipboardItem));
+    const canCopy = (image = {}) => !isGif(image.url || '') && (Boolean(desktop?.copyImage) || Boolean(win.isSecureContext && win.navigator.clipboard?.write && win.ClipboardItem));
+    // Copiar: a imagem de um endereço ou uma já pronta (blob), sempre em PNG.
     async function copy(image) {
       try {
-        const png = await toPng(await fetchBlob(image.url));
+        const png = await toPng(image.blob || await fetchBlob(image.url));
         if (desktop?.copyImage) { if (!await desktop.copyImage(new Uint8Array(await png.arrayBuffer()))) throw new Error('copy'); }
         else await win.navigator.clipboard.write([new win.ClipboardItem({ 'image/png': png })]);
-        notify('ok', `${Noun(image)} copiada.`);
-      } catch { notify('error', `Não foi possível copiar a ${image.noun || 'imagem'}.`); }
+        notify('ok', `${Noun(image)} copiad${image.noun === 'print' ? 'o' : 'a'}.`);
+      } catch { notify('error', `Não foi possível copiar ${image.noun === 'print' ? 'o print' : `a ${image.noun || 'imagem'}`}.`); }
     }
     const lastWhere = () => { try { const v = JSON.parse(win.localStorage.getItem(LAST) || 'null'); return v && typeof v.folder === 'string' ? v : null; } catch { return null; } };
     async function save(image, where = null) {
@@ -384,7 +386,9 @@
       };
     }
 
-    return { menu, viewer, copy, save, canCopy, closeMenus };
+    // Um menu qualquer no lugar do clique (ex.: o do botão de print).
+    const popup = (event, items) => { event.preventDefault?.(); return openMenu(items, { x: event.clientX, y: event.clientY, focus: event.detail === 0 }); };
+    return { menu, popup, viewer, copy, save, canCopy, closeMenus };
   }
 
   window.WssImageTools = Object.freeze({ create });
