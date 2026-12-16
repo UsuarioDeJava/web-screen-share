@@ -413,7 +413,7 @@
     const samePlace = (a, b) => Object.keys(place0 || {}).every((key) => a[key] === b[key]);
 
     // ---------- a janela ----------
-    const dialog = el('dialog', 'wie');
+    const dialog = el('dialog', 'wie motion-dialog');
     dialog.setAttribute('aria-labelledby', 'wie-title');
     const shell = el('div', 'wie-shell');
     const head = el('header', 'wie-head');
@@ -1349,7 +1349,8 @@
         clearTimeout(loopTimer);
         observer.disconnect();
         dialog.close();
-        dialog.remove();
+        // A janela fecha animando (motion.css) e depois sai do documento.
+        if (window.WssMotion && !window.WssMotion.reduced()) setTimeout(() => dialog.remove(), 200); else dialog.remove();
         resolve(value);
       };
       btnClose.addEventListener('click', () => done(null));

@@ -71,10 +71,11 @@
   // a ponte do app, compartilhar, salvar o quadro...).
   function createView({ host, windowed = false, onClose = null }) {
     const { socket, me, users, desktop, openSettings, share } = host;
-    const dialog = el(windowed ? 'div' : 'dialog', windowed ? 'gallery-page' : 'dialog gallery-dialog');
+    const dialog = el(windowed ? 'div' : 'dialog', windowed ? 'gallery-page' : 'dialog gallery-dialog motion-dialog');
     dialog.id = 'gallery-dialog';
     if (!windowed) dialog.setAttribute('aria-labelledby', 'gallery-title');
     const isShown = () => (windowed ? true : dialog.open);
+    queueMicrotask(() => window.WssMotion?.glide(dialog.querySelector('.gallery-tabs'), { kind: 'pill' }));
     dialog.innerHTML = `
       <div class="gallery-card">
         <div class="gallery-head">
@@ -127,8 +128,9 @@
     function closeShareMenu() {
       if (!shareMenu) return;
       shareMenu.previousElementSibling?.setAttribute('aria-expanded', 'false');
-      shareMenu.remove();
+      const menu = shareMenu;
       shareMenu = null;
+      if (window.WssMotion) window.WssMotion.leave(menu); else menu.remove();
     }
     document.addEventListener('pointerdown', (e) => { if (shareMenu && !shareMenu.contains(e.target) && !shareMenu.previousElementSibling?.contains(e.target)) closeShareMenu(); }, true);
 
@@ -353,8 +355,94 @@
       const meta = el('span', 'gallery-meta');
       meta.append(el('b', null, who || item.game || (item.kind === 'clip' ? 'Clipe' : 'Print')), el('small', null, [who && item.game ? item.game : '', timeLabel(item.savedAt)].filter(Boolean).join(' · ')));
       b.append(thumb, meta);
-      b.addEventListener('click', () => view(item.id));
+      b.addEventListener('click', () => openFromCard(b, item));
       return b;
+    }
+
+    // ---------- abrir e voltar com zoom ----------
+    // A miniatura cresce até o lugar do clipe (ou do print) e, ao voltar, o quadro de agora
+    // encolhe até ela; o resto da Galeria troca esmaecendo (View Transitions). A miniatura fica
+    // por cima do vídeo até ele mostrar o primeiro quadro.
+    const canMorph = () => typeof document.startViewTransition === 'function' && !window.WssMotion?.reduced() && document.visibilityState === 'visible';
+    let hero = null;
+    function dropHero(now = false) {
+      const h = hero;
+      hero = null;
+      if (!h) return;
+      if (now) { h.remove(); return; }
+      h.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out' }).finished.then(() => h.remove(), () => h.remove());
+    }
+    // Onde a imagem aparece dentro do quadro (object-fit: contain).
+    function placeHero(node, ratio) {
+      const w = media.clientWidth, h = media.clientHeight;
+      if (!w || !h || !(ratio > 0)) return false;
+      const cw = Math.min(w, h * ratio), ch = cw / ratio;
+      node.classList.add('gallery-hero');
+      Object.assign(node.style, { left: `${(w - cw) / 2}px`, top: `${(h - ch) / 2}px`, width: `${cw}px`, height: `${ch}px` });
+      media.append(node);
+      return true;
+    }
+    function openFromCard(b, item) {
+      const img = b.querySelector('.gallery-thumb img');
+      if (!canMorph() || !img?.complete || !img.naturalWidth) { view(item.id); return; }
+      const thumb = b.querySelector('.gallery-thumb');
+      const ratio = item.width && item.height ? item.width / item.height : img.naturalWidth / img.naturalHeight;
+      thumb.style.viewTransitionName = 'gallery-hero';
+      const t = document.startViewTransition(() => {
+        thumb.style.viewTransitionName = '';
+        view(item.id);
+        if (state.viewing !== item.id) return;
+        const ghost = el('img');
+        ghost.alt = '';
+        ghost.src = img.currentSrc || img.src;
+        if (!placeHero(ghost, ratio)) return;
+        ghost.style.viewTransitionName = 'gallery-hero';
+        hero = ghost;
+      });
+      t.finished.catch(() => {}).then(() => {
+        const ghost = hero;
+        if (!ghost) return;
+        ghost.style.viewTransitionName = '';
+        const done = () => { if (hero === ghost) dropHero(); };
+        const v = player?.video;
+        const pic = media.querySelector(':scope > img:not(.gallery-hero)');
+        const target = v || pic;
+        if (!target || (v ? v.readyState >= 2 : pic.complete)) { done(); return; }
+        target.addEventListener(v ? 'loadeddata' : 'load', done, { once: true });
+        target.addEventListener('error', done, { once: true });
+        setTimeout(done, 1500);
+      });
+    }
+    // Voltar para a lista: o quadro de agora (desenhado numa tela) encolhe até a miniatura.
+    function backToList() {
+      const id = state.viewing;
+      if (!id || !canMorph() || String(id).startsWith('together:')) { closeViewer(); return; }
+      dropHero(true);
+      const v = player?.video;
+      const pic = media.querySelector(':scope > img');
+      const source = v?.videoWidth ? v : pic?.naturalWidth ? pic : null;
+      let snap = null;
+      if (source) {
+        const sw = source.videoWidth || source.naturalWidth, sh = source.videoHeight || source.naturalHeight;
+        snap = document.createElement('canvas');
+        if (placeHero(snap, sw / sh)) {
+          const scale = Math.min(1, (parseFloat(snap.style.width) * devicePixelRatio) / sw);
+          snap.width = Math.max(1, Math.round(sw * scale));
+          snap.height = Math.max(1, Math.round(sh * scale));
+          try { snap.getContext('2d').drawImage(source, 0, 0, snap.width, snap.height); } catch { snap.remove(); snap = null; }
+          if (snap) snap.style.viewTransitionName = 'gallery-hero';
+        } else snap = null;
+      }
+      let card = null;
+      const t = document.startViewTransition(() => {
+        if (snap) snap.style.viewTransitionName = '';
+        closeViewer();
+        card = body.querySelector(`.gallery-item[data-id="${CSS.escape(id)}"] .gallery-thumb`);
+        if (!card || !snap) { card = null; return; }
+        card.closest('.gallery-item').scrollIntoView({ block: 'nearest' });
+        card.style.viewTransitionName = 'gallery-hero';
+      });
+      t.finished.catch(() => {}).then(() => { if (card) card.style.viewTransitionName = ''; });
     }
 
     // ---------- ver um item ----------
@@ -362,6 +450,7 @@
     // at: o momento do clipe para começar; to: o fim do trecho (o cartão do chat com A e B).
     function view(id, { at = 0, to = null } = {}) {
       closeShareMenu();
+      dropHero(true);
       if (player) { player.destroy(); player = null; }
       const list = filtered();
       const item = list.find((i) => i.id === id) || state.items.find((i) => i.id === id);
@@ -425,7 +514,7 @@
           if (item.kind !== 'clip' || !player) { send(0); return; }
           if (shareMenu) { closeShareMenu(); return; }
           const at = Math.floor(player.video.currentTime);
-          shareMenu = el('div', 'gallery-share-menu');
+          shareMenu = el('div', 'gallery-share-menu motion-pop');
           shareMenu.setAttribute('role', 'menu');
           const option = (label, value) => {
             const b = el('button', 'gallery-share-item', label);
@@ -447,13 +536,7 @@
       if (item.kind === 'print' && images?.canCopy(printItem(item))) actions.append(action('copy', 'Copiar imagem', () => images.copy(printItem(item))));
       if (isSelf()) {
         actions.append(action('folder', 'Abrir na pasta', () => desktop.reveal(item.id)));
-        const del = action('trash', 'Apagar', async () => {
-          if (!del.classList.contains('is-confirm')) {
-            del.classList.add('is-confirm');
-            del.querySelector('.btn-label').textContent = 'Confirmar';
-            setTimeout(() => { del.classList.remove('is-confirm'); del.querySelector('.btn-label').textContent = 'Apagar'; }, 4000);
-            return;
-          }
+        const remove = async () => {
           try {
             await desktop.remove(item.id);
             const next = neighbor(1) || neighbor(-1);
@@ -461,7 +544,18 @@
             render();
             if (next) view(next.id); else closeViewer();
           } catch { q('.gallery-viewer-status').textContent = 'Não foi possível apagar.'; }
+        };
+        // Segurar para apagar: a cor enche enquanto segura; soltar antes não apaga.
+        const del = action('trash', 'Apagar', window.WssMotion ? () => {} : async () => {
+          if (!del.classList.contains('is-confirm')) {
+            del.classList.add('is-confirm');
+            del.querySelector('.btn-label').textContent = 'Confirmar';
+            setTimeout(() => { del.classList.remove('is-confirm'); del.querySelector('.btn-label').textContent = 'Apagar'; }, 4000);
+            return;
+          }
+          remove();
         });
+        window.WssMotion?.hold(del, { ms: 1000, hint: 'Segure para apagar', onConfirm: remove });
         del.classList.add('btn-danger-soft');
         actions.append(del);
       } else {
@@ -539,7 +633,9 @@
         return;
       }
       cutting = true;
-      b.hidden = true;
+      // O botão vira a barra enquanto corta.
+      const bar = window.WssMotion?.progress(b);
+      if (bar) bar.set(null); else b.hidden = true;
       status('Cortando…');
       // O player solta o arquivo antes de trocar.
       if (player) { player.destroy(); player = null; }
@@ -633,6 +729,7 @@
     }
     function closeViewer() {
       closeShareMenu();
+      dropHero(true);
       rangeAction = null;
       if (player) { player.destroy(); player = null; }
       media.replaceChildren();
@@ -644,10 +741,10 @@
     }
     q('.gallery-prev').addEventListener('click', () => { const n = neighbor(-1); if (n) view(n.id); });
     q('.gallery-next').addEventListener('click', () => { const n = neighbor(1); if (n) view(n.id); });
-    q('.gallery-viewer-close').addEventListener('click', closeViewer);
+    q('.gallery-viewer-close').addEventListener('click', () => backToList());
     q('.gallery-close').addEventListener('click', () => close());
     if (!windowed) {
-      dialog.addEventListener('cancel', (e) => { if (state.viewing) { e.preventDefault(); closeViewer(); } });
+      dialog.addEventListener('cancel', (e) => { if (state.viewing) { e.preventDefault(); backToList(); } });
       dialog.addEventListener('close', () => { closeViewer(); onClose?.(); });
     }
     // Com um item aberto: Shift+N e Shift+P passam de item (as setas também, nos prints); no
@@ -657,7 +754,7 @@
     (windowed ? document : dialog).addEventListener('keydown', (e) => {
       if (!state.viewing || e.target.closest?.('select, input, .vp-speed-menu')) return;
       if (e.key === 'Escape' && shareMenu) { e.preventDefault(); e.stopPropagation(); const b = shareMenu.previousElementSibling; closeShareMenu(); b?.focus(); return; }
-      if (e.key === 'Escape' && windowed && !document.fullscreenElement) { e.preventDefault(); closeViewer(); body.focus({ preventScroll: true }); return; }
+      if (e.key === 'Escape' && windowed && !document.fullscreenElement) { e.preventDefault(); backToList(); body.focus({ preventScroll: true }); return; }
       if (shareMenu && shareMenu.contains(e.target)) return;
       const step = e.shiftKey && (e.key === 'N' || e.key === 'n') ? 1 : e.shiftKey && (e.key === 'P' || e.key === 'p') ? -1
         : !player && e.key === 'ArrowRight' ? 1 : !player && e.key === 'ArrowLeft' ? -1 : 0;

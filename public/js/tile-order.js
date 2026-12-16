@@ -3,7 +3,8 @@
 // vai ficar e os outros abrem espaço, deslizando. Esc cancela; no pegador, as setas também
 // mudam o lugar. A ordem fica guardada neste navegador: quem volta a transmitir volta no lugar.
 // A fixada em destaque e a de tela cheia não se arrastam.
-//   WssTileOrder.create({ grid, inner, canDrag(tile) }) -> { place(tile, { first }), refresh() }
+//   WssTileOrder.create({ grid, inner, canDrag(tile), onMove() }) -> { place(tile, { first }), refresh() }
+//   onMove: depois de cada mudança de lugar (quem anima a arrumação guarda onde cada um ficou).
 //   Cada quadro tem data-order (a chave guardada) e, na barra, um .tile-grip.
 (() => {
   const KEY = 'wss-tile-order';
@@ -21,7 +22,7 @@
     try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX_KEYS))); } catch { /* sem armazenamento: vale até sair */ }
   }
 
-  function create({ grid, inner, canDrag = () => true }) {
+  function create({ grid, inner, canDrag = () => true, onMove = () => {} }) {
     const tiles = () => [...inner.children].filter((t) => t.classList.contains('tile'));
     const visible = () => tiles().filter((t) => !t.hidden);
     const movable = () => visible().filter((t) => canDrag(t));
@@ -71,6 +72,7 @@
           a.id = 'tile-order';
         }
       }
+      onMove();
       return slots;
     }
 

@@ -94,6 +94,8 @@ function markCompactNav() {
 navCompact.addEventListener('change', markCompactNav);
 markCompactNav();
 
+// A lista à esquerda: o destaque desliza até a aba escolhida.
+window.WssMotion?.glide(document.querySelector('nav[role=tablist]'), { vertical: true, kind: 'pill' });
 function selectTab(name, focus = false) {
   name = ({ fx: 'profile', pointer: 'profile', obs: 'stream', overlay: 'stream' })[name] || name;
   if (!tabs.includes(name)) name = 'profile';
@@ -419,13 +421,18 @@ for (const button of document.querySelectorAll('[data-driver-action]')) {
     const name = button.closest('.drivers-card').dataset.driverCard;
     driverStatus(name, DRIVER_WORKING[action] || '');
     setDriversBusy(true);
+    // O botão vira a barra enquanto instala (sem saber quanto falta).
+    const bar = window.WssMotion?.progress(button);
+    bar?.set(null);
     try {
       const result = await api.driverAction(action);
+      bar?.done(true);
       driverStatus(name, result.message || 'Pronto.');
       setDriversBusy(false);
       renderDrivers(result.status);
       if (result.restartRequired && !result.rebootRequired) driverCard(name).querySelector('[data-drivers-restart]').hidden = false;
     } catch (error) {
+      bar?.done(false);
       setDriversBusy(false);
       driverStatus(name, String(error.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
       refreshDrivers();
@@ -1579,7 +1586,14 @@ function renderConn(data) {
     const at = new Date(report.generatedAt);
     $('conn-when').textContent = `Teste de ${at.toLocaleDateString('pt-BR')} às ${at.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${Math.round(report.durationMs / 1000)} s`;
   }
-  $('run-diagnostics').textContent = data?.running ? 'Testando…' : report ? 'Testar de novo' : 'Testar conexão';
+  // O botão vira a barra do teste: enche a cada etapa terminada e volta com um ✓.
+  const bar = window.WssMotion?.progress($('run-diagnostics'));
+  const runText = data?.running ? 'Testando…' : report ? 'Testar de novo' : 'Testar conexão';
+  if (bar) bar.label(runText); else $('run-diagnostics').textContent = runText;
+  if (bar && data?.running) {
+    const finished = CONN_STEPS.filter(([id]) => { const st = steps.get(id); return st && !['pending', 'running'].includes(st.status); }).length;
+    bar.set(Math.max(0.04, finished / CONN_STEPS.length));
+  } else if (bar?.running) bar.done(Boolean(report));
 }
 async function pollDiagnostics() {
   clearTimeout(diagnosticTimer);

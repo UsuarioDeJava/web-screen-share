@@ -1,0 +1,123 @@
+/* Movimento da interface, igual na sala, na Galeria, nas Configurações e na administração
+   (motion.js). Tempos e curvas comuns; menus e janelas internas que crescem de onde foram
+   abertos e somem para lá; o destaque das abas deslizando; segurar para confirmar; o botão
+   que vira barra. Com "reduzir movimento" no sistema, tudo acontece sem animação. */
+:root {
+  --motion-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-in: cubic-bezier(0.4, 0, 1, 1);
+  --motion-fast: 120ms;
+  --motion: 190ms;
+  --motion-slow: 300ms;
+}
+
+/* ---------- menus e balões ----------
+   Entram crescendo da origem (--motion-origin, que o motion.js põe a partir do botão ou do
+   clique) e saem encolhendo para ela: escondendo com hidden (o CSS segura o display até o
+   fim) ou com WssMotion.leave(). */
+.motion-pop {
+  transform-origin: var(--motion-origin, 50% 0%);
+  animation: motion-pop-in var(--motion) var(--motion-out);
+  transition: opacity var(--motion-fast) var(--motion-in), transform var(--motion-fast) var(--motion-in),
+    display var(--motion-fast) allow-discrete;
+}
+.motion-pop[hidden], .motion-pop.is-leaving { opacity: 0; transform: scale(0.96); pointer-events: none; }
+.motion-pop[hidden] { display: none; }
+.motion-pop.is-leaving { animation: motion-pop-out var(--motion-fast) var(--motion-in) forwards; }
+@keyframes motion-pop-in { from { opacity: 0; transform: scale(0.92); } }
+@keyframes motion-pop-out { to { opacity: 0; transform: scale(0.96); } }
+
+/* ---------- janelas internas (dialog) ----------
+   Abrem crescendo do botão que abriu e fecham voltando para ele; o fundo escurece junto. */
+dialog.motion-dialog {
+  transform-origin: var(--motion-origin, 50% 50%);
+  transition: opacity var(--motion-fast) var(--motion-in), transform var(--motion-fast) var(--motion-in),
+    overlay var(--motion-fast) allow-discrete, display var(--motion-fast) allow-discrete;
+}
+dialog.motion-dialog[open] {
+  transition-duration: var(--motion-slow);
+  transition-timing-function: var(--motion-out);
+}
+dialog.motion-dialog:not([open]) { opacity: 0; transform: scale(0.96); }
+@starting-style { dialog.motion-dialog[open] { opacity: 0; transform: scale(0.94); } }
+dialog.motion-dialog::backdrop {
+  transition: opacity var(--motion) ease, overlay var(--motion) allow-discrete, display var(--motion) allow-discrete;
+}
+dialog.motion-dialog:not([open])::backdrop { opacity: 0; }
+@starting-style { dialog.motion-dialog[open]::backdrop { opacity: 0; } }
+
+/* ---------- abas: o destaque desliza ----------
+   WssMotion.glide(lista): uma peça só (.motion-glide) atrás da aba escolhida. A borda da frente
+   anda primeiro e a de trás alcança (o motion.js escolhe o tempo de cada lado). */
+.has-glide { position: relative; isolation: isolate; }
+.has-glide > :not(.motion-glide) { position: relative; z-index: 1; }
+.motion-glide {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--motion-fast) ease;
+}
+.motion-glide.is-on { opacity: 1; }
+.motion-glide-line { bottom: 0; height: 2px; border-radius: 2px; background: var(--accent-text, var(--accent-2)); }
+.motion-glide-pill { border-radius: calc(8px * var(--radius-scale, 1)); background: rgb(var(--ink-rgb, 255 255 255) / 0.1); }
+
+/* ---------- segurar para confirmar ----------
+   A cor enche enquanto segura (devagar, em linha reta: é o tempo passando) e esvazia rápido se
+   soltar antes. */
+.motion-hold { position: relative; overflow: hidden; isolation: isolate; user-select: none; -webkit-user-select: none; touch-action: none; }
+.motion-hold > :not(.motion-hold-fill) { position: relative; z-index: 1; }
+.motion-hold-fill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: rgb(var(--live-rgb, 239 68 68) / 0.42);
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 220ms var(--motion-out);
+  pointer-events: none;
+}
+.motion-hold.is-holding { transform: scale(0.98); }
+
+/* ---------- o botão vira a barra ----------
+   WssMotion.progress(botão): o botão se fecha numa barra fina do mesmo tamanho, que enche; no
+   fim volta a ser botão com um ✓. Sem saber quanto falta, um pedaço corre pela barra. */
+.motion-progress { position: relative; overflow: hidden; }
+/* Só durante a troca: fora dela o botão fica sem recorte (o brilho em volta aparece). */
+.motion-progress.is-morph { clip-path: inset(0 0 0 0 round var(--motion-progress-round, 10px)); transition: clip-path var(--motion-slow) var(--motion-out); }
+.motion-progress.is-morph.is-running { clip-path: inset(calc(50% - 3px) 0 calc(50% - 3px) 0 round 3px); cursor: progress; }
+/* Desligado enquanto trabalha, mas sem ficar apagado. */
+.motion-progress.is-morph:disabled { opacity: 1; filter: none; }
+.motion-progress > :not(.motion-progress-fill):not(.motion-progress-done) { transition: opacity var(--motion-fast) ease; }
+.motion-progress.is-running > :not(.motion-progress-fill):not(.motion-progress-done) { opacity: 0; }
+.motion-progress-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--motion-progress-fill, var(--accent-2, #7c8cff));
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0;
+  transition: transform 260ms var(--motion-out), opacity var(--motion-fast) ease;
+  pointer-events: none;
+}
+.btn-primary .motion-progress-fill, .btn-danger .motion-progress-fill { --motion-progress-fill: rgb(255 255 255 / 0.85); }
+.motion-progress.is-running .motion-progress-fill { opacity: 1; }
+.motion-progress.is-busy .motion-progress-fill { transform: scaleX(0.3); animation: motion-progress-busy 1.1s ease-in-out infinite; }
+@keyframes motion-progress-busy { from { translate: -100% 0; } to { translate: 340% 0; } }
+.motion-progress-done {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-fast) ease;
+}
+.motion-progress-done svg { width: 18px; height: 18px; }
+.motion-progress.is-done > :not(.motion-progress-fill):not(.motion-progress-done) { opacity: 0; }
+.motion-progress.is-done .motion-progress-done { opacity: 1; animation: motion-done-in var(--motion-slow) var(--motion-out); }
+@keyframes motion-done-in { from { transform: scale(0.6); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-pop, .motion-pop.is-leaving, dialog.motion-dialog, dialog.motion-dialog::backdrop, .motion-glide,
+  .motion-hold, .motion-progress, .motion-progress-fill, .motion-progress-done { animation: none !important; transition: none !important; }
+  .motion-progress.is-busy .motion-progress-fill { transform: scaleX(1); opacity: 0.6; }
+}

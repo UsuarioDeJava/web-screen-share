@@ -13,6 +13,13 @@
     if (onClick) b.addEventListener('click', onClick);
     return b;
   }
+  // Ações sem volta: segurar para confirmar (motion.js); sem ele, a pergunta do navegador.
+  function holdButton(text, className, hint, question, onConfirm) {
+    const b = button(text, className);
+    if (window.WssMotion) window.WssMotion.hold(b, { ms: 1100, hint, onConfirm });
+    else b.addEventListener('click', () => { if (window.confirm(question)) onConfirm(); });
+    return b;
+  }
   function input(attrs = {}) {
     const i = el('input', 'admin-input');
     Object.assign(i, attrs);
@@ -209,8 +216,7 @@
           adminLabel.append(box, el('span', null, 'Administração'));
           adminLabel.hidden = !owner;
           tools.append(adminLabel);
-          const remove = button('Apagar', 'btn btn-small btn-danger-soft', async () => {
-            if (!window.confirm(`Apagar a conta de ${a.nick}? Ela sai da sala na hora e não entra mais.`)) return;
+          const remove = holdButton('Apagar', 'btn btn-small btn-danger-soft', 'Segure para apagar', `Apagar a conta de ${a.nick}? Ela sai da sala na hora e não entra mais.`, async () => {
             const res = await ask('account-delete', { id: a.id });
             if (res.error) { message(listMsg, res.error); return; }
             message(listMsg, `Conta de ${a.nick} apagada.`, true);
@@ -308,15 +314,13 @@
           buildBotEditor(editor, b);
           editor.hidden = false;
         }));
-        tools.append(button('Gerar outro token', 'btn btn-small', async () => {
-          if (!window.confirm(`Gerar um novo token para ${b.name}? O atual deixa de valer e o bot sai da sala.`)) return;
+        tools.append(holdButton('Gerar outro token', 'btn btn-small', 'Segure para gerar', `Gerar um novo token para ${b.name}? O atual deixa de valer e o bot sai da sala.`, async () => {
           const res = await ask('bot-token', { id: b.id });
           if (res.error) { message(listMsg, res.error); return; }
           showToken(res.bot, res.token);
           view.refresh();
         }));
-        tools.append(button('Apagar', 'btn btn-small btn-danger-soft', async () => {
-          if (!window.confirm(`Apagar o ${b.name}? Ele sai da sala e o token para de valer.`)) return;
+        tools.append(holdButton('Apagar', 'btn btn-small btn-danger-soft', 'Segure para apagar', `Apagar o ${b.name}? Ele sai da sala e o token para de valer.`, async () => {
           const res = await ask('bot-delete', { id: b.id });
           if (res.error) { message(listMsg, res.error); return; }
           message(listMsg, `${b.name} apagado.`, true);
@@ -476,8 +480,7 @@
           });
           tools.append(where);
         } else if (roomList[0]) badges.append(el('span', 'admin-badge', roomList[0].name));
-        tools.append(button('Desconectar', 'btn btn-small btn-danger-soft', async () => {
-          if (!window.confirm(`Desconectar ${u.name} da sala?`)) return;
+        tools.append(holdButton('Desconectar', 'btn btn-small btn-danger-soft', 'Segure para desconectar', `Desconectar ${u.name} da sala?`, async () => {
           const res = await ask('kick', { id: u.id });
           message(msg, res.error || `${u.name} foi desconectado.`, !res.error);
           view.refresh();
@@ -575,14 +578,12 @@
             down.title = 'Descer'; down.setAttribute('aria-label', `Descer ${r.name}`); down.disabled = i === fixed.length - 1;
             tools.append(up, down);
           }
-          tools.append(button('Apagar o chat', 'btn btn-small', async () => {
-            if (!window.confirm(`Apagar as mensagens do chat da sala ${r.name}?`)) return;
+          tools.append(holdButton('Apagar o chat', 'btn btn-small', 'Segure para apagar', `Apagar as mensagens do chat da sala ${r.name}?`, async () => {
             const res = await ask('chat-clear', { room: r.id });
             message(listMsg, res.error || `Chat da sala ${r.name} apagado.`, !res.error);
           }));
-          const del = button('Apagar', 'btn btn-small btn-danger-soft', async () => {
-            const extra = people || r.bots ? ` Quem está nela vai para ${r.id === fixed[0]?.id ? fixed[1]?.name : fixed[0]?.name}.` : '';
-            if (!window.confirm(`Apagar a sala ${r.name}?${extra}`)) return;
+          const extra = people || r.bots ? ` Quem está nela vai para ${r.id === fixed[0]?.id ? fixed[1]?.name : fixed[0]?.name}.` : '';
+          const del = holdButton('Apagar', 'btn btn-small btn-danger-soft', 'Segure para apagar', `Apagar a sala ${r.name}?${extra}`, async () => {
             const res = await ask('room-delete', { id: r.id });
             message(listMsg, res.error || `Sala ${r.name} apagada.`, !res.error);
             view.refresh();
@@ -667,11 +668,12 @@
       message(msg, 'Salvo.', true);
       view.refresh();
     });
-    clear.addEventListener('click', async () => {
-      if (!window.confirm('Apagar todas as mensagens do chat de todas as salas?')) return;
+    const clearAll = async () => {
       const res = await ask('chat-clear', {});
       message(msg, res.error || 'O histórico do chat foi apagado.', !res.error);
-    });
+    };
+    if (window.WssMotion) window.WssMotion.hold(clear, { ms: 1100, hint: 'Segure para apagar', onConfirm: clearAll });
+    else clear.addEventListener('click', () => { if (window.confirm('Apagar todas as mensagens do chat de todas as salas?')) clearAll(); });
     return function render(state) {
       if (dirty) return; // não atropela o que está sendo editado
       const s = state.settings;

@@ -71,7 +71,7 @@
       const unit = Math.max(3, Math.round(Math.min(W, H) / 200));
       const textSize = Math.max(16, Math.round(Math.min(W, H) / 16));
       const dialog = doc.createElement('dialog');
-      dialog.className = 'mk';
+      dialog.className = 'mk motion-dialog';
       dialog.setAttribute('aria-label', 'Marcar a imagem');
       dialog.innerHTML = `
         <div class="mk-bar">
@@ -208,7 +208,8 @@
       const end = (value) => {
         win.removeEventListener('resize', layout);
         dialog.close();
-        dialog.remove();
+        // A janela fecha animando (motion.css) e depois sai do documento.
+        if (win.WssMotion && !win.WssMotion.reduced()) setTimeout(() => dialog.remove(), 200); else dialog.remove();
         bitmap.close?.();
         resolve(value);
       };

@@ -122,6 +122,11 @@
         return li;
       }));
       n.lines.hidden = !(o.lines && o.lines.length);
+      // O botão que liga a barra (Atualizar): a barra nasce dele (o botão vira a barra).
+      const wasBar = !n.bar.hidden;
+      const primary = !n.actions.hidden && n.el.isConnected ? n.actions.querySelector('.btn-primary') : null;
+      const from = primary ? primary.getBoundingClientRect() : null;
+      const fromRadius = primary ? getComputedStyle(primary).borderTopLeftRadius : '';
       n.actions.replaceChildren(...(o.actions || []).map((a) => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -140,6 +145,20 @@
       n.bar.hidden = p == null && !busy;
       n.bar.classList.toggle('is-busy', busy);
       n.bar.firstElementChild.style.width = busy ? '' : `${p || 0}%`;
+      if (from && !wasBar && !n.bar.hidden && !reduced() && n.bar.animate) morphFrom(n.bar, from, fromRadius);
+    }
+    // A barra começa do tamanho e do lugar do botão e encolhe até o dela.
+    function morphFrom(bar, from, radius) {
+      const to = bar.getBoundingClientRect();
+      if (!to.width || !to.height || !from.width || !from.height) return;
+      const dx = from.left - to.left, dy = from.top + from.height / 2 - (to.top + to.height / 2);
+      const sx = from.width / to.width, sy = from.height / to.height;
+      // O canto do botão, desfeito da escala (senão vira um canto esticado).
+      const r = parseFloat(radius) || 8;
+      bar.animate([
+        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, transformOrigin: 'left center', borderRadius: `${r / sx}px / ${r / sy}px`, opacity: 0.85 },
+        { transform: 'none', transformOrigin: 'left center', opacity: 1 },
+      ], { duration: 320, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
     }
 
     function order(n) {

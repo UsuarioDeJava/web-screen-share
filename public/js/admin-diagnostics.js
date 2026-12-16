@@ -56,10 +56,11 @@ window.WssAdminDiagnostics = function ({panels, el, button, ask, when, refresh})
   const management=card(panels.errors,'Histórico de relatos'), retention=el('select','admin-input'), feedback=el('p','admin-hint');
   const label=el('label',null,'Guardar por '); label.append(retention);
   for (const n of [1,7,30]) {const opt=el('option',null,n===1?'1 dia':n+' dias'); opt.value=n; retention.append(opt);}
-  management.append(label,button('Apagar relatos','btn btn-danger-soft',async()=>{
-    if (!confirm('Apagar todos os relatos deste servidor?')) return;
-    const res=await ask('report-clear'); feedback.textContent=res.error || 'Histórico apagado.'; detail.replaceChildren(); await refresh();
-  }),feedback);
+  const clearReports=async()=>{const res=await ask('report-clear'); feedback.textContent=res.error || 'Histórico apagado.'; detail.replaceChildren(); await refresh();};
+  // Segurar para apagar (motion.js); sem ele, a pergunta do navegador.
+  const clearBtn=button('Apagar relatos','btn btn-danger-soft',window.WssMotion?null:async()=>{ if (confirm('Apagar todos os relatos deste servidor?')) await clearReports(); });
+  if (window.WssMotion) window.WssMotion.hold(clearBtn,{ms:1100,hint:'Segure para apagar',onConfirm:clearReports});
+  management.append(label,clearBtn,feedback);
   retention.onchange=async()=>{
     const days=Number(retention.value);
     if (days<lastRetention && !confirm('Reduzir o prazo e excluir os relatos mais antigos?')) {retention.value=lastRetention;return;}

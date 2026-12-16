@@ -95,7 +95,8 @@
   const gridInner = $('grid-inner');
   // Arrastar as transmissões para mudar a ordem (a fixada e a de tela cheia ficam onde estão).
   const tileOrder = window.WssTileOrder.create({ grid: gridEl, inner: gridInner,
-    canDrag: (tile) => !tile.classList.contains('is-pinned') && document.fullscreenElement !== tile });
+    canDrag: (tile) => !tile.classList.contains('is-pinned') && document.fullscreenElement !== tile,
+    onMove: () => slideTiles(false) });
   const emptyEl = $('empty');
   const emptyHint = $('empty-hint');
   const emptyTitle = $('empty-title');
@@ -1226,7 +1227,7 @@
 
   // O menu das salas (o nome da sala em cima; no celular, também a sala na faixa): entra
   // em outra ou cria uma temporária.
-  const roomMenu = el('div', 'room-menu');
+  const roomMenu = el('div', 'room-menu motion-pop');
   roomMenu.hidden = true;
   roomMenu.setAttribute('role', 'menu');
   document.body.append(roomMenu);
@@ -1749,7 +1750,40 @@
   const tileHeight = (w) => (w - TILE_BORDER * 2) * (9 / 16) + TILE_BAR_HEIGHT + TILE_BORDER * 2;
   const tileWidthFor = (h) => (h - TILE_BAR_HEIGHT - TILE_BORDER * 2) * (16 / 9) + TILE_BORDER * 2;
 
+  // Os quadros deslizam do lugar em que estavam até o novo (chegou ou saiu alguém, fixou em
+  // destaque): onde cada um ficou na última arrumação (offset*: sem as animações). Com a área
+  // mudando de tamanho (janela, chat), só acompanha, sem animar.
+  const tileSpots = new WeakMap();
+  let tileArea = '';
+  function slideTiles(allow = true) {
+    const area = `${gridEl.clientWidth}x${gridEl.clientHeight}`;
+    const animate = allow && area === tileArea && !window.WssMotion?.reduced() && !document.fullscreenElement;
+    tileArea = area;
+    for (const tile of gridInner.children) {
+      if (!tile.classList.contains('tile') || tile.hidden) { tileSpots.delete(tile); continue; }
+      const now = { x: tile.offsetLeft, y: tile.offsetTop, w: tile.offsetWidth, h: tile.offsetHeight };
+      const was = tileSpots.get(tile);
+      tileSpots.set(tile, now);
+      if (!animate || !now.w || tile.getAnimations().some((a) => a.id === 'tile-order')) continue;
+      if (!was) {
+        tile.animate([{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }).id = 'tile-slide';
+        continue;
+      }
+      const dx = was.x - now.x, dy = was.y - now.y, sx = was.w / now.w, sy = was.h / now.h;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) continue;
+      for (const a of tile.getAnimations()) if (a.id === 'tile-slide') a.cancel();
+      tile.animate([
+        { transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+        { transformOrigin: '0 0', transform: 'none' },
+      ], { duration: 320, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }).id = 'tile-slide';
+    }
+  }
+
   function layoutGrid() {
+    arrangeGrid();
+    slideTiles();
+  }
+  function arrangeGrid() {
     uptimeTicker?.sync();
     let pinned = null;
     for (const s of streams.values()) {
@@ -3328,7 +3362,7 @@
       btnHudShow.hidden = true;
       actions.prepend(btnHudShow);
     }
-    const reactPop = el('div', 'react-pop');
+    const reactPop = el('div', 'react-pop motion-pop');
     reactPop.hidden = true;
     REACTIONS.forEach((emoji, i) => {
       const choice = el('button', 'react-choice', emoji);
@@ -3339,7 +3373,7 @@
     });
     base.tile.append(reactPop);
     // Sensibilidade do mouse por movimento.
-    const mousePop = btnMouse ? el('div', 'mouse-pop') : null;
+    const mousePop = btnMouse ? el('div', 'mouse-pop motion-pop') : null;
     if (mousePop) {
       mousePop.hidden = true;
       mousePop.innerHTML = '<label class="mouse-sens">Sensibilidade <input type="range" min="0.25" max="4" step="0.05" aria-label="Sensibilidade" /><output></output></label>';
@@ -6024,7 +6058,7 @@
   btnMsgReply.addEventListener('click', () => { if (actionsFor) setCompose({ mode: 'reply', msg: actionsFor }); hideChatActions(); });
   btnMsgEdit.addEventListener('click', () => { if (actionsFor) setCompose({ mode: 'edit', msg: actionsFor }); hideChatActions(); });
 
-  const chatPicker = el('div', 'chat-picker');
+  const chatPicker = el('div', 'chat-picker motion-pop');
   chatPicker.hidden = true;
   chatPicker.setAttribute('role', 'menu');
   let pickerFor = null;
@@ -6077,7 +6111,7 @@
   // Digitou @: a lista de quem está na sala; clicar (ou Enter/Tab) completa o nick.
   // pool: quem pode ser citado (a sala do chat daquele campo).
   function attachMentions(input, host, pool = () => [...users.values()]) {
-    const list = el('ul', 'mention-list');
+    const list = el('ul', 'mention-list motion-pop');
     list.setAttribute('role', 'listbox');
     list.hidden = true;
     host.append(list);
@@ -6560,7 +6594,7 @@
     const list = button.closest('ol, ul, .chat-list') || chatEl;
     const all = [...list.querySelectorAll('.chat-image')].filter((b) => b.imageData);
     const at = Math.max(0, all.indexOf(button));
-    imageViewer?.open(all.map((b) => chatImageItem(b.imageData)), at);
+    imageViewer?.open(all.map((b) => chatImageItem(b.imageData)), at, { thumb: (i) => all[i] });
   }
 
   chatForm.addEventListener('submit', (e) => {
@@ -7540,6 +7574,8 @@
   // de tudo que fica de fora da captura. No navegador, o rodapé oferece o app.
   const desktop = window.wssDesktop || null;
   // As ferramentas de imagem: o menu do botão direito e o visualizador (image-tools.js).
+  // As abas do Perfil e dos Detalhes da transmissão: o traço embaixo desliza até a escolhida.
+  for (const list of document.querySelectorAll('.profile-tabs, .sharing-tabs')) window.WssMotion?.glide(list, { kind: 'line' });
   const imageTools = window.WssImageTools?.create({ desktop, notify: (kind, text, action) => notices.show({ id: 'image-tools', kind, text, timeout: kind === 'error' ? 8000 : 4000, actions: action ? [action] : [] }) }) || null;
   const imageViewer = imageTools?.viewer($('image-view')) || null;
   // A foto de alguém (na lista, no chat, no perfil): botão direito com ver, copiar e salvar.

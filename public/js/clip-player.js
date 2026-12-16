@@ -210,7 +210,7 @@
     speedBtn.setAttribute('aria-label', 'Velocidade');
     speedBtn.setAttribute('aria-haspopup', 'menu');
     speedBtn.setAttribute('aria-expanded', 'false');
-    const speedMenu = el('div', 'vp-speed-menu');
+    const speedMenu = el('div', 'vp-speed-menu motion-pop');
     speedMenu.setAttribute('role', 'menu');
     speedMenu.hidden = true;
     for (const r of SPEEDS) {
@@ -947,7 +947,7 @@
     speedBtn.setAttribute('aria-label', 'Velocidade');
     speedBtn.setAttribute('aria-haspopup', 'menu');
     speedBtn.setAttribute('aria-expanded', 'false');
-    const speedMenu = el('div', 'vp-speed-menu');
+    const speedMenu = el('div', 'vp-speed-menu motion-pop');
     speedMenu.setAttribute('role', 'menu');
     speedMenu.hidden = true;
     for (const r of SPEEDS) {

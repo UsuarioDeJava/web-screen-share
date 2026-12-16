@@ -111,9 +111,42 @@
 
     // ---------- o menu ----------
     const menus = [];
+    const motion = () => win.WssMotion || null;
     function closeMenus(from = 0) {
-      for (const m of menus.splice(from)) { m.el.remove(); m.owner?.setAttribute('aria-expanded', 'false'); }
+      clearTimeout(intentTimer);
+      for (const m of menus.splice(from)) {
+        m.owner?.setAttribute('aria-expanded', 'false');
+        if (motion()) motion().leave(m.el); else m.el.remove();
+      }
       if (!menus.length) detach();
+    }
+    // Indo na diagonal até um submenu aberto, o mouse passa por cima dos outros itens: se está
+    // indo na direção dele (dentro do triângulo entre onde estava há pouco e a borda do
+    // submenu), espera um instante antes de fechar ou abrir outro.
+    let trail = [];
+    let intentTimer = null;
+    const onMove = (e) => {
+      const now = performance.now();
+      trail.push({ x: e.clientX, y: e.clientY, t: now });
+      while (trail.length > 2 && now - trail[0].t > 90) trail.shift();
+    };
+    const side = (p, a, b) => (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y);
+    function inTriangle(p, a, b, c) {
+      const d1 = side(p, a, b), d2 = side(p, b, c), d3 = side(p, c, a);
+      return !(((d1 < 0) || (d2 < 0) || (d3 < 0)) && ((d1 > 0) || (d2 > 0) || (d3 > 0)));
+    }
+    function headingToSub(level) {
+      const sub = menus[level + 1];
+      if (!sub || trail.length < 2) return false;
+      const from = trail[0], now = trail[trail.length - 1];
+      const r = sub.el.getBoundingClientRect();
+      const x = sub.dir === 'left' ? r.right : r.left;
+      return inTriangle(now, from, { x, y: r.top - 6 }, { x, y: r.bottom + 6 });
+    }
+    function intent(level, item, run) {
+      clearTimeout(intentTimer);
+      if (!headingToSub(level)) { run(); return; }
+      intentTimer = setTimeout(() => { if (item.matches(':hover') && item.isConnected) run(); }, 260);
     }
     const onDown = (e) => { if (!menus.some((m) => m.el.contains(e.target))) closeMenus(); };
     const onKey = (e) => {
@@ -134,6 +167,8 @@
     function attach() {
       if (attached) return;
       attached = true;
+      trail = [];
+      doc.addEventListener('pointermove', onMove, true);
       doc.addEventListener('pointerdown', onDown, true);
       doc.addEventListener('keydown', onKey, true);
       win.addEventListener('blur', onAway);
@@ -143,6 +178,7 @@
     function detach() {
       if (!attached) return;
       attached = false;
+      doc.removeEventListener('pointermove', onMove, true);
       doc.removeEventListener('pointerdown', onDown, true);
       doc.removeEventListener('keydown', onKey, true);
       win.removeEventListener('blur', onAway);
@@ -152,8 +188,10 @@
     // items: [{ label, icon, run } | { label, icon, sub: () => items } | { sep: true }]
     function openMenu(items, { x, y, owner = null, level = 0, focus = false } = {}) {
       closeMenus(level);
-      const box = el('div', 'img-menu');
+      const box = el('div', 'img-menu motion-pop');
       box.setAttribute('role', 'menu');
+      // Chegou no submenu: o que estava esperando para fechar fica como está.
+      box.addEventListener('pointerenter', () => clearTimeout(intentTimer));
       for (const it of items) {
         if (it.sep) { if (box.lastChild && !box.lastChild.classList.contains('img-menu-sep')) box.append(el('div', 'img-menu-sep')); continue; }
         const b = el('button', 'img-menu-item');
@@ -177,11 +215,11 @@
             b.setAttribute('aria-expanded', 'true');
             openMenu(list, { x: r.right - 4, y: r.top - 6, owner: b, level: level + 1, focus: byKey });
           };
-          b.addEventListener('click', () => openSub(true));
-          b.addEventListener('pointerenter', () => openSub(false));
+          b.addEventListener('click', () => { clearTimeout(intentTimer); openSub(true); });
+          b.addEventListener('pointerenter', () => intent(level, b, () => openSub(false)));
         } else {
           b.addEventListener('click', () => { closeMenus(); it.run(); });
-          b.addEventListener('pointerenter', () => closeMenus(level + 1));
+          b.addEventListener('pointerenter', () => intent(level, b, () => closeMenus(level + 1)));
         }
         box.append(b);
       }
@@ -201,6 +239,8 @@
       } else if (left + w > vw - 8) left = vw - 8 - w;
       box.style.left = `${Math.max(8, left)}px`;
       box.style.top = `${Math.max(8, Math.min(y, vh - 8 - h))}px`;
+      // Cresce de onde veio: do item (submenu), do botão (menu de botão) ou do clique.
+      motion()?.originFrom(box, owner ? owner.getBoundingClientRect() : { x, y });
       menus.push({ el: box, owner, dir });
       attach();
       if (focus) box.querySelector('.img-menu-item')?.focus();
@@ -243,6 +283,10 @@
       let index = 0;
       let mode = null; // 'fit' (ajustada à janela) ou 'real' (tamanho original); null: o que couber
       let size = 0;
+      // A miniatura de cada imagem (de onde ela cresce ao abrir e para onde volta ao fechar).
+      let thumbOf = () => null;
+      let entering = null;
+      let shutting = false;
       const current = () => list[index];
       const nat = () => ({ w: img.naturalWidth || current()?.width || 0, h: img.naturalHeight || current()?.height || 0 });
       const room = () => ({ w: Math.max(50, stage.clientWidth - 32), h: Math.max(50, stage.clientHeight - 32) });
@@ -316,7 +360,43 @@
         paintInfo();
         stage.scrollTo(0, 0);
       }
-      img.addEventListener('load', () => { layout(); paintInfo(); learnSize(current()); });
+      img.addEventListener('load', () => { layout(); paintInfo(); learnSize(current()); enter(); });
+      // Abrir: a imagem cresce da miniatura enquanto o fundo escurece. Se demorar para carregar,
+      // só aparece.
+      const motion = () => win.WssMotion;
+      function enter() {
+        const e = entering;
+        entering = null;
+        if (!e) return;
+        clearTimeout(e.timer);
+        img.style.opacity = '';
+        dialog.classList.remove('is-entering');
+        const from = win.performance.now() - e.at < 450 ? motion()?.inView(e.thumb) : null;
+        if (!from) return;
+        dialog.classList.add('is-zooming');
+        motion().zoom(img, from, { radius: motion().radiusOf(e.thumb), toRadius: motion().radiusOf(img) })
+          .then(() => dialog.classList.remove('is-zooming'));
+      }
+      // Fechar: volta para a miniatura (se ela aparece na tela) ou some no lugar.
+      async function shut() {
+        if (!dialog.open || shutting) return;
+        const m = motion();
+        if (!m || m.reduced()) { dialog.close(); return; }
+        shutting = true;
+        entering = null;
+        closeMenus();
+        const thumb = thumbOf(index);
+        const to = img.naturalWidth && img.style.width && !stage.classList.contains('is-real') ? m.inView(thumb) : null;
+        dialog.classList.add('is-leaving');
+        if (to) {
+          dialog.classList.add('is-zooming');
+          await m.zoom(img, to, { radius: m.radiusOf(thumb), toRadius: m.radiusOf(img), ms: 260, back: true });
+        } else {
+          await img.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], { duration: 160, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {});
+        }
+        dialog.close();
+      }
+      dialog.addEventListener('cancel', (e) => { if (!shutting && motion() && !motion().reduced()) { e.preventDefault(); shut(); } });
       // Clique na imagem: alterna o tamanho; arrastando (no tamanho original), anda pela imagem.
       let drag = null;
       img.addEventListener('pointerdown', (e) => {
@@ -348,14 +428,14 @@
       });
       img.addEventListener('pointercancel', () => { drag = null; endDrag(); });
       // Fora da imagem: fecha.
-      stage.addEventListener('click', (e) => { if (e.target === stage) dialog.close(); });
-      dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+      stage.addEventListener('click', (e) => { if (e.target === stage) shut(); });
+      dialog.addEventListener('click', (e) => { if (e.target === dialog) shut(); });
       q('.iv-prev').addEventListener('click', () => show(index - 1));
       q('.iv-next').addEventListener('click', () => show(index + 1));
       q('.iv-size').addEventListener('click', toggleSize);
       q('.iv-copy').addEventListener('click', () => copy(current()));
       q('.iv-save').addEventListener('click', (e) => { if (desktop?.saveImage) menuSave(e); else save(current()); });
-      q('.iv-close').addEventListener('click', () => dialog.close());
+      q('.iv-close').addEventListener('click', () => shut());
       async function menuSave(e) {
         const r = e.currentTarget.getBoundingClientRect();
         const items = await saveItems(current());
@@ -374,16 +454,37 @@
         else if (ctrl && (e.key === 's' || e.key === 'S')) { e.preventDefault(); save(current()); }
       });
       win.addEventListener('resize', () => { if (dialog.open) layout(); });
-      dialog.addEventListener('close', () => { closeMenus(); img.removeAttribute('src'); list = []; });
+      dialog.addEventListener('close', () => {
+        closeMenus();
+        for (const a of img.getAnimations()) a.cancel();
+        img.removeAttribute('src');
+        img.style.opacity = '';
+        dialog.classList.remove('is-entering', 'is-zooming', 'is-leaving');
+        list = [];
+        thumbOf = () => null;
+        entering = null;
+        shutting = false;
+      });
       return {
-        open(items, at = 0) {
-          list = items.filter((it) => it && it.url);
-          if (!list.length) return;
+        // thumb: a miniatura da imagem i (função) ou a da que abriu (elemento).
+        open(items, at = 0, { thumb = null } = {}) {
+          const all = items.filter((it) => it && it.url);
+          if (!all.length) return;
+          const first = list.length === 0 || !dialog.open;
+          list = all;
+          thumbOf = typeof thumb === 'function' ? thumb : (i) => (i === at ? thumb : null);
+          if (first && motion() && !motion().reduced()) {
+            dialog.classList.add('is-entering');
+            img.style.opacity = '0';
+            entering = { thumb: thumbOf(at), at: win.performance.now(), timer: setTimeout(() => enter(), 450) };
+          }
           if (!dialog.open) dialog.showModal();
           show(at);
           q('.iv-close').focus({ preventScroll: true });
+          // O fundo e a barra aparecem no quadro seguinte (a transição precisa do começo).
+          if (first) win.requestAnimationFrame(() => win.requestAnimationFrame(() => { if (entering) dialog.classList.remove('is-entering'); }));
         },
-        close: () => dialog.close(),
+        close: () => shut(),
         get index() { return index; },
       };
     }

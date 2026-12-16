@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Web Screen Share</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%235b6cff'/%3E%3Cg fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='5' width='16' height='11' rx='1.5'/%3E%3Cpath d='M9 19.5h6M12 16v3.5'/%3E%3C/g%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/shared/motion.css" />
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="js/gamepad.css">
   <link rel="stylesheet" href="css/fx.css" />
@@ -235,7 +236,7 @@
        a pessoa quer compartilhar os dados de diagnóstico. Começa desligado; só os botões
        decidem (Esc fecha e a sala pergunta de novo da próxima vez). -->
   <dialog id="image-view" class="image-view" aria-label="Imagem"></dialog>
-  <dialog id="consent-dialog" class="dialog consent-dialog" aria-labelledby="consent-title" aria-describedby="consent-lead">
+  <dialog id="consent-dialog" class="dialog motion-dialog consent-dialog" aria-labelledby="consent-title" aria-describedby="consent-lead">
     <div class="dialog-card consent-card">
       <div class="consent-badge" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
@@ -270,7 +271,7 @@
     </div>
   </dialog>
 
-  <dialog id="keys-dialog" class="dialog" aria-labelledby="keys-title">
+  <dialog id="keys-dialog" class="dialog motion-dialog" aria-labelledby="keys-title">
     <form method="dialog" class="dialog-card">
       <div class="dialog-head">
         <h3 id="keys-title">Atalhos</h3>
@@ -302,7 +303,7 @@
     </form>
   </dialog>
 
-  <dialog id="sharing-dialog" class="dialog sharing-dialog" aria-labelledby="sharing-title">
+  <dialog id="sharing-dialog" class="dialog motion-dialog sharing-dialog" aria-labelledby="sharing-title">
     <div class="dialog-card">
       <div class="dialog-head"><div><h3 id="sharing-title">Detalhes de compartilhamento</h3><p class="dialog-sub">Quem pode jogar e controlar a sua transmissão.</p></div><button id="sharing-close" class="btn" type="button" aria-label="Fechar">Fechar</button></div>
       <div class="sharing-tabs" role="tablist" aria-label="Detalhes da transmissão"><button id="sharing-tab-people" type="button" role="tab" aria-selected="true" aria-controls="sharing-people-panel">Participantes e permissões</button><button id="sharing-tab-options" type="button" role="tab" aria-selected="false" aria-controls="sharing-options-panel">Configurações</button></div>
@@ -313,7 +314,7 @@
       <p id="sharing-feedback" class="dialog-sub" role="status"></p>
     </div>
   </dialog>
-  <dialog id="control-dialog" class="dialog" aria-labelledby="control-title">
+  <dialog id="control-dialog" class="dialog motion-dialog" aria-labelledby="control-title">
     <form method="dialog" class="dialog-card">
       <div class="dialog-head">
         <h3 id="control-title">Ponteiro e controle</h3>
@@ -335,7 +336,7 @@
     </form>
   </dialog>
 
-  <dialog id="profile-dialog" class="dialog" aria-labelledby="profile-title">
+  <dialog id="profile-dialog" class="dialog motion-dialog" aria-labelledby="profile-title">
     <form method="dialog" class="dialog-card">
       <div class="dialog-head">
         <h3 id="profile-title">Seu perfil</h3>
@@ -403,7 +404,7 @@
           </button>
           <div id="color-presets" class="color-presets"></div>
         </div>
-        <div id="color-picker" class="color-picker" hidden>
+        <div id="color-picker" class="color-picker motion-pop" hidden>
           <div id="cp-area" class="cp-area" role="slider" tabindex="0" aria-label="Saturação e brilho (use as setas)"><span class="cp-knob"></span></div>
           <div id="cp-hue" class="cp-hue" role="slider" tabindex="0" aria-label="Tom (use as setas)" aria-valuemin="0" aria-valuemax="359"><span class="cp-knob"></span></div>
           <div class="cp-fields">
@@ -425,7 +426,7 @@
   </dialog>
 
 
-  <dialog id="media-dialog" class="dialog media-dialog" aria-labelledby="media-title">
+  <dialog id="media-dialog" class="dialog motion-dialog media-dialog" aria-labelledby="media-title">
     <form method="dialog" class="dialog-card">
       <div class="dialog-head"><h2 id="media-title">Câmera e microfone</h2><button class="icon-btn" type="submit" aria-label="Fechar">×</button></div>
       <label>Microfone <select id="mic-select"><option value="">Padrão do sistema</option></select></label>
@@ -437,7 +438,7 @@
     </form>
   </dialog>
 
-  <dialog id="capture-dialog" class="dialog capture-dialog">
+  <dialog id="capture-dialog" class="dialog motion-dialog capture-dialog">
     <form method="dialog" class="dialog-card">
       <div class="dialog-head"><h2>Transmissão</h2><button class="icon-btn" type="submit" aria-label="Fechar">×</button></div>
       <p class="dialog-sub">Escolha o perfil antes de compartilhar.</p>
@@ -457,6 +458,7 @@
     </form>
   </dialog>
 
+  <script src="/shared/motion.js"></script>
   <script src="/shared/tips.js"></script>
   <script src="/shared/range-wheel.js"></script>
   <script src="/shared/keys.js"></script>
@@ -500,7 +502,7 @@
   <script src="js/notices.js"></script>
   <script src="js/tile-order.js"></script>
   <script src="js/connection-test.js"></script>
-  <div id="replay-pop" class="replay-pop" role="dialog" aria-label="Replay" hidden>
+  <div id="replay-pop" class="replay-pop motion-pop" role="dialog" aria-label="Replay" hidden>
     <label class="switch-row"><input id="replay-on" type="checkbox" role="switch"><span><b>Gravar replays</b><small>Ligue em cada transmissão no botão de gravação em cima do vídeo.</small></span></label>
     <label id="replay-own-row" class="switch-row"><input id="replay-own" type="checkbox" role="switch"><span><b>Gravar a minha tela</b><small>Mesmo com a prévia fechada.</small></span></label>
     <button id="replay-save-all" class="btn" type="button">Salvar todos os clipes</button>
