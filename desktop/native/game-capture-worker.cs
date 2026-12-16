@@ -15,6 +15,9 @@ using Windows.Graphics.Capture;
 //       quais dessas janelas são jogos (pro seletor), em JSON.
 //   --probe <fonte> <pasta do gancho> [--memory|--resize]
 //       liga na fonte, lê um pixel do meio da imagem e responde em JSON (teste).
+//   --flip-test
+//       vira uma imagem de teste (metade de cima vermelha, de baixo azul) como a do jogo em
+//       OpenGL, na placa e na memória, e confere que ficou de pé, em JSON (teste).
 //   --run <fonte> <pid do pai> <pasta do gancho> <fps 30|60> <largura máx> <altura máx> <bitrate inicial>
 //       transmite até o pai pedir pra parar (evento em WSS_NATIVE_STOP_EVENT).
 // Fonte: game:<hwnd> (só o número também é jogo), window:<hwnd>, screen:<x>,<y> (o monitor
@@ -54,6 +57,7 @@ internal static class GameCaptureWorker {
     ObsGameHook hook = null;
     try {
       if (args.Length >= 3 && args[0] == "--probe") return Probe(args, report, json);
+      if (args.Length == 1 && args[0] == "--flip-test") return FlipTest(report, json);
       if (args.Length >= 2 && args[0] == "--vdisplay") return VirtualDisplay.Run(args, json);
       if (args.Length == 3 && args[0] == "--classify") {
         List<IntPtr> windows = new List<IntPtr>();
@@ -241,7 +245,48 @@ internal static class GameCaptureWorker {
     Dictionary<string, object> r = new Dictionary<string, object>();
     r["executable"] = Path.GetFileName(hook.Executable); r["x64"] = hook.Is64Bit; r["existingHook"] = hook.ExistingHook;
     r["mode"] = hook.Type == ObsGameHook.CaptureTexture ? "texture" : "memory"; r["width"] = hook.Width; r["height"] = hook.Height; r["format"] = hook.Format;
+    r["flip"] = hook.Flip;
     return r;
+  }
+
+  // Teste (--flip-test): a mesma virada da captura de jogo em OpenGL (GameCaptureSource), numa
+  // imagem 64x32 com a metade de cima vermelha e a de baixo azul. De pé, em cima fica o azul.
+  [StructLayout(LayoutKind.Sequential)] private struct InitialData { public IntPtr data; public uint pitch, slicePitch; }
+  private static int FlipTest(Dictionary<string, object> report, JavaScriptSerializer json) {
+    const uint w = 64, h = 32, red = 0xffff0000, blue = 0xff0000ff;
+    byte[] image = new byte[w * h * 4];
+    for (uint y = 0; y < h; y++) for (uint x = 0; x < w; x++) BitConverter.GetBytes(y < h / 2 ? red : blue).CopyTo(image, (int)((y * w + x) * 4));
+    IntPtr device = IntPtr.Zero, context = IntPtr.Zero, source = IntPtr.Zero, target = IntPtr.Zero, initial = IntPtr.Zero;
+    GCHandle pin = GCHandle.Alloc(image, GCHandleType.Pinned);
+    try {
+      CreateDevice(out device, out context);
+      initial = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(InitialData)));
+      Marshal.StructureToPtr(new InitialData { data = pin.AddrOfPinnedObject(), pitch = w * 4, slicePitch = w * h * 4 }, initial, false);
+      TextureDesc desc = new TextureDesc { width = w, height = h, mips = 1, arrays = 1, format = 87, samples = 1, usage = 0, bind = 8 };
+      int hr = Slot<TextureFn>(device, 5)(device, ref desc, initial, out source);
+      if (hr < 0) throw new InvalidOperationException("source " + hr.ToString("x8"));
+      hr = Slot<TextureFn>(device, 5)(device, ref desc, IntPtr.Zero, out target);
+      if (hr < 0) throw new InvalidOperationException("target " + hr.ToString("x8"));
+      uint[] before = Pixels(device, context, source, w, h, 87, 2);
+      GameCaptureSource.FlipCopy(GameCaptureSource.CopyRegion(context), context, target, source, w, h);
+      uint[] after = Pixels(device, context, target, w, h, 87, 2);
+      byte[] rows = new byte[image.Length];
+      GameCaptureSource.FlipRows(image, rows, w * 4, h);
+      uint memoryTop = BitConverter.ToUInt32(rows, 0), memoryBottom = BitConverter.ToUInt32(rows, (int)((h - 1) * w * 4));
+      Func<uint[], List<string>> hex = (list) => { List<string> o = new List<string>(); foreach (uint p in list) o.Add(p.ToString("x8", CultureInfo.InvariantCulture)); return o; };
+      report["before"] = hex(before); report["after"] = hex(after);
+      report["memory"] = hex(new uint[] { memoryTop, memoryBottom });
+      // A grade 2x2: 0 e 1 em cima, 2 e 3 embaixo.
+      bool gpu = before[0] == red && before[1] == red && before[2] == blue && before[3] == blue && after[0] == blue && after[1] == blue && after[2] == red && after[3] == red;
+      bool cpu = memoryTop == blue && memoryBottom == red;
+      report["ok"] = gpu && cpu;
+      Console.WriteLine(json.Serialize(report));
+      return gpu && cpu ? 0 : 1;
+    } finally {
+      if (initial != IntPtr.Zero) Marshal.FreeHGlobal(initial);
+      foreach (IntPtr p in new IntPtr[] { target, source, context, device }) if (p != IntPtr.Zero) Marshal.Release(p);
+      pin.Free();
+    }
   }
 
   // Teste (--probe): liga na fonte, copia a imagem pra uma textura legível e lê o pixel do meio.

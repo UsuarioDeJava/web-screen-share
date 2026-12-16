@@ -8,7 +8,9 @@ using System.Threading;
 // jogo é escrita pelo próprio jogo a cada quadro, então a cada tique (no FPS da
 // transmissão) ela é copiada pra uma das 3 texturas daqui, que vão pra conversão de cor
 // (NV12) e pro codificador da placa. Outra placa de vídeo: a cópia vem pela memória e
-// sobe com UpdateSubresource.
+// sobe com UpdateSubresource. Jogo em OpenGL (Minecraft Java, por exemplo): a imagem vem de
+// baixo pra cima (o gancho avisa em Flip) e é virada aqui, na cópia, linha por linha; assim o
+// codificador, a prévia e o replay já recebem de pé.
 internal sealed class GameCaptureSource : ICaptureSource {
   [StructLayout(LayoutKind.Sequential)] private struct TextureDesc { public uint width, height, mips, arrays, format, samples, quality, usage, bind, cpu, misc; }
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int TextureFn(IntPtr self, ref TextureDesc desc, IntPtr initial, out IntPtr texture);
@@ -18,6 +20,22 @@ internal sealed class GameCaptureSource : ICaptureSource {
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void CopyFn(IntPtr self, IntPtr target, IntPtr source);
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UpdateFn(IntPtr self, IntPtr resource, uint subresource, IntPtr box, IntPtr data, uint rowPitch, uint depthPitch);
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void FlushFn(IntPtr self);
+  [StructLayout(LayoutKind.Sequential)] internal struct Box { public uint left, top, front, right, bottom, back; }
+  [UnmanagedFunctionPointer(CallingConvention.StdCall)] internal delegate void CopyRegionFn(IntPtr self, IntPtr target, uint targetSub, uint x, uint y, uint z, IntPtr source, uint sourceSub, ref Box box);
+  // CopySubresourceRegion do contexto (logo antes do CopyResource, 47).
+  internal static CopyRegionFn CopyRegion(IntPtr context) { return Slot<CopyRegionFn>(context, 46); }
+  // A imagem de cabeça pra baixo, de pé: cada linha da origem vai pra linha espelhada do destino.
+  internal static void FlipCopy(CopyRegionFn copy, IntPtr context, IntPtr target, IntPtr source, uint width, uint height) {
+    Box box = new Box { left = 0, right = width, front = 0, back = 1 };
+    for (uint y = 0; y < height; y++) {
+      box.top = y; box.bottom = y + 1;
+      copy(context, target, 0, 0, height - 1 - y, 0, source, 0, ref box);
+    }
+  }
+  // O mesmo na memória (o caminho por outra placa de vídeo).
+  internal static void FlipRows(byte[] from, byte[] to, uint pitch, uint height) {
+    for (uint y = 0; y < height; y++) Buffer.BlockCopy(from, (int)(y * pitch), to, (int)((height - 1 - y) * pitch), (int)pitch);
+  }
   [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint period);
   [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint period);
   private static T Slot<T>(IntPtr obj, int slot) where T : class {
@@ -37,20 +55,23 @@ internal sealed class GameCaptureSource : ICaptureSource {
   private readonly Thread timer;
   private volatile bool running = true;
   private readonly uint width, height, format;
-  private readonly byte[] memory;
-  private readonly GCHandle memoryPin;
+  private readonly byte[] memory, flipped;
+  private readonly GCHandle memoryPin, flippedPin;
+  private readonly bool flip;
+  private readonly CopyRegionFn copyRegion;
   private long lastTicks;
   private int copied, skippedBusy, memoryMisses;
   internal uint Width { get { return width; } }
   internal uint Height { get { return height; } }
   internal uint Format { get { return format; } }
   internal bool MemoryMode { get { return memory != null; } }
+  internal bool Flipped { get { return flip; } }
   public WaitHandle Ready { get { return tick; } }
 
   internal GameCaptureSource(IntPtr device, ObsGameHook hook, int fps) {
     this.device = device;
     this.hook = hook;
-    width = hook.Width; height = hook.Height; format = hook.Format;
+    width = hook.Width; height = hook.Height; format = hook.Format; flip = hook.Flip;
     if (!FormatSupported(format)) throw new HookException("format", "Formato de imagem do jogo sem suporte (" + format + ").");
     try {
       Slot<ContextFn>(device, 40)(device, out context);
@@ -58,7 +79,9 @@ internal sealed class GameCaptureSource : ICaptureSource {
       else {
         memory = new byte[(long)hook.Pitch * height];
         memoryPin = GCHandle.Alloc(memory, GCHandleType.Pinned);
+        if (flip) { flipped = new byte[memory.Length]; flippedPin = GCHandle.Alloc(flipped, GCHandleType.Pinned); }
       }
+      if (flip && memory == null) copyRegion = CopyRegion(context);
       // As 3 texturas daqui: mesmo tamanho e formato do jogo, pra conversão de cor.
       TextureDesc desc = new TextureDesc { width = width, height = height, mips = 1, arrays = 1, format = format, samples = 1, usage = 0, bind = 8 | 32 };
       for (int i = 0; i < slots.Length; i++) {
@@ -104,10 +127,13 @@ internal sealed class GameCaptureSource : ICaptureSource {
       busy[slot] = true;
     }
     try {
-      if (memory == null) Slot<CopyFn>(context, 47)(context, slots[slot], shared);
-      else {
+      if (memory == null) {
+        if (flip) FlipCopy(copyRegion, context, slots[slot], shared, width, height);
+        else Slot<CopyFn>(context, 47)(context, slots[slot], shared);
+      } else {
         if (!hook.ReadMemoryFrame(memory)) { memoryMisses++; lock (gate) busy[slot] = false; return null; }
-        Slot<UpdateFn>(context, 48)(context, slots[slot], 0, IntPtr.Zero, memoryPin.AddrOfPinnedObject(), hook.Pitch, 0);
+        if (flip) FlipRows(memory, flipped, hook.Pitch, height);
+        Slot<UpdateFn>(context, 48)(context, slots[slot], 0, IntPtr.Zero, (flip ? flippedPin : memoryPin).AddrOfPinnedObject(), hook.Pitch, 0);
       }
     } catch { lock (gate) busy[slot] = false; throw; }
     copied++;
@@ -123,7 +149,7 @@ internal sealed class GameCaptureSource : ICaptureSource {
   public void CheckSource() {
     if (!running) return;
     if (!hook.Poll()) return;
-    if (hook.Width != width || hook.Height != height || hook.Format != format || (hook.Type == ObsGameHook.CaptureTexture) == MemoryMode)
+    if (hook.Width != width || hook.Height != height || hook.Format != format || hook.Flip != flip || (hook.Type == ObsGameHook.CaptureTexture) == MemoryMode)
       throw new HookException("resized", "O jogo mudou de tamanho ou de modo (" + hook.Width + "x" + hook.Height + ").");
     if (!MemoryMode) OpenShared();
   }
@@ -132,7 +158,7 @@ internal sealed class GameCaptureSource : ICaptureSource {
 
   public Dictionary<string, object> Snapshot() {
     Dictionary<string, object> r = new Dictionary<string, object>();
-    r["width"] = width; r["height"] = height; r["format"] = format; r["memoryMode"] = MemoryMode;
+    r["width"] = width; r["height"] = height; r["format"] = format; r["memoryMode"] = MemoryMode; r["flipped"] = flip;
     r["copiedFrames"] = copied; r["skippedBusy"] = skippedBusy; r["memoryMisses"] = memoryMisses; r["hookReinitialized"] = hook.Reinitialized;
     return r;
   }
@@ -145,5 +171,6 @@ internal sealed class GameCaptureSource : ICaptureSource {
     if (shared != IntPtr.Zero) { Marshal.Release(shared); shared = IntPtr.Zero; }
     if (context != IntPtr.Zero) { Marshal.Release(context); context = IntPtr.Zero; }
     if (memoryPin.IsAllocated) memoryPin.Free();
+    if (flippedPin.IsAllocated) flippedPin.Free();
   }
 }

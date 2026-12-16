@@ -56,6 +56,18 @@ jobs:
           New-Item -ItemType Directory -Path $lib -Force | Out-Null
           Copy-Item desktop/native/bin/test-game.exe (Join-Path $lib 'test-game.exe')
 
+      # Jogo em OpenGL: a imagem vem de cabeça pra baixo e a captura vira (na placa e na memória).
+      - name: Flip
+        shell: pwsh
+        run: |
+          $worker = Join-Path (Resolve-Path desktop/native/bin).Path 'game-capture-worker.exe'
+          $out = & $worker --flip-test
+          $code = $LASTEXITCODE
+          $out | ForEach-Object { Write-Host $_ }
+          $report = ($out | Select-Object -Last 1) | ConvertFrom-Json
+          if ($code -ne 0 -or -not $report.ok) { throw 'A imagem do jogo em OpenGL não ficou de pé.' }
+          Write-Host 'Virada: ok'
+
       - name: Probe
         shell: pwsh
         run: |
