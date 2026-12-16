@@ -5,11 +5,15 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
-## 4.18.0 — 2026-12-15
+## 4.18.0 — 2026-12-16
 
 - **Imagens:** botão direito numa imagem do chat, numa foto de perfil ou num print da Galeria: ver, copiar e salvar. No app, "Salvar em" leva direto para uma das suas pastas, com as subpastas dela.
 - **Imagens:** o visualizador passa pelas imagens da conversa com ← e →, mostra quem mandou, quando, a resolução e o tamanho, e um clique alterna entre ajustar à janela e o tamanho original. Ctrl+C copia e Ctrl+S salva.
 - **Configurações:** em Clipes e prints › Imagens, as pastas que aparecem em "Salvar em".
+
+## 4.17.1 — 2026-12-16
+
+- **Captura de jogo:** jogos em OpenGL, como o Minecraft, não aparecem mais de cabeça para baixo.
 
 ## 4.17.0 — 2026-12-15
 
