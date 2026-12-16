@@ -35,7 +35,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const row = [...document.querySelectorAll('.user')].find((li) => li.querySelector('.user-name')?.textContent === name);
     return row?.querySelector('.user-playing')?.textContent || null;
   }, nick);
-  const presence = (value) => app.evaluate(({ BrowserWindow }, v) => { BrowserWindow.getAllWindows()[0].webContents.send('desktop:game-presence', v); }, value);
+  const presence = (value) => app.evaluate(({ BrowserWindow }, v) => { BrowserWindow.getAllWindows().find((x) => /^http[^?#]*\/$/.test(x.webContents.getURL())).webContents.send('desktop:game-presence', v); }, value);
 
   check(await playingOf(bia) === null, 'sem jogo, nada embaixo do nick');
   await presence({ name: 'Jogo de teste' });

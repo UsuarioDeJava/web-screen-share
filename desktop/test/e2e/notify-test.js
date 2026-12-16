@@ -79,7 +79,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const other = made?.room?.id;
   await sleep(600);
   if (other) {
-    await app.evaluate(({ BrowserWindow }, room) => { BrowserWindow.getAllWindows()[0].webContents.send('desktop:notification-click', { kind: 'mention', room }); }, other);
+    await app.evaluate(({ BrowserWindow }, room) => { BrowserWindow.getAllWindows().find((x) => /^http[^?#]*\/$/.test(x.webContents.getURL())).webContents.send('desktop:notification-click', { kind: 'mention', room }); }, other);
     await sleep(1000);
     const title = await win.evaluate(() => document.querySelector('.chat-title, #chat-title')?.textContent || '');
     check(/Outra/.test(title), `clicar na menção abre o chat daquela sala (${title})`);

@@ -49,7 +49,7 @@ async function run({ tray, maximized, port }) {
     check(last && last.url === `http://localhost:${port}/`, `${label}: abre a sala quando o servidor responde (${last?.url})`);
     check(tray ? !last.min : last.min, `${label}: ${tray ? 'na bandeja' : 'minimizado na barra de tarefas'}`);
     const opened = await app.evaluate(async ({ BrowserWindow }) => {
-      const w = BrowserWindow.getAllWindows()[0];
+      const w = BrowserWindow.getAllWindows().find((x) => !/gallery\.html/.test(x.webContents.getURL()));
       if (w.isMinimized()) w.restore(); else w.show();
       await new Promise((r) => setTimeout(r, 1500));
       return { visible: w.isVisible(), min: w.isMinimized(), max: w.isMaximized() };
