@@ -311,6 +311,13 @@ async function makeClip(browser, seconds) {
     actions: [...document.querySelectorAll('.gallery-viewer-actions .gallery-action:not([hidden])')].map((a) => a.textContent.trim()) }));
   check(/gallery\.html(?:\?|$)/.test(ag.url()) && own.owner === 'self' && own.src.startsWith('wss-gallery://media/') && own.actions.join('|') === 'Compartilhar no chat|Abrir na pasta|Apagar',
     `no app, o cartão abre a janela da própria galeria naquele clipe, direto do disco (${JSON.stringify(own)})`);
+  // Arrastar um cartão da própria Galeria para fora: o app começa o arrastar com o arquivo dela.
+  // (o arrastar de verdade espera o mouse soltar: aqui o app só registra o pedido)
+  await app.evaluate(({ ipcMain }) => { global.__drags = []; ipcMain.removeAllListeners('desktop:drag-start'); ipcMain.on('desktop:drag-start', (_e, v) => global.__drags.push(v)); });
+  const dragged = await ag.evaluate(() => { const c = document.querySelector('.gallery-item:not(.is-incoming)'); c.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true })); return { id: c.dataset.id, draggable: c.draggable }; });
+  let drags = null;
+  for (let i = 0; i < 30 && !drags; i += 1) { const d = await app.evaluate(() => global.__drags); if (d && d.length) drags = d; else await sleep(100); }
+  check(dragged.draggable && drags && drags[0].gallery === dragged.id && drags[0].where === 'gallery', `arrastar o cartão para fora leva o arquivo da pasta (${JSON.stringify(drags)})`);
   // O cartão do trecho: abre na mesma janela, com o trecho marcado, e para no B.
   await ana.locator('#chat-list .chat-share').last().click();
   await ag.waitForFunction(() => document.querySelector('.vp-range-label')?.textContent === '0:03 – 0:06', null, { timeout: 10000 }).catch(() => {});
