@@ -5,6 +5,13 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 4.18.1 — 2026-12-19
+
+- **Segurança:** o servidor ficou mais protegido para uso pela internet. Com o servidor exposto, ligue as contas (`ACCOUNTS=on`).
+- **Segurança:** o app avisa quando o certificado de um servidor em que você já confiava muda, e endereço novo com `http://` só vale na rede local.
+- **Transmissão:** a transmissão pelo app funciona com o certificado em que você confiou. Antes, parava com erro de certificado.
+- **Clipes:** um download de clipe que trava avisa que parou, em vez de sumir sem salvar. O aviso por cima do jogo continua até o clipe ficar pronto.
+
 ## 4.18.0 — 2026-12-16
 
 - **Transmissão:** "Trocar transmissão", no menu ao lado de Parar transmissão, troca a tela, a janela ou o jogo sem encerrar. Quem assiste continua no mesmo quadro.
