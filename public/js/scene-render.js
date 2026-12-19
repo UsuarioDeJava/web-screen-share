@@ -28,6 +28,15 @@
     return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${Math.max(0, Math.min(1, a))})`;
   };
   const TEXTY = new Set(['text', 'clock', 'timer']);
+  // A página da web de uma camada: https e de outro endereço (a da própria sala, com
+  // allow-same-origin, sairia do isolamento).
+  function safeWebUrl(raw) {
+    if (!raw) return '';
+    try {
+      const u = new URL(raw);
+      return u.protocol === 'https:' && u.origin !== location.origin ? u.href : '';
+    } catch { return ''; }
+  }
   // A caixa de letra (texto, relógio, cronômetro e chat): fonte, cor, contorno, sombra, fundo.
   function letter(inner, layer) {
     const s = inner.style;
@@ -78,9 +87,40 @@
       const img = inner.firstChild;
       if (img.getAttribute('src') !== layer.src) img.src = layer.src;
       const side = Math.min(layer.w * W, (layer.w * W) / layer.ar);
-      img.style.borderRadius = `${(layer.radius / 100) * side}px`;
+      // Cortada: a imagem inteira, maior que a caixa, deslocada; a caixa mostra só o pedaço.
+      const keepX = 1 - (layer.cropL || 0) - (layer.cropR || 0);
+      const keepY = 1 - (layer.cropT || 0) - (layer.cropB || 0);
+      const cropped = keepX < 1 || keepY < 1;
+      inner.classList.toggle('scn-cropped', cropped);
+      img.style.width = cropped ? `${100 / keepX}%` : '';
+      img.style.height = cropped ? `${100 / keepY}%` : '';
+      img.style.left = cropped ? `${(-(layer.cropL || 0) / keepX) * 100}%` : '';
+      img.style.top = cropped ? `${(-(layer.cropT || 0) / keepY) * 100}%` : '';
+      const radius = `${(layer.radius / 100) * side}px`;
+      img.style.borderRadius = cropped ? '' : radius;
+      inner.style.borderRadius = cropped ? radius : '';
       img.style.transform = layer.flipX ? 'scaleX(-1)' : '';
-      img.style.filter = layer.shadow > 0 ? `drop-shadow(0 calc(var(--k) * 6px) calc(var(--k) * 14px) ${rgba('#000000', layer.shadow * 0.8)})` : '';
+      const shadow = layer.shadow > 0 ? `drop-shadow(0 calc(var(--k) * 6px) calc(var(--k) * 14px) ${rgba('#000000', layer.shadow * 0.8)})` : '';
+      img.style.filter = cropped ? '' : shadow;
+      inner.style.filter = cropped ? shadow : '';
+    } else if (layer.type === 'web') {
+      node.style.width = `${layer.w * 100}%`;
+      node.style.height = `${layer.h * 100}%`;
+      inner.style.borderRadius = `calc(var(--k) * ${layer.radius}px)`;
+      const page = inner.querySelector('iframe');
+      const url = safeWebUrl(layer.url);
+      if (page.dataset.url !== url) {
+        page.dataset.url = url;
+        if (url) page.src = url; else page.removeAttribute('src');
+      }
+      page.hidden = !url;
+      // Sem endereço: só o contorno no editor; na sala, nada.
+      node.classList.toggle('scn-web-blank', !url);
+      // A página em escala: maior por dentro e reduzida (ou o contrário) para caber na caixa.
+      const z = layer.zoom || 1;
+      page.style.width = `${100 / z}%`;
+      page.style.height = `${100 / z}%`;
+      page.style.transform = z === 1 ? '' : `scale(${z})`;
     } else if (layer.type === 'shape') {
       node.style.width = `${layer.w * 100}%`;
       node.style.height = `${layer.h * 100}%`;
@@ -112,6 +152,19 @@
       img.draggable = false;
       img.decoding = 'async';
       inner.append(img);
+    } else if (layer.type === 'web') {
+      // Isolada: roda os scripts dela, sem câmera, microfone, janelas novas nem o endereço da sala.
+      const frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      frame.setAttribute('referrerpolicy', 'no-referrer');
+      frame.setAttribute('allow', '');
+      frame.setAttribute('loading', 'lazy');
+      frame.setAttribute('tabindex', '-1');
+      frame.setAttribute('aria-hidden', 'true');
+      inner.append(frame);
+      const empty = document.createElement('div');
+      empty.className = 'scn-web-empty';
+      inner.append(empty);
     } else {
       inner.append(document.createElement('div'));
       inner.firstChild.className = 'scn-shape';
@@ -303,7 +356,8 @@
   async function snapshot(layers, { width, height, since, chat, offset } = {}) {
     const W = Math.round(width); const H = Math.round(height);
     // Parada: sem entrada nem animação (a foto é do instante, com tudo no lugar).
-    const list = (layers || []).filter((l) => l && l.visible).map((l) => ({ ...l, enter: 'none', loop: 'none' }));
+    // A página da web fica de fora: é de outro site, não dá para virar imagem.
+    const list = (layers || []).filter((l) => l && l.visible && l.type !== 'web').map((l) => ({ ...l, enter: 'none', loop: 'none' }));
     if (!list.length || !(W > 0) || !(H > 0)) return null;
     const host = document.createElement('div');
     host.style.cssText = `position:fixed;left:${-W - 200}px;top:0;width:${W}px;height:${H}px;visibility:hidden;pointer-events:none;contain:strict`;

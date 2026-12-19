@@ -97,6 +97,7 @@ Sem `server` ou `token`: lança `WssBotError`.
 | `react(mensagem, emoji, on?)` | `Promise<{ ok: true, on } \| { error }>` | Reage com um emoji (qualquer um, com tom de pele e bandeiras). Serve pra um uso de comando também. Sem `on`, liga ou desliga; `true`/`false` força. Nunca rejeita. |
 | `edit(mensagem, texto)` | `Promise<{ ok: true } \| { error }>` | Edita uma mensagem do próprio bot. Nunca rejeita. |
 | `nowPlaying(info \| null)` | `Promise<{ ok: true, nowPlaying } \| { error }>` | Mostra o que está tocando (veja [Tocando agora](#tocando-agora)). `null` tira. Nunca rejeita. |
+| `scenes()`, `sceneLayer(dono, camada, mudança)`, `sceneImage(buffer)` | `Promise<…>` | Mudam a cena de quem pôs o bot de moderador (veja [Cenas](#cenas)). Nunca rejeitam. |
 | `joinVoice()` | `Promise<{ port, payloadType: 111 }>` | Entra na voz. Chamar de novo com a voz ligada devolve a mesma porta. |
 | `leaveVoice()` | `Promise<void>` | Sai da voz. |
 | `startStream({ audio })` | `Promise<{ videoPort, videoPayloadType: 96, audioPort?, audioPayloadType? }>` | Começa a transmissão. `audio: true` dá também uma porta de áudio (o som da transmissão, separado da voz). Chamar de novo devolve as mesmas portas. |
@@ -389,6 +390,33 @@ ffmpeg -re -i <fonte> \
 (o kit segura a voz com silêncio no meio). Mande `nowPlaying` com `paused: true` e depois
 sem, com a posição.
 
+## Cenas
+
+Quem transmite pode pôr o bot como moderador da cena (no editor de cenas, em Moderadores).
+A partir daí o bot muda as camadas da cena dessa pessoa: o texto de uma camada de texto, a
+imagem de uma camada de imagem, o endereço de uma página da web e se a camada aparece. Serve
+para placar, enquete, contador de inscritos, a arte da música tocando e o que mais der.
+
+```js
+const { owners } = await bot.scenes();             // de quem o bot é moderador, com as cenas e camadas
+await bot.sceneLayer('Ana', 'Placar', { text: '2 x 1' });
+await bot.sceneLayer('Ana', 'Placar', { visible: false });
+const img = await bot.sceneImage(fs.readFileSync('capa.png'));
+await bot.sceneLayer('Ana', 'Capa', { src: img.url });
+await bot.sceneLayer('Ana', 'Chat da Twitch', { url: 'https://www.twitch.tv/embed/canal/chat?parent=sala.exemplo.com' });
+```
+
+| Método | Retorno | Detalhes |
+|---|---|---|
+| `scenes()` | `Promise<{ owners } \| { error }>` | `owners`: `[{ id, name, live, scenes: [{ id, name, layers: [{ id, name, type, visible, text?, src?, url? }] }] }]`, só de quem está na sala do bot. `live`: o `id` da cena no ar. |
+| `sceneLayer(dono, camada, mudança)` | `Promise<{ ok: true, layer } \| { error }>` | `dono`: o `id` ou o nick. `camada`: o `id` ou o nome (sem diferenciar maiúsculas). `mudança`: `{ text, visible, src, url, scene }`; sem `scene` (id ou nome), muda a cena no ar. |
+| `sceneImage(buffer)` | `Promise<{ ok: true, url, width, height } \| { error }>` | PNG, JPG, WebP ou GIF até 2 MB e 4096 px de lado. Use o `url` em `sceneLayer(..., { src })`. |
+
+Regras: `text` só em camada de texto (até 600 caracteres), `src` só em imagem e com um
+endereço do próprio servidor (o que `sceneImage` devolve ou outra imagem das cenas), `url` só
+em página da web e com `https://`. Até 30 mudanças a cada 10 s e 10 imagens por minuto. Quem
+transmite tira o bot de moderador quando quiser; aí tudo responde `{ error }`.
+
 ## Tocando agora
 
 `nowPlaying(info)` mostra a música pra todo mundo na sala, com a capa de fundo e o tempo
@@ -532,6 +560,9 @@ Conecte no endereço da sala com `auth: { bot: '<token>' }` (WebSocket). Token e
 | `chat:edit` | `{ id, text }` | `{ ok: true }` ou `{ error }` |
 | `chat:react` | `{ id, emoji, on? }` | `{ ok: true, on }` ou `{ error }` |
 | `bot:now-playing` | o objeto do "tocando agora" ou `null` | `{ ok: true, nowPlaying }` ou `{ error }` |
+| `scene:list` | `{}` | `{ owners }` (veja [Cenas](#cenas)) ou `{ error }` |
+| `scene:layer` | `{ owner, layer, scene?, text?, visible?, src?, url? }` | `{ ok: true, layer }` ou `{ error }` |
+| `scene:image` | a imagem (binário) | `{ ok: true, url, width, height }` ou `{ error }` |
 
 Desconectado com o motivo `io server disconnect` **sem** `bot:removed` antes: o servidor
 está reiniciando. Conecte de novo depois de 1 s (o Socket.IO não tenta sozinho nesse caso).

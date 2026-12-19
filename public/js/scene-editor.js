@@ -23,6 +23,8 @@
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     timer: '<path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/>',
     chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     eyeOff: '<path d="M9.9 4.24A9 9 0 0 1 12 4c6.5 0 10 8 10 8a17 17 0 0 1-2.16 3.19M6.6 6.6C3.9 8.4 2 12 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.4-1.6M14.1 14.1a3 3 0 1 1-4.2-4.2M2 2l20 20"/>',
@@ -50,7 +52,7 @@
     grip: '<circle cx="9" cy="6" r="1.2" fill="currentColor"/><circle cx="15" cy="6" r="1.2" fill="currentColor"/><circle cx="9" cy="12" r="1.2" fill="currentColor"/><circle cx="15" cy="12" r="1.2" fill="currentColor"/><circle cx="9" cy="18" r="1.2" fill="currentColor"/><circle cx="15" cy="18" r="1.2" fill="currentColor"/>',
     pencil: '<path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>',
   };
-  const TYPE_ICON = { text: 'text', image: 'image', shape: 'shape', clock: 'clock', timer: 'timer', chat: 'chat' };
+  const TYPE_ICON = { text: 'text', image: 'image', shape: 'shape', clock: 'clock', timer: 'timer', chat: 'chat', web: 'web' };
   // O chat no editor, enquanto a sala não escreveu nada.
   const SAMPLE_CHAT = [
     { id: -3, name: 'Ana', text: 'Que jogada!', color: '#ff9ec4', at: 0 },
@@ -168,7 +170,17 @@
     const btnClock = textBtn('Relógio', 'sce-tool', 'clock');
     const btnTimer = textBtn('Cronômetro', 'sce-tool', 'timer');
     const btnChat = textBtn('Chat', 'sce-tool', 'chat');
-    addGroup.append(btnText, btnImage, btnShape, btnClock, btnTimer, btnChat);
+    const btnWeb = textBtn('Página da web', 'sce-tool', 'web');
+    addGroup.append(btnText, btnImage, btnShape, btnClock, btnTimer, btnChat, btnWeb);
+    // Só com o ícone (pouco espaço), cada ferramenta ganha o balão com o nome.
+    const toolTips = () => {
+      for (const b of addGroup.children) {
+        const label = b.querySelector('span:last-child');
+        const iconOnly = label && getComputedStyle(label).display === 'none';
+        if (iconOnly) { b.dataset.tip = label.textContent; b.setAttribute('aria-label', label.textContent); } else { delete b.dataset.tip; b.removeAttribute('aria-label'); }
+      }
+    };
+    if (typeof ResizeObserver === 'function') new ResizeObserver(toolTips).observe(addGroup);
     const histGroup = el('div', 'sce-hist');
     const btnUndo = iconBtn('undo', 'Desfazer');
     const btnRedo = iconBtn('redo', 'Refazer');
@@ -514,6 +526,23 @@
     }
 
     // ---------- pôr camadas ----------
+    // O corte da imagem: tirar volta a imagem inteira, no mesmo lugar e na mesma escala.
+    const isCropped = (l) => Boolean(l && l.type === 'image' && (l.cropL || l.cropR || l.cropT || l.cropB));
+    function uncropPatch(l) {
+      const keepX = 1 - (l.cropL || 0) - (l.cropR || 0);
+      const keepY = 1 - (l.cropT || 0) - (l.cropB || 0);
+      const boxW = l.w * FRAME_W;
+      const boxH = boxW / l.ar;
+      const imgW = boxW / keepX;
+      const imgH = boxH / keepY;
+      // Do centro do pedaço ao centro da imagem inteira (girando junto).
+      const ox = (0.5 - ((l.cropL || 0) + keepX / 2)) * imgW;
+      const oy = (0.5 - ((l.cropT || 0) + keepY / 2)) * imgH;
+      const t = (l.rot * Math.PI) / 180;
+      const gx = ox * Math.cos(t) - oy * Math.sin(t);
+      const gy = ox * Math.sin(t) + oy * Math.cos(t);
+      return { x: round(l.x + gx / FRAME_W), y: round(l.y + gy / FRAME_H), w: round(imgW / FRAME_W), ar: round(imgW / imgH, 4), cropL: 0, cropR: 0, cropT: 0, cropB: 0 };
+    }
     function addLayer(layer) {
       const scene = sceneOf();
       if (scene.layers.length >= M.LIMITS.layers) { showError(`Uma cena pode ter até ${M.LIMITS.layers} camadas.`); return; }
@@ -528,6 +557,7 @@
     btnShape.addEventListener('click', () => addLayer({ type: 'shape', shape: 'rect', w: 0.32, h: 0.12, x: 0.5, y: 0.82, fill: '#6b48f0', fill2: '#2f8fff', angle: 120, radius: 28, shadow: 0.4, enter: 'up' }));
     btnClock.addEventListener('click', () => addLayer({ type: 'clock', format: 'hm', tz: localZone(), size: 52, x: 0.92, y: 0.08, bgA: 0.45, pad: 14, radius: 14, shadow: 0 }));
     btnTimer.addEventListener('click', () => addLayer({ type: 'timer', mode: 'live', size: 52, x: 0.08, y: 0.08, bgA: 0.45, pad: 14, radius: 14, shadow: 0 }));
+    btnWeb.addEventListener('click', () => { addLayer({ type: 'web', x: 0.8, y: 0.5, w: 0.3, h: 0.6 }); setTimeout(() => right.querySelector('.sce-url')?.focus(), 0); });
     btnChat.addEventListener('click', () => addLayer({ type: 'chat', x: 0.17, y: 0.7, w: 0.3, size: 30, lines: 6, bold: false, align: 'left', bg: '#0b0d15', bgA: 0.6, pad: 12, radius: 14, shadow: 0.3 }));
     btnImage.addEventListener('click', () => { fileInput.dataset.mode = 'add'; fileInput.value = ''; fileInput.click(); });
     fileInput.addEventListener('change', async () => {
@@ -545,7 +575,7 @@
       const ar = res.width && res.height ? res.width / res.height : 1;
       if (fileInput.dataset.mode === 'swap' && st.sel && layerOf(st.sel)?.type === 'image') {
         const layer = layerOf(st.sel);
-        edit(layer.id, { src: res.url, ar });
+        edit(layer.id, { src: res.url, ar, cropL: 0, cropR: 0, cropT: 0, cropB: 0 });
         endEdit();
         return;
       }
@@ -681,8 +711,32 @@
         if (e.shiftKey) deg = Math.round(deg / 15) * 15;
         else for (const right of [-180, -90, 0, 90, 180]) if (Math.abs(deg - right) < 3) deg = right;
         apply({ rot: round(deg === -180 ? 180 : deg, 2) });
+      } else if (e.altKey && l0.type === 'image') {
+        // Alt + alça: corta a imagem (como no OBS). O lado oposto fica parado e o que sobra
+        // continua do mesmo tamanho na tela.
+        const t = (l0.rot * Math.PI) / 180;
+        const lx = dx * Math.cos(t) + dy * Math.sin(t);
+        const ly = -dx * Math.sin(t) + dy * Math.cos(t);
+        const sx = drag.h.includes('e') ? 1 : drag.h.includes('w') ? -1 : 0;
+        const sy = drag.h.includes('s') ? 1 : drag.h.includes('n') ? -1 : 0;
+        const c = { L: l0.cropL || 0, R: l0.cropR || 0, T: l0.cropT || 0, B: l0.cropB || 0 };
+        const imgW = drag.bw / (1 - c.L - c.R);
+        const imgH = drag.bh / (1 - c.T - c.B);
+        if (sx > 0) c.R = clamp((l0.cropR || 0) - lx / imgW, 0, 0.95 - c.L);
+        if (sx < 0) c.L = clamp((l0.cropL || 0) + lx / imgW, 0, 0.95 - c.R);
+        if (sy > 0) c.B = clamp((l0.cropB || 0) - ly / imgH, 0, 0.95 - c.T);
+        if (sy < 0) c.T = clamp((l0.cropT || 0) + ly / imgH, 0, 0.95 - c.B);
+        const bw = imgW * (1 - c.L - c.R);
+        const bh = imgH * (1 - c.T - c.B);
+        const shiftX = sx ? (sx * (bw - drag.bw)) / 2 : 0;
+        const shiftY = sy ? (sy * (bh - drag.bh)) / 2 : 0;
+        const gx = shiftX * Math.cos(t) - shiftY * Math.sin(t);
+        const gy = shiftX * Math.sin(t) + shiftY * Math.cos(t);
+        apply({ x: round(l0.x + gx / W), y: round(l0.y + gy / H), w: round(bw / W), ar: round(bw / bh, 4),
+          cropL: round(c.L, 4), cropR: round(c.R, 4), cropT: round(c.T, 4), cropB: round(c.B, 4) });
       } else {
-        // Tamanho: o lado oposto à alça fica parado (com a camada girada também).
+        // Tamanho: o lado oposto à alça fica parado (com a camada girada também). A proporção
+        // fica (nas formas, puxando pelo canto); Ctrl ou Shift soltam.
         const t = (l0.rot * Math.PI) / 180;
         const lx = dx * Math.cos(t) + dy * Math.sin(t);
         const ly = -dx * Math.sin(t) + dy * Math.cos(t);
@@ -690,8 +744,10 @@
         const sy = drag.h.includes('s') ? 1 : drag.h.includes('n') ? -1 : 0;
         let bw = Math.max(8, drag.bw + sx * lx);
         let bh = Math.max(8, drag.bh + sy * ly);
-        const texty = l0.type !== 'image' && l0.type !== 'shape';
-        const keep = l0.type === 'image' ? !e.shiftKey : l0.type === 'shape' ? e.shiftKey : sx !== 0 && sy !== 0;
+        const boxy = l0.type === 'shape' || l0.type === 'web';
+        const texty = l0.type !== 'image' && !boxy;
+        const free = e.shiftKey || e.ctrlKey || e.metaKey;
+        const keep = l0.type === 'image' ? !free : boxy ? sx !== 0 && sy !== 0 && !free : sx !== 0 && sy !== 0;
         if (keep) {
           const k = sx && sy ? (Math.abs(bw / drag.bw - 1) > Math.abs(bh / drag.bh - 1) ? bw / drag.bw : bh / drag.bh) : sx ? bw / drag.bw : bh / drag.bh;
           bw = Math.max(8, drag.bw * k);
@@ -702,8 +758,8 @@
         const gx = shiftX * Math.cos(t) - shiftY * Math.sin(t);
         const gy = shiftX * Math.sin(t) + shiftY * Math.cos(t);
         const patch = { x: round(l0.x + gx / W), y: round(l0.y + gy / H) };
-        if (l0.type === 'image') patch.w = round(bw / W);
-        else if (l0.type === 'shape') { patch.w = round(bw / W); patch.h = round(bh / H); }
+        if (l0.type === 'image') { patch.w = round(bw / W); if (!keep) patch.ar = round(bw / bh, 4); }
+        else if (boxy) { patch.w = round(bw / W); patch.h = round(bh / H); }
         else if (texty) {
           if (sx && sy) {
             // Canto: a letra cresce junto.
@@ -926,6 +982,40 @@
         sec.append(btns);
         sec.append(rangeRow('Cantos', 'radius', 0, 50, 1, { fmt: (v) => `${v}%` }));
         sec.append(rangeRow('Sombra', 'shadow', 0, 1, 0.05, { fmt: pct }));
+        // O corte: Alt + arrastar uma alça (como no OBS). Cortada, dá para tirar o corte.
+        const uncrop = textBtn('Tirar o corte', 'sce-btn sce-btn-soft', 'crop');
+        uncrop.addEventListener('click', () => { const l = layerOf(propsFor); if (l) { edit(l.id, uncropPatch(l)); endEdit(); } });
+        const cropNote = el('p', 'sce-note', 'Alt + arrastar uma alça corta a imagem.');
+        binders.push(() => { const l = layerOf(propsFor); if (l) { const on = isCropped(l); uncrop.hidden = !on; cropNote.hidden = on; } });
+        sec.append(uncrop, cropNote);
+      }
+      if (layer.type === 'web') {
+        const sec = section('Página da web');
+        const url = el('input', 'sce-text sce-url');
+        url.type = 'url';
+        url.placeholder = 'https://';
+        url.spellcheck = false;
+        url.setAttribute('aria-label', 'Endereço da página');
+        const urlError = el('p', 'sce-note sce-url-error', 'Use um endereço que comece com https://.');
+        urlError.hidden = true;
+        const saveUrl = () => {
+          const l = layerOf(propsFor);
+          if (!l) return;
+          const value = url.value.trim();
+          let ok = value === '';
+          try { ok = ok || new URL(value).protocol === 'https:'; } catch {}
+          urlError.hidden = ok;
+          if (!ok || value === l.url) return;
+          edit(l.id, { url: value });
+          endEdit();
+        };
+        url.addEventListener('change', saveUrl);
+        url.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveUrl(); } });
+        binders.push(() => { const l = layerOf(propsFor); if (l && document.activeElement !== url) url.value = l.url; });
+        sec.append(url, urlError);
+        sec.append(rangeRow('Zoom', 'zoom', 0.25, 3, 0.05, { fmt: pct }));
+        sec.append(rangeRow('Cantos', 'radius', 0, 540, 1, { fmt: (v) => `${v} px` }));
+        sec.append(el('p', 'sce-note', 'Cada pessoa que assiste carrega a página. Ela não recebe cliques.'));
       }
       if (layer.type === 'shape') {
         const sec = section('Forma');
@@ -958,16 +1048,16 @@
       const y = numberInput(-1080, 2160);
       bind(y, { get: (l) => Math.round(l.y * FRAME_H), set: (v) => ({ y: v / FRAME_H }) });
       pos.append(rowOf('X e Y', x, y));
-      if (layer.type === 'image' || layer.type === 'shape') {
+      if (layer.type === 'image' || layer.type === 'shape' || layer.type === 'web') {
         const w = numberInput(4, 5760);
         bind(w, { get: (l) => Math.round(l.w * FRAME_W), set: (v) => ({ w: clamp(v, 4, 5760) / FRAME_W }) });
         const items = [w];
-        if (layer.type === 'shape') {
+        if (layer.type !== 'image') {
           const h = numberInput(4, 3240);
           bind(h, { get: (l) => Math.round(l.h * FRAME_H), set: (v) => ({ h: clamp(v, 4, 3240) / FRAME_H }) });
           items.push(h);
         }
-        pos.append(rowOf(layer.type === 'shape' ? 'Largura e altura' : 'Largura', ...items));
+        pos.append(rowOf(layer.type === 'image' ? 'Largura' : 'Largura e altura', ...items));
       }
       const rot = numberInput(-180, 180);
       bind(rot, { get: (l) => Math.round(l.rot), set: (v) => ({ rot: clamp(v, -360, 360) }) });
@@ -1100,6 +1190,7 @@
         for (const mod of st.doc.mods) {
           const row = el('div', 'sce-person');
           row.append(el('span', 'sce-avatar', [...mod.name][0] || '?'), el('span', 'sce-person-name', mod.name));
+          if (mod.key.startsWith('b:')) row.append(el('span', 'sce-bot-tag', 'BOT'));
           const del = textBtn('Tirar', 'sce-mini');
           del.addEventListener('click', async () => { const res = await send({ t: 'mods:del', key: mod.key }); if (res) render(); });
           row.append(del);
@@ -1113,6 +1204,7 @@
         for (const person of people) {
           const row = el('div', 'sce-person');
           row.append(el('span', 'sce-avatar', [...person.name][0] || '?'), el('span', 'sce-person-name', person.name));
+          if (person.bot) row.append(el('span', 'sce-bot-tag', 'BOT'));
           const add = textBtn('Pôr', 'sce-mini sce-mini-main');
           add.addEventListener('click', async () => {
             add.disabled = true;

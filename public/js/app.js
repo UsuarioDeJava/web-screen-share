@@ -3461,11 +3461,14 @@
     const end = el('div', 'tile-end');
     end.append(btnPin, btnFull, btnMore, btnClose);
     base.bar.append(actions, audio, end);
-    // Clicar no "⋯" com o menu aberto só fecha (o clique fora fecha antes de chegar aqui).
+    // Clicar no "⋯" com o menu aberto só fecha: o toque no botão fecha o menu (antes de chegar
+    // aqui) e o clique que vem depois não abre de novo.
     let moreClosedAt = 0;
+    let moreSkip = false;
+    btnMore.addEventListener('pointerdown', () => { moreSkip = performance.now() - moreClosedAt < 50; });
     btnMore.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (performance.now() - moreClosedAt < 400) return;
+      if (moreSkip) { moreSkip = false; return; }
       const box = openTileMenu(s, e, { owner: btnMore, onClose: () => { moreClosedAt = performance.now(); btnMore.setAttribute('aria-expanded', 'false'); } });
       if (box) btnMore.setAttribute('aria-expanded', 'true');
     });
@@ -4321,7 +4324,7 @@
       socket, owner, offset: () => serverOffset,
       since: () => users.get(ownerKey)?.since || 0,
       video: () => target()?.video || null,
-      people: () => [...users.values()].filter((u) => u.kind !== 'obs' && !u.bot).map((u) => ({ id: u.id, name: u.name, self: u.id === me.id })),
+      people: () => [...users.values()].filter((u) => u.kind !== 'obs').map((u) => ({ id: u.id, name: u.name, self: u.id === me.id, ...(u.bot ? { bot: true } : {}) })),
       upload: (file) => sendImageAsset('scene', file),
       chat: sceneChat,
       toast: (text) => showToast(text),

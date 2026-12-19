@@ -1451,6 +1451,7 @@ function connectBot(socket) {
   const everyone = everyoneIn(room).filter((u) => u.id !== socket.id);
   socket.emit('bot:ready', { id: socket.id, name: user.name, users: everyone.map(publicUser), now: Date.now(), boot: BOOT_ID, room: rooms.get(room) });
   chatEvents(socket);
+  scenes.attachBot(socket);
   // Os comandos do bot (a lista inteira; [] tira todos): { ok: true, commands } ou { error }.
   socket.on('bot:commands', (raw, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};

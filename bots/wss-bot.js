@@ -217,6 +217,29 @@ class WssBot extends EventEmitter {
     return this.ack('chat:react', typeof on === 'boolean' ? { id, emoji, on } : { id, emoji });
   }
 
+  // Cenas de quem colocou o bot de moderador. Resolve { owners: [{ id, name, live, scenes }] } ou { error }.
+  scenes() {
+    if (!this.socket || !this.socket.connected) return Promise.resolve({ error: 'Sem conexão com a sala.' });
+    return this.ack('scene:list', {});
+  }
+
+  // Muda uma camada da cena de alguém: owner (id ou nick), layer (id ou nome) e
+  // { text, visible, src, url, scene }. Sem scene, a que está no ar. Resolve { ok, layer } ou { error }.
+  sceneLayer(owner, layer, change = {}) {
+    if (!this.socket || !this.socket.connected) return Promise.resolve({ error: 'Sem conexão com a sala.' });
+    const ownerRef = owner && typeof owner === 'object' ? owner.id : owner;
+    const layerRef = layer && typeof layer === 'object' ? layer.id : layer;
+    return this.ack('scene:layer', { ...change, owner: ownerRef, layer: layerRef });
+  }
+
+  // Manda uma imagem (Buffer PNG, JPG, WebP ou GIF, até 2 MB) para usar em sceneLayer({ src }).
+  // Resolve { ok, url, width, height } ou { error }.
+  sceneImage(buffer) {
+    if (!this.socket || !this.socket.connected) return Promise.resolve({ error: 'Sem conexão com a sala.' });
+    if (!Buffer.isBuffer(buffer)) return Promise.resolve({ error: 'Mande a imagem como Buffer.' });
+    return this.ack('scene:image', buffer);
+  }
+
   // Edita uma mensagem do próprio bot. Resolve { ok: true } ou { error }.
   edit(message, text) {
     if (!this.socket || !this.socket.connected) return Promise.resolve({ error: 'Sem conexão com a sala.' });

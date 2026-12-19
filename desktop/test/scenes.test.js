@@ -76,11 +76,11 @@ test('modelo: relógio, contagem regressiva e cronômetro', () => {
 // ---------- servidor ----------
 let server, base, dataDir;
 const sockets = [];
-async function start() {
+async function start(extra = {}) {
   const port = 20000 + Math.floor(Math.random() * 20000);
   base = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, ROOM_COOKIE_SECURE: '0', MEDIAMTX_WEBRTC_URL: '', MEDIAMTX_API_URL: '', LOCAL_TURN_SECRET: '' } });
+    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, ROOM_COOKIE_SECURE: '0', MEDIAMTX_WEBRTC_URL: '', MEDIAMTX_API_URL: '', LOCAL_TURN_SECRET: '', ...extra } });
   let out = '';
   server.stdout.on('data', (d) => { out += d; });
   for (let i = 0; i < 100 && !/Servidor rodando/.test(out); i++) await sleep(50);
@@ -172,4 +172,80 @@ test('servidor: a cena no ar, moderadores, a imagem e o arquivo', async () => {
   await until(() => last(caio2, 'scene:live')?.owner === ana2.me.id && last(caio2, 'scene:live').layers.length === 2, 'a cena volta depois de reiniciar');
   assert.equal((await fetch(`${base}${up.url}`)).status, 200);
   await stop();
+});
+
+test('modelo: página da web só https, corte da imagem e bot de moderador', () => {
+  const web = M.cleanLayer({ type: 'web', url: ' https://exemplo.com/chat?canal=a ', zoom: 9 });
+  assert.equal(web.url, 'https://exemplo.com/chat?canal=a');
+  assert.equal(web.zoom, 3);
+  assert.equal(web.name, 'exemplo.com');
+  for (const bad of ['http://exemplo.com', 'javascript:alert(1)', 'https://user:senha@exemplo.com', 'data:text/html,oi']) assert.equal(M.cleanLayer({ type: 'web', url: bad }).url, '', bad);
+  const img = M.cleanLayer({ type: 'image', src: '/scene-asset/0123456789abcdef0123456789abcdef.png', cropL: 0.7, cropR: 0.7, cropT: -1, cropB: 2 });
+  assert.equal(img.cropL, 0.7);
+  assert.ok(Math.abs(img.cropR - 0.25) < 1e-9, 'sobra pelo menos 5% da largura');
+  assert.equal(img.cropT, 0);
+  assert.equal(img.cropB, 0.95);
+  const doc = M.cleanDoc({ mods: [{ key: 'b:abc123', name: 'Placar' }, { key: 'x:nada', name: 'X' }] });
+  assert.deepEqual(doc.mods, [{ key: 'b:abc123', name: 'Placar' }]);
+});
+
+test('servidor: bot moderador muda texto, imagem, endereço e visibilidade da cena', async (t) => {
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-scenes-bot-')); // sem as cenas do teste de cima
+  await start({ ADMIN_PASSWORD: 'segredo123' });
+  let bot = null;
+  t.after(async () => { await bot?.close(); if (server.exitCode === null) await stop(); });
+  let cookie = '';
+  const admin = async (action, body) => {
+    const res = await fetch(`${base}/admin/api/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WSS-Admin': '1', cookie }, body: JSON.stringify(body) });
+    const set = res.headers.get('set-cookie');
+    if (set) cookie = set.split(';')[0];
+    return res.json();
+  };
+  assert.ok((await admin('login', { password: 'segredo123' })).ok);
+  const { token } = await admin('bot-create', { name: 'Placar' });
+  const ana = await join('Ana');
+  const caio = await join('Caio');
+  const { WssBot } = require('../../bots/wss-bot');
+  bot = new WssBot({ server: base, token });
+  const me = await bot.connect();
+  ana.emit('share', true);
+  const open = await ask(ana, 'scene:open', {});
+  const scene = open.doc.scenes[0].id;
+  const add = async (layer) => (await ask(ana, 'scene:op', { key: open.key, op: { t: 'layer:add', scene, layer } })).op.layer;
+  const score = await add({ type: 'text', text: '0 x 0', name: 'Placar' });
+  await add({ type: 'web', name: 'Chat', url: 'https://exemplo.com/a' });
+  const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000002000000010806000000f478d4fa0000000d49444154789c63f8cfc0f01f0005fe02fe8f7ec7e10000000049454e44ae426082', 'hex');
+  assert.ok((await ask(ana, 'scene:op', { key: open.key, op: { t: 'scene:live', scene } })).ok);
+
+  // Sem ser moderador, nada.
+  assert.match((await bot.sceneLayer('Ana', 'Placar', { text: '1 x 0' })).error, /não é moderador/);
+  assert.match((await bot.sceneImage(png)).error, /não é moderador/);
+  // A Ana põe o bot de moderador (ele aparece com a chave do bot).
+  const mod = await ask(ana, 'scene:op', { key: open.key, op: { t: 'mods:add', user: me.id } });
+  assert.match(mod.op.mod.key, /^b:/);
+  const list = await bot.scenes();
+  assert.equal(list.owners.length, 1);
+  assert.equal(list.owners[0].name, 'Ana');
+  assert.deepEqual(list.owners[0].scenes[0].layers.map((l) => l.name), ['Placar', 'Chat']);
+
+  // Texto: a sala vê na hora; o editor da Ana recebe a mudança com o nome do bot.
+  const res = await bot.sceneLayer('ana', 'placar', { text: '1 x 0' });
+  assert.equal(res.layer.text, '1 x 0');
+  await until(() => last(caio, 'scene:live')?.layers?.find((l) => l.id === score.id)?.text === '1 x 0', 'a sala vê o placar novo');
+  assert.ok(ana.events.some((e) => e.event === 'scene:op' && e.data.by === me.name));
+  assert.equal((await bot.sceneLayer('Ana', 'Placar', { visible: false })).layer.visible, false);
+  // Imagem: o bot manda e troca; só imagens do servidor.
+  const up = await bot.sceneImage(png);
+  assert.match(up.url, /^\/scene-asset\/[a-f0-9]{32}\.png$/);
+  const pic = await add({ type: 'image', name: 'Logo', src: up.url, ar: 2 });
+  assert.match((await bot.sceneLayer('Ana', 'Logo', { src: '/scene-asset/' + 'f'.repeat(32) + '.png' })).error, /Imagem não encontrada/);
+  assert.equal((await bot.sceneLayer('Ana', pic.id, { src: up.url })).layer.src, up.url);
+  // Página da web: só https.
+  assert.match((await bot.sceneLayer('Ana', 'Chat', { url: 'http://exemplo.com' })).error, /https/);
+  assert.equal((await bot.sceneLayer('Ana', 'Chat', { url: 'https://exemplo.com/b' })).layer.url, 'https://exemplo.com/b');
+  assert.match((await bot.sceneLayer('Ana', 'Placar', { url: 'https://x.com' })).error, /página da web/);
+  assert.match((await bot.sceneLayer('Caio', 'Placar', { text: 'x' })).error, /não é moderador/);
+  // Tirou o bot: acabou.
+  assert.ok((await ask(ana, 'scene:op', { key: open.key, op: { t: 'mods:del', key: mod.op.mod.key } })).ok);
+  assert.match((await bot.sceneLayer('Ana', 'Placar', { text: '2 x 0' })).error, /não é moderador/);
 });

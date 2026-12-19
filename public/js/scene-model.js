@@ -1,14 +1,17 @@
 // Cenas das transmissões (estilo OBS): o formato e as mudanças, iguais no servidor e na sala.
 // Cada pessoa que transmite tem cenas (uma no ar por vez) com camadas por cima do vídeo:
-// texto, imagem, forma, relógio, cronômetro e o chat da sala. Os moderadores dela editam junto.
+// texto, imagem, forma, relógio, cronômetro, o chat da sala e uma página da web. Os moderadores
+// dela (gente ou bot) editam junto.
 //
 // Coordenadas: x, y é o centro da camada, de 0 a 1 no quadro do vídeo; w é a largura (fração
 // da largura do quadro) e h a altura (fração da altura) nas formas; na imagem, a altura sai
 // da proporção (ar). Tamanhos em px são px num quadro de 1080 de altura (escalam com o vídeo).
-// No texto, w é a largura para quebrar linha (0: sem quebrar).
+// No texto, w é a largura para quebrar linha (0: sem quebrar). Na imagem, cropL/T/R/B é o que
+// sai de cada lado da imagem (fração dela) e ar é a proporção do que aparece. Na página da web,
+// w e h como nas formas, e zoom é a escala da página dentro da caixa.
 (() => {
   const LIMITS = Object.freeze({ scenes: 12, layers: 60, mods: 30, text: 600, name: 40, done: 60 });
-  const TYPES = ['text', 'image', 'shape', 'clock', 'timer', 'chat'];
+  const TYPES = ['text', 'image', 'shape', 'clock', 'timer', 'chat', 'web'];
   const FONTS = {
     sans: 'Sem serifa', display: 'Pesada', impact: 'Impact', serif: 'Serifada', round: 'Arredondada', mono: 'Monoespaçada', hand: 'Manuscrita',
   };
@@ -22,6 +25,15 @@
   const ID = /^[a-z0-9]{4,24}$/;
   const HEX = /^#[0-9a-f]{6}$/;
   const ASSET = /^\/scene-asset\/[a-f0-9]{32}\.(png|gif|webp|jpg)$/;
+  // Página da web: só https, sem usuário e senha no endereço.
+  function webUrl(raw) {
+    if (typeof raw !== 'string' || !raw.trim() || raw.length > 600) return '';
+    try {
+      const u = new URL(raw.trim());
+      if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) return '';
+      return u.href;
+    } catch { return ''; }
+  }
 
   const num = (v, min, max, def) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def);
   const int = (v, min, max, def) => Math.round(num(v, min, max, def));
@@ -113,6 +125,17 @@
       out.radius = int(raw.radius, 0, 50, 0); // % do lado menor
       out.shadow = num(raw.shadow, 0, 1, 0);
       out.flipX = bool(raw.flipX, false);
+      // O corte (Alt + arrastar uma alça): sobra pelo menos 5% da imagem em cada eixo.
+      out.cropL = num(raw.cropL, 0, 0.95, 0);
+      out.cropR = num(raw.cropR, 0, 0.95 - out.cropL, 0);
+      out.cropT = num(raw.cropT, 0, 0.95, 0);
+      out.cropB = num(raw.cropB, 0, 0.95 - out.cropT, 0);
+    } else if (type === 'web') {
+      out.url = webUrl(raw.url);
+      out.w = num(raw.w, 0.02, 3, 0.32);
+      out.h = num(raw.h, 0.02, 3, 0.5);
+      out.zoom = num(raw.zoom, 0.25, 3, 1);
+      out.radius = int(raw.radius, 0, 540, 12);
     } else if (type === 'shape') {
       out.shape = pick(raw.shape, SHAPES, 'rect');
       out.w = num(raw.w, 0.002, 3, 0.3);
@@ -136,6 +159,7 @@
     if (layer.type === 'chat') return 'Chat';
     if (layer.type === 'timer') return TIMER[layer.mode] || 'Cronômetro';
     if (layer.type === 'image') return 'Imagem';
+    if (layer.type === 'web') { try { return new URL(layer.url).hostname.replace(/^www\./, '') || 'Página da web'; } catch { return 'Página da web'; } }
     return SHAPES[layer.shape] || 'Forma';
   }
 
@@ -156,7 +180,8 @@
     };
   }
 
-  const cleanMod = (raw) => (raw && typeof raw.key === 'string' && /^[an]:.{1,80}$/.test(raw.key)
+  // Moderador: uma conta (a:), um nick (n:) ou um bot (b:).
+  const cleanMod = (raw) => (raw && typeof raw.key === 'string' && /^[anb]:.{1,80}$/.test(raw.key)
     ? { key: raw.key, name: line(raw.name, 80, raw.key.slice(2)) } : null);
 
   // O documento de uma pessoa: as cenas, a que está no ar e os moderadores.

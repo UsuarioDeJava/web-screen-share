@@ -4,7 +4,8 @@
 // (cada mudança vai para quem está com o editor aberto); a cena no ar vai para a sala dela.
 // As imagens das cenas ficam em scene-assets/ (só as usadas; as soltas saem depois de um dia).
 //
-// Quem é quem: com contas, a conta (a:<id>); sem, o nick (n:<nick em minúsculas>).
+// Quem é quem: com contas, a conta (a:<id>); sem, o nick (n:<nick em minúsculas>); bot, b:<id>.
+// Um bot moderador muda o texto, a imagem, o endereço e a visibilidade das camadas (scene:layer).
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -20,7 +21,7 @@ function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEven
   const assetsDir = path.resolve(dir); // sendFile pede o caminho completo (DATA_DIR pode ser relativo)
   const quota = createDiskQuota({ dir: assetsDir, maxBytes: assetsMaxBytes });
   const docs = new Map(); // chave -> { doc, rev }
-  const keyOf = (user) => (user.account ? `a:${user.account}` : `n:${String(user.name).toLowerCase()}`);
+  const keyOf = (user) => (user.botId ? `b:${user.botId}` : user.account ? `a:${user.account}` : `n:${String(user.name).toLowerCase()}`);
   const editRoom = (key) => `scene:${key}`;
   const people = (fn) => [...users.values()].filter((u) => u.kind !== 'obs' && !u.bot && fn(u));
 
@@ -161,7 +162,7 @@ function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEven
       let op = msg.op;
       if (op && op.t === 'mods:add') {
         const who = typeof op.user === 'string' ? users.get(op.user) : null;
-        if (!who || who.kind === 'obs' || who.bot) return reply({ error: 'Essa pessoa não está mais na sala.' });
+        if (!who || who.kind === 'obs') return reply({ error: 'Essa pessoa não está mais na sala.' });
         if (keyOf(who) === msg.key) return reply({ error: 'Quem transmite já edita a cena.' });
         op = { t: 'mods:add', mod: { key: keyOf(who), name: who.name } };
       }
@@ -232,7 +233,84 @@ function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEven
   const gc = setInterval(collectAssets, 10 * 60000);
   if (gc.unref) gc.unref();
 
-  return { attach, onEnter, onMove, onLeave, editing, storeAsset, serveAsset, flush, keyOf, docs, collectAssets };
+  // ---------- bots moderadores ----------
+  // De quem (na sala do bot) ele é moderador.
+  const ownersOf = (bot) => people((u) => u.room === bot.room && isMod(entryOf(keyOf(u), false)?.doc, bot));
+  const findBy = (list, ref) => {
+    if (typeof ref !== 'string' || !ref) return null;
+    const low = ref.toLowerCase();
+    return list.find((x) => x.id === ref) || list.find((x) => String(x.name).toLowerCase() === low) || null;
+  };
+  const assetExists = (src) => typeof src === 'string' && model.ASSET.test(src) && fs.existsSync(path.join(assetsDir, path.basename(src)));
+  function attachBot(socket) {
+    // As cenas de quem colocou o bot de moderador: { owners: [{ id, name, live, scenes: [{ id, name, layers }] }] }.
+    socket.on('scene:list', (_msg, ack) => {
+      if (typeof ack !== 'function') return;
+      const bot = users.get(socket.id);
+      if (!bot || !bot.bot) return ack({ error: 'O bot não está na sala.' });
+      ack({ owners: ownersOf(bot).map((u) => {
+        const { doc } = entryOf(keyOf(u), false);
+        return { id: u.id, name: u.name, live: doc.active, scenes: doc.scenes.map((sc) => ({ id: sc.id, name: sc.name,
+          layers: sc.layers.map((l) => ({ id: l.id, name: l.name, type: l.type, visible: l.visible, ...(l.type === 'text' ? { text: l.text } : {}), ...(l.src ? { src: l.src } : {}), ...(l.type === 'web' ? { url: l.url } : {}) })) })) };
+      }) });
+    });
+    // Muda uma camada: { owner, layer, scene?, text?, visible?, src?, url? } (owner: id ou nick;
+    // layer e scene: id ou nome; sem scene, a que está no ar).
+    socket.on('scene:layer', (msg, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      const bot = users.get(socket.id);
+      if (!bot || !bot.bot) return reply({ error: 'O bot não está na sala.' });
+      if (!msg || typeof msg !== 'object') return reply({ error: 'Mudança inválida.' });
+      if (!allow(socket, 'scene-bot', 30, 10000)) return reply({ error: 'Muitas mudanças de uma vez. Aguarde um instante.' });
+      const owner = findBy(ownersOf(bot), msg.owner);
+      if (!owner) return reply({ error: 'O bot não é moderador da cena dessa pessoa.' });
+      const key = keyOf(owner);
+      const entry = entryOf(key, false);
+      const scene = msg.scene !== undefined ? findBy(entry.doc.scenes, msg.scene) : model.liveScene(entry.doc);
+      if (!scene) return reply({ error: msg.scene !== undefined ? 'Essa cena não existe.' : 'Nenhuma cena no ar.' });
+      const layer = findBy(scene.layers, msg.layer);
+      if (!layer) return reply({ error: 'Essa camada não existe na cena.' });
+      const patch = {};
+      if (msg.visible !== undefined) {
+        if (typeof msg.visible !== 'boolean') return reply({ error: 'visible: true ou false.' });
+        patch.visible = msg.visible;
+      }
+      if (msg.text !== undefined) {
+        if (layer.type !== 'text' || typeof msg.text !== 'string') return reply({ error: 'Só dá para trocar o texto de uma camada de texto.' });
+        patch.text = msg.text.slice(0, model.LIMITS.text);
+      }
+      if (msg.src !== undefined) {
+        if (layer.type !== 'image') return reply({ error: 'Só dá para trocar a imagem de uma camada de imagem.' });
+        if (!assetExists(msg.src)) return reply({ error: 'Imagem não encontrada. Mande com scene:image primeiro.' });
+        patch.src = msg.src;
+      }
+      if (msg.url !== undefined) {
+        if (layer.type !== 'web' || typeof msg.url !== 'string') return reply({ error: 'Só dá para trocar o endereço de uma página da web.' });
+        patch.url = msg.url;
+      }
+      if (!Object.keys(patch).length) return reply({ error: 'Diga o que mudar: text, visible, src ou url.' });
+      const result = model.apply(entry.doc, { t: 'layer:set', scene: scene.id, id: layer.id, patch });
+      if (result.error) return reply(result);
+      if (patch.url && !result.layer.url) return reply({ error: 'Use um endereço que comece com https://.' });
+      entry.rev += 1;
+      save();
+      io.to(editRoom(key)).emit('scene:op', { key, rev: entry.rev, op: result, by: bot.name });
+      if (touchesLive(entry.doc, result)) scheduleLive(key);
+      reply({ ok: true, layer: result.layer });
+    });
+    // Uma imagem para usar numa camada (Buffer, até 2 MB): { ok, url, width, height }.
+    socket.on('scene:image', (data, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      const bot = users.get(socket.id);
+      if (!bot || !bot.bot) return reply({ error: 'O bot não está na sala.' });
+      if (!ownersOf(bot).length) return reply({ error: 'O bot não é moderador de nenhuma cena.' });
+      if (!Buffer.isBuffer(data) || !data.length || data.length > 2 * 1024 * 1024) return reply({ error: 'Mande a imagem como Buffer, até 2 MB.' });
+      if (!allow(socket, 'scene-bot-image', 10, 60000)) return reply({ error: 'Aguarde um instante para mandar outra imagem.' });
+      reply(storeAsset(data));
+    });
+  }
+
+  return { attach, attachBot, onEnter, onMove, onLeave, editing, storeAsset, serveAsset, flush, keyOf, docs, collectAssets };
 }
 
 module.exports = { createScenes };
