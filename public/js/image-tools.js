@@ -27,6 +27,7 @@
     fit: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
     actual: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 9v6M12 10.5v.01M12 13.5v.01M16 9v6"/>',
     swap: '<path d="M16 3l4 4-4 4M20 7H8M8 21l-4-4 4-4M4 17h12"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
   const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp', 'image/avif': 'avif' };
@@ -118,6 +119,7 @@
       for (const m of menus.splice(from)) {
         m.owner?.setAttribute('aria-expanded', 'false');
         if (motion()) motion().leave(m.el); else m.el.remove();
+        try { m.onClose?.(); } catch { /* quem pediu cuida */ }
       }
       if (!menus.length) detach();
     }
@@ -187,7 +189,10 @@
       doc.removeEventListener('scroll', onAway, true);
     }
     // items: [{ label, icon, run } | { label, icon, sub: () => items } | { sep: true }]
-    function openMenu(items, { x, y, owner = null, level = 0, focus = false } = {}) {
+    //   icon: o nome de um ícone daqui, ou iconEl: um ícone pronto (de quem chama);
+    //   checked: ligado (✓ à direita); hint: o atalho, à direita.
+    // onClose: quando este menu fecha (por escolha, Esc ou clique fora).
+    function openMenu(items, { x, y, owner = null, level = 0, focus = false, onClose = null } = {}) {
       closeMenus(level);
       const box = el('div', 'img-menu motion-pop');
       box.setAttribute('role', 'menu');
@@ -198,10 +203,14 @@
         const b = el('button', 'img-menu-item');
         b.type = 'button';
         b.disabled = it.disabled === true;
-        b.setAttribute('role', 'menuitem');
+        b.setAttribute('role', typeof it.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem');
+        if (typeof it.checked === 'boolean') b.setAttribute('aria-checked', String(it.checked));
         const i = el('span', 'img-menu-icon');
-        i.innerHTML = it.icon ? svg(it.icon) : '';
+        if (it.iconEl) i.append(it.iconEl);
+        else i.innerHTML = it.icon ? svg(it.icon) : '';
         b.append(i, el('span', 'img-menu-label', it.label));
+        if (it.hint) b.append(el('span', 'img-menu-hint', it.hint));
+        if (it.checked) { const c = el('span', 'img-menu-check'); c.innerHTML = svg('check'); b.append(c); }
         if (it.sub) {
           b.setAttribute('aria-haspopup', 'menu');
           b.setAttribute('aria-expanded', 'false');
@@ -227,7 +236,8 @@
       if (box.lastChild?.classList.contains('img-menu-sep')) box.lastChild.remove();
       box.style.left = '0px';
       box.style.top = '0px';
-      doc.body.append(box);
+      // Em tela cheia só o que está dentro do elemento em tela cheia aparece.
+      (doc.fullscreenElement || doc.body).append(box);
       const w = box.offsetWidth, h = box.offsetHeight;
       const vw = win.innerWidth, vh = win.innerHeight;
       // Um submenu abre para o mesmo lado que o de cima abriu (sem cobrir o menu de trás).
@@ -242,7 +252,7 @@
       box.style.top = `${Math.max(8, Math.min(y, vh - 8 - h))}px`;
       // Cresce de onde veio: do item (submenu), do botão (menu de botão) ou do clique.
       motion()?.originFrom(box, owner ? owner.getBoundingClientRect() : { x, y });
-      menus.push({ el: box, owner, dir });
+      menus.push({ el: box, owner, dir, onClose: level === 0 ? onClose : null });
       attach();
       if (focus) box.querySelector('.img-menu-item')?.focus();
       return box;
@@ -491,7 +501,12 @@
     }
 
     // Um menu qualquer no lugar do clique (ex.: o do botão de print).
-    const popup = (event, items, { owner = null } = {}) => { event.preventDefault?.(); return openMenu(items, { x: event.clientX, y: event.clientY, owner, focus: event.detail === 0 }); };
+    // at: { x, y } no lugar do clique (ex.: o menu rápido, no meio de um quadro).
+    const popup = (event, items, { owner = null, onClose = null, at = null } = {}) => {
+      event?.preventDefault?.();
+      const p = at || { x: event.clientX, y: event.clientY };
+      return openMenu(items, { x: p.x, y: p.y, owner, onClose, focus: !event || event.detail === 0 });
+    };
     return { menu, popup, viewer, copy, save, canCopy, closeMenus };
   }
 

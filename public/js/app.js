@@ -17,12 +17,14 @@
   const PIN_THUMB_MAX = 360;
 
   const ICONS = {
+    more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
     gallery: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
     share: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4M9 10l3-3 3 3M12 7v6"/>',
     stop: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4M9.5 7.5l5 5M14.5 7.5l-5 5"/>',
     volume: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
     volumeX: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6M16 9l6 6"/>',
     maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M16 21h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>',
+    minimize: '<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>',
     info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -1930,11 +1932,10 @@
       meta.prepend(overlayTag);
       base.bar.append(meta);
       // × como nas outras transmissões: esconde a prévia (volta pelo Assistir na lista).
-      const tools = el('div', 'tile-tools');
       const btnClose = iconButton('close', 'Parar de assistir');
+      btnClose.classList.add('close-btn');
       btnClose.addEventListener('click', () => setSelfPreview(false));
-      tools.append(btnClose);
-      base.media.append(tools);
+      base.bar.append(btnClose);
       const replayTag = el('span', 'tag-replay', 'Replay');
       replayTag.hidden = !clipRecorders.has('own:web');
       base.bar.querySelector('.tile-who').append(replayTag);
@@ -3276,7 +3277,10 @@
       lastBytes: null,
     };
 
-    const tools = el('div', 'tile-tools');
+    // Nada por cima do vídeo: o que se usa sempre fica na barra de baixo (fixar, tela cheia,
+    // fechar, controlar, volume); o resto, no menu do quadro (botão direito no vídeo, o "Mais
+    // opções" da barra ou Ctrl+Shift+M). Os botões do menu existem fora da tela: o menu usa
+    // eles, com o mesmo estado.
     // A qualidade vem do próprio OBS (um vídeo só, igual pra todo mundo).
     const qualitySelect = isObs ? null : el('select');
     if (qualitySelect) {
@@ -3288,28 +3292,28 @@
         opt.selected = key === s.quality;
         qualitySelect.append(opt);
       }
-      tools.append(qualitySelect);
     }
     const btnStats = iconButton('info', 'Estatísticas da conexão');
     btnStats.classList.add('stats-btn');
     const btnPin = iconButton('pin', 'Fixar em destaque');
     btnPin.classList.add('pin-btn');
     const btnFull = iconButton('maximize', 'Tela cheia');
+    btnFull.classList.add('full-btn');
     const btnClose = iconButton('close', 'Parar de assistir');
+    btnClose.classList.add('close-btn');
+    const btnMore = iconButton('more', 'Mais opções');
+    btnMore.classList.add('more-btn');
+    btnMore.setAttribute('aria-haspopup', 'menu');
     if (forcedPreview) { btnClose.hidden = true; s.forcedPreview = true; }
     // Replay desta transmissão (com o Replay do topo ligado).
     const btnReplay = isMine ? null : iconButton('rec', 'Gravar replay');
     if (btnReplay) { btnReplay.classList.add('replay-tile-btn'); btnReplay.hidden = true; btnReplay.setAttribute('aria-pressed', 'false'); }
-    tools.append(btnStats, btnPin);
-    if (btnReplay) tools.append(btnReplay);
+
     // Janelinha por cima de tudo, pra continuar vendo enquanto usa outro programa.
     const btnPip = document.pictureInPictureEnabled && base.video.requestPictureInPicture
       ? iconButton('pip', 'Picture-in-picture: janelinha por cima de tudo')
       : null;
-    if (btnPip) {
-      btnPip.classList.add('pip-btn');
-      tools.append(btnPip);
-    }
+    if (btnPip) btnPip.classList.add('pip-btn');
     // Controle remoto: só aparece quando quem transmite deixou você mexer.
     const btnControl = isMine ? null : iconButton('gamepad', `Controlar o mouse e o teclado de ${user.name}`);
     // Controlando: esconde tudo que fica por cima da transmissão (pra clicar em qualquer
@@ -3322,23 +3326,19 @@
       btnMouse.classList.add('mouse-btn');
       btnSens.classList.add('sens-btn');
       btnMouse.hidden = btnSens.hidden = true;
-      tools.append(btnMouse, btnSens);
     }
     if (btnHudHide) {
       btnHudHide.classList.add('hud-btn');
       btnHudHide.hidden = true;
-      tools.append(btnHudHide);
     }
     if (btnControl) {
       btnControl.classList.add('control-btn');
       btnControl.hidden = true;
-      tools.append(btnControl);
     }
-    tools.append(btnFull, btnClose);
 
     const stats = el('pre', 'tile-stats');
     stats.hidden = true;
-    base.media.append(tools, stats);
+    base.media.append(stats);
 
     const audio = el('div', 'tile-audio');
     const btnMute = iconButton('volume', 'Silenciar');
@@ -3366,7 +3366,12 @@
     const replayTag = el('span', 'tag-replay', 'Replay');
     replayTag.hidden = true;
     base.bar.querySelector('.tile-who').append(replayTag);
-    actions.append(btnReact, btnShot, btnClip);
+    actions.append(btnReact, btnShot);
+    if (btnReplay) actions.append(btnReplay);
+    actions.append(btnClip);
+    // Com permissão de controle: o modo do mouse e a sensibilidade ao lado de Controlar.
+    if (btnMouse) actions.append(btnMouse, btnSens);
+    if (btnControl) actions.append(btnControl);
     const btnHudShow = btnControl ? iconButton('eye', 'Mostrar botões') : null;
     if (btnHudShow) {
       btnHudShow.classList.add('hud-show-btn');
@@ -3401,13 +3406,30 @@
         mousePop.hidden = !mousePop.hidden;
         if (mousePop.hidden) return;
         showSens();
-        // Logo abaixo dos botões (no celular eles quebram em duas linhas).
-        mousePop.style.top = `${tools.offsetTop + tools.offsetHeight + 6}px`;
+        // Embaixo, à direita, logo acima da barra (de onde se abriu o menu).
+        mousePop.style.top = `${Math.max(8, base.media.clientHeight - mousePop.offsetHeight - 10)}px`;
       });
       base.media.append(mousePop);
     }
-    base.bar.append(actions, audio);
-    Object.assign(s, { qualitySelect, btnStats, btnPin, btnPip, btnControl, btnMouse, btnSens, mousePop, btnHudHide, btnHudShow, stats, audio, btnMute, slider, btnReact, reactPop, btnReplay, btnClip, replayTag });
+    // Fixar, tela cheia, o menu e fechar, no fim da barra (como no YouTube).
+    const end = el('div', 'tile-end');
+    end.append(btnPin, btnFull, btnMore, btnClose);
+    base.bar.append(actions, audio, end);
+    // Clicar no "⋯" com o menu aberto só fecha (o clique fora fecha antes de chegar aqui).
+    let moreClosedAt = 0;
+    btnMore.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (performance.now() - moreClosedAt < 400) return;
+      const box = openTileMenu(s, e, { owner: btnMore, onClose: () => { moreClosedAt = performance.now(); btnMore.setAttribute('aria-expanded', 'false'); } });
+      if (box) btnMore.setAttribute('aria-expanded', 'true');
+    });
+    // Botão direito no vídeo: o mesmo menu (controlando, o botão direito vai para o PC de lá).
+    base.media.addEventListener('contextmenu', (e) => {
+      if (controlling === s.id || e.defaultPrevented || e.target.closest('.tile-stats, .react-pop, .mouse-pop')) return;
+      openTileMenu(s, e);
+    });
+    base.tile.addEventListener('pointerenter', () => { lastTileHover = s.id; });
+    Object.assign(s, { qualitySelect, btnStats, btnPin, btnPip, btnMore, btnControl, btnMouse, btnSens, mousePop, btnHudHide, btnHudShow, stats, audio, btnMute, slider, btnReact, reactPop, btnReplay, btnClip, replayTag });
 
     btnMute.addEventListener('click', () => {
       s.muted = !s.muted;
@@ -3775,7 +3797,7 @@
   // ---------- tela cheia ----------
 
   const FS_EDGE_PX = 8; // encostar o mouse a até 8px da borda de baixo mostra a barra
-  const FS_IDLE_MS = 2500; // mouse parado: somem os botões de cima e o cursor
+  const FS_IDLE_MS = 2500; // mouse parado: somem a barra e o cursor
   const FS_BAR_HIDE_MS = 600; // atraso pra esconder a barra depois que o mouse sai dela
   const fs = { idleTimer: null, barTimer: null };
 
@@ -3784,17 +3806,18 @@
     return node && node.classList.contains('tile') ? node : null;
   };
 
+  // Mexeu o mouse: a barra aparece e some quando ele para, como no YouTube. Controlando a
+  // transmissão, ela só aparece na borda de baixo, para não cobrir a tela de lá.
   function fsActivity(tile) {
-    tile.classList.add('show-tools');
     tile.classList.remove('is-idle');
+    if (!tile.classList.contains('is-controlling') && !tile.classList.contains('hud-hidden')) fsShowBar(tile, FS_IDLE_MS);
     clearTimeout(fs.idleTimer);
     fs.idleTimer = setTimeout(() => {
       if (fullscreenTile() !== tile) return;
-      if (tile.querySelector('.tile-tools:hover')) {
+      if (tile.querySelector('.img-menu')) {
         fsActivity(tile);
         return;
       }
-      tile.classList.remove('show-tools');
       if (!tile.classList.contains('show-bar')) tile.classList.add('is-idle');
     }, FS_IDLE_MS);
   }
@@ -3827,7 +3850,7 @@
   document.addEventListener('fullscreenchange', () => {
     clearTimeout(fs.idleTimer);
     fsCancelBarHide();
-    for (const node of gridInner.querySelectorAll('.tile')) node.classList.remove('show-bar', 'show-tools', 'is-idle');
+    for (const node of gridInner.querySelectorAll('.tile')) node.classList.remove('show-bar', 'is-idle');
     const tile = fullscreenTile();
     if (!tile) return;
     // Mostra tudo por um instante ao entrar, pra deixar claro onde as coisas estão.
@@ -3861,14 +3884,14 @@
     if (tile) {
       clearTimeout(fs.idleTimer);
       fsCancelBarHide();
-      tile.classList.remove('show-bar', 'show-tools');
+      tile.classList.remove('show-bar');
       tile.classList.add('is-idle');
     }
     if (appEl.classList.contains('show-sidebar')) setSidebar(false);
     // Um botão clicado continua com foco e mantém os controles do quadro visíveis.
     // Menu de qualidade aberto fica de fora: tirar o foco fecharia o menu.
     const active = document.activeElement;
-    if (active && active.tagName !== 'SELECT' && active.closest && active.closest('.tile-tools, .tile-bar')) active.blur();
+    if (active && active.tagName !== 'SELECT' && active.closest && active.closest('.tile-bar')) active.blur();
   }
 
   document.addEventListener('mouseout', (e) => {
@@ -4203,12 +4226,10 @@
   function renderSceneButton(target) {
     const owner = sceneOwnerOf(target);
     const can = canEditScene(owner);
+    // Fica no menu do quadro ("Editar a cena").
     if (!target.sceneBtn && can) {
-      const tools = target.tile.querySelector('.tile-tools');
-      if (!tools) return;
       target.sceneBtn = iconButton('layers', 'Editar a cena');
       target.sceneBtn.addEventListener('click', () => openSceneEditor(sceneOwnerOf(target)));
-      tools.prepend(target.sceneBtn);
     }
     if (target.sceneBtn) target.sceneBtn.hidden = !can;
   }
@@ -4581,7 +4602,7 @@
   function enableMarkup(target, streamId) {
     const { media, video } = target;
     let gesture = null;
-    const outside = (node) => node.closest('.tile-tools, .tile-stats');
+    const outside = (node) => node.closest('.tile-bar, .tile-stats');
     const ping = (clientX, clientY) => {
       const point = videoPoint(video, clientX, clientY);
       const id = streamId();
@@ -5342,7 +5363,7 @@
     if (!replay.on) { clipStatus('error', 'Ligue o Replay no topo das transmissões para gravar clipes.'); return; }
     const own = s.mine && LOCAL_REPLAY ? [...clipRecorders.keys()].find((id) => id === `own:${s.id}`) : null;
     if (!isRecording(s.id) && !own) {
-      clipStatus('error', s.mine ? 'Ligue a gravação da sua tela no Replay, no topo das transmissões.' : 'Ligue o replay desta transmissão no botão de gravação em cima do vídeo.');
+      clipStatus('error', s.mine ? 'Ligue a gravação da sua tela no Replay, no topo das transmissões.' : 'Ligue o replay desta transmissão no botão de gravação do quadro.');
       return;
     }
     saveClips([own || s.id]);
@@ -8761,7 +8782,7 @@
       for (const [name, on] of Object.entries(saved)) if (typeof on === 'boolean') cursorPrefs[name] = on;
     }
   } catch {}
-  const TILE_CONTROLS = '.tile-tools, .tile-audio, .tile-stats, .cursor-hint, button, select, input';
+  const TILE_CONTROLS = '.tile-bar, .tile-audio, .tile-stats, .cursor-hint, button, select, input';
   const cursorOnFor = (s) => (typeof cursorPrefs[s.name] === 'boolean' ? cursorPrefs[s.name] : cursorDefault);
   const cursorLive = (s) => activeStream === s.id && cursorOnFor(s) && controlling !== s.id && s.watching;
 
@@ -8936,12 +8957,11 @@
     }, { passive: true });
 
     // O botão em cima da transmissão: o seu mouse nela (ligado/desligado).
+    // Fica no menu do quadro ("Meu ponteiro nesta transmissão").
     const btn = iconButton('pointer', '');
     btn.classList.add('cursor-share-btn');
     btn.addEventListener('click', () => setCursorFor(s, !cursorOnFor(s)));
     s.btnCursorShare = btn;
-    const tools = s.btnStats.parentNode;
-    tools.insertBefore(btn, s.btnStats);
     renderCursorToggle(s);
   }
 
@@ -9304,7 +9324,6 @@
     $('sharing-note').textContent = problem || (sharingState.options.gamepadPaused ? 'Gamepads pausados. As permissões foram mantidas.' : '');
     $('sharing-physical').textContent = counts.physical === 1 ? '1 controle físico conectado.' : `${counts.physical} controles físicos conectados.`;
     if (!sharingOptionsDirty) {
-      $('sharing-paused').checked = sharingState.options.gamepadPaused;
       $('sharing-limit').value = String(sharingState.options.maxGamepads);
     }
     // Quem pode receber o controle: as pessoas (bots não jogam nem controlam).
@@ -9374,19 +9393,12 @@
   });
   $('sharing-close').addEventListener('click', () => sharingDialog.close());
   sharingDialog.addEventListener('click', (event) => { if (event.target === sharingDialog) sharingDialog.close(); });
-  const sharingTabs = ['people', 'options'];
-  function selectSharingTab(tab) {
-    for (const name of sharingTabs) { $('sharing-tab-' + name).setAttribute('aria-selected', String(name === tab)); $('sharing-tab-' + name).tabIndex = name === tab ? 0 : -1; }
-    $('sharing-people-panel').hidden = tab !== 'people'; $('sharing-options-panel').hidden = tab !== 'options';
-  }
-  for (const tab of sharingTabs) {
-    $('sharing-tab-' + tab).addEventListener('click', () => selectSharingTab(tab));
-    $('sharing-tab-' + tab).addEventListener('keydown', (event) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) { event.preventDefault(); const target = event.key === 'Home' ? 'people' : event.key === 'End' ? 'options' : sharingTabs.find((name) => name !== tab); selectSharingTab(target); $('sharing-tab-' + target).focus(); } });
-  }
-  for (const id of ['sharing-paused', 'sharing-limit']) $(id).addEventListener('change', () => { sharingOptionsDirty = true; });
-  $('sharing-save-options').addEventListener('click', () => {
-    socket.timeout(2500).emit('control:options', { gamepadPaused: $('sharing-paused').checked, maxGamepads: Number($('sharing-limit').value) }, (error, res) => {
-      $('sharing-feedback').textContent = error ? 'Não foi possível salvar: verifique a conexão.' : res?.error || 'Configurações aplicadas.';
+  // O limite de gamepads vale na hora (sem "Aplicar"). Pausar todos saiu: quem não quer
+  // controle desliga nas Configurações ou revoga.
+  $('sharing-limit').addEventListener('change', () => {
+    sharingOptionsDirty = true;
+    socket.timeout(2500).emit('control:options', { gamepadPaused: false, maxGamepads: Number($('sharing-limit').value) }, (error, res) => {
+      $('sharing-feedback').textContent = error ? 'Não foi possível salvar. Verifique a conexão.' : res?.error || '';
       if (!error && res?.ok) { sharingOptionsDirty = false; refreshSharingDetails(); }
     });
   });
@@ -9601,6 +9613,7 @@
   let controlHover = false; // o mouse está em cima dela (o teclado só vai pra lá assim)
   let hudHidden = false; // os botões de cima da transmissão controlada estão escondidos
   let hudKeyDown = false; // o H do Ctrl+Shift+H ainda apertado (a repetição não conta)
+  let quickKeyDown = false; // o M do Ctrl+Shift+M (menu rápido) ainda apertado
   const controlKeys = new Set();
   const controlButtons = new Set();
   // Mouse por movimento ('game'): preso na transmissão, manda só o quanto andou (passa de
@@ -9799,6 +9812,81 @@
     if (s) renderControlButton(s);
   }
 
+  // ---------- o menu do quadro ----------
+  // Botão direito no vídeo, "Mais opções" na barra ou o menu rápido (Ctrl+Shift+M): o que não
+  // precisa estar sempre à vista. paused: aberto pelo menu rápido com o controle em pausa.
+  let lastTileHover = null;
+  let controlPause = null; // a transmissão com o controle em pausa pelo menu rápido
+  function tileMenuItems(s, { paused = false } = {}) {
+    const items = [];
+    const pressed = (b) => b?.getAttribute('aria-pressed') === 'true';
+    const hint = (id) => { const b = bindingOf(id); return b && Keys ? Keys.label(b, keyLayout) : ''; };
+    if (paused) items.push({ label: 'Voltar a controlar', iconEl: icon('gamepad'), hint: 'Ctrl+Shift+M', run: () => {} }, { sep: true });
+    if (s.sceneBtn && !s.sceneBtn.hidden) items.push({ label: 'Editar a cena', iconEl: icon('layers'), run: () => s.sceneBtn.click() });
+    if (s.btnStats && !s.btnStats.hidden) items.push({ label: 'Estatísticas da conexão', iconEl: icon('info'), checked: !s.stats.hidden, run: () => s.btnStats.click() });
+    if (s.btnPip) items.push({ label: 'Picture-in-picture', iconEl: icon('pip'), checked: document.pictureInPictureElement === s.video, run: () => s.btnPip.click() });
+    if (s.qualitySelect) {
+      items.push({ label: 'Qualidade', iconEl: icon('video'), hint: s.qualitySelect.selectedOptions[0]?.textContent || '', sub: () => [...s.qualitySelect.options].map((o) => ({ label: o.textContent, checked: o.selected,
+        run: () => { s.qualitySelect.value = o.value; s.qualitySelect.dispatchEvent(new Event('change')); } })) });
+    }
+    if (s.btnReplay && !s.btnReplay.hidden) items.push({ label: 'Gravar replay', iconEl: icon('rec'), checked: pressed(s.btnReplay), run: () => s.btnReplay.click() });
+    if (s.btnCursorShare) items.push({ label: 'Meu ponteiro nesta transmissão', iconEl: icon('pointer'), checked: pressed(s.btnCursorShare), run: () => s.btnCursorShare.click() });
+    items.push({ sep: true });
+    const mine = controlling === s.id || paused;
+    if (s.btnControl && !s.btnControl.hidden) {
+      items.push({ label: mine ? 'Parar de controlar' : 'Controlar o mouse e o teclado', iconEl: icon('gamepad'),
+        run: () => { if (paused) { controlPause = null; renderControlButton(s); } else s.btnControl.click(); } });
+    }
+    if (s.btnMouse && mine) {
+      const names = { auto: 'Automático', point: 'Por coordenada', game: 'Por movimento' };
+      items.push({ label: 'Mouse', iconEl: icon('mouse'), sub: () => MOUSE_MODES.map((mode) => ({ label: names[mode], checked: mouseFor(s).mode === mode, run: () => setMouseMode(s, mode) })) });
+      if (mouseModeOf(s) === 'game') items.push({ label: 'Sensibilidade do mouse', iconEl: icon('gauge'), run: () => { controlPause = null; if (paused) toggleControlling(s); s.btnSens.click(); } });
+    }
+    if (s.btnHudHide && controlling === s.id) items.push({ label: 'Ocultar botões', iconEl: icon('eyeOff'), hint: 'Ctrl+Shift+H', run: () => s.btnHudHide.click() });
+    items.push({ sep: true });
+    items.push({ label: document.fullscreenElement === s.tile ? 'Sair da tela cheia' : 'Tela cheia', iconEl: icon(document.fullscreenElement === s.tile ? 'minimize' : 'maximize'), hint: hint('fullscreen'), run: () => toggleFullscreen(s) });
+    items.push({ label: s.key === pinnedKey ? 'Desafixar' : 'Fixar em destaque', iconEl: icon(s.key === pinnedKey ? 'pinOff' : 'pin'), hint: hint('pin'), run: () => togglePin(s) });
+    if (!s.forcedPreview) items.push({ label: 'Parar de assistir', iconEl: icon('close'), run: () => (s.mine ? setSelfPreview(false) : stopWatching(s)) });
+    return items;
+  }
+  function openTileMenu(s, event, { owner = null, at = null, paused = false, onClose = null } = {}) {
+    if (!imageTools) return null;
+    if (owner) {
+      const r = owner.getBoundingClientRect();
+      const box = imageTools.popup(event, tileMenuItems(s, { paused }), { owner, onClose, at: { x: r.right, y: r.top } });
+      // Em cima do botão, alinhado pela direita (a barra fica embaixo).
+      box.style.top = `${Math.max(8, r.top - box.offsetHeight - 6)}px`;
+      box.style.left = `${Math.max(8, Math.min(r.right - box.offsetWidth, innerWidth - 8 - box.offsetWidth))}px`;
+      window.WssMotion?.originFrom(box, r);
+      return box;
+    }
+    return imageTools.popup(event, tileMenuItems(s, { paused }), { onClose, at });
+  }
+  // O menu rápido: o menu do quadro no meio dele. Controlando, o controle fica em pausa
+  // enquanto está aberto (o mouse solta e as teclas param de ir para lá) e volta ao fechar.
+  function quickMenu() {
+    const visible = [...streams.values()].filter((x) => x.tile.isConnected && !x.tile.hidden);
+    const s = streams.get(controlling) || streams.get(lastTileHover) || visible.find((x) => x.key === pinnedKey) || visible[0];
+    if (!s || !s.tile.isConnected || s.tile.hidden) return;
+    const paused = controlling === s.id;
+    if (paused) { controlPause = s.id; stopControlling(); }
+    const r = s.media.getBoundingClientRect();
+    const box = openTileMenu(s, null, { paused, at: { x: r.left + r.width / 2, y: r.top + r.height / 2 },
+      // Depois da escolha (que pode cancelar a volta): o controle volta.
+      onClose: () => setTimeout(resumeControl, 0) });
+    if (!box) { resumeControl(); return; }
+    box.style.left = `${Math.max(8, Math.min(r.left + (r.width - box.offsetWidth) / 2, innerWidth - 8 - box.offsetWidth))}px`;
+    box.style.top = `${Math.max(8, Math.min(r.top + (r.height - box.offsetHeight) / 2, innerHeight - 8 - box.offsetHeight))}px`;
+    window.WssMotion?.originFrom(box, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    box.querySelector('.img-menu-item')?.focus();
+  }
+  function resumeControl() {
+    const id = controlPause;
+    controlPause = null;
+    const s = id && streams.get(id);
+    if (s && controlAllowed.has(id) && controlling !== id) toggleControlling(s);
+  }
+
   function toggleControlling(s) {
     if (controlling === s.id) {
       stopControlling();
@@ -9825,6 +9913,12 @@
         hudKeyDown = true;
         return true;
       }
+      // Ctrl+Shift+M: o menu rápido (pausa o controle enquanto aberto).
+      if (code === 'KeyM' && hudKeys()) {
+        quickKeyDown = true;
+        quickMenu();
+        return true;
+      }
       if (code === 'Escape') unlockMouse(); // Esc solta o mouse preso (e vai pra lá também)
       controlKeys.add(code);
       sendControl({ kind: 'key', code, down: true });
@@ -9832,6 +9926,10 @@
     }
     if (code === 'KeyH' && hudKeyDown) {
       hudKeyDown = false;
+      return true;
+    }
+    if (code === 'KeyM' && quickKeyDown) {
+      quickKeyDown = false;
       return true;
     }
     if (!controlKeys.delete(code)) return false;
@@ -9864,6 +9962,10 @@
   document.addEventListener('fullscreenchange', () => {
     if (controlling) streams.get(controlling)?.controlPointerReset?.();
     syncKeyCapture();
+    for (const b of gridInner.querySelectorAll('.tile .full-btn')) {
+      const on = document.fullscreenElement === b.closest('.tile');
+      if ((b.dataset.icon === 'minimize') !== on) setIcon(b, on ? 'minimize' : 'maximize', on ? 'Sair da tela cheia' : 'Tela cheia');
+    }
   });
   window.addEventListener('focus', () => syncKeyCapture());
 
@@ -10080,7 +10182,7 @@
     });
     media.addEventListener('pointerdown', (e) => {
       cancelEdge();
-      if (!mouseActive() || (!locked() && e.target.closest('.tile-tools, .mouse-pop'))) return;
+      if (!mouseActive() || (!locked() && e.target.closest('.tile-bar, .mouse-pop'))) return;
       if (s.mousePop && !s.mousePop.hidden) s.mousePop.hidden = true;
       moves.clear();
       e.preventDefault();
@@ -10130,6 +10232,14 @@
   // Controlando e com o mouse em cima da transmissão, as teclas vão pro PC de lá (os
   // atalhos da sala ficam de fora).
   window.addEventListener('keydown', (e) => {
+    // Ctrl+Shift+M fora do controle: o menu rápido do quadro debaixo do mouse.
+    if (e.code === 'KeyM' && e.ctrlKey && e.shiftKey && !e.altKey && !(controlling && controlHover)
+      && !e.target.closest?.('input, textarea, select, [contenteditable="true"]')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) quickMenu();
+      return;
+    }
     // Com o mouse fora da transmissão, o Ctrl+Shift+H também esconde/mostra os botões.
     if (controlling && !controlHover && e.code === 'KeyH' && e.ctrlKey && e.shiftKey && !e.altKey) {
       e.preventDefault();
@@ -10145,6 +10255,10 @@
   window.addEventListener('keyup', (e) => {
     if (e.code === 'KeyH' && hudKeyDown) {
       forwardKey('KeyH', false);
+      return;
+    }
+    if (e.code === 'KeyM' && quickKeyDown) {
+      quickKeyDown = false;
       return;
     }
     if (!controlling || !controlKeys.has(e.code)) return;

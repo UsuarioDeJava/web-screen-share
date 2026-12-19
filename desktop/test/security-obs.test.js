@@ -43,8 +43,15 @@ async function start(env) {
   return { base: `http://127.0.0.1:${port}`, log: () => out };
 }
 after(async () => {
-  for (const s of running) { const exited = new Promise((r) => s.once('exit', r)); s.kill('SIGTERM'); await exited; }
-  mtx.closeAllConnections(); mtx.close();
+  // Um servidor que já saiu não avisa de novo: só espera quem ainda está rodando (com prazo).
+  for (const s of running) {
+    if (s.exitCode !== null || s.signalCode !== null) continue;
+    const exited = new Promise((r) => s.once('exit', r));
+    s.kill('SIGTERM');
+    await Promise.race([exited, sleep(3000).then(() => s.kill('SIGKILL'))]);
+  }
+  mtx.closeAllConnections();
+  mtx.close();
 });
 const publish = (base, nick, headers = {}) => fetch(`${base}/obs/${encodeURIComponent(nick)}`, { method: 'POST', body: 'v=0\r\n',
   headers: { 'Content-Type': 'application/sdp', ...headers } });

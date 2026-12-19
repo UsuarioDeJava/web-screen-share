@@ -168,6 +168,9 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   box-shadow: inset 0 1px 0 rgb(var(--ink-rgb) / 0.2), var(--glow);
 }
 .btn-danger:hover { border-color: transparent; background: var(--grad-danger) border-box; filter: brightness(1.1); }
+/* Ação destrutiva sem gritar: texto vermelho, fundo só ao passar o mouse. */
+.btn-danger-soft { color: var(--live-text); }
+.btn-danger-soft:hover { border-color: rgb(var(--live-rgb) / 0.5); background: rgb(var(--live-rgb) / 0.12); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; filter: none; transform: none; }
 /* Parar transmissão com o menu grudado (Trocar transmissão), como um botão só. */
 .share-split { display: inline-flex; align-items: stretch; }
@@ -1171,9 +1174,14 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .tile-uptime { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tile-uptime:empty { display: none; }
 .tile-actions { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+/* O fim da barra: fixar, tela cheia, mais opções e fechar (como no YouTube). */
+.tile-end { display: flex; align-items: center; gap: 2px; flex: none; }
+.tile-bar .pin-btn.active { background: rgb(var(--accent-3-rgb) / 0.24); color: var(--accent-2-text); box-shadow: inset 0 0 0 1px rgb(var(--accent-2-rgb) / 0.45); }
+.tile-bar .control-btn.active { background: rgb(var(--warn-rgb) / 0.25); color: var(--warn-text); box-shadow: inset 0 0 0 1px rgb(var(--warn-rgb) / 0.5); }
+.tile-bar .more-btn[aria-expanded=true] { background: rgb(var(--ink-rgb) / 0.1); color: var(--text); }
 /* O pegador: o espaço livre da barra de baixo, com pontinhos, para arrastar a transmissão. */
 .tile-grip { position: relative; flex: 1 1 0; align-self: stretch; min-width: 0; margin: 7px 0; overflow: hidden; border-radius: 8px; outline: none; }
-.grid-inner.can-reorder .tile:not(.is-pinned):not(:fullscreen) .tile-grip { cursor: move; touch-action: none; }
+.grid-inner.can-reorder .tile:not(.is-pinned):not(:fullscreen) .tile-grip { min-width: 28px; cursor: move; touch-action: none; }
 .grid-inner.can-reorder .tile:not(.is-pinned):not(:fullscreen) .tile-grip::before {
   content: "";
   position: absolute;
@@ -1286,47 +1294,6 @@ body.is-tile-dragging, body.is-tile-dragging * { cursor: move !important; user-s
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.tile-tools {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  max-width: calc(100% - 16px);
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid rgb(var(--ink-rgb) / 0.08);
-  border-radius: calc(12px * var(--radius-scale));
-  background: rgb(var(--surface-rgb) / 0.62);
-  backdrop-filter: var(--blur);
-  box-shadow: 0 8px 24px -10px rgb(var(--shade-rgb) / 0.8);
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-.tile:hover .tile-tools,
-.tile:has(:focus-visible) .tile-tools { opacity: 1; }
-@media (hover: none) { .tile-tools { opacity: 1; } }
-
-.tile-tools .icon-btn { width: 30px; height: 30px; color: var(--text-soft); }
-.tile-tools .icon-btn:hover,
-.tile-tools .icon-btn.active { background: rgb(var(--ink-rgb) / 0.12); color: #fff; }
-.tile-tools .pin-btn.active { background: rgb(var(--accent-3-rgb) / 0.24); color: var(--accent-2-text); box-shadow: inset 0 0 0 1px rgb(var(--accent-2-rgb) / 0.45); }
-
-.tile-tools select {
-  height: 30px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: calc(8px * var(--radius-scale));
-  background: transparent;
-  color: var(--text-soft);
-  font-size: 12px;
-  cursor: pointer;
-}
-.tile-tools select:hover { background: rgb(var(--ink-rgb) / 0.12); }
-.tile-tools select option { background: var(--panel); color: var(--text); }
-
 .tile-stats {
   position: absolute;
   top: 8px;
@@ -1345,30 +1312,31 @@ body.is-tile-dragging, body.is-tile-dragging * { cursor: move !important; user-s
   pointer-events: none;
 }
 
+/* Quadros menores: a barrinha de volume abre ao passar o mouse no som, como no YouTube,
+   e o espaço fica para o nome e o pegador. */
+@media (hover: hover) {
+  @container (max-width: 660px) {
+    .tile-audio .volume { width: 0; margin: 0; opacity: 0; transition: width 0.18s ease, margin 0.18s ease, opacity 0.18s ease; }
+    .tile-audio:hover .volume, .tile-audio:focus-within .volume { width: 64px; margin: 0 6px 0 2px; opacity: 1; }
+  }
+}
 /* Quadros pequenos (miniaturas): menos coisa na barra de baixo. */
-@container (max-width: 400px) {
+@container (max-width: 420px) {
   .volume { width: 56px; }
-  .tile-bar .live-badge { display: none; }
+  .tile-bar .live-badge, .tile-uptime, .tile-end .full-btn { display: none; }
 }
 @container (max-width: 290px) {
   .tile-bar { padding: 0 4px 0 8px; }
-  .volume, .tile-bar .tag-obs, .tile-uptime, .shot-btn { display: none; }
+  .volume, .tile-bar .tag-obs, .tile-uptime, .shot-btn, .tile-bar .react-btn, .tile-end .full-btn { display: none; }
   /* Gravando replay: só a bolinha, para o botão de clipe caber. */
   .tile-bar .tag-replay { justify-content: center; width: 18px; height: 18px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; }
   .tile-stats { padding: 6px 8px; font-size: 10px; }
   .react-choice { width: 30px; height: 30px; font-size: 17px; }
 }
-/* No toque os botões ficam sempre à mostra: numa miniatura, só os essenciais (fixar
-   o quadro traz a qualidade e as estatísticas de volta). */
+/* No toque, num quadro de celular (~320px), a barrinha de volume sai e o mudo fica. */
 @media (hover: none) {
-  /* Quadro do celular (~320px): com os alvos de toque maiores, a barra de cima quebrava
-     em duas linhas e o nome virava "Pa…". Somem as estatísticas e a barrinha de volume
-     (o mudo fica); fixando o quadro, ele cresce e elas voltam. */
-  @container (max-width: 400px) {
-    .tile-tools .stats-btn, .tile-bar .volume { display: none; }
-  }
-  @container (max-width: 290px) {
-    .tile-tools select, .tile-tools .stats-btn, .tile-tools .pip-btn { display: none; }
+  @container (max-width: 420px) {
+    .tile-bar .volume { display: none; }
   }
 }
 
@@ -1551,6 +1519,7 @@ body.is-tile-dragging, body.is-tile-dragging * { cursor: move !important; user-s
 @keyframes keep-hz { to { opacity: 0.03; } }
 
 .tile:fullscreen .react-pop { right: 16px; bottom: 66px; }
+.tile:fullscreen .tile-stats { background: rgb(var(--surface-rgb) / 0.9); backdrop-filter: none; }
 
 /* Chat por cima do vídeo em tela cheia. */
 .fs-chat {
@@ -1594,10 +1563,6 @@ body.is-tile-dragging, body.is-tile-dragging * { cursor: move !important; user-s
   font-size: 15px;
 }
 
-.tile:fullscreen .tile-tools, .tile:fullscreen .tile-stats { background: rgb(var(--surface-rgb) / 0.9); backdrop-filter: none; }
-.tile:fullscreen:not(.show-tools) .tile-tools { opacity: 0; pointer-events: none; }
-.tile:fullscreen.show-tools .tile-tools,
-.tile:fullscreen .tile-tools:has(:focus-visible) { opacity: 1; pointer-events: auto; }
 
 /* ---------- avisos (notices.js): a pilha no canto de cima das transmissões ---------- */
 .notices {
@@ -2103,8 +2068,11 @@ kbd {
 .sharing-person-status { margin:10px 0 4px; color:var(--muted); font-size:13px; }.sharing-person-status.is-live { color:var(--ok-text); }
 .sharing-device-name { margin:0 0 12px; font-size:11px; color:var(--muted); overflow-wrap:anywhere; }
 .sharing-person .control-devices { margin:12px 0; gap:18px; }.sharing-person-actions .btn { min-height:34px; }
-.sharing-limit { display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin:18px 0; }.sharing-limit select { min-width:130px; }
-#sharing-options-panel>.btn { margin:6px 8px 6px 0; }
+/* O pé da janela: o limite de gamepads, revogar todos e o atalho de emergência. */
+.sharing-foot { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; padding-top:14px; border-top:1px solid var(--border); }
+.sharing-limit { display:flex; gap:10px; align-items:center; margin:0; color:var(--text-soft); font-size:13.5px; }.sharing-limit select { min-width:70px; }
+.sharing-foot .sharing-hint { flex-basis:100%; margin:0; }
+.sharing-hint kbd { padding:1px 6px; border:1px solid var(--border-strong); border-radius:5px; background:rgb(var(--ink-rgb) / 0.06); font:inherit; font-size:12px; }
 @media(max-width:540px) { .sharing-stats { grid-template-columns:1fr; }.sharing-stats>div { flex-direction:row; align-items:center; gap:14px; }.sharing-tabs button { font-size:12px; } }
 #gamepad-config > select { width: 100%; max-width: 100%; }
 .control-person.is-active { border-color: rgb(var(--warn-rgb) / 0.55); background: rgb(var(--warn-rgb) / 0.08); }
@@ -2144,13 +2112,12 @@ kbd {
 }
 .tile.is-controlling.mouse-game .tile-media::after { content: "Mouse por movimento · clique para prender o mouse"; }
 .tile.is-controlling.mouse-locked .tile-media::after { content: "Mouse preso · Esc solta"; }
-.tile-tools .control-btn.active { background: rgb(var(--warn-rgb) / 0.25); color: var(--warn-text); box-shadow: inset 0 0 0 1px rgb(var(--warn-rgb) / 0.5); }
 
 /* A transmissão "ativa" (a que você clicou): o seu mouse aparece nela. A borda acende na
    sua cor, como a janela ativa do Windows. */
 .tile.cursor-active { border-color: var(--cursor-c, var(--accent)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--cursor-c, #4d8dff) 45%, transparent), 0 12px 32px -14px rgb(var(--shade-rgb) / 0.85); }
-.tile-tools .cursor-share-btn.active { background: color-mix(in srgb, var(--cursor-c, #4d8dff) 28%, transparent); color: #fff; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cursor-c, #4d8dff) 60%, transparent); }
-.tile-tools .cursor-share-btn.cursor-off { color: var(--muted); }
+.cursor-share-btn.active { background: color-mix(in srgb, var(--cursor-c, #4d8dff) 28%, transparent); color: #fff; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cursor-c, #4d8dff) 60%, transparent); }
+.cursor-share-btn.cursor-off { color: var(--muted); }
 .cursor-hint {
   position: absolute;
   left: 50%;
@@ -2175,7 +2142,6 @@ kbd {
 
 /* Controlando com os botões escondidos: nada por cima da transmissão, pra clicar em
    qualquer canto da tela de lá (em tela cheia, nem a barra nem o chat). */
-.tile.hud-hidden .tile-tools,
 .tile.hud-hidden .tile-stats,
 .tile.hud-hidden .react-pop,
 .tile.hud-hidden .fs-chat,
@@ -2461,8 +2427,6 @@ kbd {
 /* Toque (celular, tablet): alvos maiores. */
 @media (pointer: coarse) {
   .icon-btn { width: 38px; height: 38px; }
-  .tile-tools .icon-btn { width: 36px; height: 36px; }
-  .tile-tools select { height: 36px; }
   .watch-btn { padding: 5px 10px 5px 8px; }
   .chat-form input, .fs-chat-form input { font-size: 16px; } /* o iOS dá zoom em campo menor que 16px */
 }
@@ -2491,7 +2455,7 @@ kbd {
 .capture-dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; padding: 12px; border-radius: 8px; background: var(--main); line-height: 1.5; }
 
 /* Mouse do controle: por coordenada ou por movimento, e a sensibilidade. */
-.tile-tools .mouse-btn.active { color: rgb(var(--accent-2-rgb)); }
+.tile-bar .mouse-btn.active { color: rgb(var(--accent-2-rgb)); }
 .mouse-pop {
   position: absolute;
   top: 52px;
@@ -2811,6 +2775,10 @@ button.room-head:focus-visible { outline: 2px solid rgb(var(--accent-rgb) / 0.7)
 .img-menu-icon svg, .img-menu-more svg { width: 16px; height: 16px; }
 .img-menu-label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .img-menu-more { display: grid; place-items: center; color: var(--muted); }
+.img-menu-hint { flex: none; margin-left: 12px; color: var(--muted); font-size: 12px; }
+.img-menu-check { display: grid; place-items: center; flex: none; color: var(--accent-2, var(--accent)); }
+.img-menu-check svg { width: 15px; height: 15px; }
+.img-menu-icon > svg { width: 16px; height: 16px; }
 .img-menu-item:disabled { opacity: 0.5; cursor: default; background: transparent; }
 .img-menu-sep { height: 1px; margin: 4px 6px; background: rgb(var(--ink-rgb) / 0.1); }
 
@@ -2846,11 +2814,6 @@ button.room-head:focus-visible { outline: 2px solid rgb(var(--accent-rgb) / 0.7)
 .topbar.is-tight .sharing-btn .sharing-count { position: absolute; top: -7px; right: -7px; min-width: 19px; height: 19px; border: 2px solid var(--bg); font-size: 11px; }
 .topbar.is-tighter .live-count, .topbar.is-tighter .replay-label { display: none; }
 .topbar.is-tighter .replay-btn { width: 32px; height: 32px; padding: 0; justify-content: center; }
-/* Quadro estreito: a qualidade encolhe para os botões de cima caberem numa linha. */
-@container (max-width: 440px) { .tile-tools select { max-width: 78px; } }
-/* Miniatura: as estatísticas e a janelinha saem para os botões de cima caberem numa linha
-   (fixando o quadro, ele cresce e elas voltam), como já é no toque. */
-@container (max-width: 300px) { .tile-tools .stats-btn, .tile-tools .pip-btn { display: none; } }
 
 /* ---------- Galeria ---------- */
 .gallery-dialog { width: min(1180px, calc(100% - 32px)); height: min(860px, calc(100% - 32px)); max-height: none; overflow: hidden; }
