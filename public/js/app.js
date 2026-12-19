@@ -5062,16 +5062,18 @@
 
   // ---------- topo sem nada por cima de nada ----------
   // Quando os botões não cabem, ficam só com o ícone (is-tight); faltando ainda, o Replay vira
-  // a bolinha e o "ao vivo" sai (is-tighter). Mede de novo quando a janela muda de tamanho ou
-  // algo aparece ou some no topo.
+  // a bolinha e o "ao vivo" sai (is-tighter); e, no celular na voz, saem a escolha do microfone
+  // e quem está na voz (is-tightest). Mede de novo quando a janela muda de tamanho ou algo
+  // aparece ou some no topo.
   const topbarTitle = topbarEl.querySelector('.topbar-title');
   const topbarActions = topbarEl.querySelector('.topbar-actions');
   const topbarOverflows = () => topbarTitle.scrollWidth > topbarTitle.clientWidth + 1 || topbarActions.scrollWidth > topbarActions.clientWidth + 1;
   function fitTopbar() {
     if (!topbarEl.offsetWidth) return;
-    topbarEl.classList.remove('is-tight', 'is-tighter');
+    topbarEl.classList.remove('is-tight', 'is-tighter', 'is-tightest');
     if (topbarOverflows()) topbarEl.classList.add('is-tight');
     if (topbarOverflows()) topbarEl.classList.add('is-tighter');
+    if (topbarOverflows()) topbarEl.classList.add('is-tightest');
     // Só a bolinha: o nome vai para o balão.
     if (topbarEl.classList.contains('is-tighter')) replayBtn.dataset.tip = 'Replay'; else delete replayBtn.dataset.tip;
   }

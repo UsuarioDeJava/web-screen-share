@@ -2882,6 +2882,8 @@ button.room-head:focus-visible { outline: 2px solid rgb(var(--accent-rgb) / 0.7)
 .topbar.is-tight .sharing-btn .sharing-count { position: absolute; top: -7px; right: -7px; min-width: 19px; height: 19px; border: 2px solid var(--bg); font-size: 11px; }
 .topbar.is-tighter .live-count, .topbar.is-tighter .replay-label { display: none; }
 .topbar.is-tighter .replay-btn { width: 32px; height: 32px; padding: 0; justify-content: center; }
+.topbar.is-tightest .topbar-actions { gap: 4px; }
+.topbar.is-tightest .voice-devices, .topbar.is-tightest .voice-people { display: none; }
 
 /* ---------- Galeria ---------- */
 .gallery-dialog { width: min(1180px, calc(100% - 32px)); height: min(860px, calc(100% - 32px)); max-height: none; overflow: hidden; }
