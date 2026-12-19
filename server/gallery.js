@@ -19,6 +19,16 @@ const THUMB_CACHE = 64 * 1024 * 1024;
 // As miniaturas mais novas de cada galeria vêm do app assim que o índice chega: quem abre já
 // recebe da memória, sem esperar o app da pessoa (ocupado transmitindo, por exemplo).
 const PREFETCH = 60;
+// Os tipos que a galeria tem (o que o app manda). Qualquer outro, vindo de um app mexido, não
+// passa: o endereço é do domínio da sala, e um text/html ali rodaria como a própria sala.
+const MEDIA_TYPES = { 'video/mp4': 'mp4', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+const VOICE_TYPES = { 'audio/wav': 'wav' };
+const SAFE_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" };
+// O nome do arquivo baixado termina sempre com a extensão do tipo (nada de .exe, .html...).
+function downloadName(raw, ext) {
+  const base = String(raw || 'clipe').replace(/[\u0000-\u001f\u007f\\/:*?"<>|]+/g, '_').replace(/\.[^.]*$/, '').trim().slice(0, 140) || 'clipe';
+  return `${base}.${ext}`;
+}
 
 function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIMEOUT }) {
   const tokens = new Map(); // token -> { viewer, owner, expires }
@@ -129,6 +139,7 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
     // Achar a galeria pelo nome (o cartão do chat guarda o nome de quem compartilhou).
     socket.on('gallery:find', (raw, ack) => {
       if (typeof ack !== 'function') return;
+      if (!users.has(socket.id)) return ack({ owner: null });
       const name = raw && typeof raw.name === 'string' ? raw.name : '';
       for (const [id, user] of users) if (user.name === name && user.gallery && !user.bot && !user.kind) return ack({ owner: id });
       ack({ owner: null });
@@ -148,6 +159,7 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
   // /gallery/:token/:id/:part  (part: media, voice ou thumb; voice é a voz da chamada do clipe, em WAV)
   async function serve(req, res) {
     res.setHeader('Cache-Control', 'private, no-store');
+    for (const [name, value] of Object.entries(SAFE_HEADERS)) res.setHeader(name, value);
     const t = tokens.get(req.params.token);
     if (!t || t.expires < Date.now() || !users.has(t.viewer)) { if (t) tokens.delete(req.params.token); return res.status(404).end(); }
     const owner = ownerSocket(t.owner);
@@ -169,8 +181,9 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
     }
     if (req.params.part !== 'media' && req.params.part !== 'voice') return res.status(404).end();
     const part = req.params.part;
-    // Um app antigo não conhece a voz e mandaria o vídeo: só passa WAV.
-    const wrong = (r) => part === 'voice' && r && r.data && r.type !== 'audio/wav';
+    // Só os tipos da galeria (um app antigo não conhece a voz e mandaria o vídeo: só passa WAV).
+    const types = part === 'voice' ? VOICE_TYPES : MEDIA_TYPES;
+    const wrong = (r) => r && r.data && !Object.hasOwn(types, r.type);
     const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
     // Com Range: um pedaço só (até 1 MB); o player pede o próximo quando precisar.
     if (range && (range[1] || range[2])) {
@@ -184,12 +197,13 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
         end = size - 1;
         first = await ask(owner, 'gallery:read', { id, part, start, end }, READ_TIMEOUT);
         if (!first || !first.data) return res.status(504).end();
+        if (wrong(first)) return res.status(404).end();
       }
       if (start >= size) { res.setHeader('Content-Range', `bytes */${size}`); return res.status(416).end(); }
       const data = Buffer.from(first.data);
       const last = start + data.length - 1;
       res.status(206);
-      res.setHeader('Content-Type', first.type || 'application/octet-stream');
+      res.setHeader('Content-Type', first.type);
       res.setHeader('Accept-Ranges', 'bytes');
       res.setHeader('Content-Range', `bytes ${start}-${last}/${size}`);
       res.setHeader('Content-Length', String(data.length));
@@ -208,10 +222,10 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
       if (size === null) {
         size = r.size;
         res.status(200);
-        res.setHeader('Content-Type', r.type || 'application/octet-stream');
+        res.setHeader('Content-Type', r.type);
         res.setHeader('Content-Length', String(size));
         res.setHeader('Accept-Ranges', 'bytes');
-        if (req.query.download === '1') res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(String(r.name || 'clipe.mp4').slice(0, 150))}`);
+        if (req.query.download === '1') res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(downloadName(r.name, types[r.type]))}`);
       }
       const data = Buffer.from(r.data);
       if (!data.length) break;

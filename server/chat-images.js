@@ -1,9 +1,10 @@
 // Imagens do chat: chegam pelo upload da sala (asset-uploads.js), ficam em arquivo pelo hash
 // do conteúdo (a mesma imagem duas vezes é um arquivo só) e saem quando nenhuma mensagem usa
-// mais e já têm um dia. A mensagem leva { url, width, height }.
+// mais e já têm uma hora. A pasta tem um teto (maxBytes). A mensagem leva { url, width, height }.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { createDiskQuota } = require('./disk-quota');
 
 const FILE = /^[a-f0-9]{32}\.(png|gif|webp|jpg)$/;
 const URL = /^\/chat-image\/([a-f0-9]{32}\.(?:png|gif|webp|jpg))$/;
@@ -12,8 +13,9 @@ const EXT = { 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'ima
 const TYPE = { png: 'image/png', gif: 'image/gif', webp: 'image/webp', jpg: 'image/jpeg' };
 
 // imageInfo(buf): { type, width, height } ou null (o mesmo exame das fotos de perfil).
-function createChatImages({ dir, imageInfo, inUse = () => [] }) {
+function createChatImages({ dir, imageInfo, inUse = () => [], maxBytes = 2048 * 1024 * 1024, unusedMs = 3600000 }) {
   const root = path.resolve(dir);
+  const quota = createDiskQuota({ dir: root, maxBytes });
   function store(buf) {
     const info = imageInfo(buf);
     if (!info || !EXT[info.type]) return { error: 'Use PNG, JPG, WebP ou GIF.' };
@@ -22,8 +24,11 @@ function createChatImages({ dir, imageInfo, inUse = () => [] }) {
     try {
       fs.mkdirSync(root, { recursive: true });
       const target = path.join(root, name);
-      if (!fs.existsSync(target)) fs.writeFileSync(target, buf);
-      else { const now = new Date(); fs.utimesSync(target, now, now); }
+      if (!fs.existsSync(target)) {
+        if (!quota.fits(buf.length)) return { error: 'O espaço para imagens do servidor acabou. Tente mais tarde.' };
+        fs.writeFileSync(target, buf);
+        quota.added(buf.length);
+      } else { const now = new Date(); fs.utimesSync(target, now, now); }
     } catch { return { error: 'Não foi possível guardar a imagem.' }; }
     return { ok: true, url: `/chat-image/${name}`, width: info.width, height: info.height };
   }
@@ -42,17 +47,18 @@ function createChatImages({ dir, imageInfo, inUse = () => [] }) {
     res.set({ 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Type': TYPE[name.split('.').pop()] });
     res.sendFile(path.join(root, name), (err) => { if (err && !res.headersSent) res.status(404).end(); });
   }
-  // As que nenhuma mensagem usa (e já têm um dia) saem.
+  // As que nenhuma mensagem usa (e já têm uma hora) saem.
   function collect() {
     const used = new Set();
     for (const url of inUse()) { const match = URL.exec(url || ''); if (match) used.add(match[1]); }
     let names = [];
     try { names = fs.readdirSync(root); } catch { return; }
-    const old = Date.now() - 86400000;
+    const old = Date.now() - unusedMs;
     for (const name of names) {
       if (!FILE.test(name) || used.has(name)) continue;
       try { if (fs.statSync(path.join(root, name)).mtimeMs < old) fs.unlinkSync(path.join(root, name)); } catch { /* já saiu */ }
     }
+    quota.changed();
   }
   return { store, clean, serve, collect };
 }

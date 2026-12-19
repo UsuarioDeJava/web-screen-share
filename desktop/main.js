@@ -348,6 +348,12 @@ function saveConfig() {
 }
 
 // "nas.tail1234.ts.net:3100" -> "https://nas.tail1234.ts.net:3100"
+// http:// só na rede local (localhost, IPs privados, Tailscale, .local): pela internet, sem
+// HTTPS, qualquer um no caminho troca a página da sala, que tem acesso ao PC pelo app.
+const LOCAL_HOST = /^(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2}|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])(\.\d+){2}|\[::1\]|[^.]+\.local|.+\.ts\.net)$/i;
+function plainHttpOutside(origin) {
+  try { const url = new URL(origin); return url.protocol === 'http:' && !LOCAL_HOST.test(url.hostname); } catch { return false; }
+}
 function normalizeServer(raw) {
   let text = String(raw || '').trim();
   if (!text) return null;
@@ -828,6 +834,7 @@ function settingsState() {
 function saveSettings(value) {
   const server = normalizeServer(value && value.server);
   if (!server) return { ok: false, error: 'Informe um endereço HTTP ou HTTPS válido.' };
+  if (server !== config.server && plainHttpOutside(server)) return { ok: false, error: 'Use https:// para servidores fora da rede local.' };
   const preferences = normalizePreferences(value.preferences);
   if (process.platform !== 'win32' && preferences.fullscreen !== 'native') return { ok: false, error: 'Este modo de tela cheia está disponível no Windows.' };
   const previous = { ...config };
@@ -3022,6 +3029,7 @@ ipcMain.handle('setup:connect', (event, raw) => {
   if (!fromSetup(event)) return { error: 'Não permitido.' };
   const origin = normalizeServer(raw);
   if (!origin) return { error: 'Endereço inválido. Exemplo: https://meu-nas.tail1234.ts.net:3100' };
+  if (origin !== config.server && plainHttpOutside(origin)) return { error: 'Use https:// para servidores fora da rede local.' };
   config.server = origin;
   delete config.pendingServer;
   saveConfig();
@@ -3059,6 +3067,25 @@ app.on('certificate-error', (event, webContents, url, error, certificate, callba
     callback(false);
     return;
   }
+  // Já confiava em outro certificado para este servidor: pode ser alguém no meio do caminho.
+  // Aviso de erro, com Cancelar como padrão (não o mesmo diálogo da primeira vez).
+  if (config.trusted[host]) {
+    if (mainWindow && !mainWindow.isVisible()) mainWindow.show();
+    const changed = dialog.showMessageBoxSync(mainWindow, {
+      type: 'error',
+      buttons: ['Cancelar', 'Confiar no certificado novo'],
+      defaultId: 0,
+      cancelId: 0,
+      title: 'Certificado do servidor mudou',
+      message: `O certificado de ${host} mudou. Se você não trocou o certificado do servidor, cancele.`,
+      detail: `Impressão digital nova:\n${certificate.fingerprint}`,
+    });
+    if (changed !== 1) { declined.add(certificate.fingerprint); callback(false); return; }
+    config.trusted[host] = certificate.fingerprint;
+    saveConfig();
+    callback(true);
+    return;
+  }
   // The first HTTPS load may request trust before ready-to-show fires.
   // Keep the parent visible so the certificate dialog can be reached.
   if (mainWindow && !mainWindow.isVisible()) mainWindow.show();
@@ -3082,6 +3109,21 @@ app.on('certificate-error', (event, webContents, url, error, certificate, callba
   }
 });
 
+// Os pedidos que o próprio app faz ao servidor (a transmissão nativa, a câmera, o OBS pelo
+// app) não passam pelo certificate-error, que só cobre a página: sem isto, o certificado em
+// que a pessoa confiou abria a sala, mas a transmissão parava com ERR_CERT_*. Vale só para o
+// servidor configurado e só a impressão digital confiada; o resto segue a conferência normal.
+function trustServerCertificate(ses) {
+  ses.setCertificateVerifyProc((request, callback) => {
+    if (request.errorCode === 0) { callback(-3); return; }
+    let server = null;
+    try { server = config.server ? new URL(config.server) : null; } catch { /* sem servidor */ }
+    const trusted = server && server.protocol === 'https:' && server.hostname === request.hostname
+      && Boolean(config.trusted[server.host]) && config.trusted[server.host] === request.certificate?.fingerprint;
+    callback(trusted ? 0 : -3);
+  });
+}
+
 const gotLock = app.requestSingleInstanceLock();
 // Versão nova já baixada e não aplicada (ou o Velopack ainda trocando a versão), ou, no
 // instalador antigo, o Setup do Velopack já baixado: fecha e abre de novo com ela, antes de
@@ -3096,6 +3138,7 @@ if (!gotLock) {
   app.on('second-instance', () => showMainWindow());
 
   app.whenReady().then(() => {
+    trustServerCertificate(session.defaultSession);
     // Fechou (ou caiu) da última vez com o mouse escondido por um controle: devolve já.
     if (fs.existsSync(path.join(app.getPath('userData'), 'cursor-hidden'))) getSystemCursor();
     if (process.platform === 'win32') app.setAppUserModelId('com.webscreenshare.desktop');

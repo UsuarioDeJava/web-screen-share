@@ -18,6 +18,7 @@ const { guardSocket } = require('./socket-guard');
 const { createCredentialLimiter } = require('./credential-limiter');
 const { createObsAuth } = require('./obs-auth');
 const { createObsPublishers } = require('./obs-publishers');
+const { addressKey } = require('./address-key');
 const { candidates: relayCandidates, createRelaySelection } = require('./relay-selection');
 const relaySelection = createRelaySelection();
 
@@ -90,6 +91,10 @@ process.on('uncaughtException', (err) => {
 
 
 const app = express();
+app.disable('x-powered-by');
+// Antes de tudo (o painel /admin troca o X-Frame-Options por DENY). HSTS só com certificado
+// de verdade (certificate é lido mais abaixo, antes do servidor abrir).
+app.use(require('./security-headers').securityHeaders({ hsts: () => Boolean(certificate && !certificate.selfSigned) }));
 const adminRouter = express.Router();
 app.use('/admin', adminRouter);
 // Arquivos que a sala e o app usam iguais (desktop/shared): gamepads, cores, estilos do mouse,
@@ -314,11 +319,24 @@ function limitCredentialRequests(req, res, next) {
   const identity = obsPublishers.identity(publicationPath, req.get('authorization'))
     || (req.method !== 'GET' && obsAuth.enabled && obsAuth.accepts(req.get('authorization'))
       ? obsCredentialIdentity : null);
-  const result = credentialLimiter.consume(req.socket.remoteAddress, identity);
+  const result = credentialLimiter.consume(addressKey(req.socket.remoteAddress), identity);
   if (!result.allowed) return res.status(429).set('Retry-After', String(result.retryAfter)).json({ error: 'Muitas consultas de conexão. Tente novamente em instantes.' });
   next();
 }
-app.get('/ice-servers', limitCredentialRequests, (req, res) => {
+// Com contas, as credenciais do TURN só para quem tem sessão (a sala manda o token) ou para a
+// publicação do app (credencial individual). ICE_REQUIRE_LOGIN=1 liga: o app até a 4.18.0 não
+// manda nada, então só depois que todos estiverem na versão nova.
+const ICE_REQUIRE_LOGIN = process.env.ICE_REQUIRE_LOGIN === '1';
+function iceAllowed(req) {
+  if (!accounts || !ICE_REQUIRE_LOGIN) return true;
+  const account = accounts.resume(bearer(req));
+  if (account && !account.root) return true;
+  const publication = req.get('x-wss-publication');
+  return typeof publication === 'string' && obsPublishers.accepts(publication, req.get('authorization'));
+}
+const requireIceLogin = (req, res, next) => (iceAllowed(req) ? next()
+  : res.status(401).set('Cache-Control', 'no-store').json({ error: 'Entre com a sua conta.' }));
+app.get('/ice-servers', requireIceLogin, limitCredentialRequests, (req, res) => {
   const servers = buildIceServers(req);
   // Não guardar uma escolha coletiva após entrada/saída ou expiração de amostras.
   const cacheSeconds = relayCandidates(servers).length > 1 ? 0 : turnIssuer?.cacheSeconds || 300;
@@ -373,9 +391,13 @@ app.get('/status', (req, res) => {
 const webServer = useHttps
   ? https.createServer({ cert: fs.readFileSync(TLS_CERT), key: fs.readFileSync(TLS_KEY) }, app)
   : http.createServer(app);
-// Compatibilidade com clientes antigos que ainda enviam imagens pelo socket.
-// Clientes atuais usam HTTP binário separado da sinalização/fallback.
-const io = new Server(webServer, { maxHttpBufferSize: 8e6 });
+// As imagens vão por HTTP (/asset-upload); pelo socket, o maior pedaço é o da galeria (1 MB
+// de clipe por vez). 3 MB cobre isso e não deixa quem nem entrou na sala mandar 8 MB por
+// mensagem. As conexões também têm limite por endereço e no total.
+const io = new Server(webServer, { maxHttpBufferSize: 3e6 });
+const envInt = (name, fallback) => (process.env[name] === undefined || process.env[name] === '' ? fallback : Number(process.env[name]));
+const connectionLimit = require('./socket-limits').createConnectionLimit({
+  perAddress: envInt('SOCKET_MAX_PER_ADDRESS', 32), total: envInt('SOCKET_MAX_TOTAL', 2048) });
 
 // Uma porta só pra tudo, pra não precisar publicar outra no Docker/CasaOS: conexões
 // que começam com uma mensagem STUN/TURN (magic cookie nos bytes 4-7) vão pro TURN
@@ -536,8 +558,10 @@ const chatOf = (room) => {
 };
 // Imagens do chat (coladas ou arrastadas): em arquivo, pelo hash; saem quando nenhuma mensagem
 // usa mais.
+const { quotaFromEnv } = require('./disk-quota');
 const chatImages = require('./chat-images').createChatImages({
   dir: path.join(DATA_DIR, 'chat-images'),
+  maxBytes: quotaFromEnv('CHAT_IMAGES_MAX_MB', 2048),
   imageInfo: (buf) => { const type = avatarType(buf); const size = type && imageSize(buf, type); return size ? { type, width: size[0], height: size[1] } : null; },
   inUse: () => [...chats.values()].flatMap((list) => list.flatMap((m) => [m.image?.url, m.share?.thumb?.url])).filter(Boolean),
 });
@@ -684,11 +708,20 @@ const obs = MEDIAMTX_WEBRTC_URL && MEDIAMTX_API_URL && LOCAL_TURN_SECRET
     apiAuth: process.env.MEDIAMTX_API_AUTH,
     cleanName,
     turnLink,
+    // Cada POST de publicação gera credenciais TURN (no cabeçalho Link): a mesma cota do /ice-servers.
+    credentialLimit: limitCredentialRequests,
     authorizePublish,
     authorizeView,
     // Com contas, o Bearer do endereço antigo (/obs/<nick>) é a chave da conta
     // (authorizePublish); sem contas, o OBS_PUBLISH_TOKEN, se houver.
-    publicationAuth: accounts ? (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); } : obsAuth.middleware,
+    // O endereço antigo (/obs/<nick>): com contas, a chave da conta (conferida depois); sem
+    // contas, o OBS_PUBLISH_TOKEN. Sem nenhum dos dois, fechado: qualquer um na internet
+    // publicava com o nick que quisesse. OBS_OPEN_PUBLISH=1 deixa aberto (só na rede local).
+    publicationAuth: accounts ? (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }
+      : obsAuth.enabled ? obsAuth.middleware
+      : process.env.OBS_OPEN_PUBLISH === '1' ? (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }
+      : (_req, res) => res.status(403).set('Cache-Control', 'no-store').type('text/plain')
+        .send('Use o endereço e o token de Configurações > Conexão e testes.'),
     publicationInfo: (path, nick) => (path.startsWith('pub_') ? obsPublishers.info(path)
       : path.startsWith('bot_') ? botStreamInfo(path.slice(4)) : accountObsOwner(nick)),
     botAuth(req, res, next) {
@@ -985,6 +1018,7 @@ app.post('/asset-upload', assetUploads.http);
 const scenes = require('./scenes').createScenes({
   file: process.env.SCENES_FILE || path.join(DATA_DIR, 'scenes.json'),
   assetsDir: path.join(DATA_DIR, 'scene-assets'),
+  assetsMaxBytes: quotaFromEnv('SCENE_ASSETS_MAX_MB', 1024),
   io, users, roomKey, allow, logEvent,
   imageInfo: (buf) => {
     const type = avatarType(buf);
@@ -1011,6 +1045,7 @@ async function mediamtxCheck() {
   } catch { return { ok: false, ms: Date.now() - began }; }
 }
 const diag = require('./diag').createDiag({
+  canUse: (socket) => users.has(socket.id),
   summary: async () => ({
     version: VERSION,
     people: [...users.values()].filter((u) => !u.bot && !u.kind).length,
@@ -1024,7 +1059,7 @@ const diag = require('./diag').createDiag({
 diag.routes(app);
 app.get('/gallery/:token/:id/:part', (req, res) => { galleryRelay.serve(req, res).catch(() => { if (!res.headersSent) res.status(500).end(); else res.destroy(); }); });
 setTimeout(() => chatImages.collect(), 60000).unref();
-setInterval(() => chatImages.collect(), 6 * 3600000).unref();
+setInterval(() => chatImages.collect(), 10 * 60000).unref();
 
 // chat:send: o texto, ou { text, replyTo } (replyTo: o id da mensagem respondida).
 function sendChat(socket, raw, ack) {
@@ -1410,6 +1445,7 @@ function listLanAddresses() {
 }
 
 io.on('connection', (socket) => {
+  if (!connectionLimit.accept(socket)) { socket.disconnect(true); return; }
   guardSocket(socket, logEvent);
   if (socket.data.bot) { connectBot(socket); return; }
   diagnostics.attach(socket);
@@ -1418,7 +1454,7 @@ io.on('connection', (socket) => {
   socket.on('relay:probe', (_payload, ack) => {
     if (typeof ack !== 'function') return;
     if (!users.has(socket.id) || !allow(socket, 'relay-probe', 1, 60000)) return ack(null);
-    const quota = credentialLimiter.consume(socket.handshake.address);
+    const quota = credentialLimiter.consume(addressKey(socket.handshake.address));
     if (!quota.allowed) return ack(null);
     const req = { get: name => socket.handshake.headers[name.toLowerCase()], secure: Boolean(socket.request.socket.encrypted) };
     ack(relaySelection.begin(socket.id, buildIceServers(req)));
@@ -1499,7 +1535,7 @@ io.on('connection', (socket) => {
     if (!user) return reply({ error: 'Você não está na sala.' });
     if (!roomConfig.get().tempRooms) return reply({ error: 'Criar salas está desligado neste servidor.' });
     if (!allow(socket, 'room-create', 4, 60000)) return reply({ error: 'Aguarde um instante para criar outra sala.' });
-    const made = rooms.createTemp(msg && msg.name, user.id);
+    const made = rooms.createTemp(msg && msg.name, user.id, user.account ? `a:${user.account}` : addressKey(socket.handshake.address));
     if (made.error) return reply(made);
     logEvent(`${user.name} criou a sala temporária ${made.room.name}`);
     moveUser(socket, made.room.id, 'created');
@@ -1836,6 +1872,9 @@ io.on('connection', (socket) => {
 // Com contas: a conta Admin (com a senha no log), na primeira vez; ADMIN_RESET_PASSWORD=1 dá outra.
 if (accounts && obsAuth.enabled) logEvent('AVISO: com ACCOUNTS=on, o endereço antigo do OBS usa a chave de cada conta; o OBS_PUBLISH_TOKEN fica sem uso.');
 if (accounts && process.env.ADMIN_PASSWORD) logEvent('AVISO: com ACCOUNTS=on, o /admin abre com as contas com administração; o ADMIN_PASSWORD fica sem uso.');
+if (!accounts && process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.length < 16)
+  logEvent('AVISO: o ADMIN_PASSWORD tem menos de 16 caracteres. Use uma senha aleatória maior ou ligue as contas (ACCOUNTS=on).');
+if (!accounts) logEvent('AVISO: as contas estão desligadas. Com o servidor na internet, qualquer pessoa entra na sala: ligue ACCOUNTS=on.');
 if (accounts) accounts.ensureRoot({ reset: process.env.ADMIN_RESET_PASSWORD === '1' }).catch((err) => logEvent(`ERRO criando a conta Admin: ${err.message}`));
 
 server.listen(PORT, HOST, () => {

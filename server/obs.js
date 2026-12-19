@@ -123,9 +123,18 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
     }
     forward(req, res, `/${pathId}/${kind}/${id}`);
   };
+  // PATCH/DELETE de uma sessão do endereço antigo (/obs/<nick>): com contas, só a chave da conta
+  // dona do nick (antes, qualquer um que soubesse o endereço da sessão encerrava a transmissão).
+  const legacyOwner = (req, res, next) => {
+    const nick = cleanName(nickFor(req.params.pathId));
+    const auth = authorizePublish(req, nick);
+    if (!auth || auth.status || cleanName(auth.nick) !== nick) return res.status(401).set('Cache-Control', 'no-store').end();
+    next();
+  };
   const sessionAuth = (req, res, next) => req.params.kind === 'whip'
     ? credentialLimit(req, res, () => (req.params.pathId.startsWith('pub_') ? publisherAuth
-      : /^botv?_/.test(req.params.pathId) ? botAuth : publicationAuth)(req, res, next)) : next();
+      : /^botv?_/.test(req.params.pathId) ? botAuth
+      : (rq, rs, nx) => publicationAuth(rq, rs, () => legacyOwner(rq, rs, nx)))(req, res, next)) : next();
   app.patch('/mtx/:pathId/:kind(whip|whep)/:id', sessionAuth, sdpBody, session);
   app.delete('/mtx/:pathId/:kind(whip|whep)/:id', sessionAuth, session);
 

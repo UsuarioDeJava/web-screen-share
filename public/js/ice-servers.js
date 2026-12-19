@@ -16,7 +16,9 @@
         controller.abort(); reject(new Error('Tempo de consulta ICE esgotado.'));
       }, timeoutMs); });
       pending = Promise.race([Promise.resolve().then(async () => {
-        const response = await fetch('/ice-servers', { cache: 'no-store', signal: controller.signal });
+        // Com contas, o servidor pode exigir a sessão (ICE_REQUIRE_LOGIN): vai o token da sala.
+        const session = (() => { try { return globalThis.localStorage?.getItem('wss-session') || ''; } catch { return ''; } })();
+        const response = await fetch('/ice-servers', { cache: 'no-store', signal: controller.signal, ...(session ? { headers: { Authorization: `Bearer ${session}` } } : {}) });
         if (!response.ok) {
           if (response.status === 429) {
             const header = response.headers?.get('Retry-After');

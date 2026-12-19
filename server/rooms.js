@@ -102,12 +102,15 @@ function createRooms({ file = null, members = () => 0, onChange = () => {}, log 
       return commit(fixed.filter((r) => r.id !== id), { removed: id });
     },
 
-    // Qualquer pessoa: uma sala temporária, que some quando fica vazia.
-    createTemp(rawName, by) {
+    // Qualquer pessoa: uma sala temporária, que some quando fica vazia. owner: a conta ou o
+    // endereço de quem cria; cada um segura no máximo perOwner (sem isso, uma pessoa com várias
+    // conexões ocupava todas as vagas).
+    createTemp(rawName, by, owner = null, perOwner = 2) {
       const name = cleanRoomName(rawName);
       if (!name) return { error: 'Dê um nome para a sala.' };
       if (temp.size >= maxTemp) return { error: 'Já tem salas temporárias demais. Tente de novo daqui a pouco.' };
-      const room = { id: `t_${crypto.randomBytes(8).toString('hex')}`, name, temp: true, by: by || null, createdAt: Date.now(), timer: null };
+      if (owner && [...temp.values()].filter((r) => r.owner === owner).length >= perOwner) return { error: 'Limite de salas temporárias atingido. Tente de novo mais tarde.' };
+      const room = { id: `t_${crypto.randomBytes(8).toString('hex')}`, name, temp: true, by: by || null, owner: owner || null, createdAt: Date.now(), timer: null };
       temp.set(room.id, room);
       onChange();
       return { ok: true, room: pub(room) };
