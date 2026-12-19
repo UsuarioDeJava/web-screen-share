@@ -24,17 +24,20 @@ services:
       # as variáveis TLS_CERT/TLS_KEY abaixo.
       # - /caminho/no/host/seu-dominio.crt:/certs/cert.crt:ro
       # - /caminho/no/host/seu-dominio.key:/certs/cert.key:ro
+      # Histórico dos canais de texto em outro disco (junto com CHAT_ARCHIVE_DIR abaixo).
+      # - /caminho/no/hd/wss-chat:/chat-archive
     environment:
       - PORT=3000
       # Senha do painel /admin, definida no ambiente do Compose ou no .env.
       - ADMIN_PASSWORD
       # Contas (nick e senha, criadas por você no /admin). Sem esta linha, entra quem
       # escolher um nick, como sempre (e o /admin abre com o ADMIN_PASSWORD).
+      # Com o servidor na internet, ligue: sem contas, qualquer pessoa entra na sala.
       # - ACCOUNTS=on
       # Cookie Secure exige HTTPS; 0 somente para desenvolvimento HTTP local.
       # - ROOM_COOKIE_SECURE=1
-      # Token opcional de publicação OBS: segredo aleatório, 32 a 256 caracteres sem espaços.
-      # Sem esta variável, a publicação continua aberta. Não autentica a sala.
+      # Token opcional do endereço antigo do OBS (/obs/SeuNick): segredo aleatório, 32 a 256
+      # caracteres sem espaços. O endereço e o token de Configurações valem sempre. Não autentica a sala.
       # - OBS_PUBLISH_TOKEN=SUBSTITUA_POR_UM_SEGREDO_ALEATORIO
       # Validade de novas credenciais do TURN embutido: 60 a 86400 s (padrão: 3600).
       # - TURN_CREDENTIAL_TTL_SECONDS=3600
@@ -51,6 +54,20 @@ services:
       # Banda opcional em BYTES/s; 0 desativa o limite. Ajuste com medições reais.
       # - TURN_MAX_BPS=0
       # - TURN_BPS_CAPACITY=0
+      # Conexões da sala por endereço (IPv6: o /64) e no total. Se o log mostra todo mundo
+      # com o mesmo IP (por exemplo, o do Docker), suba o limite por endereço.
+      # - SOCKET_MAX_PER_ADDRESS=32
+      # - SOCKET_MAX_TOTAL=2048
+      # Teto das pastas de imagens do chat e das cenas, em MB.
+      # - CHAT_IMAGES_MAX_MB=2048
+      # - SCENE_ASSETS_MAX_MB=1024
+      # Os canais de texto guardam todas as mensagens, em /data/chat-archive. Para outro disco:
+      # - CHAT_ARCHIVE_DIR=/chat-archive
+      # Com contas: credenciais do TURN só para quem entrou. Ligue quando todos tiverem o app 5.0.
+      # - ICE_REQUIRE_LOGIN=1
+      # Sem contas e sem OBS_PUBLISH_TOKEN, o endereço antigo do OBS (/obs/SeuNick) fica fechado.
+      # Isto deixa aberto; use só na rede local.
+      # - OBS_OPEN_PUBLISH=1
       # IP/DNS alcançável pelos clientes (LAN, Tailscale ou público), sem porta.
       # Configure também o firewall para UDP 8189. TURN permanece como fallback.
       # - MEDIAMTX_PUBLIC_HOST=100.x.y.z

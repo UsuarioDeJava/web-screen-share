@@ -57,6 +57,7 @@
     move: '<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/>',
     gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
     room: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
     hourglass: '<path d="M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
     gamepad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.59C2.6 9.42 2 14.46 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.41-1.41A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.54-.6-6.58-.68-7.26A4 4 0 0 0 17.32 5z"/>',
     broadcast: '<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/>',
@@ -100,6 +101,9 @@
     canDrag: (tile) => !tile.classList.contains('is-pinned') && document.fullscreenElement !== tile,
     onMove: () => slideTiles(false) });
   const emptyEl = $('empty');
+  let textView = null; // o canal de texto aberto no meio da tela
+  let stageTiles = 0; // quadros na tela (sem nenhum, o chat vai para o meio)
+  let stageWas = '';
   const emptyHint = $('empty-hint');
   const emptyTitle = $('empty-title');
   const defaultEmptyTitle = emptyTitle.textContent;
@@ -436,7 +440,9 @@
 
   // Avisos (notices.js): a pilha no canto de cima das transmissões. O que era toast entra
   // nela; erros ficam em vermelho. O mesmo texto de novo troca o que está na tela.
-  const notices = window.WssNotices.create({ anchor: document.querySelector('.stage') });
+  // No canto das transmissões; com o chat no meio e sem transmissões, no canto da área de baixo.
+  const notices = window.WssNotices.create({ observe: document.querySelector('.content'),
+    anchor: () => document.querySelector(appEl.classList.contains('chat-stage') && !appEl.classList.contains('stage-tiles') ? '.content' : '.stage') });
   const ERROR_TEXT = /^(Não foi possível|Falha|A transmissão (parou|caiu)|A conexão com o servidor caiu|A câmera (perdeu|desligou)|Permissão do microfone|Nenhum microfone|O microfone exige|O servidor limitou|Controle revogado|Receptor de comandos)/;
   function showToast(text, ms = 5000) {
     const value = String(text || '');
@@ -1035,7 +1041,8 @@
   // Cada sala tem as próprias pessoas, transmissões, voz e chat. A lista mostra todas; a
   // sua abre com a lista completa. Trocar de sala leva junto a sua transmissão e a voz.
   let currentRoom = null; // { id, name, temp }
-  let roomList = []; // [{ id, name, temp, live, members: [...] }]
+  let roomList = []; // [{ id, name, temp, kind, live, members: [...] }]
+  const isTextRoom = (id) => Boolean(id) && roomList.some((r) => r.id === id && r.kind === 'text');
   const roomChatButtons = new Map(); // sala -> o botão do chat dela na lista
   let tempRoomsAllowed = true;
   const roomsEl = $('rooms');
@@ -1060,6 +1067,7 @@
     if (mine && mine.name !== currentRoom.name) { currentRoom.name = mine.name; window.WssMobileHost?.changed(); } // renomeada
     // O chat de uma sala que sumiu: volta para o da sua.
     for (const room of roomUnread.keys()) if (!list.some((r) => r.id === room)) roomUnread.delete(room);
+    if (textView && !list.some((r) => r.id === textView)) closeTextChannel();
     if (chatRoom && !list.some((r) => r.id === chatRoom)) showRoomChat(null);
     renderRooms();
     renderChatTitle();
@@ -1099,6 +1107,9 @@
         if (u.voice.path) connectPathVoice(u.id);
         else if (shouldOffer(u.id)) connectVoice(u.id);
       }
+    } else if (self && userPrefs.voiceOnSwitch && (snap.how === 'switch' || snap.how === 'created')) {
+      // Entrou numa sala: já entra na voz dela, como no Discord.
+      joinVoice({ auto: true });
     }
     for (const u of users.values()) if (u.sharing && u.id !== me.id) addStreamTile(u);
     loadRoomChat(snap.chat || []);
@@ -1112,6 +1123,7 @@
   });
 
   function switchRoom(id) {
+    if (textView) closeTextChannel();
     if (!me || !id || id === currentRoom?.id) return;
     socket.emit('room:switch', { room: id }, (res) => {
       if (res && res.error) showToast(res.error);
@@ -1157,8 +1169,9 @@
       head.title = `Entrar na sala ${r.name}`;
       head.addEventListener('click', () => switchRoom(r.id));
     } else {
-      // No celular a lista vira a faixa de cima: a sala atual abre o menu das salas.
-      head.addEventListener('click', () => { if (!desktopLayout.matches) openRoomMenu(head); });
+      // No celular a lista vira a faixa de cima: a sala atual abre o menu das salas. Com um
+      // canal de texto aberto, volta para a sala.
+      head.addEventListener('click', () => { if (textView) closeTextChannel(); else if (!desktopLayout.matches) openRoomMenu(head); });
     }
     const mark = icon(r.temp ? 'hourglass' : 'room');
     mark.classList.add('room-icon');
@@ -1201,7 +1214,9 @@
       roomTitle.append(el('span', 'room-title-text', currentRoom.name), icon('chevronDown'));
       document.title = `${currentRoom.name} · ${roomSettings.roomName || 'Web Screen Share'}`;
     } else roomTitle.textContent = 'Transmissões';
-    const list = roomList.length ? roomList : currentRoom ? [{ ...currentRoom, members: [], live: 0 }] : [];
+    const all = roomList.length ? roomList : currentRoom ? [{ ...currentRoom, members: [], live: 0 }] : [];
+    const list = all.filter((r) => r.kind !== 'text');
+    const texts = all.filter((r) => r.kind === 'text');
     roomChatButtons.clear();
     const blocks = list.map((r) => {
       const current = r.id === currentRoom?.id;
@@ -1225,11 +1240,32 @@
       }
       return block;
     });
+    // Os canais de texto ficam embaixo das salas, num grupo só deles.
+    if (texts.length) blocks.push(textChannelsBlock(texts));
     // O formulário de sala nova fica no fim; a lista da sala atual é sempre o mesmo nó.
     roomsEl.replaceChildren(...blocks, roomNewForm);
     if (!currentRoom) roomsEl.append(userListEl);
     if (me) renderRoomChatButtons();
     if (!roomMenu.hidden) fillRoomMenu();
+  }
+
+  // Os canais de texto: # nome e as não lidas; clicar abre o canal no meio da tela.
+  function textChannelsBlock(texts) {
+    const block = el('section', 'room text-channels');
+    block.append(el('h3', 'text-channels-title', 'Canais de texto'));
+    for (const r of texts) {
+      const item = el('button', textView === r.id ? 'text-channel is-open' : 'text-channel');
+      item.type = 'button';
+      item.dataset.room = r.id;
+      item.setAttribute('aria-pressed', String(textView === r.id));
+      const mark = icon('hash');
+      mark.classList.add('room-icon');
+      item.append(mark, el('span', 'room-name-text', r.name), el('span', 'room-unread'));
+      item.addEventListener('click', () => (textView === r.id ? closeTextChannel() : openTextChannel(r.id)));
+      roomChatButtons.set(r.id, item);
+      block.append(item);
+    }
+    return block;
   }
 
   // O menu das salas (o nome da sala em cima; no celular, também a sala na faixa): entra
@@ -1252,6 +1288,14 @@
       if (r.temp) item.append(el('span', 'room-menu-temp', 'temporária'));
       if (r.live) item.append(el('span', 'room-live', String(r.live)));
       item.append(el('span', 'room-count', String(r.members.length)));
+      if (r.kind === 'text') {
+        item.replaceChildren(icon('hash'), el('span', 'room-name-text', r.name));
+        item.firstChild.classList.add('room-icon');
+        item.setAttribute('aria-checked', String(textView === r.id));
+        item.classList.toggle('is-current', textView === r.id);
+        item.addEventListener('click', () => { closeRoomMenu(); openTextChannel(r.id); });
+        return item;
+      }
       item.addEventListener('click', () => { closeRoomMenu(); switchRoom(r.id); });
       return item;
     });
@@ -1741,6 +1785,8 @@
   // Escolhe o número de colunas que deixa os tiles (16:9 + barra) o maior
   // possível sem precisar rolar; se não couber nem no tamanho mínimo, rola.
   function renderEmpty(count) {
+    stageTiles = count;
+    renderChatStage();
     emptyEl.hidden = count > 0;
     if (count) return;
     if ([...streams.values()].some((s) => !s.watching && !s.mine)) {
@@ -5399,7 +5445,7 @@
   const BASE_TITLE = document.title;
   const URL_PATTERN = /\bhttps?:\/\/[^\s<>"]+/gi;
   let chatOpen = false;
-  try { chatOpen = localStorage.getItem('wss-chat') === '1'; } catch {}
+  try { chatOpen = localStorage.getItem('wss-chat') !== '0'; } catch {} // ligado por padrão
   // O chat de cada sala: dá para ler e escrever no de outra sala (o botão do chat dela na
   // lista). O painel mostra um por vez; as outras contam as não lidas.
   let chatRoom = null; // a sala do chat no painel, quando não é a sua
@@ -5424,7 +5470,48 @@
   try { chatDocked = localStorage.getItem('wss-chat-docked') === '1'; } catch {}
   const chatSide = () => window.matchMedia('(min-width: 761px)').matches;
   // O chat está na tela (as mensagens contam como lidas).
-  const chatVisible = () => chatOpen && !document.hidden && (!chatSide() || chatDocked || chatShown);
+  const chatVisible = () => !document.hidden && (chatOnStage() || (chatOpen && (!chatSide() || chatDocked || chatShown)));
+
+  // O chat no meio da tela: um canal de texto aberto ou, sem nenhuma transmissão na tela, o
+  // chat da sala (no lugar do "Ninguém está transmitindo"). As transmissões, se houver, ficam
+  // numa coluna do lado.
+  const chatOnStage = () => Boolean(me) && (Boolean(textView) || (chatOpen && stageTiles === 0));
+  function renderChatStage() {
+    const on = chatOnStage();
+    const mode = on ? `${textView ? 'text' : 'home'}${stageTiles ? '+tiles' : ''}` : '';
+    appEl.classList.toggle('chat-stage', on);
+    appEl.classList.toggle('text-view', Boolean(textView));
+    appEl.classList.toggle('stage-tiles', on && stageTiles > 0);
+    const closeBtn = $('btn-chat-close');
+    const label = textView ? 'Fechar o canal' : 'Fechar chat';
+    closeBtn.setAttribute('aria-label', label);
+    closeBtn.dataset.tip = label;
+    if (mode === stageWas) return;
+    const left = stageWas && !on;
+    stageWas = mode;
+    // Alguém começou a transmitir: o chat volta para o lado, aparecendo uns segundos.
+    if (left && chatOpen && !chatDocked && chatSide()) setChatShown(true, CHAT_PEEK_MS);
+    // A área das transmissões mudou de tamanho: os quadros se arrumam de novo.
+    requestAnimationFrame(() => { layoutGrid(); notices.place(); });
+    if (on) { markChatRead(); scrollChat(); }
+  }
+
+  // Abre um canal de texto no meio da tela (as transmissões da sala ficam numa coluna).
+  function openTextChannel(room) {
+    if (!me || !isTextRoom(room)) return;
+    textView = room;
+    showRoomChat(room);
+    renderChatStage();
+    renderRooms();
+    if (!isTouch) chatInput.focus();
+  }
+  function closeTextChannel() {
+    if (!textView) return;
+    textView = null;
+    showRoomChat(null);
+    renderChatStage();
+    renderRooms();
+  }
 
   // O botão do chat: liga (aparece uns segundos) ou desliga.
   function setChat(open, { focus = false, peek = true } = {}) {
@@ -5436,6 +5523,7 @@
     try { localStorage.setItem('wss-chat', open ? '1' : '0'); } catch {}
     setChatShown(open && peek && !chatDocked, CHAT_PEEK_MS);
     renderRoomChatButtons();
+    renderChatStage();
     if (open) {
       if (chatVisible()) markChatRead();
       scrollChat();
@@ -5563,7 +5651,7 @@
   // O botão do chat de cada sala (na lista): aceso com o chat dela no painel, e as não lidas.
   function renderRoomChatButtons() {
     for (const [room, btn] of roomChatButtons) {
-      const on = chatOpen && chatRoomId() === room;
+      const on = isTextRoom(room) ? textView === room : chatOpen && !textView && chatRoomId() === room;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-pressed', String(on));
       const n = roomUnread.get(room) || 0;
@@ -5588,6 +5676,11 @@
   function renderChatTitle() {
     const room = roomList.find((r) => r.id === chatRoomId());
     const name = room ? room.name : currentRoom?.name;
+    if (room && room.kind === 'text') {
+      chatTitle.textContent = `# ${name}`;
+      chatInput.placeholder = `Mensagem para #${name}`;
+      return;
+    }
     chatTitle.textContent = roomList.length > 1 && name ? `Chat · ${name}` : 'Chat';
     chatInput.placeholder = chatRoom && name ? `Mensagem para ${name}` : 'Mensagem';
   }
@@ -5607,15 +5700,60 @@
     chatEmpty.hidden = true;
     socket.emit('chat:history', { room: chatRoom }, (res) => {
       if (ask !== chatRequest || !res || res.room !== chatRoom) return;
-      if (res.error) { showChatError(res.error); showRoomChat(null); return; }
-      loadChat(res.chat || []);
+      if (res.error) { showChatError(res.error); if (textView === chatRoom) closeTextChannel(); else showRoomChat(null); return; }
+      loadChat(res.chat || [], { more: res.more === true });
     });
+  }
+
+  // Canal de texto: rolando até o começo, vêm as mensagens de antes (e, no fim, o início do canal).
+  let chatMore = false; // o servidor tem mensagens mais antigas que as do painel
+  let chatLoadingMore = false;
+  const chatTop = el('li', 'chat-top');
+  function renderChatTop() {
+    const text = isTextRoom(chatRoomId());
+    chatTop.remove();
+    if (!text || (!chatMore && !chatList.querySelector('.chat-msg'))) return;
+    const name = roomList.find((r) => r.id === chatRoomId())?.name || '';
+    chatTop.classList.toggle('is-loading', chatMore);
+    chatTop.replaceChildren(chatMore ? el('span', 'chat-top-loading') : el('span', 'chat-top-start', `Início de #${name}`));
+    chatList.prepend(chatTop);
+  }
+  function loadMoreChat() {
+    const room = chatRoomId();
+    const first = chatList.querySelector('.chat-msg');
+    if (!chatMore || chatLoadingMore || !first || !isTextRoom(room)) return;
+    chatLoadingMore = true;
+    const ask = chatRequest;
+    socket.emit('chat:history', { room, before: Number(first.dataset.id) }, (res) => {
+      chatLoadingMore = false;
+      if (ask !== chatRequest || !res || res.room !== room || res.error) return;
+      chatMore = res.more === true;
+      prependChat(res.chat || []);
+      // Ainda no começo (a página foi curta): continua.
+      if (chatMore && chatList.scrollTop < 200) requestAnimationFrame(loadMoreChat);
+    });
+  }
+  chatList.addEventListener('scroll', () => { if (chatList.scrollTop < 200) loadMoreChat(); }, { passive: true });
+  // Põe as mais antigas em cima sem tirar do lugar o que está na tela.
+  function prependChat(older) {
+    const height = chatList.scrollHeight, top = chatList.scrollTop;
+    const current = [...chatList.children].filter((node) => node !== chatTop);
+    const last = chatLast;
+    chatList.replaceChildren();
+    chatLast = null;
+    for (const msg of older) appendChatMessage(msg);
+    chatList.append(...current);
+    chatLast = last;
+    renderChatTop();
+    chatList.scrollTop = top + (chatList.scrollHeight - height);
   }
 
   // O botão de uma sala na lista: abre o chat dela (ou fecha, se já é o que está na tela).
   function toggleRoomChat(room) {
+    if (isTextRoom(room)) { if (textView === room) closeTextChannel(); else openTextChannel(room); return; }
+    if (textView) closeTextChannel();
     const target = room === currentRoom?.id ? null : room;
-    if (chatOpen && target === chatRoom && (chatDocked || chatShown || !chatSide())) { setChat(false); return; }
+    if (chatOpen && target === chatRoom && (chatOnStage() || chatDocked || chatShown || !chatSide())) { setChat(false); return; }
     showRoomChat(room);
     setChat(true, { focus: true });
   }
@@ -5691,7 +5829,7 @@
   function pushChatLine(li, { stick = false } = {}) {
     const atBottom = chatAtBottom();
     chatList.append(li);
-    while (chatList.childElementCount > 200) chatList.firstElementChild.remove();
+    if (!isTextRoom(chatRoomId())) while (chatList.childElementCount > 200) chatList.firstElementChild.remove();
     chatEmpty.hidden = true;
     if (atBottom || stick) scrollChat();
   }
@@ -5759,7 +5897,7 @@
 
   function appendChatMessage(msg) {
     chatById.set(msg.id, msg);
-    while (chatById.size > 400) chatById.delete(chatById.keys().next().value);
+    if (!isTextRoom(chatRoomId())) while (chatById.size > 400) chatById.delete(chatById.keys().next().value);
     const mine = Boolean(me) && msg.name === me.name;
     const grouped = !msg.replyTo && !msg.private && chatLast && !chatLast.private && chatLast.name === msg.name && msg.at - chatLast.at < 300000;
     const li = el('li', 'chat-msg');
@@ -5801,9 +5939,11 @@
   }
 
   // Põe no painel o histórico do chat que ele mostra (chatRoomId).
-  function loadChat(history) {
+  function loadChat(history, { more = false } = {}) {
     chatList.replaceChildren();
     chatById.clear();
+    chatMore = more;
+    chatLoadingMore = false;
     closeChatPicker();
     setCompose(null);
     chatLast = null;
@@ -5817,6 +5957,7 @@
     roomUnread.set(room, history.filter((m) => m.id > seen && m.name !== me.name).length);
     renderUnread();
     renderChatTitle();
+    renderChatTop();
     scrollChat();
   }
 
@@ -5907,7 +6048,7 @@
   // ---------- Configurações: o resto das escolhas (wss-prefs, neste navegador ou app) ----------
   // Os padrões repetem o comportamento de antes de cada opção existir.
   const PREF_DEFAULTS = {
-    echo: true, noise: true, agc: true, output: '', camera: '720p', voiceInClips: true, // Voz e vídeo
+    echo: true, noise: true, agc: true, output: '', camera: '720p', voiceInClips: true, voiceOnSwitch: true, // Voz e vídeo
     autoWatch: true, startMuted: true, watchQuality: DEFAULT_QUALITY, // Assistir
     systemKeys: true, gamepadLimit: 4, // Controle remoto
     chatText: 'normal', chatImages: 'show', chatGifs: 'always', // Aparência › Chat
@@ -5996,6 +6137,8 @@
   const previewLines = new Map(); // sala -> { lines, count, mention }
   const messageSummary = (msg) => String(msg.text || (msg.image ? 'Imagem' : msg.share ? (msg.share.kind === 'clip' ? 'Clipe' : 'Print') : '')).slice(0, 200);
   function openChatAt(room) {
+    if (isTextRoom(room)) { openTextChannel(room); return; }
+    if (textView) closeTextChannel();
     if (!chatOpen) setChat(true, { focus: true });
     else if (!chatVisible()) setChatShown(true, CHAT_PEEK_MS);
     if (room !== chatRoomId()) showRoomChat(room);
@@ -6024,7 +6167,7 @@
     return { ...notifyPrefs };
   }
   window.wssDesktop?.onNotificationClick?.((value) => {
-    if (value?.kind === 'mention' && value.room && me) { setChat(true, { focus: true }); showRoomChat(value.room); }
+    if (value?.kind === 'mention' && value.room && me) openChatAt(value.room);
   });
 
   socket.on('chat:edited', (edit) => {
@@ -6731,7 +6874,7 @@
     if (!chatOpen) showRoomChat(null); // o botão de cima é o da sua sala
     setChat(!chatOpen, { focus: true });
   });
-  $('btn-chat-close').addEventListener('click', () => setChat(false));
+  $('btn-chat-close').addEventListener('click', () => { if (textView) closeTextChannel(); else setChat(false); });
   setChat(chatOpen, { peek: false }); // ao abrir a sala, ligado: só fixado aparece (ou encostando na borda)
 
   // Avisos de quem entra, sai e começa a transmitir: linha no chat e som. Quem cai e
@@ -7224,7 +7367,7 @@
     }
   }
 
-  async function joinVoice() {
+  async function joinVoice({ auto = false } = {}) {
     if (voice.joined || voice.joining || !me) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       showToast('O microfone exige HTTPS.');
@@ -7266,6 +7409,11 @@
     }
     sounds.play('voiceJoin');
     renderUsers();
+    // Entrou sozinho (trocou de sala): diz como silenciar.
+    if (auto && !voice.noMic) {
+      const key = bindingOf('voice');
+      showToast(key && Keys ? `Você entrou na voz. ${Keys.label(key, keyLayout)} liga e desliga o microfone.` : 'Você entrou na voz.');
+    }
   }
 
   function leaveVoice() {

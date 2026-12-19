@@ -903,6 +903,7 @@ const PREF_FIELDS = [
   ['pref-chat-text', 'chatText', 'text', 'chat-prefs-status'], ['pref-chat-images', 'chatImages', 'text', 'chat-prefs-status'], ['pref-chat-gifs', 'chatGifs', 'text', 'chat-prefs-status'],
   ['pref-print-format', 'printFormat', 'text', 'capture-prefs-status'], ['pref-save-notify', 'saveNotify', 'check', 'capture-prefs-status'], ['pref-clip-game-folder', 'clipGameFolder', 'check', 'dir-status'],
   ['pref-clip-voice', 'clipVoice', 'check', 'clip-prefs-status'], ['pref-voice-in-clips', 'voiceInClips', 'check', 'voice-prefs-status'],
+  ['pref-voice-on-switch', 'voiceOnSwitch', 'check', 'voice-prefs-status'],
 ];
 function renderPrefs() {
   const prefs = roomState.prefs;
@@ -912,6 +913,7 @@ function renderPrefs() {
   // A voz nos clipes: só com uma sala que já sabe gravar a voz.
   $('clip-voice-field').hidden = !prefs || !('clipVoice' in prefs);
   $('voice-in-clips-field').hidden = !prefs || !('voiceInClips' in prefs);
+  $('voice-switch-field').hidden = !prefs || !('voiceOnSwitch' in prefs);
   $('audio-output-field').hidden = !prefs || !Array.isArray(roomState.outputs);
   if (!prefs) return;
   if (Array.isArray(roomState.outputs)) {

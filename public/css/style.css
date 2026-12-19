@@ -2344,6 +2344,46 @@ kbd {
   .chat { width: auto; height: 44%; border-top: 1px solid var(--border); border-left: 0; }
 }
 
+/* O chat no meio da tela: um canal de texto aberto, ou o chat da sala quando ninguém está
+   transmitindo. As transmissões, se houver, ficam numa coluna do lado. As mensagens ficam
+   numa coluna de leitura no centro. */
+.app.chat-stage .chat { display: flex; }
+.app.chat-stage .chat-pin, .app.chat-stage .chat-resize { display: none; }
+.app.chat-stage .chat-list { padding-inline: max(0px, calc((100% - 920px) / 2)); }
+.app.chat-stage .chat-form, .app.chat-stage .chat-compose, .app.chat-stage .chat-attach, .app.chat-stage .chat-error {
+  width: min(920px, 100%);
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+.app.chat-stage .chat-form { border-top: 0; padding: 8px 14px 16px; }
+.app.chat-stage .chat-form input { min-height: 44px; font-size: 14.5px; }
+.app.chat-stage .chat-head { padding-left: max(16px, calc((100% - 920px) / 2 + 14px)); font-size: 12px; }
+.app.chat-stage .chat-title { color: var(--text); font-size: 15px; letter-spacing: 0; text-transform: none; }
+@media (min-width: 761px) {
+  .app.chat-stage .content { padding-right: 0; }
+  .app.chat-stage .chat {
+    left: 0;
+    width: auto;
+    border-left: 0;
+    background: transparent;
+    box-shadow: none;
+    visibility: visible;
+    transform: none;
+    transition: none;
+  }
+  .app.chat-stage .stage { display: none; }
+  .app.chat-stage.stage-tiles .chat { right: var(--tile-col, 340px); border-right: 1px solid var(--border); }
+  .app.chat-stage.stage-tiles .stage { display: flex; position: absolute; top: 0; right: 0; bottom: 0; width: var(--tile-col, 340px); padding: 10px; }
+}
+@media (max-width: 760px) {
+  .app.chat-stage .chat { flex: 1; height: auto; border-top: 0; }
+  .app.chat-stage:not(.stage-tiles) .stage, .app.chat-stage.text-view .stage { display: none; }
+}
+/* O começo do canal de texto: carregando as de antes, ou o início. */
+.chat-top { display: flex; justify-content: center; padding: 14px 14px 10px; color: var(--faint); font-size: 12px; }
+.chat-top-start { font-weight: 650; }
+.chat-top-loading { width: 18px; height: 18px; border: 2px solid rgb(var(--ink-rgb) / 0.15); border-top-color: var(--accent-2); border-radius: 50%; animation: spin 0.8s linear infinite; }
+
 /* ---------- celular ---------- */
 
 @media (max-width: 760px) {
@@ -2545,6 +2585,33 @@ button.room-head:focus-visible { outline: 2px solid rgb(var(--accent-rgb) / 0.7)
   box-sizing: border-box;
 }
 .room-unread[hidden] { display: none; }
+/* Os canais de texto, embaixo das salas. */
+.text-channels { margin-top: 10px !important; }
+.text-channels-title { margin: 0; padding: 6px 8px 4px; color: var(--faint); font-size: 10.5px; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
+.text-channel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: calc(8px * var(--radius-scale));
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.text-channel:hover { background: rgb(var(--ink-rgb) / 0.06); color: var(--text); }
+.text-channel:focus-visible { outline: 2px solid rgb(var(--accent-rgb) / 0.7); outline-offset: -2px; }
+.text-channel.is-open, .text-channel.active { background: rgb(var(--accent-2-rgb) / 0.14); color: var(--text); }
+.text-channel.is-open .room-icon { color: var(--accent-2); opacity: 1; }
+.text-channel .room-unread { position: static; margin-left: auto; border: 0; line-height: 16px; }
 .room-count[hidden] { display: none; }
 .room-live {
   flex: none;

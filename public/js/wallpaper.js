@@ -589,7 +589,10 @@
     function computeLayout() {
       const width = window.innerWidth;
       const height = window.innerHeight;
-      const stage = document.querySelector('.stage');
+      // Com o chat no meio da tela e sem transmissões, a área livre é a de baixo da barra inteira.
+      const app = document.getElementById('app');
+      const chatStage = Boolean(app && app.classList.contains('chat-stage'));
+      const stage = document.querySelector(chatStage && !app.classList.contains('stage-tiles') ? '.content' : '.stage');
       const free = shownEl(stage) ? box(stage.getBoundingClientRect()) : { x: 0, y: 0, width, height };
       const avoid = [];
       const add = (r, kind) => {
@@ -615,7 +618,16 @@
       // O chat e a barra de pessoas abertos por cima da sala (fixados, já ficam fora da área).
       for (const id of ['chat', 'sidebar']) {
         const el = document.getElementById(id);
-        if (shownEl(el)) add(el.getBoundingClientRect(), 'panel');
+        if (!shownEl(el)) continue;
+        if (id === 'chat' && chatStage) {
+          // No meio da tela: só a coluna das mensagens (o resto do chat é transparente).
+          const list = document.getElementById('chat-list');
+          const r = el.getBoundingClientRect();
+          const cs = list ? getComputedStyle(list) : null;
+          const left = list ? list.getBoundingClientRect().left + parseFloat(cs.paddingLeft) : r.left;
+          const right = list ? list.getBoundingClientRect().right - parseFloat(cs.paddingRight) : r.right;
+          add({ left, top: r.top, width: right - left, height: r.height }, 'chat');
+        } else add(el.getBoundingClientRect(), 'panel');
       }
       return { width, height, free, avoid };
     }

@@ -41,7 +41,7 @@
   const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  function create({ anchor } = {}) {
+  function create({ anchor, observe = null } = {}) {
     const root = document.createElement('div');
     root.id = 'notices';
     root.className = 'notices';
@@ -63,7 +63,7 @@
       root.style.maxHeight = `${Math.round((ok ? r.bottom : window.innerHeight) - (ok ? r.top + 12 : 16) - 12)}px`;
     }
     window.addEventListener('resize', place);
-    const anchorEl = typeof anchor === 'function' ? null : anchor;
+    const anchorEl = typeof anchor === 'function' ? observe : anchor;
     if (anchorEl && 'ResizeObserver' in window) new ResizeObserver(place).observe(anchorEl);
     place();
 
