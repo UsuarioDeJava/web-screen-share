@@ -10,6 +10,10 @@
 // dentro da pasta dos wallpapers) e, nas opções de arquivo e de pasta dos wallpapers,
 // wss-wallpaper://pick/<caminho>: só o que você escolheu na janela do Windows (o arquivo, ou
 // as imagens e vídeos direto dentro da pasta escolhida).
+// A página de um wallpaper web abre num iframe por wss-wallpaper://frame/local/... (ou
+// frame/builtin/...): os mesmos arquivos, e no HTML a API do Wallpaper Engine
+// (pages/wallpaper-shim.js) logo no começo. Assim ele roda fora da página da sala e das
+// regras de script dela.
 //
 //   catalog(dir) -> [{ id, title, type, supported, reason, file, base, preview, size, project }]
 //   createWallpapers({ dir, builtinDir, picks: { get(), set(list) } }) -> { dir, catalog(), protocol(request),
@@ -26,6 +30,8 @@ const PICK = 'wss-wallpaper://pick/';
 // Os que vêm com o app (desktop/wallpapers-builtin/<pasta>): id "wss:<pasta>", só leitura.
 const BUILTIN = 'wss-wallpaper://builtin/';
 const BUILTIN_DIR = path.join(__dirname, 'wallpapers-builtin');
+const SHIM_FILE = path.join(__dirname, 'pages', 'wallpaper-shim.js');
+const HTML_MAX = 20 * 1024 * 1024;
 const VIDEO = /\.(mp4|webm|m4v|ogv|mov)$/i;
 const IMAGE = /\.(jpe?g|png|gif|webp|bmp)$/i;
 const HTML = /^index\.html?$/i;
@@ -147,6 +153,39 @@ function builtinCatalog(builtinDir) {
   });
 }
 
+// O <script> da API do Wallpaper Engine, só com ASCII (a página pode ter outra codificação).
+let shimTag = null;
+function shimScript() {
+  if (shimTag === null) {
+    const src = fs.readFileSync(SHIM_FILE, 'utf8')
+      .replace(/<\/(script)/gi, '<\\/$1')
+      .replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+    shimTag = `<script>${src}</script>`;
+  }
+  return shimTag;
+}
+// Onde o script entra: logo depois de <head>, senão de <html>, senão do doctype (sem tirar
+// a página do modo padrão), senão no começo (depois da marca de UTF-8).
+function topIndex(text) {
+  for (const re of [/<head(\s[^>]*)?>/i, /<html(\s[^>]*)?>/i, /<!doctype[^>]*>/i]) {
+    const m = re.exec(text);
+    if (m) return m.index + m[0].length;
+  }
+  return text.startsWith('\xef\xbb\xbf') ? 3 : 0;
+}
+// O HTML com o script, mexendo nos bytes só onde ele entra. UTF-16: pelo texto; big-endian
+// fica sem o script.
+function withShim(buf) {
+  if (buf[0] === 0xff && buf[1] === 0xfe) {
+    const text = buf.toString('utf16le', 2);
+    const at = topIndex(text);
+    return Buffer.concat([buf.subarray(0, 2), Buffer.from(text.slice(0, at) + shimScript() + text.slice(at), 'utf16le')]);
+  }
+  if (buf[0] === 0xfe && buf[1] === 0xff) return buf;
+  const at = topIndex(buf.toString('latin1'));
+  return Buffer.concat([buf.subarray(0, at), Buffer.from(shimScript(), 'latin1'), buf.subarray(at)]);
+}
+
 function createWallpapers({ dir, builtinDir = BUILTIN_DIR, picks = { get: () => [], set: () => {} } }) {
   const realDir = () => { try { return fs.realpathSync(dir); } catch { return path.resolve(dir); } };
   const realBuiltin = () => { try { return fs.realpathSync(builtinDir); } catch { return path.resolve(builtinDir); } };
@@ -198,6 +237,16 @@ function createWallpapers({ dir, builtinDir = BUILTIN_DIR, picks = { get: () => 
     return new Response(Readable.toWeb(fs.createReadStream(file, { start, end })), { status: range ? 206 : 200, headers });
   }
 
+  // A página do wallpaper (iframe): o HTML com a API do Wallpaper Engine.
+  async function serveFrame(file, request) {
+    const headers = { 'Access-Control-Allow-Origin': '*', 'Content-Type': TYPES[path.extname(file).toLowerCase()], 'Cache-Control': 'no-cache' };
+    if (sizeOf(file) > HTML_MAX) return serve(file, request);
+    let body;
+    try { body = withShim(await fs.promises.readFile(file)); } catch { return new Response(null, { status: 404, headers }); }
+    headers['Content-Length'] = String(body.length);
+    return new Response(request.method === 'HEAD' ? null : body, { status: 200, headers });
+  }
+
   async function protocol(request) {
     const missing = () => new Response(null, { status: 404, headers: { 'Access-Control-Allow-Origin': '*' } });
     let url;
@@ -208,6 +257,15 @@ function createWallpapers({ dir, builtinDir = BUILTIN_DIR, picks = { get: () => 
       let stat;
       try { stat = fs.statSync(file); } catch { return missing(); }
       return stat.isFile() ? serve(file, request) : missing();
+    }
+    if (url.host === 'frame') {
+      const m = /^\/(local|builtin)(\/.+)$/.exec(url.pathname);
+      const file = m && localFile(m[2], m[1] === 'builtin');
+      if (!file) return missing();
+      let stat;
+      try { stat = fs.statSync(file); } catch { return missing(); }
+      if (!stat.isFile()) return missing();
+      return /\.html?$/i.test(file) ? serveFrame(file, request) : serve(file, request);
     }
     if (url.host === 'pick') {
       let file;
@@ -235,4 +293,4 @@ function createWallpapers({ dir, builtinDir = BUILTIN_DIR, picks = { get: () => 
   };
 }
 
-module.exports = { createWallpapers, catalog, parseRange, PREFIX, BUILTIN };
+module.exports = { createWallpapers, catalog, parseRange, withShim, PREFIX, BUILTIN };

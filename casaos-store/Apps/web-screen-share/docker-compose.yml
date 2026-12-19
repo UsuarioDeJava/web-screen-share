@@ -5,6 +5,14 @@ services:
     container_name: web-screen-share
     # Memória para o replay pelo servidor (os últimos minutos das transmissões com replay ligado).
     shm_size: 2gb
+    # Segurança: o contêiner não ganha privilégios novos e fica só com a permissão de gravar
+    # na pasta de dados, mesmo quando ela é de outro usuário do sistema.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
     restart: unless-stopped
     ports:
       - target: 3000

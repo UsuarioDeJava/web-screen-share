@@ -106,6 +106,8 @@ test('servidor: cabeçalhos de segurança, sem X-Powered-By', async () => {
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(res.headers.get('x-frame-options'), 'SAMEORIGIN');
   assert.match(res.headers.get('content-security-policy'), /frame-ancestors 'self'/);
+  assert.match(res.headers.get('content-security-policy'), /(^|; )script-src 'self'(;|$)/, 'só os scripts da sala, sem script no HTML');
+  assert.match(res.headers.get('content-security-policy'), /base-uri 'self'(;|$)/);
   assert.equal(res.headers.get('referrer-policy'), 'same-origin');
   assert.equal(res.headers.get('x-powered-by'), null);
   assert.equal(res.headers.get('strict-transport-security'), null, 'sem certificado de verdade, sem HSTS');

@@ -91,6 +91,21 @@ test('IP digitado: o PC pergunta; recusou, 403', async () => {
   ok.mobile.close();
 });
 
+test('pareamento com limite: tentativas por endereço e espera depois de recusado', async () => {
+  const t = setup({ answer: false });
+  t.mobile.room(true); t.mobile.pairing(); await t.mobile.ready();
+  const pair = (body) => t.call('/mobile/pair', { method: 'POST', body: JSON.stringify(body) });
+  assert.equal((await pair({ device: 'A' })).status, 403);
+  const again = await pair({ device: 'A' });
+  assert.equal(again.status, 429);
+  assert.equal(again.text, 'Espere um minuto para pedir de novo.');
+  for (let i = 0; i < 8; i += 1) assert.equal((await pair({ device: 'A', code: 'x'.repeat(32) })).status, 403);
+  const many = await pair({ device: 'A', code: 'x'.repeat(32) });
+  assert.equal(many.status, 429);
+  assert.equal(many.text, 'Tentativas demais. Espere um minuto.');
+  t.mobile.close();
+});
+
 test('remover derruba o celular conectado', async () => {
   const t = setup();
   t.mobile.room(true); const qr = t.mobile.pairing(); await t.mobile.ready();

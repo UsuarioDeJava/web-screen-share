@@ -28,7 +28,13 @@ function localAddresses(interfaces = os.networkInterfaces()) {
 const PORT = 38218;
 const CODE_TTL = 10 * 60 * 1000;
 const ASK_TIMEOUT = 60 * 1000;
-const ASK_COOLDOWN = 30 * 1000;
+const ASK_COOLDOWN = 60 * 1000;
+// Pareamento: por endereço, no máximo PAIR_TRIES pedidos por minuto (código ou IP); no PC,
+// no máximo ASK_MAX perguntas a cada ASK_WINDOW, de qualquer endereço.
+const PAIR_TRIES = 10;
+const PAIR_WINDOW = 60 * 1000;
+const ASK_MAX = 4;
+const ASK_WINDOW = 10 * 60 * 1000;
 const MAX_DEVICES = 20;
 const MAX_CLIENTS = 4;
 const KEEPALIVE = 15 * 1000;
@@ -46,6 +52,8 @@ function createMobileLocal({ devices, ask, toRoom = () => {}, name = () => os.ho
   let code = null;
   let asking = null;
   const cooldown = new Map();
+  const tries = new Map(); // endereço -> [horários dos pedidos de pareamento]
+  let asks = []; // horários das perguntas no PC
   const clients = new Map(); // id -> { res, device, address, timer }
   let inRoom = false;
   let codeTimer = null;
@@ -78,7 +86,20 @@ function createMobileLocal({ devices, ask, toRoom = () => {}, name = () => os.ho
     return body;
   }
 
+  // Conta o pedido do endereço; false se passou do limite.
+  function allowTry(address) {
+    const now = Date.now();
+    if (tries.size > 1000) for (const [a, list] of tries) if (!list.some((t) => now - t < PAIR_WINDOW)) tries.delete(a);
+    const list = (tries.get(address) || []).filter((t) => now - t < PAIR_WINDOW);
+    if (list.length >= PAIR_TRIES) { tries.set(address, list); return false; }
+    list.push(now);
+    tries.set(address, list);
+    return true;
+  }
+
   async function pair(req, reply, res) {
+    const address = req.socket.remoteAddress || '';
+    if (!allowTry(address)) return reply(429, 'Tentativas demais. Espere um minuto.');
     const raw = await readBody(req, 4096);
     if (raw === null) return reply(413, 'Pedido grande demais.');
     let msg = {};
@@ -92,9 +113,11 @@ function createMobileLocal({ devices, ask, toRoom = () => {}, name = () => os.ho
       code = null;
       return json(addDevice(device));
     }
-    const address = req.socket.remoteAddress || '';
     if (asking) return reply(429, 'Já tem um pedido esperando no PC.');
-    if ((cooldown.get(address) || 0) > Date.now()) return reply(429, 'Recusado no PC. Espere um pouco.');
+    if ((cooldown.get(address) || 0) > Date.now()) return reply(429, 'Espere um minuto para pedir de novo.');
+    asks = asks.filter((t) => Date.now() - t < ASK_WINDOW);
+    if (asks.length >= ASK_MAX) return reply(429, 'Pedidos demais. Use o QR do PC ou tente de novo em alguns minutos.');
+    asks.push(Date.now());
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), askTimeout);
     asking = { address };
@@ -102,7 +125,10 @@ function createMobileLocal({ devices, ask, toRoom = () => {}, name = () => os.ho
     let accepted = null;
     try { accepted = await ask(device, controller.signal); } catch { accepted = null; }
     finally { clearTimeout(timer); asking = null; }
-    if (controller.signal.aborted && accepted !== true) return reply(408, 'Ninguém respondeu no PC.');
+    if (controller.signal.aborted && accepted !== true) {
+      cooldown.set(address, Date.now() + ASK_COOLDOWN);
+      return reply(408, 'Ninguém respondeu no PC.');
+    }
     if (!accepted) {
       cooldown.set(address, Date.now() + ASK_COOLDOWN);
       return reply(403, 'Recusado no PC.');

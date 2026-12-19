@@ -99,6 +99,12 @@ para o disco do container (o log e o teste de conexão avisam). O `shm_size` vai
 nível de `image`. Com o contêiner privilegiado (`privileged: true`), também dá para usar a variável
 `SHM_SIZE=2gb` em `environment`: o app aumenta a `/dev/shm` ao iniciar. Outra pasta: `REPLAY_DIR`.
 
+**Permissões do contêiner:** o `docker-compose.yml` e o app da loja do CasaOS sobem o contêiner
+sem ganhar privilégios novos (`no-new-privileges`) e sem as permissões especiais do Linux
+(`cap_drop: ALL`), menos a de gravar na pasta de dados quando ela é de outro usuário
+(`cap_add: DAC_OVERRIDE`). Site, chat, TURN e replay funcionam assim. O `SHM_SIZE` precisa do
+contêiner privilegiado; para usar, tire essas linhas junto.
+
 A loja do CasaOS (pasta `casaos-store/`) é publicada no GitHub Pages por
 [.github/workflows/casaos-store.yml](.github/workflows/casaos-store.yml). **Passo único:**
 em `github.com/UsuarioDeJava/web-screen-share/settings/pages`, em "Build and deployment" >

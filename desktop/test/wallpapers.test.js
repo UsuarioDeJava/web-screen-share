@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createWallpapers, catalog } = require('../wallpapers');
+const { createWallpapers, catalog, withShim } = require('../wallpapers');
 
 function folder(t, files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-wall-'));
@@ -73,6 +73,43 @@ test('wallpapers: o protocolo serve só de dentro da pasta, com Range', async (t
   // Um atalho de dentro da pasta para fora dela: não.
   try { fs.symlinkSync(outside, path.join(dir, 'link')); } catch { return; }
   assert.equal((await get('wss-wallpaper://local/link/segredo.txt')).status, 404);
+});
+
+test('wallpapers: a página do wallpaper pelo frame, com a API do Wallpaper Engine no começo', async (t) => {
+  const latin = Buffer.from('<!doctype html><html><head><title>Ca\xe7a</title></head><body>\xe1</body></html>', 'latin1');
+  const dir = folder(t, { 'Fogo/index.html': '<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"></head><body>fogo é</body></html>',
+    'Fogo/js/app.js': 'x()', 'Fogo/outra.htm': 'sem nada', 'Velho/index.html': latin });
+  const w = createWallpapers({ dir });
+  const get = (url, init = {}) => w.protocol(new Request(url, init));
+  let res = await get('wss-wallpaper://frame/local/Fogo/index.html');
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'text/html; charset=utf-8');
+  let html = await res.text();
+  assert.ok(html.startsWith('<!DOCTYPE html><html lang="pt"><head><script>'), html.slice(0, 80));
+  assert.ok(html.endsWith('</script><meta charset="utf-8"></head><body>fogo é</body></html>'));
+  assert.match(html, /wallpaperRegisterAudioListener/);
+  assert.doesNotMatch(html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')), /<\/script|[^\x00-\x7f]/, 'o script inteiro em ASCII, sem fechar antes da hora');
+  assert.equal(Number(res.headers.get('content-length')), Buffer.byteLength(html));
+  // Os outros arquivos pelo frame, como estão.
+  assert.equal(await (await get('wss-wallpaper://frame/local/Fogo/js/app.js')).text(), 'x()');
+  assert.match(await (await get('wss-wallpaper://frame/local/Fogo/outra.htm')).text(), /^<script>[\s\S]*<\/script>sem nada$/);
+  // Outra codificação: só os bytes onde o script entra mudam.
+  const old = Buffer.from(await (await get('wss-wallpaper://frame/local/Velho/index.html')).arrayBuffer());
+  const at = old.indexOf('<script>');
+  assert.equal(at, latin.indexOf('<title>'));
+  assert.deepEqual(Buffer.concat([old.subarray(0, at), old.subarray(old.indexOf('</script>') + 9)]), latin);
+  // UTF-16 com a marca: pelo texto.
+  const u16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('<html><head></head>oi</html>', 'utf16le')]);
+  const out16 = withShim(u16);
+  assert.match(out16.toString('utf16le', 2), /^<html><head><script>[\s\S]*<\/script><\/head>oi<\/html>$/);
+  // Só de dentro da pasta, e o local continua sem o script.
+  for (const url of ['wss-wallpaper://frame/local/Fogo/%2E%2E/%2E%2E/x', 'wss-wallpaper://frame/Fogo/index.html', 'wss-wallpaper://frame/local/', 'wss-wallpaper://frame/builtin/index.html']) {
+    assert.equal((await get(url)).status, 404, url);
+  }
+  html = await (await get('wss-wallpaper://local/Fogo/index.html')).text();
+  assert.doesNotMatch(html, /<script>/);
+  res = await get('wss-wallpaper://frame/local/Fogo/index.html', { method: 'HEAD' });
+  assert.equal(res.status, 200);
 });
 
 test('wallpapers: arquivos das opções, só os escolhidos', async (t) => {
