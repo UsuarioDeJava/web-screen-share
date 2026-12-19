@@ -116,6 +116,26 @@ test('galeria dos outros: a voz do clipe passa pelo servidor só em WAV, e o ín
   assert.equal(c.statusCode, 404, 'só media, voice e thumb');
 });
 
+test('galeria dos outros: tipo fora da galeria (um app mexido mandando HTML) não passa, e o nome baixado é do tipo', async () => {
+  let reply = { data: Buffer.from('<script>alert(1)</script>'), size: 25, type: 'text/html', name: 'x.html' };
+  const { viewer, owner, relay } = room((req) => (req.part === 'media' ? reply : undefined));
+  await owner.send('gallery:index', { items: [ITEM(1)] });
+  const { token } = await viewer.send('gallery:list', { owner: 'o' });
+  for (const headers of [{}, { range: 'bytes=0-' }, { range: 'bytes=-10' }]) {
+    const res = fakeRes();
+    await relay.serve({ params: { token, id: ITEM(1).id, part: 'media' }, headers, query: {} }, res);
+    assert.equal(res.statusCode, 404, JSON.stringify(headers));
+    assert.equal(res.headers['X-Content-Type-Options'], 'nosniff');
+    assert.match(res.headers['Content-Security-Policy'], /sandbox/);
+  }
+  reply = { data: Buffer.from('mp4'), size: 3, type: 'video/mp4', name: 'clipe.exe' };
+  const chunks = [];
+  const res = { ...fakeRes(), write(b) { chunks.push(b); return true; } };
+  await relay.serve({ params: { token, id: ITEM(1).id, part: 'media' }, headers: {}, query: { download: '1' } }, res);
+  assert.equal(res.headers['Content-Type'], 'video/mp4');
+  assert.equal(res.headers['Content-Disposition'], "attachment; filename*=UTF-8''clipe.mp4");
+});
+
 test('galeria dos outros: as miniaturas mais novas vêm do app assim que o índice chega, e a chave é a mesma ao abrir de novo', async () => {
   const asked = [];
   const { viewer, owner, relay } = room((data) => { asked.push(data.id); return { data: Buffer.from([0xff, 0xd8, 1, 2]), type: 'image/jpeg' }; });
