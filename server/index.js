@@ -323,7 +323,20 @@ function limitCredentialRequests(req, res, next) {
   if (!result.allowed) return res.status(429).set('Retry-After', String(result.retryAfter)).json({ error: 'Muitas consultas de conexão. Tente novamente em instantes.' });
   next();
 }
-app.get('/ice-servers', limitCredentialRequests, (req, res) => {
+// Com contas, as credenciais do TURN só para quem tem sessão (a sala manda o token) ou para a
+// publicação do app (credencial individual). ICE_REQUIRE_LOGIN=1 liga: o app até a 4.18.0 não
+// manda nada, então só depois que todos estiverem na versão nova.
+const ICE_REQUIRE_LOGIN = process.env.ICE_REQUIRE_LOGIN === '1';
+function iceAllowed(req) {
+  if (!accounts || !ICE_REQUIRE_LOGIN) return true;
+  const account = accounts.resume(bearer(req));
+  if (account && !account.root) return true;
+  const publication = req.get('x-wss-publication');
+  return typeof publication === 'string' && obsPublishers.accepts(publication, req.get('authorization'));
+}
+const requireIceLogin = (req, res, next) => (iceAllowed(req) ? next()
+  : res.status(401).set('Cache-Control', 'no-store').json({ error: 'Entre com a sua conta.' }));
+app.get('/ice-servers', requireIceLogin, limitCredentialRequests, (req, res) => {
   const servers = buildIceServers(req);
   // Não guardar uma escolha coletiva após entrada/saída ou expiração de amostras.
   const cacheSeconds = relayCandidates(servers).length > 1 ? 0 : turnIssuer?.cacheSeconds || 300;
@@ -701,7 +714,14 @@ const obs = MEDIAMTX_WEBRTC_URL && MEDIAMTX_API_URL && LOCAL_TURN_SECRET
     authorizeView,
     // Com contas, o Bearer do endereço antigo (/obs/<nick>) é a chave da conta
     // (authorizePublish); sem contas, o OBS_PUBLISH_TOKEN, se houver.
-    publicationAuth: accounts ? (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); } : obsAuth.middleware,
+    // O endereço antigo (/obs/<nick>): com contas, a chave da conta (conferida depois); sem
+    // contas, o OBS_PUBLISH_TOKEN. Sem nenhum dos dois, fechado: qualquer um na internet
+    // publicava com o nick que quisesse. OBS_OPEN_PUBLISH=1 deixa aberto (só na rede local).
+    publicationAuth: accounts ? (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }
+      : obsAuth.enabled ? obsAuth.middleware
+      : process.env.OBS_OPEN_PUBLISH === '1' ? (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }
+      : (_req, res) => res.status(403).set('Cache-Control', 'no-store').type('text/plain')
+        .send('Use o endereço e o token de Configurações > Conexão e testes.'),
     publicationInfo: (path, nick) => (path.startsWith('pub_') ? obsPublishers.info(path)
       : path.startsWith('bot_') ? botStreamInfo(path.slice(4)) : accountObsOwner(nick)),
     botAuth(req, res, next) {
@@ -1515,7 +1535,7 @@ io.on('connection', (socket) => {
     if (!user) return reply({ error: 'Você não está na sala.' });
     if (!roomConfig.get().tempRooms) return reply({ error: 'Criar salas está desligado neste servidor.' });
     if (!allow(socket, 'room-create', 4, 60000)) return reply({ error: 'Aguarde um instante para criar outra sala.' });
-    const made = rooms.createTemp(msg && msg.name, user.id);
+    const made = rooms.createTemp(msg && msg.name, user.id, user.account ? `a:${user.account}` : addressKey(socket.handshake.address));
     if (made.error) return reply(made);
     logEvent(`${user.name} criou a sala temporária ${made.room.name}`);
     moveUser(socket, made.room.id, 'created');
@@ -1852,6 +1872,9 @@ io.on('connection', (socket) => {
 // Com contas: a conta Admin (com a senha no log), na primeira vez; ADMIN_RESET_PASSWORD=1 dá outra.
 if (accounts && obsAuth.enabled) logEvent('AVISO: com ACCOUNTS=on, o endereço antigo do OBS usa a chave de cada conta; o OBS_PUBLISH_TOKEN fica sem uso.');
 if (accounts && process.env.ADMIN_PASSWORD) logEvent('AVISO: com ACCOUNTS=on, o /admin abre com as contas com administração; o ADMIN_PASSWORD fica sem uso.');
+if (!accounts && process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.length < 16)
+  logEvent('AVISO: o ADMIN_PASSWORD tem menos de 16 caracteres. Use uma senha aleatória maior ou ligue as contas (ACCOUNTS=on).');
+if (!accounts) logEvent('AVISO: as contas estão desligadas. Com o servidor na internet, qualquer pessoa entra na sala: ligue ACCOUNTS=on.');
 if (accounts) accounts.ensureRoot({ reset: process.env.ADMIN_RESET_PASSWORD === '1' }).catch((err) => logEvent(`ERRO criando a conta Admin: ${err.message}`));
 
 server.listen(PORT, HOST, () => {
