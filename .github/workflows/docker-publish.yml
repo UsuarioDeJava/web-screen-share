@@ -147,7 +147,10 @@ jobs:
           grep -q ' 127.0.0.1 8189 typ host' answer.sdp
           location="$(grep -i '^Location:' whip-headers.txt | cut -d' ' -f2 | tr -d '\r')"
           echo "$location" | grep -Eq '^/mtx/obs_536d6f6b65/whip/[0-9a-f-]{36}$'
-          test "$(curl -sk -o /dev/null -w '%{http_code}' -X DELETE "https://localhost:3000$location")" = 200
+          # Encerrar a sessão também pede o token.
+          test "$(curl -sk -o /dev/null -w '%{http_code}' -X DELETE "https://localhost:3000$location")" = 401
+          test "$(curl -sk -o /dev/null -w '%{http_code}' -X DELETE \
+            -H 'Authorization: Bearer smoke-token-smoke-token-smoke-token-1234' "https://localhost:3000$location")" = 200
 
           # Certificado próprio (assinado por uma CA, como o do Tailscale) deixado na
           # pasta de dados, faltando 20 dias pra vencer.
