@@ -104,7 +104,7 @@ async function makeClip(browser, seconds) {
     items: document.querySelectorAll('.gallery-item').length,
     owner: document.getElementById('gallery-owner').selectedOptions[0]?.textContent,
   }));
-  check(listed.tabs.join('|') === 'Clipes 3|Prints 1' && listed.items === 3, `a galeria da Ana: 3 clipes e 1 print (${JSON.stringify(listed)})`);
+  check(listed.tabs.join('|') === 'Clipes 3|Prints 1|Imagens do chat' && listed.items === 3, `a galeria da Ana: 3 clipes e 1 print (${JSON.stringify(listed)})`);
   check(listed.groups[0] === 'Fortnite · 07/12/26 10:42' && listed.groups.length === 2, `o momento do Salvar todos junto, o resto por dia (${listed.groups})`);
   // As miniaturas que faltavam: o app da Ana faz na hora em que alguém abre.
   await sleep(6000);
@@ -377,7 +377,7 @@ async function makeClip(browser, seconds) {
   await bia.locator('#chat-list .chat-share').last().click();
   await sleep(1200);
   check(/não está na sala agora/.test(await bia.evaluate(() => [...document.querySelectorAll('#notices .notice-text')].map((t) => t.textContent).join(' | '))), `com a Ana fora, o cartão avisa (${await bia.evaluate(() => [...document.querySelectorAll('#notices .notice-text')].map((t) => t.textContent).join(' | '))})`);
-  check(!(await bia.isVisible('#btn-gallery')), 'sem ninguém com galeria, o botão some no navegador');
+  check(await bia.isVisible('#btn-gallery'), 'sem ninguém com galeria, o botão continua no navegador, pelas imagens do chat');
   await browser.close();
 
   check(errors.length === 0, `sem erros nas páginas (${JSON.stringify(errors)})`);
