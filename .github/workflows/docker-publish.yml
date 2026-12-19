@@ -58,8 +58,7 @@ jobs:
 
       - name: Smoke test
         run: |
-          # Sem contas (o padrão, sem a variável ACCOUNTS): o WHIP aceita qualquer Bearer
-          # Token, como antes.
+          # Sem contas (o padrão, sem a variável ACCOUNTS).
           docker run -d --name wss -p 3000:3000 -p 3000:3478/udp web-screen-share:smoke-test
           # O coturn e o MediaMTX sobem em paralelo: espera o resultado dos dois.
           for i in $(seq 1 30); do
@@ -123,8 +122,25 @@ jobs:
             'a=fmtp:96 profile-level-id=42e01f;packetization-mode=1;level-asymmetry-allowed=1',
           ]) + '\r\n', end='')
           EOF
+          # Sem contas e sem OBS_PUBLISH_TOKEN, o endereço antigo do OBS fica fechado.
+          code="$(curl -sk -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/sdp' \
+            -H 'Authorization: Bearer qualquer-coisa' --data-binary @offer.sdp https://localhost:3000/obs/Smoke)"
+          test "$code" = 403
+          # Com OBS_PUBLISH_TOKEN: só com o token, e o WHIP repassado pro MediaMTX.
+          docker rm -f wss
+          docker run -d --name wss -p 3000:3000 -p 3000:3478/udp \
+            -e OBS_PUBLISH_TOKEN=smoke-token-smoke-token-smoke-token-1234 web-screen-share:smoke-test
+          for i in $(seq 1 30); do
+            logs="$(docker logs wss 2>&1)"
+            if echo "$logs" | grep -q "TURN embutido ativo" && echo "$logs" | grep -q "Transmissão pelo OBS ativa" &&
+              echo "$logs" | grep -q "Servidor rodando"; then break; fi
+            sleep 1
+          done
+          code="$(curl -sk -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/sdp' \
+            -H 'Authorization: Bearer token-errado' --data-binary @offer.sdp https://localhost:3000/obs/Smoke)"
+          test "$code" = 401
           curl -sk -D whip-headers.txt -o answer.sdp -X POST -H 'Content-Type: application/sdp' \
-            -H 'Authorization: Bearer qualquer-coisa' --data-binary @offer.sdp https://localhost:3000/obs/Smoke
+            -H 'Authorization: Bearer smoke-token-smoke-token-smoke-token-1234' --data-binary @offer.sdp https://localhost:3000/obs/Smoke
           cat whip-headers.txt
           grep -q '^HTTP/1.1 201' whip-headers.txt
           grep -q '^Link: <turn:localhost:3000?transport=udp>; rel="ice-server"; username="' whip-headers.txt
