@@ -18,6 +18,7 @@ const { guardSocket } = require('./socket-guard');
 const { createCredentialLimiter } = require('./credential-limiter');
 const { createObsAuth } = require('./obs-auth');
 const { createObsPublishers } = require('./obs-publishers');
+const { addressKey } = require('./address-key');
 const { candidates: relayCandidates, createRelaySelection } = require('./relay-selection');
 const relaySelection = createRelaySelection();
 
@@ -318,7 +319,7 @@ function limitCredentialRequests(req, res, next) {
   const identity = obsPublishers.identity(publicationPath, req.get('authorization'))
     || (req.method !== 'GET' && obsAuth.enabled && obsAuth.accepts(req.get('authorization'))
       ? obsCredentialIdentity : null);
-  const result = credentialLimiter.consume(req.socket.remoteAddress, identity);
+  const result = credentialLimiter.consume(addressKey(req.socket.remoteAddress), identity);
   if (!result.allowed) return res.status(429).set('Retry-After', String(result.retryAfter)).json({ error: 'Muitas consultas de conexão. Tente novamente em instantes.' });
   next();
 }
@@ -694,6 +695,8 @@ const obs = MEDIAMTX_WEBRTC_URL && MEDIAMTX_API_URL && LOCAL_TURN_SECRET
     apiAuth: process.env.MEDIAMTX_API_AUTH,
     cleanName,
     turnLink,
+    // Cada POST de publicação gera credenciais TURN (no cabeçalho Link): a mesma cota do /ice-servers.
+    credentialLimit: limitCredentialRequests,
     authorizePublish,
     authorizeView,
     // Com contas, o Bearer do endereço antigo (/obs/<nick>) é a chave da conta
@@ -1431,7 +1434,7 @@ io.on('connection', (socket) => {
   socket.on('relay:probe', (_payload, ack) => {
     if (typeof ack !== 'function') return;
     if (!users.has(socket.id) || !allow(socket, 'relay-probe', 1, 60000)) return ack(null);
-    const quota = credentialLimiter.consume(socket.handshake.address);
+    const quota = credentialLimiter.consume(addressKey(socket.handshake.address));
     if (!quota.allowed) return ack(null);
     const req = { get: name => socket.handshake.headers[name.toLowerCase()], secure: Boolean(socket.request.socket.encrypted) };
     ack(relaySelection.begin(socket.id, buildIceServers(req)));
