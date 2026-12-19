@@ -143,7 +143,9 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
   }
   async function publish(row){
     const {url,token}=row.info;
-    const iceResponse=await fetch(new URL('/ice-servers',url).href,{redirect:'error',signal:AbortSignal.timeout(6000)});
+    // A credencial da publicação: o servidor com ICE_REQUIRE_LOGIN só dá o TURN a quem tem uma.
+    const iceHeaders=row.info.path?{Authorization:'Bearer '+token,'X-WSS-Publication':row.info.path}:{};
+    const iceResponse=await fetch(new URL('/ice-servers',url).href,{headers:iceHeaders,redirect:'error',signal:AbortSignal.timeout(6000)});
     if(!iceResponse.ok || current!==row)throw Error('Sem servidores ICE.');
     const ice=cleanIce(await iceResponse.json());
     if(current!==row)throw Error('Publicação encerrada.');
