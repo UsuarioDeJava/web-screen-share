@@ -2,7 +2,7 @@
 # Sobe o MediaMTX e o servidor da sala (porta 3002) com a transmissão pelo OBS ligada, pros
 # testes. O MediaMTX fica em bin/mediamtx (veja o LEIAME) ou em WSS_MEDIAMTX.
 HERE=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$HERE/../../.." && pwd)
+REPO=${WSS_REPO:-$(cd "$HERE/../../.." && pwd)}
 MTX=${WSS_MEDIAMTX:-$HERE/bin/mediamtx}
 OUT=${WSS_E2E_OUT:-/tmp/wss-e2e}
 mkdir -p "$OUT"

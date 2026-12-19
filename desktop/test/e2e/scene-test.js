@@ -16,6 +16,19 @@ const SHOTS = process.env.SHOTS || '';
 let failures = 0;
 const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); if (!ok) failures += 1; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// O menu do quadro (o "Mais opções" da barra): os itens, e esperar um aparecer ou sumir.
+const tileMenuLabels = (page, nick) => page.evaluate((n) => {
+  const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tile-name')?.textContent.includes(n));
+  if (!t) return [];
+  t.querySelector('.more-btn').click();
+  const labels = [...document.querySelectorAll('.img-menu:not(.is-leaving) .img-menu-label')].map((x) => x.textContent);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  return labels;
+}, nick);
+const waitMenu = async (page, nick, label, want) => {
+  for (let i = 0; i < 40; i += 1) { if ((await tileMenuLabels(page, nick)).includes(label) === want) return true; await sleep(200); }
+  return false;
+};
 const tag = String(Date.now() % 100000);
 const ANA = `Ana${tag}`, BRUNO = `Bruno${tag}`, CAIO = `Caio${tag}`;
 async function join(ctx, nick) {
@@ -50,7 +63,7 @@ const tileOf = (page, nick) => page.locator('.tile', { has: page.locator('.tile-
   await ana.waitForSelector('.tile-self', { timeout: 10000 });
   await caio.waitForFunction((nick) => { const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tile-name')?.textContent.includes(nick)); const v = t && t.querySelector('video'); return v && v.videoWidth > 0; }, ANA, { timeout: 20000 });
   check(await ana.locator('#btn-scene').isVisible(), 'o botão Cena aparece');
-  check(!(await bruno.locator('.tile .tile-tools [aria-label="Editar a cena"]').count()), 'quem não é moderador não tem o botão na transmissão');
+  check(!(await tileMenuLabels(bruno, ANA)).includes('Editar a cena'), 'quem não é moderador não tem Editar a cena na transmissão');
   // O editor, na janela própria.
   const anaEd = await openEditor(ana, () => ana.click('#btn-scene'));
   anaEd.on('pageerror', (e) => errors.push(`ana (editor): ${e.message}`));
@@ -167,12 +180,14 @@ const tileOf = (page, nick) => page.locator('.tile', { has: page.locator('.tile-
   await anaEd.waitForFunction((nick) => [...document.querySelectorAll('.sce-mods .sce-person')].some((p) => p.textContent.includes(nick) && p.textContent.includes('Tirar')), BRUNO, { timeout: 5000 });
   if (SHOTS) await anaEd.screenshot({ path: `${SHOTS}/sce-mods.png` });
   await anaEd.locator('.sce-mods .sce-x').click();
-  await bruno.waitForSelector('.tile .tile-tools [aria-label="Editar a cena"]', { state: 'attached', timeout: 8000 });
-  check(true, 'o Bruno ganha o botão Cena na transmissão da Ana');
-  check(!(await caio.locator('.tile .tile-tools [aria-label="Editar a cena"]').count()), 'o Caio não');
+  check(await waitMenu(bruno, ANA, 'Editar a cena', true), 'o Bruno ganha Editar a cena na transmissão da Ana');
+  check(!(await tileMenuLabels(caio, ANA)).includes('Editar a cena'), 'o Caio não');
   // O Bruno edita junto: o texto muda pra Ana e pro Caio.
   await bruno.hover(`.tile:has(.tile-name:text("${ANA}"))`);
-  const brunoEd = await openEditor(bruno, () => bruno.locator('.tile .tile-tools [aria-label="Editar a cena"]').click());
+  const brunoEd = await openEditor(bruno, async () => {
+    await bruno.locator(`.tile:has(.tile-name:text("${ANA}")) .more-btn`).click();
+    await bruno.locator('.img-menu:not(.is-leaving) .img-menu-item', { hasText: 'Editar a cena' }).click();
+  });
   brunoEd.on('pageerror', (e) => errors.push(`bruno (editor): ${e.message}`));
   check((await brunoEd.locator('.sce-sub').textContent()) === `Transmissão de ${ANA}`, 'o editor do Bruno é o da Ana');
   check(!(await brunoEd.locator('.sce-head .sce-btn-soft', { hasText: 'Moderadores' }).count()), 'moderador não escolhe moderadores');
@@ -194,7 +209,7 @@ const tileOf = (page, nick) => page.locator('.tile', { has: page.locator('.tile-
   await sleep(300);
   const covered = await caio.evaluate((nick) => {
     const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tile-name')?.textContent.includes(nick));
-    return [...t.querySelectorAll('.tile-tools .icon-btn, .tile-tools select')].filter((b) => !b.hidden && b.offsetWidth).filter((b) => {
+    return [...t.querySelectorAll('.tile-bar .icon-btn')].filter((b) => !b.hidden && b.offsetWidth).filter((b) => {
       const r = b.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return !(hit && (hit === b || b.contains(hit)));
@@ -220,8 +235,7 @@ const tileOf = (page, nick) => page.locator('.tile', { has: page.locator('.tile-
   const brunoClosed = brunoEd.waitForEvent('close', { timeout: 5000 });
   await anaEd.locator('.sce-mods .sce-person', { hasText: BRUNO }).locator('button', { hasText: 'Tirar' }).click();
   await brunoClosed;
-  await bruno.waitForFunction(() => [...document.querySelectorAll('.tile .tile-tools [aria-label="Editar a cena"]')].every((b) => b.hidden), null, { timeout: 5000 });
-  check(true, 'tirar o moderador fecha a janela do editor dele e o botão some');
+  check(await waitMenu(bruno, ANA, 'Editar a cena', false), 'tirar o moderador fecha a janela do editor dele e Editar a cena some');
   await anaEd.locator('.sce-mods .sce-x').click();
   // Fechar a janela e abrir de novo: abre outra vez, com tudo lá.
   const anaClosed = anaEd.waitForEvent('close');

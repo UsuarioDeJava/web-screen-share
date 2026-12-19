@@ -196,7 +196,7 @@ async function playable(page, bytes) {
   st = await state();
   check(st.on && st.tileBtn && st.pressed === 'false' && !st.tag, `Replay ligado: o botão aparece em cada transmissão, ainda sem gravar (${JSON.stringify(st)})`);
   await tile.hover(); await bia.keyboard.press('r');
-  check(await toast() === 'Ligue o replay desta transmissão no botão de gravação em cima do vídeo.', `R com a transmissão desligada: avisa (${await toast()})`);
+  check(await toast() === 'Ligue o replay desta transmissão no botão de gravação do quadro.', `R com a transmissão desligada: avisa (${await toast()})`);
   await tile.hover(); await tile.locator('.replay-tile-btn').click();
   await bia.waitForFunction(() => document.querySelector('.tile .tag-replay:not([hidden])'), null, { timeout: 5000 }).catch(() => {});
   st = await state();
@@ -338,7 +338,7 @@ async function playable(page, bytes) {
   await win.click('label:has(#replay-on)');
   await win.click('label:has(#replay-own)');
   await win.keyboard.press('Escape');
-  await win.evaluate(() => { const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tag-obs') && !x.hidden); t?.querySelector('.tile-tools .icon-btn[aria-label="Parar de assistir"]')?.click(); });
+  await win.evaluate(() => { const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tag-obs') && !x.hidden); t?.querySelector('.close-btn')?.click(); });
   await sleep(1000);
   check(await win.evaluate(() => ![...document.querySelectorAll('.tile')].some((x) => x.querySelector('.tag-obs') && !x.hidden)), 'prévia da Ana fechada');
   await win.waitForFunction(() => document.getElementById('btn-replay').classList.contains('is-recording'), null, { timeout: 8000 }).catch(() => {});

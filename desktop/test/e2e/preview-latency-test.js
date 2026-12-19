@@ -146,12 +146,11 @@ const ownPreview = (win, route) => win.waitForFunction((want) => {
   lags.sort((x, y) => x - y);
   const median = lags[Math.floor(lags.length / 2)];
   check(lags.length >= 10 && median <= 3, `foto da tela: a prévia está ${median} quadro(s) atrás da tela, ${(median * frameMs).toFixed(0)} ms (mediana de ${lags.length} fotos: ${lags.join(', ')})`);
-  const statsBtn = await win.evaluate(() => {
+  const menuLabels = await win.evaluate(() => {
     const tile = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay');
-    const btn = tile.querySelector('.stats-btn');
-    return btn ? btn.hidden : null;
+    return ((tile) => { tile.querySelector('.more-btn').click(); const labels = [...document.querySelectorAll('.img-menu:not(.is-leaving) .img-menu-label')].map((n) => n.textContent); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return labels; })(tile);
   });
-  check(statsBtn === true, 'sem o botão de estatísticas na prévia direta');
+  check(Array.isArray(menuLabels) && menuLabels.length > 0 && !menuLabels.includes('Estatísticas da conexão'), `sem estatísticas no menu da prévia direta (${menuLabels})`);
   check(errors.length === 0, `sem erros na página ${JSON.stringify(errors)}`);
   await app.close();
   console.log(failures ? `${failures} falha(s)` : 'TUDO OK');

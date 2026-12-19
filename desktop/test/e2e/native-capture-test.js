@@ -154,7 +154,7 @@ async function stop(win) {
   const t0 = o.time; await win.waitForTimeout(1000); o = await own();
   check(o.time - t0 > 0.7, `e a imagem anda (${(o.time - t0).toFixed(2)} s)`);
   check(await readers() === 1, `no servidor, o único leitor é o Bruno (${await readers()})`);
-  await win.evaluate(() => [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay').querySelector('.tile-tools .icon-btn[aria-label="Parar de assistir"]').click());
+  await win.evaluate(() => [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay').querySelector('.close-btn').click());
   await win.waitForTimeout(500);
   o = await own();
   check(o.hidden && o.watchBtn && o.emptyTitle === 'A sua transmissão está no ar', `o × esconde a prévia ${JSON.stringify(o)}`);
@@ -172,7 +172,7 @@ async function stop(win) {
   }, null, { timeout: 15000 }).then(() => true, () => false);
   check(back, '"Assistir" traz a prévia de volta, direto da tela');
   // Esconde de novo: vale pra próxima transmissão (a da janela, mais embaixo).
-  await win.evaluate(() => [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay').querySelector('.tile-tools .icon-btn[aria-label="Parar de assistir"]').click());
+  await win.evaluate(() => [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay').querySelector('.close-btn').click());
   const overlayOpen = app.windows().some((w) => /overlay\.html/.test(w.url()));
   check(overlayOpen, 'tela: a camada de marcações abre');
   await stop(win);

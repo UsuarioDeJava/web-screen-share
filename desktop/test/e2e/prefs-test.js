@@ -115,7 +115,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await ana.click('#btn-share');
   await ana.waitForSelector('.tile-self', { timeout: 10000 });
   await sleep(2000);
-  const anaTile = () => bia.evaluate(() => { const t = [...document.querySelectorAll('.tile:not(.tile-self)')].find((x) => /Ana/.test(x.querySelector('.tile-name')?.textContent || '')); return t ? { hidden: t.hidden, muted: t.querySelector('video')?.muted, quality: t.querySelector('.tile-tools select')?.value } : null; });
+  const anaTile = () => bia.evaluate(() => { const t = [...document.querySelectorAll('.tile:not(.tile-self)')].find((x) => /Ana/.test(x.querySelector('.tile-name')?.textContent || '')); return t ? { hidden: t.hidden, muted: t.querySelector('video')?.muted, quality: (() => { t.querySelector('.more-btn').click(); const item = [...document.querySelectorAll('.img-menu:not(.is-leaving) .img-menu-item')].find((b) => b.querySelector('.img-menu-label')?.textContent === 'Qualidade'); const q = item?.querySelector('.img-menu-hint')?.textContent; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return q === 'Média' ? 'media' : q; })() } : null; });
   let tile = await anaTile();
   check(!tile || tile.hidden, `transmissão nova não abre sozinha (${JSON.stringify(tile)})`);
   await bia.evaluate(() => [...document.querySelectorAll('#user-list button')].find((b) => b.textContent.includes('Assistir'))?.click()); await sleep(2500);
