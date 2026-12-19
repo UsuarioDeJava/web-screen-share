@@ -825,6 +825,12 @@
     let publishTimer = null;
     let publishing = false;
     let publishAgain = false;
+    // O servidor guarda até 5000 itens e aceita mensagens de até 3 MB: acima disso, a conexão cai.
+    function fitIndex(list) {
+      let items = list.slice(0, 5000);
+      while (items.length && JSON.stringify(items).length > 2500000) items = items.slice(0, Math.floor(items.length * 0.8));
+      return items;
+    }
     async function publish() {
       if (!bridge || !sharing || !socket.connected) return;
       if (publishing) { publishAgain = true; return; }
@@ -832,7 +838,7 @@
       try {
         const r = keep(await bridge.galleryList().catch(() => null));
         if (r && Array.isArray(r.items) && sharing) {
-          socket.emit('gallery:index', { items: r.items });
+          socket.emit('gallery:index', { items: fitIndex(r.items) });
           makeThumbs(r.items, () => schedulePublish(3000));
         }
       } finally {
@@ -859,7 +865,7 @@
         const r = keep(await bridge.galleryList().catch(() => null));
         // Não conseguiu ler a pasta: quem pediu vê o erro, não uma galeria vazia.
         if (!r || !Array.isArray(r.items)) { ack({ error: 'unavailable' }); return; }
-        ack({ items: r.items });
+        ack({ items: fitIndex(r.items) });
         makeThumbs(r.items);
       });
       socket.on('gallery:read', async (req, ack) => {
