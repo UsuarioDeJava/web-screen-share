@@ -361,7 +361,26 @@
       meta.append(el('b', null, who || item.game || (item.kind === 'clip' ? 'Clipe' : 'Print')), el('small', null, [who && item.game ? item.game : '', timeLabel(item.savedAt)].filter(Boolean).join(' · ')));
       b.append(thumb, meta);
       b.addEventListener('click', () => openFromCard(b, item));
+      dragOut(b, item);
       return b;
+    }
+    // No app: arrastar o cartão para fora (área de trabalho, Discord, uma pasta) leva o arquivo.
+    function dragOut(b, item) {
+      if (isSelf() && desktop?.drag) {
+        b.draggable = true;
+        b.addEventListener('dragstart', (e) => { e.preventDefault(); desktop.drag(item.id); });
+        return;
+      }
+      if (isSelf() || item.kind !== 'print' || !desktop?.prepareDrag) return;
+      let ready = null;
+      b.draggable = true;
+      b.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || ready) return;
+        ready = fetch(mediaUrl(item)).then((r) => (r.ok ? r.arrayBuffer() : null))
+          .then((buf) => (buf ? desktop.prepareDrag(new Uint8Array(buf), printItem(item).stem) : null)).catch(() => null);
+        ready.then((file) => { if (!file) ready = null; });
+      });
+      b.addEventListener('dragstart', (e) => { e.preventDefault(); ready?.then((file) => { if (file) desktop.dragFile(file); }); });
     }
 
     // ---------- abrir e voltar com zoom ----------
@@ -837,6 +856,10 @@
       // As imagens (image-tools.js): salvar nas pastas do app e copiar (com um app que já sabe).
       ...(bridge.saveImage ? { imageFolders: () => bridge.imageFolders(), saveImage: (value) => bridge.saveImage(value), revealImage: (file) => bridge.revealImage(file) } : {}),
       ...(bridge.copyImage ? { copyImage: (data) => bridge.copyImage(data) } : {}),
+      // Arrastar para fora da Galeria: os seus itens vão como estão na pasta; o print de outra
+      // pessoa vira um arquivo temporário (preparado ao apertar o mouse).
+      ...(bridge.startDrag ? { drag: (id) => bridge.startDrag({ gallery: String(id), where: 'gallery' }) } : {}),
+      ...(bridge.prepareDrag && bridge.startDrag ? { prepareDrag: (data, name) => bridge.prepareDrag({ data, name }), dragFile: (file) => bridge.startDrag({ file, where: 'gallery' }) } : {}),
     }) : null;
     // ---------- miniaturas que faltam (no seu app) ----------
     // onThumb(item): a tela troca o cartão quando a miniatura fica pronta.
