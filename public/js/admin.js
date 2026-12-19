@@ -251,7 +251,7 @@
       tokenBox.replaceChildren();
       const code = el('code', 'admin-token-value', token);
       const copy = button('Copiar', 'btn btn-small', async () => {
-        try { await navigator.clipboard.writeText(token); copy.textContent = 'Copiado'; } catch { copy.textContent = 'Selecione e copie'; }
+        try { await navigator.clipboard.writeText(token); if (window.WssMotion) window.WssMotion.confirm(copy); else copy.textContent = 'Copiado'; } catch { copy.textContent = 'Selecione e copie'; }
       });
       tokenBox.append(el('p', 'admin-hint', `Token de ${bot.name}. Ele não será exibido novamente.`), code, copy);
       tokenBox.hidden = false;

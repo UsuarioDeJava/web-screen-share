@@ -2741,6 +2741,9 @@ button.room-head:focus-visible { outline: 2px solid rgb(var(--accent-rgb) / 0.7)
 .chat-attach img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; background: var(--video-bg); }
 .chat-attach-name { flex: 1; min-width: 0; color: var(--text-soft); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-attach:not([hidden]) + .chat-compose:not([hidden]), .chat-attach:not([hidden]) + .chat-form { border-top: 0; }
+/* Reação nova numa mensagem: o chip aparece crescendo (motion.css). */
+.chat-reaction.is-new { animation: motion-pop-in var(--motion, 190ms) var(--motion-out, ease-out); }
+@media (prefers-reduced-motion: reduce) { .chat-reaction.is-new { animation: none; } }
 .chat-image { display: block; max-width: calc(100% - 30px); margin: 4px 0 4px 30px; padding: 0; border: 1px solid var(--border); border-radius: calc(10px * var(--radius-scale)); overflow: hidden; background: rgb(var(--ink-rgb) / 0.05); cursor: zoom-in; }
 /* Carregada, sem fundo: imagem sem fundo aparece sem fundo. */
 .chat-image.is-loaded { background: none; }

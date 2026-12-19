@@ -187,7 +187,14 @@
       b.addEventListener('click', (e) => { e.stopPropagation(); onClick(); root.focus({ preventScroll: true }); });
       return b;
     }
-    const setIcon = (b, name, label) => { b.innerHTML = svg(name); b.setAttribute('aria-label', label); b.dataset.tip = label; };
+    // O ícone novo entra girando quando muda de verdade (play e pausa, som), não a cada pintura.
+    const setIcon = (b, name, label) => {
+      const changed = b.dataset.icon && b.dataset.icon !== name;
+      if (b.dataset.icon !== name) { b.innerHTML = svg(name); b.dataset.icon = name; }
+      if (changed) window.WssMotion?.swapIn(b.querySelector('svg'));
+      b.setAttribute('aria-label', label);
+      b.dataset.tip = label;
+    };
     const playBtn = button('play', 'Reproduzir', 'K', () => toggle(), 'vp-play');
     const frameBackBtn = button('frameBack', 'Quadro anterior', ',', () => stepFrame(-1), 'vp-frame');
     const frameNextBtn = button('frameNext', 'Próximo quadro', '.', () => stepFrame(1), 'vp-frame');
@@ -926,7 +933,14 @@
       b.addEventListener('click', (e) => { e.stopPropagation(); onClick(); root.focus({ preventScroll: true }); });
       return b;
     }
-    const setIcon = (b, name, label) => { b.innerHTML = svg(name); b.setAttribute('aria-label', label); b.dataset.tip = label; };
+    // O ícone novo entra girando quando muda de verdade (play e pausa, som), não a cada pintura.
+    const setIcon = (b, name, label) => {
+      const changed = b.dataset.icon && b.dataset.icon !== name;
+      if (b.dataset.icon !== name) { b.innerHTML = svg(name); b.dataset.icon = name; }
+      if (changed) window.WssMotion?.swapIn(b.querySelector('svg'));
+      b.setAttribute('aria-label', label);
+      b.dataset.tip = label;
+    };
     const playBtn = button('play', 'Reproduzir', 'K', () => toggle(), 'vp-play');
     const muteBtn = button('volume', 'Silenciar', 'M', () => setMuted(!prefs.muted));
     const volume = el('input', 'vp-volume');

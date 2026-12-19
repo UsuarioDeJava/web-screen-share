@@ -73,7 +73,8 @@
         if (desktop?.copyImage) { if (!await desktop.copyImage(new Uint8Array(await png.arrayBuffer()))) throw new Error('copy'); }
         else await win.navigator.clipboard.write([new win.ClipboardItem({ 'image/png': png })]);
         notify('ok', `${Noun(image)} copiad${image.noun === 'print' ? 'o' : 'a'}.`);
-      } catch { notify('error', `Não foi possível copiar ${image.noun === 'print' ? 'o print' : `a ${image.noun || 'imagem'}`}.`); }
+        return true;
+      } catch { notify('error', `Não foi possível copiar ${image.noun === 'print' ? 'o print' : `a ${image.noun || 'imagem'}`}.`); return false; }
     }
     const lastWhere = () => { try { const v = JSON.parse(win.localStorage.getItem(LAST) || 'null'); return v && typeof v.folder === 'string' ? v : null; } catch { return null; } };
     async function save(image, where = null) {
@@ -433,7 +434,7 @@
       q('.iv-prev').addEventListener('click', () => show(index - 1));
       q('.iv-next').addEventListener('click', () => show(index + 1));
       q('.iv-size').addEventListener('click', toggleSize);
-      q('.iv-copy').addEventListener('click', () => copy(current()));
+      q('.iv-copy').addEventListener('click', async () => { if (await copy(current())) win.WssMotion?.confirm(q('.iv-copy')); });
       q('.iv-save').addEventListener('click', (e) => { if (desktop?.saveImage) menuSave(e); else save(current()); });
       q('.iv-close').addEventListener('click', () => shut());
       async function menuSave(e) {

@@ -230,7 +230,8 @@
       const ofKind = items.filter((i) => i.kind === state.kind);
       for (const tab of dialog.querySelectorAll('.gallery-tabs [role=tab]')) {
         const n = items.filter((i) => i.kind === tab.dataset.kind).length;
-        tab.querySelector('.gallery-count').textContent = n ? String(n) : '';
+        const count = tab.querySelector('.gallery-count');
+        if (window.WssMotion) window.WssMotion.roll(count, n ? String(n) : ''); else count.textContent = n ? String(n) : '';
         tab.setAttribute('aria-selected', String(tab.dataset.kind === state.kind));
       }
       const games = [...new Set(ofKind.map((i) => i.game).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -537,7 +538,10 @@
         sh.setAttribute('aria-haspopup', 'menu');
         actions.append(sh);
       }
-      if (item.kind === 'print' && images?.canCopy(printItem(item))) actions.append(action('copy', 'Copiar imagem', () => images.copy(printItem(item))));
+      if (item.kind === 'print' && images?.canCopy(printItem(item))) {
+        const copyBtn = action('copy', 'Copiar imagem', async () => { if (await images.copy(printItem(item))) window.WssMotion?.confirm(copyBtn); });
+        actions.append(copyBtn);
+      }
       if (isSelf()) {
         actions.append(action('folder', 'Abrir na pasta', () => desktop.reveal(item.id)));
         const remove = async () => {

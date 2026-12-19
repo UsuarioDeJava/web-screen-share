@@ -363,26 +363,50 @@
 
   // ---------- ícones ----------
   // O ícone e o ✓ no mesmo lugar (uma grade de uma célula só); .is-on troca um pelo outro.
-  function confirm(button, { ms = 1400 } = {}) {
-    const icon = button?.querySelector('svg:not(.motion-check)');
-    if (!icon || !button.isConnected) return;
-    let wrap = icon.parentElement.classList.contains('motion-swap') ? icon.parentElement : null;
+  function makeCheck() {
+    const check = document.createElementNS(SVG_NS, 'svg');
+    check.setAttribute('viewBox', '0 0 24 24');
+    check.setAttribute('aria-hidden', 'true');
+    check.classList.add('motion-check');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', 'M5 12.5l4.5 4.5L19 7.5');
+    path.setAttribute('pathLength', '1');
+    check.append(path);
+    return check;
+  }
+  // Botão só com texto: um ✓ abre espaço antes do texto e depois sai.
+  function confirmText(button, ms) {
+    let wrap = button.querySelector(':scope > .motion-swap.is-solo');
     if (!wrap) {
       wrap = document.createElement('span');
-      wrap.className = 'motion-swap';
-      icon.replaceWith(wrap);
-      const check = document.createElementNS(SVG_NS, 'svg');
-      check.setAttribute('viewBox', '0 0 24 24');
-      check.setAttribute('aria-hidden', 'true');
-      check.classList.add('motion-check');
-      const path = document.createElementNS(SVG_NS, 'path');
-      path.setAttribute('d', 'M5 12.5l4.5 4.5L19 7.5');
-      path.setAttribute('pathLength', '1');
-      check.append(path);
-      wrap.append(icon, check);
+      wrap.className = 'motion-swap is-solo';
+      wrap.setAttribute('aria-hidden', 'true');
+      wrap.append(document.createElement('span'), makeCheck());
+      wrap.style.setProperty('--motion-gap', `${parseFloat(getComputedStyle(button).columnGap) || 0}px`);
+      button.prepend(wrap);
+      void wrap.offsetWidth;
     }
-    const size = icon.getBoundingClientRect();
-    if (size.width) wrap.style.setProperty('--motion-icon', `${size.width}px`);
+    clearTimeout(button._motionConfirm);
+    wrap.classList.add('is-on');
+    button._motionConfirm = setTimeout(() => {
+      wrap.classList.remove('is-on');
+      button._motionConfirm = setTimeout(() => wrap.remove(), reduced() ? 0 : 320);
+    }, reduced() ? ms / 2 : ms);
+  }
+  function confirm(button, { ms = 1400 } = {}) {
+    if (!button?.isConnected) return;
+    const icon = button.querySelector('svg:not(.motion-check)');
+    if (!icon) { confirmText(button, ms); return; }
+    let wrap = icon.parentElement.classList.contains('motion-swap') ? icon.parentElement : null;
+    if (!wrap) {
+      // O tamanho do ícone no lugar dele, antes de mexer (ícone sem tamanho próprio esticaria).
+      const box = icon.getBoundingClientRect();
+      wrap = document.createElement('span');
+      wrap.className = 'motion-swap';
+      wrap.style.setProperty('--motion-icon', `${Math.round(Math.max(box.width, box.height)) || 18}px`);
+      icon.replaceWith(wrap);
+      wrap.append(icon, makeCheck());
+    }
     clearTimeout(button._motionConfirm);
     wrap.classList.remove('is-on');
     void wrap.offsetWidth;

@@ -151,12 +151,18 @@ dialog.motion-dialog:not([open])::backdrop { opacity: 0; }
 /* ---------- ícones (WssMotion.confirm e swapIn) ---------- */
 .motion-swap { display: inline-grid; place-items: center; flex: none; width: var(--motion-icon, auto); height: var(--motion-icon, auto); vertical-align: middle; }
 .motion-swap > * { grid-area: 1 / 1; transition: opacity 160ms ease, transform 300ms var(--motion-out); }
+.motion-swap:not(.is-solo) > svg { width: 100%; height: 100%; }
 .motion-check { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: scale(0.6); }
 .motion-check path { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 340ms var(--motion-out) 60ms; }
 .motion-swap.is-on { color: var(--ok, #34d987); }
 .motion-swap.is-on > :first-child { opacity: 0; transform: scale(0.5) rotate(-30deg); }
 .motion-swap.is-on > .motion-check { opacity: 1; transform: none; }
 .motion-swap.is-on .motion-check path { stroke-dashoffset: 0; }
+/* Botão só com texto: o ✓ abre espaço antes do texto (o espaço do gap do botão some junto). */
+.motion-swap.is-solo { width: 0; height: 16px; margin-right: calc(-1 * var(--motion-gap, 0px)); overflow: hidden;
+  transition: width 260ms var(--motion-out), margin-right 260ms var(--motion-out); }
+.motion-swap.is-solo.is-on { width: 16px; margin-right: calc(6px - var(--motion-gap, 0px)); }
+.btn-primary .motion-swap.is-on, .btn-danger .motion-swap.is-on { color: inherit; }
 .motion-icon-in { animation: motion-icon-in 340ms var(--motion-out); }
 @keyframes motion-icon-in { from { opacity: 0; transform: scale(0.4) rotate(-90deg); } }
 
@@ -181,7 +187,7 @@ dialog.motion-dialog:not([open])::backdrop { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   .motion-pop, .motion-pop.is-leaving, dialog.motion-dialog, dialog.motion-dialog::backdrop, .motion-glide,
   .motion-hold, .motion-progress, .motion-progress-fill, .motion-progress-done { animation: none !important; transition: none !important; }
-  .motion-receive, .motion-reveal, .motion-icon-in, .motion-roll::before, .motion-roll-new, .motion-swap > *, .motion-check path { animation: none !important; transition: none !important; }
+  .motion-receive, .motion-reveal, .motion-icon-in, .motion-roll::before, .motion-roll-new, .motion-swap, .motion-swap > *, .motion-check path { animation: none !important; transition: none !important; }
   .motion-loading::after { animation: none; transform: none; opacity: 0.5; }
   .motion-progress.is-busy .motion-progress-fill { transform: scaleX(1); opacity: 0.6; }
 }

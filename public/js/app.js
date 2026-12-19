@@ -210,7 +210,12 @@
   }
 
   function setIcon(btn, name, label) {
-    btn.replaceChildren(icon(name));
+    // Mudou de ícone (fixar e desafixar, silenciar...): o novo entra girando.
+    const changed = btn.dataset.icon && btn.dataset.icon !== name;
+    btn.dataset.icon = name;
+    const svg = icon(name);
+    btn.replaceChildren(svg);
+    if (changed) window.WssMotion?.swapIn(svg);
     btn.dataset.tip = label; // o balão do tema (shared/tips.js)
     btn.setAttribute('aria-label', label);
   }
@@ -1704,7 +1709,11 @@
     // No celular o texto some e fica só o ícone; o nome vai no title/aria-label.
     const sharing = Boolean(localStream || localGame);
     const label = sharing ? 'Parar transmissão' : 'Compartilhar tela';
-    btnShare.replaceChildren(icon(sharing ? 'stop' : 'share'), el('span', 'btn-label', label));
+    const shareIcon = icon(sharing ? 'stop' : 'share');
+    const shareWas = btnShare.dataset.state;
+    btnShare.dataset.state = sharing ? 'on' : 'off';
+    btnShare.replaceChildren(shareIcon, el('span', 'btn-label', label));
+    if (shareWas && shareWas !== btnShare.dataset.state) window.WssMotion?.swapIn(shareIcon);
     btnShare.title = label;
     btnShare.setAttribute('aria-label', label);
     btnShare.className = sharing ? 'btn btn-danger' : 'btn btn-primary';
@@ -5523,7 +5532,7 @@
   function renderUnread() {
     const mine = roomUnread.get(currentRoom?.id) || 0;
     chatUnreadEl.hidden = !mine;
-    chatUnreadEl.textContent = unreadText(mine);
+    rollText(chatUnreadEl, unreadText(mine));
     let total = 0;
     for (const n of roomUnread.values()) total += n;
     document.title = total ? `(${total}) ${BASE_TITLE}` : BASE_TITLE;
@@ -5539,7 +5548,7 @@
       const n = roomUnread.get(room) || 0;
       const badge = btn.querySelector('.room-unread');
       badge.hidden = !n;
-      badge.textContent = unreadText(n);
+      rollText(badge, unreadText(n));
     }
   }
   function roomChatButton(r) {
@@ -5701,7 +5710,11 @@
     li.classList.toggle('mention', mentionsMe(msg));
   }
 
+  // Um número que muda rola (para cima quando sobe); sem o kit de movimento, só troca.
+  function rollText(node, text) { if (window.WssMotion) window.WssMotion.roll(node, text); else node.textContent = text; }
   function renderReactions(li, msg) {
+    // As contagens de antes: a que mudou rola até a nova.
+    const before = new Map([...li.querySelectorAll('.chat-reaction')].map((c) => [c.dataset.emoji, c.querySelector('.chat-reaction-count')?.textContent]));
     li.querySelector('.chat-reactions')?.remove();
     const list = msg.reactions || [];
     if (!list.length) return;
@@ -5714,10 +5727,13 @@
       chip.classList.toggle('mine', mine);
       chip.setAttribute('aria-pressed', String(mine));
       chip.setAttribute('aria-label', `${r.emoji} ${r.names.join(', ')}`);
-      chip.append(el('span', 'chat-reaction-emoji', r.emoji), el('span', 'chat-reaction-count', String(r.names.length)));
+      const count = el('span', 'chat-reaction-count', before.get(r.emoji) ?? String(r.names.length));
+      chip.append(el('span', 'chat-reaction-emoji', r.emoji), count);
+      if (!before.has(r.emoji) && before.size) chip.classList.add('is-new');
       row.append(chip);
     }
     li.querySelector('.chat-text').after(row);
+    for (const chip of row.children) rollText(chip.querySelector('.chat-reaction-count'), String(list.find((r) => r.emoji === chip.dataset.emoji).names.length));
   }
 
   function appendChatMessage(msg) {

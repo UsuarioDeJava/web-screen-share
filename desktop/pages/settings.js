@@ -1632,7 +1632,7 @@ $('run-diagnostics').addEventListener('click', async () => {
 });
 $('copy-diagnostics').addEventListener('click', async () => {
   const text = connData?.text || $('diagnostic-output').textContent;
-  try { await copyText(text); status('Relatório copiado.'); }
+  try { await copyText(text); status('Relatório copiado.'); window.WssMotion?.confirm($('copy-diagnostics')); }
   catch (error) { status(error.message, true); }
 });
 $('save-diagnostics').addEventListener('click', () => {
@@ -1752,11 +1752,11 @@ $('obs-monitor').addEventListener('change', async () => {
   await refreshOverlay();
 });
 $('copy-obs-url').addEventListener('click', async () => {
-  try { await copyText($('obs-url').value); status('Endereço do OBS copiado.'); }
+  try { await copyText($('obs-url').value); status('Endereço do OBS copiado.'); window.WssMotion?.confirm($('copy-obs-url')); }
   catch (error) { status(error.message, true); }
 });
 $('copy-obs-token').addEventListener('click', async () => {
-  try { await copyText($('obs-token').value); status('Token OBS copiado.'); }
+  try { await copyText($('obs-token').value); status('Token OBS copiado.'); window.WssMotion?.confirm($('copy-obs-token')); }
   catch (error) { status(error.message, true); }
 });
 load().catch((error) => status(error.message, true));
