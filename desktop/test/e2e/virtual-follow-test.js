@@ -32,7 +32,7 @@ const ownPreview = (win) => win.waitForFunction(() => {
   const t = document.querySelector('.tile-self'); const v = t && t.querySelector('video');
   return t && !t.hidden && v && v.readyState >= 2 && v.videoWidth > 0;
 }, null, { timeout: 15000 }).then(() => true, () => false);
-const ownClose = (win) => win.evaluate(() => { const b = document.querySelector('.tile-self .tile-tools .icon-btn[aria-label="Parar de assistir"]'); return b ? b.hidden : null; });
+const ownClose = (win) => win.evaluate(() => { const b = document.querySelector('.tile-self .close-btn[aria-label="Parar de assistir"]'); return b ? b.hidden : null; });
 const relayTile = (page, ms = 25000) => page.waitForFunction(() => {
   const t = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay' && x.querySelector('.tile-name')?.textContent.includes('Ana') && !x.hidden);
   const v = t && t.querySelector('video');
@@ -88,6 +88,10 @@ async function stop(win) {
   await win.waitForTimeout(1500);
   const enabled = await win.waitForFunction(() => !document.getElementById('btn-share').disabled, null, { timeout: 10000 }).then(() => true, () => false);
   if (!enabled) { console.log('ERROS:', JSON.stringify(errors), await win.evaluate(() => document.getElementById('btn-share').outerHTML)); }
+  // Os avisos da sala, todos os que aparecerem (somem sozinhos depois de uns segundos).
+  const toasts = [];
+  await win.exposeFunction('__toast', (t) => toasts.push(t)).catch(() => {});
+  await win.evaluate(() => { new MutationObserver(() => { for (const t of document.querySelectorAll('#notices .notice-text')) window.__toast(t.textContent); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
 
   // ---- Ativa
   const follow = await pickSpecial(app, win, 'follow');
@@ -96,8 +100,7 @@ async function stop(win) {
   const args = await waitLog(userData, /Captura nativa, follow/);
   check(Boolean(await waitLog(userData, /Captura Ativa: foi pra tela/)), 'o app recebe o aviso de troca de tela do worker');
   check(await relayTile(bruno), 'o Bruno vê a captura Ativa');
-  const toast = await win.evaluate(() => [...document.querySelectorAll('#notices .notice-text')].map((t) => t.textContent).join(' | '));
-  check(/segue o mouse/.test(toast), `aviso na sala (${toast})`);
+  check(toasts.some((t) => /segue o mouse/.test(t)), `aviso na sala ${JSON.stringify([...new Set(toasts)])}`);
   await sleep(3500);
   const switches = logLines(userData).filter((m) => /Captura Ativa: foi pra tela/.test(m)).length;
   check(switches >= 2, `as trocas de tela seguem chegando (${switches})`);
@@ -105,9 +108,12 @@ async function stop(win) {
     const tile = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay');
     const v = tile && tile.querySelector('video');
     if (!v) return null;
-    const t0 = v.currentTime;
+    // Conta os quadros mostrados: a prévia recomeça a cada troca de tela, então o tempo do vídeo volta.
+    let frames = 0;
+    const tick = () => { frames += 1; v.requestVideoFrameCallback(tick); };
+    v.requestVideoFrameCallback(tick);
     await new Promise((r) => setTimeout(r, 800));
-    return { route: tile.dataset.obsRoute || null, moving: v.currentTime - t0 > 0.5, live: v.srcObject?.getVideoTracks()[0]?.readyState || null };
+    return { route: tile.dataset.obsRoute || null, moving: frames >= 8, frames, live: v.srcObject?.getVideoTracks()[0]?.readyState || null };
   });
   check(followPreview?.route === 'captura' && followPreview.moving && followPreview.live === 'live', `Ativa: depois das trocas de tela, a prévia segue direto da tela ${JSON.stringify(followPreview)}`);
   await stop(win);
@@ -128,7 +134,7 @@ async function stop(win) {
   check(preview, 'a prévia do monitor virtual aparece sozinha, direto da tela');
   const closeBtn = await win.evaluate(() => {
     const tile = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay');
-    const close = tile && [...tile.querySelectorAll('.tile-tools .icon-btn')].find((b) => /Parar de assistir/.test(b.title || b.getAttribute('aria-label') || ''));
+    const close = tile && tile.querySelector('.close-btn[aria-label="Parar de assistir"]');
     return close ? !close.hidden : null;
   });
   check(closeBtn === false, `sem "Parar de assistir" na prévia do monitor virtual (${closeBtn})`);
@@ -139,9 +145,7 @@ async function stop(win) {
 
   // ---- Placa que não codifica (o Quick Sync antigo recusou o formato): o monitor virtual vai
   // pela captura do navegador do próprio monitor, ligado até a transmissão parar.
-  const toasts = [];
-  await win.exposeFunction('__toast', (t) => toasts.push(t)).catch(() => {});
-  await win.evaluate(() => { new MutationObserver(() => { for (const t of document.querySelectorAll('#notices .notice-text')) window.__toast(t.textContent); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+  toasts.length = 0;
   await app.evaluate(() => { process.env.WSS_FAKE_GAME_FAIL = 'encoder'; });
   // A sala do Bruno (a prévia no navegador é a captura local; ele assiste pelo WebRTC direto).
   let from = logLines(userData).length;

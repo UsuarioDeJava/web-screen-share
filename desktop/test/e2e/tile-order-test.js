@@ -67,6 +67,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(500);
     const after = await order();
     check(after.join() === [first[1], first[2], first[0]].join(), `soltou: fica no lugar novo (${after.join(', ')})`);
+    await duda.waitForFunction(() => !document.querySelector('.tile-ghost') && !document.querySelector('.is-drag-source'), null, { timeout: 2000 }).catch(() => {});
     check(await duda.evaluate(() => !document.querySelector('.tile-ghost') && !document.querySelector('.is-drag-source')), 'a miniatura some e o quadro volta ao normal');
 
     // Esc cancela no meio do arrasto.
