@@ -9,13 +9,16 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const model = require('../public/js/scene-model');
+const { createDiskQuota } = require('./disk-quota');
 
 const ASSET_FILE = /^[a-f0-9]{32}\.(png|gif|webp|jpg)$/;
 const ASSET_MAX_SIDE = 4096;
 const LIVE_THROTTLE_MS = 60;
 
-function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEvent = () => {}, imageInfo }) {
+function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEvent = () => {}, imageInfo,
+  assetsMaxBytes = 1024 * 1024 * 1024, unusedMs = 3600000 }) {
   const assetsDir = path.resolve(dir); // sendFile pede o caminho completo (DATA_DIR pode ser relativo)
+  const quota = createDiskQuota({ dir: assetsDir, maxBytes: assetsMaxBytes });
   const docs = new Map(); // chave -> { doc, rev }
   const keyOf = (user) => (user.account ? `a:${user.account}` : `n:${String(user.name).toLowerCase()}`);
   const editRoom = (key) => `scene:${key}`;
@@ -194,8 +197,11 @@ function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEven
     try {
       fs.mkdirSync(assetsDir, { recursive: true });
       const target = path.join(assetsDir, name);
-      if (!fs.existsSync(target)) fs.writeFileSync(target, buf);
-      else { const now = new Date(); fs.utimesSync(target, now, now); }
+      if (!fs.existsSync(target)) {
+        if (!quota.fits(buf.length)) return { error: 'O espaço para imagens do servidor acabou. Tente mais tarde.' };
+        fs.writeFileSync(target, buf);
+        quota.added(buf.length);
+      } else { const now = new Date(); fs.utimesSync(target, now, now); }
     } catch { return { error: 'Não foi possível guardar a imagem.' }; }
     return { ok: true, url: `/scene-asset/${name}`, width: info.width, height: info.height };
   }
@@ -205,7 +211,7 @@ function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEven
     res.set('Cache-Control', 'public, max-age=31536000, immutable');
     res.sendFile(path.join(assetsDir, name), (err) => { if (err && !res.headersSent) res.status(404).end(); });
   }
-  // As imagens que nenhuma cena usa mais (e já têm um dia) saem.
+  // As imagens que nenhuma cena usa mais (e já têm uma hora) saem.
   function collectAssets() {
     const used = new Set();
     for (const { doc } of docs.values()) {
@@ -213,16 +219,17 @@ function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEven
     }
     let names = [];
     try { names = fs.readdirSync(assetsDir); } catch { return; }
-    const old = Date.now() - 86400000;
+    const old = Date.now() - unusedMs;
     for (const name of names) {
       if (!ASSET_FILE.test(name) || used.has(name)) continue;
       try { if (fs.statSync(path.join(assetsDir, name)).mtimeMs < old) fs.unlinkSync(path.join(assetsDir, name)); } catch {}
     }
+    quota.changed();
   }
 
   load();
   collectAssets();
-  const gc = setInterval(collectAssets, 6 * 3600000);
+  const gc = setInterval(collectAssets, 10 * 60000);
   if (gc.unref) gc.unref();
 
   return { attach, onEnter, onMove, onLeave, editing, storeAsset, serveAsset, flush, keyOf, docs, collectAssets };

@@ -544,8 +544,10 @@ const chatOf = (room) => {
 };
 // Imagens do chat (coladas ou arrastadas): em arquivo, pelo hash; saem quando nenhuma mensagem
 // usa mais.
+const { quotaFromEnv } = require('./disk-quota');
 const chatImages = require('./chat-images').createChatImages({
   dir: path.join(DATA_DIR, 'chat-images'),
+  maxBytes: quotaFromEnv('CHAT_IMAGES_MAX_MB', 2048),
   imageInfo: (buf) => { const type = avatarType(buf); const size = type && imageSize(buf, type); return size ? { type, width: size[0], height: size[1] } : null; },
   inUse: () => [...chats.values()].flatMap((list) => list.flatMap((m) => [m.image?.url, m.share?.thumb?.url])).filter(Boolean),
 });
@@ -993,6 +995,7 @@ app.post('/asset-upload', assetUploads.http);
 const scenes = require('./scenes').createScenes({
   file: process.env.SCENES_FILE || path.join(DATA_DIR, 'scenes.json'),
   assetsDir: path.join(DATA_DIR, 'scene-assets'),
+  assetsMaxBytes: quotaFromEnv('SCENE_ASSETS_MAX_MB', 1024),
   io, users, roomKey, allow, logEvent,
   imageInfo: (buf) => {
     const type = avatarType(buf);
@@ -1033,7 +1036,7 @@ const diag = require('./diag').createDiag({
 diag.routes(app);
 app.get('/gallery/:token/:id/:part', (req, res) => { galleryRelay.serve(req, res).catch(() => { if (!res.headersSent) res.status(500).end(); else res.destroy(); }); });
 setTimeout(() => chatImages.collect(), 60000).unref();
-setInterval(() => chatImages.collect(), 6 * 3600000).unref();
+setInterval(() => chatImages.collect(), 10 * 60000).unref();
 
 // chat:send: o texto, ou { text, replyTo } (replyTo: o id da mensagem respondida).
 function sendChat(socket, raw, ack) {
