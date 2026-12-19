@@ -153,8 +153,9 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
       res.status(result && result.error ? 400 : 200).json(result || { ok: true });
     });
     roomRoute('room-create', (body, req) => {
-      const result = rooms.create(body.name);
-      if (result.ok) logEvent(`${who(req)} criou a sala ${result.room.name}.`);
+      const text = body.kind === 'text';
+      const result = rooms.create(body.name, text ? 'text' : 'voice');
+      if (result.ok) logEvent(text ? `${who(req)} criou o canal de texto ${result.room.name}.` : `${who(req)} criou a sala ${result.room.name}.`);
       return result;
     });
     roomRoute('room-rename', (body, req) => {

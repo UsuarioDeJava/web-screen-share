@@ -295,8 +295,9 @@
         const badges = el('span', 'admin-badges');
         badges.append(el('span', 'admin-badge', 'BOT'));
         if (b.online) badges.append(el('span', 'admin-badge is-online', 'Online'));
-        const home = (state.rooms || []).find((r) => r.id === b.room) || (state.rooms || [])[0];
-        if (home && (state.rooms || []).filter((r) => !r.temp).length > 1) badges.append(el('span', 'admin-badge', home.name));
+        const voiceRooms = (state.rooms || []).filter((r) => r.kind !== 'text');
+        const home = voiceRooms.find((r) => r.id === b.room) || voiceRooms[0];
+        if (home && voiceRooms.filter((r) => !r.temp).length > 1) badges.append(el('span', 'admin-badge', home.name));
         else if (b.seenAt) badges.append(el('span', 'admin-badge', `Visto em ${when(b.seenAt)}`));
         info.append(badges);
         who.append(info);
@@ -375,7 +376,7 @@
       autoLabel.append(autoBox, el('span', null, 'Cor automática'));
       const nameRow = el('div', 'admin-bot-field');
       nameRow.append(field, color, autoLabel);
-      const fixedRooms = (lastRooms || []).filter((r) => !r.temp);
+      const fixedRooms = (lastRooms || []).filter((r) => !r.temp && r.kind !== 'text');
       const roomPick = el('select', 'admin-input');
       roomPick.setAttribute('aria-label', `Sala do ${b.name}`);
       fixedRooms.forEach((r, i) => {
@@ -449,7 +450,7 @@
       }
       // Com o menu de sala aberto, espera fechar (a lista atualiza a cada 5 s).
       if (list.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
-      const roomList = state.rooms || [];
+      const roomList = (state.rooms || []).filter((r) => r.kind !== 'text');
       list.replaceChildren(...state.online.map((u) => {
         const li = el('li', 'admin-row');
         const who = el('div', 'admin-who');
@@ -497,21 +498,28 @@
   function buildRooms(panel, view) {
     const card = el('div', 'admin-card');
     card.append(el('h2', null, 'Criar sala'));
-    card.append(el('p', 'admin-hint', 'Cada sala tem transmissões, voz e chat próprios. Quem entra começa na primeira da lista.'));
+    card.append(el('p', 'admin-hint', 'Salas de voz têm transmissões, voz e chat; quem entra começa na primeira. Canais de texto têm só o chat e guardam todas as mensagens.'));
     const row = el('div', 'admin-create admin-create-bot');
-    const name = input({ placeholder: 'Nome da sala', maxLength: 32, autocomplete: 'off' });
+    const kind = el('select', 'admin-input admin-input-small');
+    kind.setAttribute('aria-label', 'Tipo');
+    for (const [value, label] of [['voice', 'Sala de voz'], ['text', 'Canal de texto']]) {
+      const o = el('option', null, label);
+      o.value = value;
+      kind.append(o);
+    }
+    const name = input({ placeholder: 'Nome', maxLength: 32, autocomplete: 'off' });
     name.setAttribute('aria-label', 'Nome da sala nova');
     const create = button('Criar', 'btn btn-primary');
-    row.append(name, create);
+    row.append(kind, name, create);
     const msg = el('p', 'admin-msg');
     msg.setAttribute('role', 'status');
     card.append(row, msg);
     create.addEventListener('click', async () => {
       create.disabled = true;
-      const res = await ask('room-create', { name: name.value });
+      const res = await ask('room-create', { name: name.value, kind: kind.value });
       create.disabled = false;
       if (res.error) { message(msg, res.error); return; }
-      message(msg, `Sala ${res.room.name} criada.`, true);
+      message(msg, res.room.kind === 'text' ? `Canal ${res.room.name} criado.` : `Sala ${res.room.name} criada.`, true);
       name.value = '';
       view.refresh();
     });
@@ -536,19 +544,21 @@
     function paint(state) {
       const all = state.rooms || [];
       const fixed = all.filter((r) => !r.temp);
+      const voice = fixed.filter((r) => r.kind !== 'text');
       if (!all.length) { list.replaceChildren(el('li', 'admin-empty', 'Nenhuma sala.')); return; }
       list.replaceChildren(...all.map((r) => {
         const li = el('li', 'admin-row');
         li.dataset.room = r.id;
         const who = el('div', 'admin-who');
         const info = el('div', 'admin-name');
-        const title = el('b', null, r.name);
+        const title = el('b', null, r.kind === 'text' ? `# ${r.name}` : r.name);
         info.append(title);
         const badges = el('span', 'admin-badges');
-        if (r.id === fixed[0]?.id) badges.append(el('span', 'admin-badge is-online', 'Entrada'));
+        if (r.id === voice[0]?.id) badges.append(el('span', 'admin-badge is-online', 'Entrada'));
         if (r.temp) badges.append(el('span', 'admin-badge', 'Temporária'));
+        if (r.kind === 'text') badges.append(el('span', 'admin-badge', 'Canal de texto'));
         const people = r.people || 0;
-        badges.append(el('span', 'admin-badge', people === 1 ? '1 pessoa' : `${people} pessoas`));
+        if (r.kind !== 'text') badges.append(el('span', 'admin-badge', people === 1 ? '1 pessoa' : `${people} pessoas`));
         if (r.bots) badges.append(el('span', 'admin-badge', r.bots === 1 ? '1 bot' : `${r.bots} bots`));
         info.append(badges);
         who.append(info);
@@ -582,14 +592,15 @@
             const res = await ask('chat-clear', { room: r.id });
             message(listMsg, res.error || `Chat da sala ${r.name} apagado.`, !res.error);
           }));
-          const extra = people || r.bots ? ` Quem está nela vai para ${r.id === fixed[0]?.id ? fixed[1]?.name : fixed[0]?.name}.` : '';
-          const del = holdButton('Apagar', 'btn btn-small btn-danger-soft', 'Segure para apagar', `Apagar a sala ${r.name}?${extra}`, async () => {
+          const extra = people || r.bots ? ` Quem está nela vai para ${r.id === voice[0]?.id ? voice[1]?.name : voice[0]?.name}.` : '';
+          const what = r.kind === 'text' ? `o canal ${r.name} e todas as mensagens dele` : `a sala ${r.name}`;
+          const del = holdButton('Apagar', 'btn btn-small btn-danger-soft', 'Segure para apagar', `Apagar ${what}?${extra}`, async () => {
             const res = await ask('room-delete', { id: r.id });
-            message(listMsg, res.error || `Sala ${r.name} apagada.`, !res.error);
+            message(listMsg, res.error || (r.kind === 'text' ? `Canal ${r.name} apagado.` : `Sala ${r.name} apagada.`), !res.error);
             view.refresh();
           });
-          del.disabled = !r.temp && fixed.length < 2;
-          if (del.disabled) del.title = 'Precisa ter pelo menos uma sala fixa.';
+          del.disabled = !r.temp && (fixed.length < 2 || (r.kind !== 'text' && voice.length < 2));
+          if (del.disabled) del.title = 'Precisa ter pelo menos uma sala de voz.';
           tools.append(del);
         }
         li.append(who, tools);
@@ -637,7 +648,7 @@
     const obsHint = el('small', 'admin-hint admin-check-hint');
     form.append(obsHint);
     const maxUsers = field('Limite de pessoas no servidor', input({ type: 'number', min: 0, max: 500, step: 1 }), '0: sem limite (somando todas as salas).');
-    const chatHistory = field('Mensagens guardadas no chat', input({ type: 'number', min: 0, max: 1000, step: 1 }), 'Em cada sala: quem entra vê as últimas mensagens (0: o chat não guarda nada).');
+    const chatHistory = field('Mensagens guardadas no chat', input({ type: 'number', min: 0, max: 1000, step: 1 }), 'Nas salas de voz, quem entra vê as últimas mensagens. Com 0, o chat não guarda nada. Os canais de texto guardam tudo.');
     const actions = el('div', 'admin-actions');
     const save = button('Salvar', 'btn btn-primary');
     const clear = button('Apagar o chat de todas as salas', 'btn btn-danger-soft');
