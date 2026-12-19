@@ -5114,7 +5114,9 @@
     return null;
   }
   // Baixa o MP4 contando o que já chegou: onProgress(0 a 1), quando dá para saber o tamanho.
-  async function readClip(res, onProgress) {
+  // Sem chegar nada por stallMs, desiste (a conexão travada esperava para sempre): o erro diz
+  // quanto chegou (got) e se foi por isso (stalled).
+  async function readClip(res, onProgress, stallMs = 30000) {
     if (!res.body?.getReader) return res.blob();
     const reader = res.body.getReader();
     const chunks = [];
@@ -5122,7 +5124,13 @@
     let total = Number(res.headers.get('content-length')) || null;
     let head = null;
     for (;;) {
-      const { value, done } = await reader.read();
+      let timer = null;
+      const stalled = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('parou'), { stalled: true })), stallMs); });
+      let step;
+      try { step = await Promise.race([reader.read(), stalled]); }
+      catch (err) { reader.cancel().catch(() => {}); throw Object.assign(err instanceof Error ? err : new Error(String(err)), { got, total }); }
+      finally { clearTimeout(timer); }
+      const { value, done } = step;
       if (done) break;
       chunks.push(value);
       got += value.byteLength;
@@ -5166,9 +5174,26 @@
       const v = voiceClip.clip(r.start - offset + voiceLagMs, r.duration, { comment: `Início do vídeo: ${new Date(r.start).toISOString()}` });
       voiceWav = v ? v.blob : null;
     }
+    // No log do app, cada clipe com o tamanho e o tempo: é o que mostra onde está a demora.
+    const who = `Clipe de ${target?.name || id}`;
+    const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
+    const began = performance.now();
+    const secs = () => ((performance.now() - began) / 1000).toFixed(1);
     const res = await fetch(r.url, { cache: 'no-store' }).catch(() => null);
-    if (!res || !res.ok) return { error: 'Não foi possível pegar o replay agora.' };
-    const blob = new Blob([await readClip(res, onProgress)], { type: 'video/mp4' });
+    if (!res || !res.ok) {
+      appLog(`${who}: o servidor não entregou o clipe (${res ? `resposta ${res.status}` : 'sem resposta'}, ${secs()} s).`, 'warn');
+      return { error: 'Não foi possível pegar o replay agora.' };
+    }
+    const answered = secs();
+    let blob;
+    try { blob = new Blob([await readClip(res, onProgress)], { type: 'video/mp4' }); }
+    catch (err) {
+      const part = `${mb(err.got || 0)}${err.total ? ` de ${mb(err.total)}` : ''}`;
+      appLog(`${who}: o download ${err.stalled ? 'parou' : 'caiu'} em ${part}, depois de ${secs()} s.`, 'warn');
+      return { error: err.stalled ? 'O download do clipe parou. Tente de novo.' : 'A conexão caiu no meio do clipe. Tente de novo.' };
+    }
+    const took = (performance.now() - began) / 1000;
+    appLog(`${who}: ${mb(blob.size)} baixados em ${took.toFixed(1)} s, ${(blob.size / 1048576 / Math.max(took, 0.001)).toFixed(1)} MB/s (o servidor respondeu em ${answered} s).`);
     onProgress(1);
     // A duração de verdade do arquivo (a gravação começa no primeiro quadro-chave).
     const seconds = Math.max(1, Math.round((await mediaDuration(blob)) ?? r.seconds));
@@ -5193,11 +5218,15 @@
     const got = new Map();
     let shown = -1;
     let shownAt = 0;
+    // O aviso por cima do jogo some se ficar um minuto sem notícia: enquanto salva, repete o
+    // estado de agora a cada 20 s (também na hora de gravar, que não tem porcentagem).
+    let now = { text: saving, progress: null };
     const progress = (pct) => {
       if (quiet || pct <= shown || (pct < 95 && performance.now() - shownAt < 120)) return;
       shown = pct;
       shownAt = performance.now();
-      clipStatus('saving', `${saving} ${pct}%`, { progress: pct });
+      now = { text: `${saving} ${pct}%`, progress: pct };
+      clipStatus('saving', now.text, { progress: pct });
     };
     // Na Galeria do app, cada clipe aparece na hora, cinza, com quanto já chegou.
     const tracks = new Map();
@@ -5224,14 +5253,21 @@
     let waiting = ids.length;
     async function store(files) {
       if (stop) return;
+      if (!quiet && waiting === 0) { now = { text: 'Gravando na pasta…', progress: 97 }; clipStatus('saving', now.text, { progress: 97 }); }
       let result;
       try { result = await storeCaptures('clip', files, folder, { notify: waiting === 0 }); }
-      catch { stop = 'Não foi possível salvar o clipe. Confira a pasta em Configurações › Clipes e prints.'; return; }
+      catch (err) { appLog(`Clipe: não foi possível gravar na pasta (${err?.message || err}).`, 'warn'); stop = 'Não foi possível salvar o clipe. Confira a pasta em Configurações › Clipes e prints.'; return; }
       if (result?.noFolder) { stop = 'Escolha a pasta dos clipes em Configurações › Clipes e prints.'; return; }
-      if (!result || result.canceled || !result.saved?.length) { stop = 'canceled'; return; }
+      // Antes, isso fechava o aviso sem dizer nada.
+      if (!result || result.canceled || !result.saved?.length) {
+        appLog(`Clipe: o app não gravou o arquivo (${String(JSON.stringify(result ?? null)).slice(0, 200)}).`, 'warn');
+        stop = 'Não foi possível salvar o clipe. Tente de novo.';
+        return;
+      }
       saved.push(...files);
       for (const f of files) { flashTile(f.target); flyToGallery(f.target); }
     }
+    const beat = quiet ? null : setInterval(() => window.wssDesktop?.clipStatus?.({ state: 'saving', text: now.text, ...(now.progress != null ? { progress: now.progress } : {}) }), 20000);
     try {
       if (!LOCAL_REPLAY) {
         // A miniatura é o quadro da hora que apertou.
@@ -5270,8 +5306,7 @@
         if (files.length) await store(files);
       }
       if (quiet) return;
-      if (stop === 'canceled' && !saved.length) { clipNotice = null; notices.close('clip-save'); window.wssDesktop?.clipStatus?.({ state: 'done' }); return; }
-      if (stop && stop !== 'canceled') { clipStatus('error', stop); return; }
+      if (stop) { clipStatus('error', stop); return; }
       if (!saved.length) { clipStatus('error', problem || 'Ainda não há o bastante para um clipe. Tente daqui a pouco.'); return; }
       const where = folder ? ` em ${folder}` : '';
       const open = window.wssDesktop?.galleryList && gallery && me ? [{ label: 'Abrir galeria', run: () => { gallery.open(me.id); } }] : [];
@@ -5283,7 +5318,12 @@
       }
       const voz = saved.some((f) => f.voice) ? ' com a voz da chamada' : '';
       clipStatus('saved', saved.length === 1 ? `Clipe de ${saved[0].seconds} s salvo${voz}${where}.` : `${saved.length} clipes salvos${voz}${where}.`, { actions: open });
+    } catch (err) {
+      // Um erro que ninguém esperava: diz e fica no log (antes, o aviso ficava parado).
+      appLog(`Clipe: erro ao salvar (${err?.message || err}).`, 'error');
+      if (!quiet) clipStatus('error', 'Não foi possível salvar o clipe. Tente de novo.');
     } finally {
+      clearInterval(beat);
       for (const t of tracks.values()) t?.end();
     }
   }
