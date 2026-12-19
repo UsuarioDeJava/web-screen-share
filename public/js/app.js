@@ -4740,7 +4740,9 @@
     canvas.toBlob(async (blob) => {
       if (!blob) return;
       const thumb = await frameThumb(canvas);
-      storeCaptures('print', [{ name, blob, info, thumb }]).catch(() => showToast('Não foi possível salvar o print; confira a pasta em Configurações › Clipes e prints.'));
+      storeCaptures('print', [{ name, blob, info, thumb }])
+        .then((r) => { if (r && !r.canceled && !r.error) flyToGallery(s, canvas); })
+        .catch(() => showToast('Não foi possível salvar o print; confira a pasta em Configurações › Clipes e prints.'));
     }, jpg ? 'image/jpeg' : 'image/png', 0.92);
   }
 
@@ -5044,6 +5046,25 @@
     flash.addEventListener('animationend', () => flash.remove());
     target.fx.append(flash);
   }
+  // Salvou na Galeria do app: o quadro sai da transmissão e voa até o botão da Galeria.
+  // source: o que vira a miniatura (o vídeo do quadro ou o print pronto).
+  function flyToGallery(target, source = target?.video) {
+    const m = window.WssMotion;
+    const btn = $('btn-gallery');
+    if (!m || m.reduced() || !window.wssDesktop?.saveCaptures || document.visibilityState !== 'visible' || !btn || btn.hidden) return;
+    const box = m.inView(target?.media || target?.video);
+    const w = source?.videoWidth || source?.width || 0, h = source?.videoHeight || source?.height || 0;
+    if (!box || !w || !h) return;
+    // Onde o vídeo aparece no quadro (object-fit: contain).
+    const cw = Math.min(box.width, box.height * (w / h)), ch = cw * (h / w);
+    const from = { left: box.left + (box.width - cw) / 2, top: box.top + (box.height - ch) / 2, width: cw, height: ch };
+    const c = document.createElement('canvas');
+    const scale = Math.min(1, 360 / w);
+    c.width = Math.max(1, Math.round(w * scale));
+    c.height = Math.max(1, Math.round(h * scale));
+    try { c.getContext('2d').drawImage(source, 0, 0, c.width, c.height); } catch { return; }
+    m.fly(c, from, btn);
+  }
   // ids: as gravações a salvar. Avisa numa frase (e o app, com a janela atrás, no Windows).
   // O seu nome nos clipes (e na pasta do Salvar todos): o que você transmite pelo app (o jogo,
   // o programa ou a tela); sem transmitir, o jogo que o app vê.
@@ -5209,7 +5230,7 @@
       if (result?.noFolder) { stop = 'Escolha a pasta dos clipes em Configurações › Clipes e prints.'; return; }
       if (!result || result.canceled || !result.saved?.length) { stop = 'canceled'; return; }
       saved.push(...files);
-      for (const f of files) flashTile(f.target);
+      for (const f of files) { flashTile(f.target); flyToGallery(f.target); }
     }
     try {
       if (!LOCAL_REPLAY) {
@@ -6537,21 +6558,35 @@
     img.alt = '';
     img.loading = 'lazy';
     img.decoding = 'async';
-    img.addEventListener('load', () => button.classList.add('is-loaded'), { once: true });
+    // Carregando: um brilho passa pela miniatura; chegou (e demorou), aparece desembaçando.
+    let since = 0;
+    const loaded = (node) => {
+      const waited = button.classList.contains('motion-loading') && performance.now() - since > 80;
+      button.classList.add('is-loaded');
+      button.classList.remove('motion-loading');
+      if (waited) node?.classList.add('motion-reveal');
+    };
+    img.addEventListener('load', () => loaded(img), { once: true });
+    img.addEventListener('error', () => button.classList.remove('motion-loading'), { once: true });
     button.append(img);
     const gif = /\.gif(?:$|\?)/i.test(image.url);
     // GIF só ao passar o mouse: parado, o primeiro quadro num canvas; em cima, o GIF.
     const still = () => {
       const canvas = el('canvas', 'chat-image-still');
       const first = new Image();
-      first.onload = () => { canvas.width = first.naturalWidth; canvas.height = first.naturalHeight; canvas.getContext('2d').drawImage(first, 0, 0); button.classList.add('is-loaded'); };
+      first.onload = () => { canvas.width = first.naturalWidth; canvas.height = first.naturalHeight; canvas.getContext('2d').drawImage(first, 0, 0); loaded(canvas); };
+      first.onerror = () => button.classList.remove('motion-loading');
       first.src = image.url;
       button.append(canvas);
       img.hidden = true;
       button.addEventListener('pointerenter', () => { img.src = image.url; img.hidden = false; canvas.hidden = true; });
       button.addEventListener('pointerleave', () => { img.hidden = true; canvas.hidden = false; img.removeAttribute('src'); });
     };
-    const show = () => { if (gif && userPrefs.chatGifs === 'hover') still(); else img.src = image.url; };
+    const show = () => {
+      since = performance.now();
+      button.classList.add('motion-loading');
+      if (gif && userPrefs.chatGifs === 'hover') still(); else img.src = image.url;
+    };
     if (userPrefs.chatImages === 'click') {
       button.classList.add('is-hidden');
       button.append(el('span', 'chat-image-veil', gif ? 'GIF' : 'Imagem'));

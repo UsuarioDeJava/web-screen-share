@@ -16,6 +16,11 @@
 //     ele; back: o caminho contrário, e el fica no lugar da miniatura até quem chamou tirá-lo.
 //   WssMotion.inView(el) — o retângulo do elemento, se ele aparece na janela (para voltar a ele).
 //   WssMotion.radiusOf(el) — o arredondado do canto do elemento, em px.
+//   WssMotion.fly(node, de, alvo) — node (a imagem do que salvou) sai do retângulo de e voa,
+//     em curva e diminuindo, até o botão alvo, que pulsa ao receber.
+//   WssMotion.confirm(botão) — o ícone do botão vira um ✓ por um instante (copiou, salvou).
+//   WssMotion.swapIn(ícone) — o ícone novo de um botão que mudou de estado entra girando.
+//   WssMotion.roll(el, número) — o número troca rolando (para cima quando sobe).
 //   WssMotion.reduced() — "reduzir movimento" ligado no sistema.
 (() => {
   if (window.WssMotion) return;
@@ -321,5 +326,107 @@
   }
   const radiusOf = (el) => (el ? parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0 : 0);
 
-  window.WssMotion = Object.freeze({ reduced, originFrom, leave, glide, hold, progress, zoom, inView, radiusOf });
+  // ---------- salvou: voa até a Galeria ----------
+  // Duas camadas: a de fora anda na horizontal (vai e freia) e a de dentro na vertical
+  // (acelera) e diminui; juntas, fazem a curva.
+  function fly(node, from, target, { size = 46, ms = 640 } = {}) {
+    const to = inView(target);
+    if (!node || !from?.width || !from?.height || !to || reduced()) return Promise.resolve(false);
+    const outer = document.createElement('div');
+    outer.className = 'motion-fly';
+    Object.assign(outer.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
+    const inner = document.createElement('div');
+    inner.className = 'motion-fly-inner';
+    node.classList.add('motion-fly-media');
+    inner.append(node);
+    outer.append(inner);
+    document.body.append(outer);
+    const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+    const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+    const s = Math.min(1, size / from.width);
+    outer.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${dx}px)` }],
+      { duration: ms, easing: 'cubic-bezier(0.3, 0, 0.2, 1)', fill: 'forwards' });
+    const a = inner.animate([
+      { transform: 'translateY(0) scale(1)', opacity: 1 },
+      { transform: `translateY(${dy * 0.12}px) scale(${Math.max(s, 0.82)})`, opacity: 1, offset: 0.22 },
+      { transform: `translateY(${dy}px) scale(${s})`, opacity: 0.85 },
+    ], { duration: ms, easing: 'cubic-bezier(0.55, 0, 0.85, 0.4)', fill: 'forwards' });
+    return a.finished.then(() => {
+      outer.remove();
+      target.classList.remove('motion-receive');
+      void target.offsetWidth;
+      target.classList.add('motion-receive');
+      target.addEventListener('animationend', () => target.classList.remove('motion-receive'), { once: true });
+      return true;
+    }, () => { outer.remove(); return false; });
+  }
+
+  // ---------- ícones ----------
+  // O ícone e o ✓ no mesmo lugar (uma grade de uma célula só); .is-on troca um pelo outro.
+  function confirm(button, { ms = 1400 } = {}) {
+    const icon = button?.querySelector('svg:not(.motion-check)');
+    if (!icon || !button.isConnected) return;
+    let wrap = icon.parentElement.classList.contains('motion-swap') ? icon.parentElement : null;
+    if (!wrap) {
+      wrap = document.createElement('span');
+      wrap.className = 'motion-swap';
+      icon.replaceWith(wrap);
+      const check = document.createElementNS(SVG_NS, 'svg');
+      check.setAttribute('viewBox', '0 0 24 24');
+      check.setAttribute('aria-hidden', 'true');
+      check.classList.add('motion-check');
+      const path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('d', 'M5 12.5l4.5 4.5L19 7.5');
+      path.setAttribute('pathLength', '1');
+      check.append(path);
+      wrap.append(icon, check);
+    }
+    const size = icon.getBoundingClientRect();
+    if (size.width) wrap.style.setProperty('--motion-icon', `${size.width}px`);
+    clearTimeout(button._motionConfirm);
+    wrap.classList.remove('is-on');
+    void wrap.offsetWidth;
+    wrap.classList.add('is-on');
+    button.classList.add('is-confirmed');
+    button._motionConfirm = setTimeout(() => { wrap.classList.remove('is-on'); button.classList.remove('is-confirmed'); }, reduced() ? ms / 2 : ms);
+  }
+  function swapIn(icon) {
+    if (!icon || reduced()) return;
+    icon.classList.remove('motion-icon-in');
+    void icon.getBoundingClientRect();
+    icon.classList.add('motion-icon-in');
+    icon.addEventListener('animationend', () => icon.classList.remove('motion-icon-in'), { once: true });
+  }
+
+  // ---------- números que rolam ----------
+  // O número de antes sai (::before, pelo data-roll-from) e o novo entra; o texto do elemento
+  // já é o novo desde o começo.
+  function roll(el, value) {
+    if (!el) return;
+    const next = String(value);
+    const prev = el.textContent;
+    if (prev === next) return;
+    const a = parseInt(prev, 10), b = parseInt(next, 10);
+    if (reduced() || !el.isConnected || !Number.isFinite(a) || !Number.isFinite(b) || el.closest('[hidden]') || !el.offsetWidth) {
+      el.textContent = next;
+      return;
+    }
+    clearTimeout(el._motionRoll);
+    el.classList.remove('motion-roll', 'is-down');
+    void el.offsetWidth;
+    el.dataset.rollFrom = prev;
+    const span = document.createElement('span');
+    span.className = 'motion-roll-new';
+    span.textContent = next;
+    el.replaceChildren(span);
+    el.classList.add('motion-roll');
+    el.classList.toggle('is-down', b < a);
+    el._motionRoll = setTimeout(() => {
+      el.classList.remove('motion-roll', 'is-down');
+      delete el.dataset.rollFrom;
+      if (el.firstChild === span && el.childNodes.length === 1) el.textContent = next;
+    }, 360);
+  }
+
+  window.WssMotion = Object.freeze({ reduced, originFrom, leave, glide, hold, progress, zoom, inView, radiusOf, fly, confirm, swapIn, roll });
 })();

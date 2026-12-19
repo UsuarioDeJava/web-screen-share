@@ -347,8 +347,12 @@
         img.alt = '';
         img.loading = 'lazy';
         img.decoding = 'async';
+        // Carregando: um brilho passa; chegou (e demorou), aparece desembaçando.
+        thumb.classList.add('motion-loading');
+        const since = performance.now();
+        img.addEventListener('load', () => { thumb.classList.remove('motion-loading'); if (performance.now() - since > 80) img.classList.add('motion-reveal'); }, { once: true });
         img.src = thumbUrl(item);
-        img.addEventListener('error', () => { img.remove(); thumb.append(iconEl(item.kind)); }, { once: true });
+        img.addEventListener('error', () => { thumb.classList.remove('motion-loading'); img.remove(); thumb.append(iconEl(item.kind)); }, { once: true });
         thumb.append(img);
       } else thumb.append(iconEl(item.kind));
       if (item.kind === 'clip' && Number.isFinite(item.seconds)) thumb.append(el('span', 'gallery-badge', duration(item.seconds)));

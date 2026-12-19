@@ -116,8 +116,72 @@ dialog.motion-dialog:not([open])::backdrop { opacity: 0; }
 .motion-progress.is-done .motion-progress-done { opacity: 1; animation: motion-done-in var(--motion-slow) var(--motion-out); }
 @keyframes motion-done-in { from { transform: scale(0.6); } }
 
+/* ---------- salvou: voa até a Galeria (WssMotion.fly) ---------- */
+.motion-fly { position: fixed; z-index: 2147483000; pointer-events: none; }
+.motion-fly-inner { width: 100%; height: 100%; }
+.motion-fly-media {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+  box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.65), 0 0 0 2px rgb(255 255 255 / 0.55);
+}
+.motion-receive { animation: motion-receive 520ms var(--motion-out); }
+@keyframes motion-receive {
+  30% { transform: scale(1.14); box-shadow: 0 0 0 6px rgb(var(--accent-rgb, 91 108 255) / 0.28); }
+}
+
+/* ---------- carregando: um brilho passa; carregou, a imagem aparece ---------- */
+.motion-loading { position: relative; overflow: hidden; }
+.motion-loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 25%, rgb(var(--ink-rgb, 255 255 255) / 0.09) 45%,
+    rgb(var(--ink-rgb, 255 255 255) / 0.14) 50%, rgb(var(--ink-rgb, 255 255 255) / 0.09) 55%, transparent 75%);
+  transform: translateX(-100%);
+  animation: motion-shimmer 1.5s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes motion-shimmer { to { transform: translateX(100%); } }
+.motion-reveal { animation: motion-reveal 420ms var(--motion-out) both; }
+@keyframes motion-reveal { from { opacity: 0; filter: blur(8px); transform: scale(1.04); } }
+
+/* ---------- ícones (WssMotion.confirm e swapIn) ---------- */
+.motion-swap { display: inline-grid; place-items: center; flex: none; width: var(--motion-icon, auto); height: var(--motion-icon, auto); vertical-align: middle; }
+.motion-swap > * { grid-area: 1 / 1; transition: opacity 160ms ease, transform 300ms var(--motion-out); }
+.motion-check { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: scale(0.6); }
+.motion-check path { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 340ms var(--motion-out) 60ms; }
+.motion-swap.is-on { color: var(--ok, #34d987); }
+.motion-swap.is-on > :first-child { opacity: 0; transform: scale(0.5) rotate(-30deg); }
+.motion-swap.is-on > .motion-check { opacity: 1; transform: none; }
+.motion-swap.is-on .motion-check path { stroke-dashoffset: 0; }
+.motion-icon-in { animation: motion-icon-in 340ms var(--motion-out); }
+@keyframes motion-icon-in { from { opacity: 0; transform: scale(0.4) rotate(-90deg); } }
+
+/* ---------- números que rolam (WssMotion.roll) ---------- */
+.motion-roll { position: relative; overflow: hidden; }
+.motion-roll::before {
+  content: attr(data-roll-from);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  animation: motion-roll-out 300ms var(--motion-out) forwards;
+}
+.motion-roll-new { display: inline-block; animation: motion-roll-in 300ms var(--motion-out); }
+.motion-roll.is-down::before { animation-name: motion-roll-out-down; }
+.motion-roll.is-down .motion-roll-new { animation-name: motion-roll-in-down; }
+@keyframes motion-roll-out { to { transform: translateY(-100%); opacity: 0; } }
+@keyframes motion-roll-in { from { transform: translateY(100%); opacity: 0; } }
+@keyframes motion-roll-out-down { to { transform: translateY(100%); opacity: 0; } }
+@keyframes motion-roll-in-down { from { transform: translateY(-100%); opacity: 0; } }
+
 @media (prefers-reduced-motion: reduce) {
   .motion-pop, .motion-pop.is-leaving, dialog.motion-dialog, dialog.motion-dialog::backdrop, .motion-glide,
   .motion-hold, .motion-progress, .motion-progress-fill, .motion-progress-done { animation: none !important; transition: none !important; }
+  .motion-receive, .motion-reveal, .motion-icon-in, .motion-roll::before, .motion-roll-new, .motion-swap > *, .motion-check path { animation: none !important; transition: none !important; }
+  .motion-loading::after { animation: none; transform: none; opacity: 0.5; }
   .motion-progress.is-busy .motion-progress-fill { transform: scaleX(1); opacity: 0.6; }
 }
