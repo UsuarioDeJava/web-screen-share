@@ -8,13 +8,22 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { addressKey } = require('./address-key');
 
 const MAX_NAME_LENGTH = 24;
 const MIN_PASSWORD = 6;
 const MAX_PASSWORD = 200;
 const SESSION_TTL_MS = 60 * 24 * 3600 * 1000; // sessão sem uso há 60 dias: expira
 const LOGIN_WINDOW_MS = 5 * 60 * 1000;
-const LOGIN_MAX_TRIES = 10; // por endereço, a cada 5 min
+const LOGIN_MAX_TRIES = 10; // por endereço (IPv6: o /64), a cada 5 min
+// Por conta, de qualquer endereço: senhas erradas a cada 15 min. Alto o bastante para o dono
+// da conta não ficar trancado por um ataque, baixo o bastante para tentar senhas de muitos
+// endereços não adiantar.
+const ACCOUNT_WINDOW_MS = 15 * 60 * 1000;
+const ACCOUNT_MAX_FAILS = 30;
+// scrypt usa 16 MB e dezenas de ms: no máximo 4 conferências ao mesmo tempo, e uma fila curta.
+const CHECKS_AT_ONCE = 4;
+const CHECKS_WAITING = 64;
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
 
 const cleanNick = (raw) => (typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LENGTH) : '');
@@ -58,6 +67,17 @@ function createAccounts({ file, log = console.log, now = Date.now } = {}) {
   let sessions = []; // { hash, account, createdAt, seenAt }
   let saveTimer = null;
   const tries = new Map(); // endereço -> [horários]
+  const fails = new Map(); // conta (nick) -> [horários das senhas erradas]
+  let checking = 0;
+  const waiting = [];
+  // Uma conferência de senha por vez na vaga (no máximo CHECKS_AT_ONCE); null: fila cheia.
+  async function slot() {
+    if (checking >= CHECKS_AT_ONCE) {
+      if (waiting.length >= CHECKS_WAITING) return null;
+      await new Promise((resolve) => waiting.push(resolve));
+    } else checking += 1;
+    return () => { const next = waiting.shift(); if (next) next(); else checking -= 1; };
+  }
   const dummyHash = hashPassword(newSecret()); // pra nick que não existe levar o mesmo tempo
 
   function load() {
@@ -190,22 +210,42 @@ function createAccounts({ file, log = console.log, now = Date.now } = {}) {
     return { ok: true, account: publicAccount(account) };
   }
 
-  // Muitas tentativas de um mesmo endereço: espera uns minutos.
-  function tooMany(address) {
+  // Muitas tentativas de um mesmo endereço (ou senhas erradas numa conta): espera uns minutos.
+  const recent = (map, key, windowMs) => {
     const t = now();
-    const recent = (tries.get(address) || []).filter((at) => t - at < LOGIN_WINDOW_MS);
-    tries.set(address, recent);
-    return recent.length >= LOGIN_MAX_TRIES;
+    const list = (map.get(key) || []).filter((at) => t - at < windowMs);
+    if (list.length) map.set(key, list); else map.delete(key);
+    return list;
+  };
+  function sweep(map, windowMs) {
+    if (map.size < 10000) return;
+    for (const key of [...map.keys()]) recent(map, key, windowMs);
   }
+  const TOO_MANY = { error: 'Muitas tentativas. Espere uns minutos e tente de novo.' };
   async function login(nick, password, address = '') {
-    if (tooMany(address)) return { error: 'Muitas tentativas. Espere uns minutos e tente de novo.' };
-    tries.get(address).push(now());
-    const account = byNick(nick);
-    const ok = account
-      ? await checkPassword(String(password || ''), account.password)
-      : (await checkPassword(String(password || ''), await dummyHash), false);
-    if (!ok) return { error: 'Nick ou senha errados.' };
-    tries.delete(address);
+    const where = addressKey(address);
+    const who = nickKey(nick);
+    sweep(tries, LOGIN_WINDOW_MS);
+    sweep(fails, ACCOUNT_WINDOW_MS);
+    if (recent(tries, where, LOGIN_WINDOW_MS).length >= LOGIN_MAX_TRIES) return TOO_MANY;
+    if (who && recent(fails, who, ACCOUNT_WINDOW_MS).length >= ACCOUNT_MAX_FAILS) return TOO_MANY;
+    tries.set(where, [...recent(tries, where, LOGIN_WINDOW_MS), now()]);
+    const release = await slot();
+    if (!release) return TOO_MANY;
+    let ok = false;
+    let account = null;
+    try {
+      account = byNick(nick);
+      ok = account
+        ? await checkPassword(String(password || ''), account.password)
+        : (await checkPassword(String(password || ''), await dummyHash), false);
+    } finally { release(); }
+    if (!ok) {
+      if (who) fails.set(who, [...recent(fails, who, ACCOUNT_WINDOW_MS), now()]);
+      return { error: 'Nick ou senha errados.' };
+    }
+    tries.delete(where);
+    fails.delete(who);
     const token = newSecret();
     sessions.push({ hash: sha256(token), account: account.id, createdAt: now(), seenAt: now() });
     saveSoon();
