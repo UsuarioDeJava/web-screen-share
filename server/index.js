@@ -1015,6 +1015,7 @@ async function mediamtxCheck() {
   } catch { return { ok: false, ms: Date.now() - began }; }
 }
 const diag = require('./diag').createDiag({
+  canUse: (socket) => users.has(socket.id),
   summary: async () => ({
     version: VERSION,
     people: [...users.values()].filter((u) => !u.bot && !u.kind).length,

@@ -64,6 +64,14 @@
       (async () => { while (on) { const p = await socketPing(2500); if (p) values.push(p.rtt); await sleep(200); } })();
       return () => { on = false; return values; };
     }
+    // Download e upload pedem uma autorização ao servidor (só quem está na sala).
+    function permit() {
+      return new Promise((resolve) => {
+        if (!socket.connected) { resolve(null); return; }
+        socket.timeout(3000).emit('diag:permit', {}, (err, r) => resolve(!err && r && typeof r.token === 'string' ? r.token : null));
+      });
+    }
+    const authorized = async () => { const token = await permit(); return token ? { Authorization: `Bearer ${token}` } : {}; };
     async function download(seconds = 5) {
       const ctrl = new AbortController();
       const guard = setTimeout(() => ctrl.abort(), (seconds + 8) * 1000);
@@ -71,8 +79,8 @@
       let first = null;
       let last = null;
       try {
-        const res = await fetch(`/diag/down?bytes=${48 * 1024 * 1024}`, { cache: 'no-store', signal: ctrl.signal });
-        if (!res.ok) return { error: res.status === 429 ? 'O servidor limitou o teste; tente daqui a pouco.' : `O servidor respondeu ${res.status}.` };
+        const res = await fetch(`/diag/down?bytes=${48 * 1024 * 1024}`, { cache: 'no-store', signal: ctrl.signal, headers: await authorized() });
+        if (!res.ok) return { error: res.status === 429 ? 'O servidor limitou o teste. Tente daqui a pouco.' : res.status === 401 ? 'Entre na sala para testar a conexão.' : `O servidor respondeu ${res.status}.` };
         const reader = res.body.getReader();
         for (;;) {
           const { value, done } = await reader.read();
@@ -98,8 +106,8 @@
     async function uploadOnce(bytes) {
       const began = performance.now();
       try {
-        const res = await fetch('/diag/up', { method: 'POST', body: payload(bytes), cache: 'no-store', headers: { 'Content-Type': 'application/octet-stream' } });
-        if (!res.ok) return { error: res.status === 429 ? 'O servidor limitou o teste; tente daqui a pouco.' : `O servidor respondeu ${res.status}.` };
+        const res = await fetch('/diag/up', { method: 'POST', body: payload(bytes), cache: 'no-store', headers: { 'Content-Type': 'application/octet-stream', ...(await authorized()) } });
+        if (!res.ok) return { error: res.status === 429 ? 'O servidor limitou o teste. Tente daqui a pouco.' : res.status === 401 ? 'Entre na sala para testar a conexão.' : `O servidor respondeu ${res.status}.` };
         const r = await res.json();
         const client = performance.now() - began;
         // O tempo do servidor (do primeiro ao último byte) é o mais justo; se veio zerado
