@@ -68,7 +68,7 @@ const png = (file, size, color) => { execFileSync('ffmpeg', ['-v', 'error', '-y'
     await win.fill('#nick', `Ana${Date.now() % 1000}`); await win.click('#login-btn');
     await win.waitForSelector('#app:not([hidden])'); await sleep(800);
     await win.locator('#consent-no').click({ timeout: 1500 }).catch(() => {});
-    await win.evaluate(() => { if (!document.getElementById('chat').classList.contains('open')) document.getElementById('btn-chat')?.click(); if (document.getElementById('btn-chat-pin').getAttribute('aria-pressed') !== 'true') document.getElementById('btn-chat-pin').click(); });
+    await win.evaluate(() => { if (!document.getElementById('app').classList.contains('show-chat')) document.getElementById('btn-chat')?.click(); if (document.getElementById('btn-chat-pin').getAttribute('aria-pressed') !== 'true') document.getElementById('btn-chat-pin').click(); });
     // O Dan, com foto.
     dan = io(BASE, { transports: ['websocket'] });
     await new Promise((r) => dan.on('connect', r));
@@ -83,7 +83,7 @@ const png = (file, size, color) => { execFileSync('ffmpeg', ['-v', 'error', '-y'
     await bia.fill('#nick', biaNick); await bia.click('#login-btn');
     await bia.waitForSelector('#app:not([hidden])');
     await bia.locator('#consent-no').click({ timeout: 1500 }).catch(() => {});
-    await bia.evaluate(() => { if (!document.getElementById('chat').classList.contains('open')) document.getElementById('btn-chat')?.click(); if (document.getElementById('btn-chat-pin').getAttribute('aria-pressed') !== 'true') document.getElementById('btn-chat-pin').click(); });
+    await bia.evaluate(() => { if (!document.getElementById('app').classList.contains('show-chat')) document.getElementById('btn-chat')?.click(); if (document.getElementById('btn-chat-pin').getAttribute('aria-pressed') !== 'true') document.getElementById('btn-chat-pin').click(); });
     for (const [name, buffer] of [['pequena.png', small], ['media.png', medium], ['grande.png', big]]) {
       await bia.setInputFiles('#chat-image-file', { name, mimeType: 'image/png', buffer });
       await bia.press('#chat-input', 'Enter');
@@ -107,7 +107,10 @@ const png = (file, size, color) => { execFileSync('ffmpeg', ['-v', 'error', '-y'
     check(JSON.stringify(await menuLabels(win, 2)) === JSON.stringify(['Nesta pasta', 'Memes']), `e as subpastas dela (${await menuLabels(win, 2)})`);
     // Cada nível ao lado do anterior, sem cobrir.
     const boxes = await win.evaluate(() => [...document.querySelectorAll('.img-menu:not(.is-leaving)')].map((m) => { const r = m.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }));
-    check(boxes[1][1] <= boxes[0][0] + 12 && boxes[2][1] <= boxes[1][0] + 12, `os submenus abrem para o lado sem cobrir o de trás (${JSON.stringify(boxes)})`);
+    // Para a esquerda (chat do lado) ou para a direita (chat no meio), sempre para o mesmo lado.
+    const toLeft = boxes[1][1] <= boxes[0][0] + 12 && boxes[2][1] <= boxes[1][0] + 12;
+    const toRight = boxes[1][0] >= boxes[0][1] - 12 && boxes[2][0] >= boxes[1][1] - 12;
+    check(toLeft || toRight, `os submenus abrem para o lado sem cobrir o de trás (${JSON.stringify(boxes)})`);
     if (SHOTS) { await sleep(300); await win.screenshot({ path: path.join(SHOTS, 'imagem-menu.png') }); }
     await win.locator('.img-menu:not(.is-leaving)').nth(2).locator('.img-menu-item', { hasText: 'Memes' }).click();
     const memes = path.join(images, 'Memes');

@@ -233,7 +233,7 @@ async function makeClip(browser, seconds) {
   const got = await gw.evaluate(async (url) => { const r = await fetch(url); const b = await r.arrayBuffer(); return { status: r.status, size: b.byteLength, disp: r.headers.get('content-disposition') }; }, href);
   check(got.status === 200 && got.size === clip.length && /attachment/.test(got.disp || ''), `Baixar: o arquivo inteiro (${JSON.stringify(got)})`);
   // Compartilhar no chat (pela conexão da sala).
-  await bia.evaluate(() => { if (!document.getElementById('chat').classList.contains('open')) document.getElementById('btn-chat')?.click(); });
+  await bia.evaluate(() => { const btn = document.getElementById('btn-chat'); if (document.getElementById('app').classList.contains('show-chat')) btn.click(); btn.click(); });
   // Deste momento: vai para 50% (0:07) e compartilha a partir dali.
   await gw.locator('.vp').focus();
   await gw.keyboard.press('5');
@@ -293,7 +293,7 @@ async function makeClip(browser, seconds) {
   check(await bia.getAttribute('#btn-gallery', 'aria-expanded') === 'false', 'fechou a janela: o botão volta');
 
   // ---------- no app da Ana: a janela da Galeria no app ----------
-  await ana.evaluate(() => { if (!document.getElementById('chat').classList.contains('open')) document.getElementById('btn-chat')?.click(); });
+  await ana.evaluate(() => { const btn = document.getElementById('btn-chat'); if (document.getElementById('app').classList.contains('show-chat')) btn.click(); btn.click(); });
   await ana.waitForSelector('#chat-list .chat-share', { timeout: 8000 }).catch(() => {});
   await ana.waitForFunction(() => [...document.querySelectorAll('#chat-list .chat-share')].at(-1)?.querySelector('img')?.naturalWidth > 0, null, { timeout: 8000 }).catch(() => {});
   const cardInfo = await ana.evaluate(() => { const c = [...document.querySelectorAll('#chat-list .chat-share')].at(-2); return c ? { text: c.textContent, img: c.querySelector('img')?.naturalWidth || 0, src: c.querySelector('img')?.getAttribute('src') || null } : null; });

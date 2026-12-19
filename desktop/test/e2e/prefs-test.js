@@ -30,7 +30,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.fill('#nick', `${name}${Date.now() % 1000}`); await page.click('#login-btn');
     await page.waitForSelector('#app:not([hidden])');
     await page.locator('#consent-no').click({ timeout: 1500 }).catch(() => {});
-    await page.evaluate(() => { if (!document.getElementById('chat').classList.contains('open')) document.getElementById('btn-chat')?.click(); });
+    await page.evaluate(() => { const btn = document.getElementById('btn-chat'); if (document.getElementById('app').classList.contains('show-chat')) btn.click(); btn.click(); });
     await sleep(400);
     return page;
   };

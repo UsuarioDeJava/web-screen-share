@@ -85,8 +85,8 @@ const clearClip = (app) => app.evaluate(({ clipboard }) => clipboard.writeText('
     check(shot && shot.width === 1280, `Shift+S copia o print do quadro (${JSON.stringify(shot)})`);
 
     // ---------- marcar a imagem antes de mandar ----------
-    await win.evaluate(() => { if (!document.getElementById('chat').classList.contains('open')) document.getElementById('btn-chat')?.click(); if (document.getElementById('btn-chat-pin').getAttribute('aria-pressed') !== 'true') document.getElementById('btn-chat-pin').click(); });
-    await bia.evaluate(() => { if (!document.getElementById('chat').classList.contains('open')) document.getElementById('btn-chat')?.click(); if (document.getElementById('btn-chat-pin').getAttribute('aria-pressed') !== 'true') document.getElementById('btn-chat-pin').click(); });
+    await win.evaluate(() => { if (!document.getElementById('app').classList.contains('show-chat')) document.getElementById('btn-chat')?.click(); if (document.getElementById('btn-chat-pin').getAttribute('aria-pressed') !== 'true') document.getElementById('btn-chat-pin').click(); });
+    await bia.evaluate(() => { if (!document.getElementById('app').classList.contains('show-chat')) document.getElementById('btn-chat')?.click(); if (document.getElementById('btn-chat-pin').getAttribute('aria-pressed') !== 'true') document.getElementById('btn-chat-pin').click(); });
     await win.setInputFiles('#chat-image-file', photo);
     await win.waitForSelector('#chat-attach-edit:not([hidden])', { timeout: 5000 });
     check(await win.getAttribute('#chat-attach-edit', 'aria-label') === 'Marcar a imagem', 'o anexo tem "Marcar a imagem"');

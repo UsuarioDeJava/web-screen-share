@@ -132,6 +132,8 @@ wk.onmessage = (e) => { __t.galleryWorker = e.data; };
   await win.fill('#nick', 'Ana'); await win.click('#login-btn');
   await win.waitForSelector('#app:not([hidden])');
   await win.locator('#consent-no').click({ timeout: 4000 }).catch(() => {});
+  // Chat desligado: a sala vazia mostra o "ninguém transmitindo" (o chat no meio fica no outro teste).
+  await win.evaluate(() => { if (document.getElementById('app').classList.contains('show-chat')) document.getElementById('btn-chat').click(); });
   // O som do app: conta o PCM que chega da captura (só chega com ela ligada).
   await win.evaluate(() => { window.__pcm = 0; window.wssDesktop.onAppAudio(() => { window.__pcm += 1; }); });
 
@@ -193,21 +195,18 @@ wk.onmessage = (e) => { __t.galleryWorker = e.data; };
   const sb = await stageBox();
   check(lay && lay.wssHost === 1 && JSON.stringify(lay.layout.free) === JSON.stringify(sb), `o espaço livre é a área das transmissões (${JSON.stringify(lay && lay.layout.free)} = ${JSON.stringify(sb)})`);
   check(lay && lay.layout.avoid.some((a) => a.kind === 'text'), `desvia do "ninguém transmitindo" (${JSON.stringify(lay && lay.layout.avoid)})`);
+  // Chat ligado sem transmissões: fica no meio da tela. A área livre passa a ser a de baixo da
+  // barra inteira e o wallpaper desvia só da coluna das mensagens.
+  const contentBox = () => win.evaluate(() => { const r = document.querySelector('.content').getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }; });
   await win.evaluate(() => { document.getElementById('btn-chat').click(); });
-  // Aberto sem fixar (desliza por cima da sala): vira algo a evitar.
-  // (a posição final, depois da animação de entrada)
-  const over = await until(async () => {
+  const mid = await until(async () => {
     const v = await t();
-    const left = await win.evaluate(() => Math.round(document.getElementById('chat').getBoundingClientRect().left));
-    const panel = v && v.layout && v.layout.avoid.find((a) => a.kind === 'panel');
-    return panel && panel.x === left && v.layout.free.width === sb.width ? v.layout : null;
+    const col = v && v.layout && v.layout.avoid.find((a) => a.kind === 'chat');
+    return col && col.width <= 920 && JSON.stringify(v.layout.free) === JSON.stringify(await contentBox()) ? v.layout : null;
   });
-  check(Boolean(over), `chat aberto sem fixar: desvia dele (${JSON.stringify(over ? over.avoid : (await t()).layout.avoid)})`);
-  await win.evaluate(() => { const pin = document.getElementById('btn-chat-pin'); if (pin && !document.getElementById('app').classList.contains('chat-docked')) pin.click(); });
-  const docked = await until(async () => { const v = await t(); const s2 = await stageBox(); return v && v.layout && v.layout.free.width < sb.width - 100 && JSON.stringify(v.layout.free) === JSON.stringify(s2) ? v.layout : null; });
-  check(Boolean(docked) && !docked.avoid.some((a) => a.kind === 'panel'), `chat fixado: a área livre encolhe e ele sai do que evitar (${JSON.stringify(docked && docked.free)})`);
-  await win.evaluate(() => { const pin = document.getElementById('btn-chat-pin'); if (pin && document.getElementById('app').classList.contains('chat-docked')) pin.click(); document.getElementById('btn-chat').click(); });
-  check(Boolean(await until(async () => { const v = await t(); return v && v.layout.free.width === sb.width; })), 'desfixado: volta');
+  check(Boolean(mid), `chat no meio: desvia da coluna das mensagens (${JSON.stringify(mid ? mid.avoid : (await t()).layout.avoid)})`);
+  await win.evaluate(() => { document.getElementById('btn-chat').click(); });
+  check(Boolean(await until(async () => { const v = await t(); return v && JSON.stringify(v.layout.free) === JSON.stringify(sb) && !v.layout.avoid.some((a) => a.kind === 'chat'); })), 'chat desligado: volta');
 
   // O som do app: com o wallpaper ouvindo, o tom chega como as 128 barras.
   const heard = await until(async () => { const s = await t(); return s && s.audio > 20 && s.peak > 0.05 ? s : null; }, 10000);
@@ -289,7 +288,7 @@ wk.onmessage = (e) => { __t.galleryWorker = e.data; };
   check(await until(() => win.evaluate((n) => window.__pcm > n, pcm2)), 'e o som volta');
 
   // Na bandeja e minimizado: pausa também (a página não fica "hidden" sozinha no app).
-  const room = (fn) => app.evaluate(({ BrowserWindow }, f) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('http://localhost:3002/') && !/\.html$/.test(x.webContents.getURL())); w[f](); }, fn);
+  const room = (fn) => app.evaluate(({ BrowserWindow }, f) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('http://localhost:3002/') && !/\.html(\?|$)/.test(x.webContents.getURL())); w[f](); }, fn);
   const lastPaused = async () => { const v = await t(); return v.paused[v.paused.length - 1]; };
   await room('hide');
   check(await until(async () => (await lastPaused()) === true), 'na bandeja: pausa');

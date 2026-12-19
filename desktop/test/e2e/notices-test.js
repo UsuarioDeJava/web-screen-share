@@ -53,12 +53,15 @@ let app = null;
   await win.evaluate(() => document.getElementById('btn-check-update').click());
   let toast = await until(() => find((c) => /Atualização automática indisponível/.test(c.text)));
   check(toast && toast.kind === 'info' && !toast.sticky, `o toast vira aviso (${JSON.stringify(toast)})`);
-  // Onde fica: no canto de cima, à direita, das transmissões (o aviso em si; a pilha tem uma
+  // Onde fica: no canto de cima, à direita, das transmissões ou do chat no meio (o aviso em si; a pilha tem uma
   // folga em volta para a sombra).
   const place = await win.evaluate(async () => {
     const card = document.querySelector('#notices .notice');
     await Promise.all(card.getAnimations().map((a) => a.finished.catch(() => {}))); // entra deslizando
-    const n = card.getBoundingClientRect(), s = document.querySelector('.stage').getBoundingClientRect();
+    // Com o chat no meio (sem transmissões), o canto é o da área de baixo da barra.
+    const app = document.getElementById('app');
+    const area = app.classList.contains('chat-stage') && !app.classList.contains('stage-tiles') ? '.content' : '.stage';
+    const n = card.getBoundingClientRect(), s = document.querySelector(area).getBoundingClientRect();
     return { top: Math.round(n.top - s.top), right: Math.round(s.right - n.right) };
   });
   check(place.top === 12 && place.right === 12, `no canto das transmissões (${JSON.stringify(place)})`);
