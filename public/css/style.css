@@ -2363,6 +2363,7 @@ kbd {
   .app.chat-stage .content { padding-right: 0; }
   .app.chat-stage .chat {
     left: 0;
+    z-index: 1; /* é o conteúdo: a lista de pessoas aberta fica por cima */
     width: auto;
     border-left: 0;
     background: transparent;

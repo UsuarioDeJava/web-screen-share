@@ -261,7 +261,7 @@ const ROOM_PREFS = {
   printFormat: (v) => ['png', 'jpg'].includes(v),
   saveNotify: (v) => typeof v === 'boolean',
   clipGameFolder: (v) => typeof v === 'boolean',
-  clipVoice: (v) => typeof v === 'boolean', voiceInClips: (v) => typeof v === 'boolean',
+  clipVoice: (v) => typeof v === 'boolean', voiceInClips: (v) => typeof v === 'boolean', voiceOnSwitch: (v) => typeof v === 'boolean',
 };
 const ROOM_SOUNDS = ['join', 'leave', 'live', 'message', 'mention', 'ping', 'voiceJoin', 'voiceLeave', 'mute', 'unmute'];
 

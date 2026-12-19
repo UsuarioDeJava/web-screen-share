@@ -206,7 +206,7 @@ aviso no CHANGELOG:
 | Lista de pessoas e de salas | `.sidebar`, `.sidebar-head`, `.user-list`, `.user`, `.me`, `.room` |
 | Barra de cima | `.topbar` |
 | Área das transmissões | `.stage`, `.grid`, `.empty` (ninguém transmitindo) |
-| Uma transmissão | `.tile`, `.tile-media`, `.tile-bar`, `.tile-tools`, `.live-badge` |
+| Uma transmissão | `.tile`, `.tile-media`, `.tile-bar`, `.tile-end`, `.live-badge` |
 | Arrastar uma transmissão | `.tile-grip` (o pegador na barra), `.tile.is-drag-source` (a prévia no lugar), `.tile-ghost` (a miniatura que acompanha o mouse) |
 | Chat | `.chat`, `.chat-list`, `.chat-msg`, `.chat-form` |
 | Diálogos (perfil, OBS, atalhos) | `.dialog`, `.dialog-card` |
@@ -282,9 +282,11 @@ O que o wallpaper recebe, como no Wallpaper Engine:
 - **Mouse**: o movimento em qualquer lugar; o clique só no fundo vazio da sala.
 - **Espaço da sala** (só no WSS): `window.wssRegisterLayoutListener(cb)` recebe
   `{ width, height, free, avoid }` na hora e a cada mudança, em px da janela. `free` é a área
-  das transmissões, sem o topo e sem a barra de pessoas e o chat fixados. `avoid` lista o que
-  cobre o wallpaper dentro dela, com `kind`: `stream`, `text` (o "ninguém transmitindo"),
-  `music` (o tocando agora) e `panel` (o chat ou a lista de pessoas abertos por cima).
+  das transmissões, sem o topo e sem a barra de pessoas e o chat fixados; com o chat no meio
+  da tela e sem transmissões, é a área inteira embaixo do topo. `avoid` lista o que cobre o
+  wallpaper dentro dela, com `kind`: `stream`, `text` (o "ninguém transmitindo"), `music` (o
+  tocando agora), `chat` (a coluna das mensagens do chat no meio) e `panel` (o chat ou a lista
+  de pessoas abertos por cima).
 
 O wallpaper pausa com o app minimizado ou na bandeja, com uma transmissão em tela cheia, no
 modo econômico e com "reduzir movimento" no Windows.
