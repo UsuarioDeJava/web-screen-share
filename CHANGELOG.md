@@ -5,6 +5,44 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.0.0 — 2026-12-19
+
+### Sala
+
+- **Canais de texto:** a sala pode ter canais só de chat, na lista com as não lidas. Eles abrem no meio da tela, com as transmissões numa coluna do lado, e guardam o histórico inteiro: rolando para cima, chegam as mensagens antigas.
+- **Chat:** sem ninguém transmitindo, o chat da sala fica no meio da tela e volta para o lado quando alguém transmite. O chat agora vem ligado.
+- **Voz:** trocar de sala já entra na voz. Dá para desligar em Configurações › Voz.
+- **Quadros:** barra no estilo do YouTube, com as ações, o som, fixar, tela cheia e mais opções. O "⋯" e o botão direito abrem o menu do quadro com estatísticas, PiP, qualidade, replay, ponteiro, controle e parar de assistir.
+- **Quadros:** Ctrl+Shift+M abre o menu no meio do quadro. Controlando, o controle pausa enquanto ele está aberto.
+- **Tela cheia:** a barra aparece ao mexer o mouse, e o menu do quadro abre dentro da tela cheia.
+- **Controle remoto:** os detalhes do controle mostram participantes, permissões e gamepads numa tela só, com Revogar todos.
+- **Movimento:** menus abrem do botão, abas e quadros deslizam, imagens crescem da miniatura, print e clipe voam até a Galeria e as contagens rolam ao mudar.
+
+### Cenas e Galeria
+
+- **Cenas:** Alt + arrastar uma alça corta a imagem, como no OBS. "Tirar o corte" volta a imagem inteira.
+- **Cenas:** camada Página da web, para placares, alertas e widgets. Só endereços https, e a página não recebe cliques.
+- **Bots:** podem ser moderadores da cena e mudar texto, imagem, endereço e visibilidade das camadas.
+- **Galeria:** aba Imagens do chat, com as imagens de todas as salas e canais, por pessoa e por data. No navegador, o botão Galeria fica sempre à mão.
+- **Galeria:** no app, arrastar um cartão para a área de trabalho, uma pasta ou outro programa leva o arquivo.
+
+### Correções
+
+- **Clipes:** o aviso de salvando fica até o clipe estar na pasta. Se o download parar, o aviso diz, em vez de sumir sem salvar.
+- **Transmissão nativa:** com o certificado do servidor confiado no app, ela não para mais com `ERR_CERT_COMMON_NAME_INVALID`.
+
+### Segurança
+
+- **Contas:** limite de senhas erradas por conta, de qualquer endereço.
+- **Servidor:** limite de conexões e do tamanho das mensagens por endereço, e teto de disco para as imagens do chat e das cenas.
+- **OBS:** sem contas e sem `OBS_PUBLISH_TOKEN`, o endereço antigo `/obs/nome` fica fechado. `OBS_OPEN_PUBLISH=1` abre de novo.
+- **Servidor:** com `ICE_REQUIRE_LOGIN=1`, só quem entrou na sala recebe os dados do TURN.
+- **Salas temporárias:** até 2 por pessoa.
+- **App:** se o certificado de um servidor já confiado mudar, o app avisa e Cancelar vem marcado. Endereço novo com http:// só na rede local, no Tailscale ou no próprio PC.
+- **Sala:** a página só roda os próprios scripts, e o wallpaper web roda numa página isolada.
+- **Celular:** o pareamento tem limite de tentativas e de pedidos no PC.
+- **Docker:** o compose e a loja do CasaOS sobem o contêiner sem privilégios extras.
+
 ## 4.18.0 — 2026-12-16
 
 - **Transmissão:** "Trocar transmissão", no menu ao lado de Parar transmissão, troca a tela, a janela ou o jogo sem encerrar. Quem assiste continua no mesmo quadro.
