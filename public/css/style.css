@@ -2919,6 +2919,7 @@ body.gallery-window { height: 100vh; overflow: hidden; }
 .gallery-item { display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; min-width: 0; }
 .gallery-thumb { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--border); border-radius: calc(10px * var(--radius-scale)); background: var(--video-bg); color: var(--muted); }
 .gallery-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.gallery-item.is-chat-image .gallery-thumb img { object-fit: contain; }
 .gallery-thumb .icon { width: 28px; height: 28px; }
 .gallery-item:hover .gallery-thumb, .gallery-item:focus-visible .gallery-thumb { border-color: var(--accent-2, var(--accent)); }
 .gallery-item:focus-visible { outline: none; }

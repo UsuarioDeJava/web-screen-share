@@ -1326,6 +1326,30 @@ function chatEvents(socket) {
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.bot.localeCompare(b.bot, 'pt-BR'));
     ack({ room, commands });
   });
+  // As imagens do chat de todas as salas (a aba da Galeria), as mais novas primeiro: as que as
+  // salas guardam e, nos canais de texto, também as do histórico em arquivo.
+  socket.on('chat:images', async (_raw, ack) => {
+    if (typeof ack !== 'function') return;
+    const user = users.get(socket.id);
+    if (!user || user.bot) return ack({ error: 'Você não está na sala.' });
+    if (!allow(socket, 'chat-images', 6, 10000)) return ack({ error: 'Aguarde um instante.' });
+    const MAX = 300;
+    const out = [];
+    const add = (room, m) => { if (m.image) out.push({ id: m.id, url: m.image.url, width: m.image.width, height: m.image.height, name: m.name, at: m.at, room, roomName: rooms.get(room)?.name || '' }); };
+    for (const r of rooms.list()) for (const m of chats.get(r.id) || []) add(r.id, m);
+    for (const r of rooms.fixed()) {
+      if (r.kind !== 'text') continue;
+      let before = chats.get(r.id)?.[0]?.id ?? Infinity;
+      for (let i = 0; i < 40 && out.length < MAX * 2; i += 1) {
+        const page = await chatArchive.page(r.id, before, 200);
+        for (const m of page.messages) add(r.id, m);
+        if (!page.more || !page.messages.length) break;
+        before = page.messages[0].id;
+      }
+    }
+    out.sort((a, b) => b.at - a.at);
+    ack({ images: out.slice(0, MAX) });
+  });
   // O histórico do chat de outra sala (gente; o bot só tem a dele): { room } -> { room, chat }.
   // Canal de texto: as últimas, ou as de antes de { before } ("carregar mais"), e { more }.
   socket.on('chat:history', async (raw, ack) => {

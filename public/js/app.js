@@ -7248,7 +7248,7 @@
   function syncGalleryButton() {
     const btn = $('btn-gallery');
     if (!btn) return;
-    btn.hidden = !gallery || !me || !(window.wssDesktop?.galleryList || [...users.values()].some((u) => u.gallery && u.id !== me.id));
+    btn.hidden = !gallery || !me;
     gallery?.usersChanged();
   }
   // Compartilhar no chat: o cartão leva quem salvou, o id e a miniatura (vira imagem do chat,
