@@ -377,9 +377,13 @@ app.get('/status', (req, res) => {
 const webServer = useHttps
   ? https.createServer({ cert: fs.readFileSync(TLS_CERT), key: fs.readFileSync(TLS_KEY) }, app)
   : http.createServer(app);
-// Compatibilidade com clientes antigos que ainda enviam imagens pelo socket.
-// Clientes atuais usam HTTP binário separado da sinalização/fallback.
-const io = new Server(webServer, { maxHttpBufferSize: 8e6 });
+// As imagens vão por HTTP (/asset-upload); pelo socket, o maior pedaço é o da galeria (1 MB
+// de clipe por vez). 3 MB cobre isso e não deixa quem nem entrou na sala mandar 8 MB por
+// mensagem. As conexões também têm limite por endereço e no total.
+const io = new Server(webServer, { maxHttpBufferSize: 3e6 });
+const envInt = (name, fallback) => (process.env[name] === undefined || process.env[name] === '' ? fallback : Number(process.env[name]));
+const connectionLimit = require('./socket-limits').createConnectionLimit({
+  perAddress: envInt('SOCKET_MAX_PER_ADDRESS', 32), total: envInt('SOCKET_MAX_TOTAL', 2048) });
 
 // Uma porta só pra tudo, pra não precisar publicar outra no Docker/CasaOS: conexões
 // que começam com uma mensagem STUN/TURN (magic cookie nos bytes 4-7) vão pro TURN
@@ -1415,6 +1419,7 @@ function listLanAddresses() {
 }
 
 io.on('connection', (socket) => {
+  if (!connectionLimit.accept(socket)) { socket.disconnect(true); return; }
   guardSocket(socket, logEvent);
   if (socket.data.bot) { connectBot(socket); return; }
   diagnostics.attach(socket);

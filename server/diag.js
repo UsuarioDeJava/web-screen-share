@@ -23,16 +23,7 @@ const MAX_PERMITS = 512;
 // Bytes aleatórios repetidos: não comprimem (gzip, proxy) e não custam gerar a cada pedido.
 const NOISE = crypto.randomBytes(1024 * 1024);
 
-// O endereço que conta para a cota: IPv4 inteiro; IPv6, o /64 (uma casa recebe o /64 todo).
-function addressKey(address) {
-  const ip = String(address || '?').replace(/^::ffff:/, '');
-  if (!require('node:net').isIPv6(ip)) return ip;
-  const [head, tail = ''] = ip.split('::');
-  const left = head ? head.split(':') : [];
-  const right = tail ? tail.split(':') : [];
-  const full = [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
-  return `${full.slice(0, 4).map((part) => part.toLowerCase().replace(/^0+(?=.)/, '')).join(':')}::/64`;
-}
+const { addressKey } = require('./address-key');
 
 function createDiag({ summary = () => ({}), canUse = () => true } = {}) {
   const usage = new Map(); // ip -> { active, used: [{ at, bytes }] }
