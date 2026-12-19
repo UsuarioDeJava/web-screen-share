@@ -129,6 +129,7 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
     // Achar a galeria pelo nome (o cartão do chat guarda o nome de quem compartilhou).
     socket.on('gallery:find', (raw, ack) => {
       if (typeof ack !== 'function') return;
+      if (!users.has(socket.id)) return ack({ owner: null });
       const name = raw && typeof raw.name === 'string' ? raw.name : '';
       for (const [id, user] of users) if (user.name === name && user.gallery && !user.bot && !user.kind) return ack({ owner: id });
       ack({ owner: null });
