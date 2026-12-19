@@ -90,6 +90,10 @@ process.on('uncaughtException', (err) => {
 
 
 const app = express();
+app.disable('x-powered-by');
+// Antes de tudo (o painel /admin troca o X-Frame-Options por DENY). HSTS só com certificado
+// de verdade (certificate é lido mais abaixo, antes do servidor abrir).
+app.use(require('./security-headers').securityHeaders({ hsts: () => Boolean(certificate && !certificate.selfSigned) }));
 const adminRouter = express.Router();
 app.use('/admin', adminRouter);
 // Arquivos que a sala e o app usam iguais (desktop/shared): gamepads, cores, estilos do mouse,
