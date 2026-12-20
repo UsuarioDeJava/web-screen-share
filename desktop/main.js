@@ -2699,7 +2699,8 @@ async function saveCaptures(kind, files, notify = true, folder = null) {
     }
   }
   for (let i = 0; i < files.length; i += 1) {
-    await fs.promises.writeFile(targets[i], files[i].data);
+    if (files[i].from) await moveFile(files[i].from, targets[i]);
+    else await fs.promises.writeFile(targets[i], files[i].data);
     if (voices[i]) await fs.promises.writeFile(voices[i], files[i].voice);
   }
   // Galeria: o que a sala sabe agora (jogo, quem aparece, duração) e a miniatura.
@@ -2728,25 +2729,151 @@ ipcMain.handle('desktop:save-captures', async (event, value) => {
   const files = Array.isArray(value?.files) ? value.files.slice(0, 20) : [];
   if (!kind || !files.length) throw new Error('Nada para salvar.');
   const clean = files.map((f) => {
-    const data = f?.data instanceof ArrayBuffer ? Buffer.from(f.data) : ArrayBuffer.isView(f?.data) ? Buffer.from(f.data.buffer, f.data.byteOffset, f.data.byteLength) : null;
-    if (!data || !data.length || data.length > 1024 * 1024 * 1024) throw new Error('Arquivo inválido.');
+    // O clipe que o app já baixou do servidor (desktop:clip-download): só move o arquivo.
+    const from = kind === 'clip' && typeof f?.file === 'string' ? takeClipDownload(f.file) : null;
+    if (typeof f?.file === 'string' && !from) throw new Error('Arquivo inválido.');
+    const data = from ? null : f?.data instanceof ArrayBuffer ? Buffer.from(f.data) : ArrayBuffer.isView(f?.data) ? Buffer.from(f.data.buffer, f.data.byteOffset, f.data.byteLength) : null;
+    if (!from && (!data || !data.length || data.length > 1024 * 1024 * 1024)) throw new Error('Arquivo inválido.');
     const thumb = f?.thumb instanceof ArrayBuffer ? Buffer.from(f.thumb) : ArrayBuffer.isView(f?.thumb) ? Buffer.from(f.thumb.buffer, f.thumb.byteOffset, f.thumb.byteLength) : null;
     const info = f?.info && typeof f.info === 'object' ? f.info : {};
     // A voz da chamada (WAV) de um clipe: vai numa pasta com ele.
     const voice = kind === 'clip' && f?.voice instanceof ArrayBuffer ? Buffer.from(f.voice) : kind === 'clip' && ArrayBuffer.isView(f?.voice) ? Buffer.from(f.voice.buffer, f.voice.byteOffset, f.voice.byteLength) : null;
     if (voice && (voice.length > 512 * 1024 * 1024 || voice.toString('latin1', 0, 4) !== 'RIFF')) throw new Error('Arquivo inválido.');
-    return { name: captureName(kind, f.name), data, voice, thumb: thumb && thumb.length <= 400 * 1024 ? thumb : null,
+    return { name: captureName(kind, f.name), data, from, voice, thumb: thumb && thumb.length <= 400 * 1024 ? thumb : null,
       info: { game: typeof info.game === 'string' ? info.game : undefined, people: Array.isArray(info.people) ? info.people : undefined,
         seconds: Number(info.seconds), width: Number(info.width), height: Number(info.height), start: Number(info.start) } };
   });
   // A pasta nova: um nome só, sem caminho nem caracteres que o Windows não aceita.
   const folder = typeof value.folder === 'string' ? value.folder.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 120) : '';
-  try { return await saveCaptures(kind, clean, value.notify !== false, kind === 'clip' && folder && !/^\.+$/.test(folder) ? folder : null); }
-  catch (err) {
+  // O que o app baixou e não foi para a pasta (sem pasta, erro): sai do disco.
+  const leftovers = () => Promise.all(clean.filter((f) => f.from).map((f) => fs.promises.rm(f.from, { force: true }).catch(() => {})));
+  try {
+    const result = await saveCaptures(kind, clean, value.notify !== false, kind === 'clip' && folder && !/^\.+$/.test(folder) ? folder : null);
+    if (result?.error) await leftovers();
+    return result;
+  } catch (err) {
+    await leftovers();
     log('system', `Não foi possível salvar ${kind === 'clip' ? 'o clipe' : 'o print'}: ${err.message}`, 'error');
     throw new Error('Não foi possível salvar.');
   }
 });
+// ---------- Clipe pelo servidor, direto para o disco ----------
+// A sala pede o clipe (replay:clip) e passa o endereço; o app baixa direto para um arquivo na
+// pasta dos clipes, avisando a sala de quanto já chegou. O vídeo não passa pela página: um clipe
+// de centenas de MB derrubava a página da sala. O salvamento (desktop:save-captures) só move o
+// arquivo. { id, url } -> { file, size, seconds, took, answered } ou { error, stalled, got }.
+const CLIP_STALL_MS = 30000;
+const clipDownloads = new Map(); // chave -> { file, timer }
+const clipPart = (dir) => path.join(dir, `.wss-clip-${require('node:crypto').randomBytes(8).toString('hex')}.part`);
+function dropClipDownload(key) {
+  const d = clipDownloads.get(key);
+  if (!d) return;
+  clipDownloads.delete(key);
+  clearTimeout(d.timer);
+  fs.promises.rm(d.file, { force: true }).catch(() => {});
+}
+function takeClipDownload(key) {
+  const d = clipDownloads.get(key);
+  if (!d) return null;
+  clipDownloads.delete(key);
+  clearTimeout(d.timer);
+  return d.file;
+}
+async function moveFile(from, to) {
+  try { await fs.promises.rename(from, to); } catch (err) {
+    if (err.code !== 'EXDEV') throw err;
+    await fs.promises.copyFile(from, to);
+    await fs.promises.rm(from, { force: true });
+  }
+}
+// O tamanho do MP4 pelo começo dele (o mdat diz quanto falta), para a porcentagem.
+function mp4TotalSize(head) {
+  let at = 0;
+  while (at + 8 <= head.length) {
+    let size = head.readUInt32BE(at);
+    const type = head.toString('latin1', at + 4, at + 8);
+    if (size === 1) { if (at + 16 > head.length) return null; size = Number(head.readBigUInt64BE(at + 8)); }
+    if (size < 8) return 0;
+    if (type === 'mdat') return at + size;
+    at += size;
+  }
+  return null;
+}
+async function mp4Seconds(file, size) {
+  let handle = null;
+  try {
+    handle = await fs.promises.open(file, 'r');
+    const read = async (offset, length) => { const b = Buffer.alloc(length); const { bytesRead } = await handle.read(b, 0, length, offset); return b.subarray(0, bytesRead); };
+    const info = await require('./shared/mp4-trim').inspect({ read, size });
+    return Number.isFinite(info.duration) ? info.duration : null;
+  } catch { return null; } finally { await handle?.close().catch(() => {}); }
+}
+ipcMain.handle('desktop:clip-download', async (event, value) => {
+  if (!fromServer(event)) throw new Error('Não permitido.');
+  let url;
+  try { url = new URL(String(value?.url || ''), event.sender.getURL()); } catch { return { error: 'bad-url' }; }
+  if (url.origin !== new URL(event.sender.getURL()).origin || !/^\/replay\/[\w-]{8,64}$/.test(url.pathname)) return { error: 'bad-url' };
+  const dir = captureDir('clip');
+  if (!dir || !(await isFolder(dir))) { noFolderNotice('clip'); return { error: 'no-folder' }; }
+  const id = String(value?.id || '').slice(0, 200);
+  const file = clipPart(dir);
+  const began = Date.now();
+  const control = new AbortController();
+  let stall = null;
+  const touch = () => { clearTimeout(stall); stall = setTimeout(() => control.abort(Object.assign(new Error('parou'), { stalled: true })), CLIP_STALL_MS); };
+  let got = 0;
+  let output = null;
+  touch();
+  try {
+    const res = await event.sender.session.fetch(url.href, { cache: 'no-store', signal: control.signal });
+    if (!res.ok || !res.body) { clearTimeout(stall); return { error: 'status', status: res.status }; }
+    const answered = (Date.now() - began) / 1000;
+    let total = Number(res.headers.get('content-length')) || null;
+    let head = total ? null : Buffer.alloc(0);
+    let lastSent = 0;
+    output = fs.createWriteStream(file);
+    for await (const piece of Readable.fromWeb(res.body)) {
+      touch();
+      const chunk = Buffer.isBuffer(piece) ? piece : Buffer.from(piece);
+      if (!output.write(chunk)) await new Promise((resolve) => output.once('drain', resolve));
+      got += chunk.length;
+      if (head) {
+        head = Buffer.concat([head, chunk]);
+        const size = mp4TotalSize(head);
+        if (size !== null || head.length > 4 * 1024 * 1024) { total = size || null; head = null; }
+      }
+      const now = Date.now();
+      if (now - lastSent > 250 && !event.sender.isDestroyed()) { lastSent = now; event.sender.send('desktop:clip-progress', { id, got, total }); }
+    }
+    clearTimeout(stall);
+    await new Promise((resolve, reject) => { output.end((err) => (err ? reject(err) : resolve())); });
+    output = null;
+    if (!got) { await fs.promises.rm(file, { force: true }); return { error: 'empty' }; }
+    const seconds = await mp4Seconds(file, got);
+    const key = require('node:crypto').randomBytes(16).toString('hex');
+    // Sem salvar em 10 minutos (a sala caiu no meio), o arquivo sai.
+    clipDownloads.set(key, { file, timer: setTimeout(() => dropClipDownload(key), 10 * 60 * 1000) });
+    return { file: key, size: got, seconds, took: (Date.now() - began) / 1000, answered };
+  } catch (err) {
+    clearTimeout(stall);
+    output?.destroy();
+    await fs.promises.rm(file, { force: true }).catch(() => {});
+    const reason = control.signal.reason;
+    return { error: reason?.stalled ? 'stalled' : 'failed', stalled: Boolean(reason?.stalled), got, message: String(err?.message || err).slice(0, 200) };
+  }
+});
+ipcMain.on('desktop:clip-download-drop', (event, key) => { if (fromServer(event)) dropClipDownload(String(key || '')); });
+// Sobras de downloads que não terminaram (o app fechou no meio): saem ao abrir.
+app.whenReady().then(async () => {
+  const dir = captureDir('clip');
+  if (!dir) return;
+  try {
+    for (const name of await fs.promises.readdir(dir)) {
+      if (/^\.wss-clip-[0-9a-f]{16}\.part$/.test(name)) await fs.promises.rm(path.join(dir, name), { force: true }).catch(() => {});
+    }
+  } catch {}
+});
+
 // ---------- Galeria ----------
 const { Readable } = require('node:stream');
 let galleryStore = null;

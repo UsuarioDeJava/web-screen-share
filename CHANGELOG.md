@@ -5,6 +5,11 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.0.1 — 2026-12-20
+
+- **Clipes:** no app, o clipe do servidor vai direto para a pasta, sem passar pela sala. Um clipe grande, de minutos, não derruba mais a sala no fim do download.
+- **Clipes:** o log do app mostra a duração e a taxa de cada clipe salvo.
+
 ## 5.0.0 — 2026-12-19
 
 ### Sala

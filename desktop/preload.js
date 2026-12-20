@@ -171,6 +171,16 @@ if (receiverPage) {
     galleryBackground: true,
     // Clipes e prints: na pasta das Configurações › Clipes (ou pergunta onde salvar).
     saveCaptures: (value) => ipcRenderer.invoke('desktop:save-captures', value),
+    // O clipe pelo servidor: o app baixa direto para a pasta dos clipes (o vídeo não passa pela
+    // página). onProgress(got, total) enquanto chega; dropClipDownload(file) se não for salvar.
+    clipDownload: (value, onProgress) => {
+      const id = String(value?.id || '');
+      const listener = (_event, p) => { if (p && p.id === id && typeof onProgress === 'function') onProgress(Number(p.got) || 0, Number(p.total) || 0); };
+      ipcRenderer.on('desktop:clip-progress', listener);
+      return ipcRenderer.invoke('desktop:clip-download', { id, url: String(value?.url || '') })
+        .finally(() => ipcRenderer.removeListener('desktop:clip-progress', listener));
+    },
+    dropClipDownload: (file) => ipcRenderer.send('desktop:clip-download-drop', String(file || '')),
     captureFolders: () => ipcRenderer.invoke('desktop:capture-folders'),
     // Galeria: as suas pastas de clipes e prints.
     galleryList: () => ipcRenderer.invoke('desktop:gallery-list'),

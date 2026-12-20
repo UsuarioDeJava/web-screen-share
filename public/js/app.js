@@ -5094,7 +5094,7 @@
     const desktopApi = window.wssDesktop;
     if (desktopApi?.saveCaptures) {
       // Para a Galeria: o jogo, quem aparece, a duração e uma miniatura.
-      const packed = await Promise.all(files.map(async (f) => ({ name: f.name, data: await f.blob.arrayBuffer(),
+      const packed = await Promise.all(files.map(async (f) => ({ name: f.name, ...(f.file ? { file: f.file } : { data: await f.blob.arrayBuffer() }),
         ...(f.voice ? { voice: await f.voice.arrayBuffer() } : {}),
         ...(f.info ? { info: f.info } : {}), ...(f.thumb ? { thumb: new Uint8Array(await f.thumb.arrayBuffer()) } : {}) })));
       const result = await desktopApi.saveCaptures({ kind, files: packed, notify: userPrefs.saveNotify && notify, ...(folder ? { folder } : {}) });
@@ -5260,6 +5260,24 @@
     const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
     const began = performance.now();
     const secs = () => ((performance.now() - began) / 1000).toFixed(1);
+    const game = clipTitle(id, Boolean(target?.own));
+    const rate = (size, s) => (s > 0 ? `, ${(size * 8 / s / 1e6).toFixed(1)} Mbps` : '');
+    // No app: baixa direto para a pasta dos clipes, sem o vídeo passar pela página (um clipe de
+    // centenas de MB derrubava a sala).
+    if (window.wssDesktop?.clipDownload) {
+      const d = await window.wssDesktop.clipDownload({ id, url: new URL(r.url, location.href).href }, (got, total) => { if (total) onProgress(Math.min(1, got / total)); })
+        .catch((err) => ({ error: 'failed', message: String(err?.message || err) }));
+      if (d.error === 'no-folder') return { error: 'Escolha a pasta dos clipes em Configurações › Clipes e prints.' };
+      if (d.error) {
+        appLog(`${who}: ${d.stalled ? `o download parou em ${mb(d.got || 0)}` : d.status ? `o servidor não entregou o clipe (resposta ${d.status})` : `o download caiu (${d.message || d.error})`}, depois de ${secs()} s.`, 'warn');
+        return { error: d.stalled ? 'O download do clipe parou. Tente de novo.' : 'Não foi possível pegar o replay agora.' };
+      }
+      const seconds = Math.max(1, Math.round(d.seconds ?? r.seconds));
+      appLog(`${who}: ${mb(d.size)}, ${seconds} s de vídeo${rate(d.size, d.seconds ?? r.seconds)}, baixados em ${d.took.toFixed(1)} s, ${(d.size / 1048576 / Math.max(d.took, 0.001)).toFixed(1)} MB/s (o servidor respondeu em ${d.answered.toFixed(1)} s).`);
+      onProgress(1);
+      return { name: clipFileName(game, target?.name), file: d.file, size: d.size, seconds, target: target?.s, game, voice: voiceWav,
+        info: { game, people: target?.name ? [target.name] : [], seconds, ...(Number.isFinite(r.start) ? { start: r.start } : {}) }, thumb: thumb || await frameThumb(target?.s?.video) };
+    }
     const res = await fetch(r.url, { cache: 'no-store' }).catch(() => null);
     if (!res || !res.ok) {
       appLog(`${who}: o servidor não entregou o clipe (${res ? `resposta ${res.status}` : 'sem resposta'}, ${secs()} s).`, 'warn');
@@ -5274,11 +5292,11 @@
       return { error: err.stalled ? 'O download do clipe parou. Tente de novo.' : 'A conexão caiu no meio do clipe. Tente de novo.' };
     }
     const took = (performance.now() - began) / 1000;
-    appLog(`${who}: ${mb(blob.size)} baixados em ${took.toFixed(1)} s, ${(blob.size / 1048576 / Math.max(took, 0.001)).toFixed(1)} MB/s (o servidor respondeu em ${answered} s).`);
     onProgress(1);
     // A duração de verdade do arquivo (a gravação começa no primeiro quadro-chave).
-    const seconds = Math.max(1, Math.round((await mediaDuration(blob)) ?? r.seconds));
-    const game = clipTitle(id, Boolean(target?.own));
+    const real = await mediaDuration(blob);
+    const seconds = Math.max(1, Math.round(real ?? r.seconds));
+    appLog(`${who}: ${mb(blob.size)}, ${seconds} s de vídeo${rate(blob.size, real ?? r.seconds)}, baixados em ${took.toFixed(1)} s, ${(blob.size / 1048576 / Math.max(took, 0.001)).toFixed(1)} MB/s (o servidor respondeu em ${answered} s).`);
     return { name: clipFileName(game, target?.name), blob, seconds, target: target?.s, game, voice: voiceWav,
       info: { game, people: target?.name ? [target.name] : [], seconds, ...(Number.isFinite(r.start) ? { start: r.start } : {}) }, thumb: thumb || await frameThumb(target?.s?.video) };
   }
