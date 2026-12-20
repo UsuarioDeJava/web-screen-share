@@ -137,7 +137,10 @@ test('replay pelo servidor: devagar mas andando, o clipe chega inteiro (sem praz
   const got = await done;
   assert.ok(Date.now() - t0 > 500, 'demorou mais que o tempo sem andar');
   assert.equal(got.length, big.length, 'chegou inteiro');
-  assert.ok(logs.some((l) => /clipe de pub_d+: 1\.0 MB em/.test(l)), JSON.stringify(logs));
+  // Leitor lento: o log diz que a demora foi esperando quem baixa, não o MediaMTX.
+  const line = logs.find((l) => /clipe de pub_d+: 1\.0 MB, \d+ s de vídeo, em/.test(l)) || '';
+  assert.ok(line, JSON.stringify(logs));
+  assert.ok(Number(/esperando quem baixa: ([\d.]+) s/.exec(line)?.[1]) >= 0.3, line);
   assert.deepEqual(fs.readdirSync(dir), [], 'nada no disco');
   m.close();
 });

@@ -164,14 +164,21 @@ function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () =>
     const body = Readable.fromWeb(upstream.body);
     let sent = 0;
     let problem = '';
+    // Quanto tempo o envio ficou parado esperando quem baixa (o resto é o MediaMTX): é o que diz
+    // de que lado está a demora.
+    let pausedAt = 0;
+    let clientWait = 0;
+    body.on('pause', () => { pausedAt = Date.now(); });
+    body.on('resume', () => { if (pausedAt) clientWait += Date.now() - pausedAt; pausedAt = 0; });
     body.on('data', (chunk) => { sent += chunk.length; touch(); });
     res.on('drain', touch);
     body.on('error', (err) => { problem = control.signal.reason?.message || err.message; res.destroy(); });
     res.on('close', () => {
       clearTimeout(idle);
       body.destroy();
-      if (res.writableFinished) log(`Replay: clipe de ${t.path}: ${mb(sent)} em ${secs()} s (o MediaMTX respondeu em ${firstByte} s).`);
-      else log(`Replay: o clipe de ${t.path} parou no meio (${mb(sent)} em ${secs()} s): ${problem || 'a conexão de quem baixava caiu'}.`, 'warn');
+      const waits = `o MediaMTX respondeu em ${firstByte} s; esperando quem baixa: ${((clientWait + (pausedAt ? Date.now() - pausedAt : 0)) / 1000).toFixed(1)} s`;
+      if (res.writableFinished) log(`Replay: clipe de ${t.path}: ${mb(sent)}, ${Math.round(t.duration)} s de vídeo, em ${secs()} s (${waits}).`);
+      else log(`Replay: o clipe de ${t.path} parou no meio (${mb(sent)} em ${secs()} s, ${waits}): ${problem || 'a conexão de quem baixava caiu'}.`, 'warn');
     });
     body.pipe(res);
   }
