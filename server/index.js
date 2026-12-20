@@ -1326,19 +1326,21 @@ function chatEvents(socket) {
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.bot.localeCompare(b.bot, 'pt-BR'));
     ack({ room, commands });
   });
-  // As imagens do chat de todas as salas (a aba da Galeria), as mais novas primeiro: as que as
-  // salas guardam e, nos canais de texto, também as do histórico em arquivo.
-  socket.on('chat:images', async (_raw, ack) => {
+  // As imagens do chat de uma sala ({ room }, o botão de imagens do chat), as mais novas
+  // primeiro: as que a sala guarda e, num canal de texto, também as do histórico em arquivo.
+  // Sem sala, de todas.
+  socket.on('chat:images', async (raw, ack) => {
     if (typeof ack !== 'function') return;
     const user = users.get(socket.id);
     if (!user || user.bot) return ack({ error: 'Você não está na sala.' });
     if (!allow(socket, 'chat-images', 6, 10000)) return ack({ error: 'Aguarde um instante.' });
     const MAX = 300;
     const out = [];
+    const only = typeof raw?.room === 'string' && rooms.get(raw.room) ? raw.room : null;
     const add = (room, m) => { if (m.image) out.push({ id: m.id, url: m.image.url, width: m.image.width, height: m.image.height, name: m.name, at: m.at, room, roomName: rooms.get(room)?.name || '' }); };
-    for (const r of rooms.list()) for (const m of chats.get(r.id) || []) add(r.id, m);
+    for (const r of rooms.list()) if (!only || r.id === only) for (const m of chats.get(r.id) || []) add(r.id, m);
     for (const r of rooms.fixed()) {
-      if (r.kind !== 'text') continue;
+      if (r.kind !== 'text' || (only && r.id !== only)) continue;
       let before = chats.get(r.id)?.[0]?.id ?? Infinity;
       for (let i = 0; i < 40 && out.length < MAX * 2; i += 1) {
         const page = await chatArchive.page(r.id, before, 200);

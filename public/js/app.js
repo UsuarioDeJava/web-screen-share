@@ -3478,7 +3478,7 @@
       openTileMenu(s, e);
     });
     base.tile.addEventListener('pointerenter', () => { lastTileHover = s.id; });
-    Object.assign(s, { qualitySelect, btnStats, btnPin, btnPip, btnMore, btnControl, btnMouse, btnSens, mousePop, btnHudHide, btnHudShow, stats, audio, btnMute, slider, btnReact, reactPop, btnReplay, btnClip, replayTag });
+    Object.assign(s, { qualitySelect, btnStats, btnPin, btnPip, btnMore, btnControl, btnMouse, btnSens, mousePop, btnHudHide, btnHudShow, stats, audio, btnMute, slider, btnReact, btnShot, reactPop, btnReplay, btnClip, replayTag });
 
     btnMute.addEventListener('click', () => {
       s.muted = !s.muted;
@@ -5472,6 +5472,7 @@
   // O chat de cada sala: dá para ler e escrever no de outra sala (o botão do chat dela na
   // lista). O painel mostra um por vez; as outras contam as não lidas.
   let chatRoom = null; // a sala do chat no painel, quando não é a sua
+  let chatMediaOpen = false; // o chat mostrando as imagens da conversa
   const chatRoomId = () => chatRoom || currentRoom?.id || null;
   const roomUnread = new Map(); // sala -> mensagens não lidas
   const roomSeen = new Map(); // sala -> última mensagem vista
@@ -5539,6 +5540,7 @@
   // O botão do chat: liga (aparece uns segundos) ou desliga.
   function setChat(open, { focus = false, peek = true } = {}) {
     chatOpen = open;
+    if (!open && chatMediaOpen) setChatMedia(false);
     appEl.classList.toggle('show-chat', open);
     btnChat.classList.toggle('active', open);
     btnChat.setAttribute('aria-expanded', String(open));
@@ -5650,6 +5652,39 @@
   });
   chatResize.addEventListener('dblclick', () => setChatWidth(CHAT_WIDTH.base, true));
 
+  // Coluna das transmissões ao lado do chat no meio da tela: arrastando a borda dela. O CSS
+  // segura o mínimo e deixa ao menos 360px para o chat; os quadros se arrumam pelo
+  // ResizeObserver da grade.
+  const TILE_COL = { min: 240, chat: 360, base: 340 };
+  const stageResize = $('stage-resize');
+  const contentEl = document.querySelector('.content');
+  function setTileCol(px, save = false) {
+    const max = Math.max(TILE_COL.min, contentEl.clientWidth - TILE_COL.chat);
+    const width = Math.round(Math.min(max, Math.max(TILE_COL.min, px)));
+    appEl.style.setProperty('--tile-col', `${width}px`);
+    if (save) try { localStorage.setItem('wss-tile-col', String(width)); } catch {}
+  }
+  try { const saved = Number(localStorage.getItem('wss-tile-col')); if (saved >= TILE_COL.min) appEl.style.setProperty('--tile-col', `${Math.round(saved)}px`); } catch {}
+  stageResize.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    stageResize.setPointerCapture(e.pointerId);
+    const right = contentEl.getBoundingClientRect().right;
+    appEl.classList.add('stage-resizing');
+    const move = (ev) => setTileCol(right - ev.clientX);
+    const end = (ev) => {
+      stageResize.removeEventListener('pointermove', move);
+      stageResize.removeEventListener('pointerup', end);
+      stageResize.removeEventListener('pointercancel', end);
+      appEl.classList.remove('stage-resizing');
+      setTileCol(right - ev.clientX, true);
+    };
+    stageResize.addEventListener('pointermove', move);
+    stageResize.addEventListener('pointerup', end);
+    stageResize.addEventListener('pointercancel', end);
+  });
+  stageResize.addEventListener('dblclick', () => setTileCol(TILE_COL.base, true));
+
   function markChatRead() {
     const room = chatRoomId();
     if (!room) return;
@@ -5717,6 +5752,7 @@
     chatRoom = next;
     renderChatTitle();
     renderRoomChatButtons();
+    if (chatMediaOpen) { chatMedia.replaceChildren(); loadChatMedia(); }
     const ask = ++chatRequest;
     if (!chatRoom) { loadChat(mobileChat.slice()); return; }
     loadChat([]);
@@ -6015,6 +6051,7 @@
     if (shown) {
       if (msg.id <= chatLastId) return;
       appendChatMessage(msg);
+      if (msg.image) chatMediaChanged();
     }
     if (mine) fsChatLine(msg);
     if (msg.name === me.name) return;
@@ -6879,6 +6916,81 @@
     imageViewer?.open(all.map((b) => chatImageItem(b.imageData)), at, { thumb: (i) => all[i] });
   }
 
+  // ---------- imagens da conversa ----------
+  // O botão do topo do chat troca as mensagens pela grade das imagens daquela conversa, por dia
+  // (num canal de texto, também as do histórico em arquivo). Cada uma abre no visualizador, com
+  // o menu do botão direito e, no app, arrasta para fora.
+  const chatMediaBtn = $('btn-chat-images');
+  const chatMedia = $('chat-media');
+  let chatMediaAsk = 0;
+  let chatMediaTimer = null;
+  const mediaDay = (t) => {
+    const d = new Date(t); const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const days = Math.round((start(new Date()) - start(d)) / 86400000);
+    return days === 0 ? 'Hoje' : days === 1 ? 'Ontem' : d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+  };
+  function setChatMedia(on) {
+    chatMediaOpen = on;
+    clearTimeout(chatMediaTimer);
+    chatEl.classList.toggle('media-open', on);
+    chatMedia.hidden = !on;
+    chatMediaBtn.setAttribute('aria-pressed', String(on));
+    if (on) { loadChatMedia(); chatMedia.focus({ preventScroll: true }); }
+    else { chatMediaAsk += 1; chatMedia.replaceChildren(); scrollChat(); }
+  }
+  function loadChatMedia() {
+    const ask = ++chatMediaAsk;
+    if (!chatMedia.childElementCount) chatMedia.replaceChildren(el('p', 'chat-media-empty', 'Carregando…'));
+    socket.timeout(10000).emit('chat:images', { room: chatRoomId() }, (err, res) => {
+      if (ask !== chatMediaAsk || !chatMediaOpen) return;
+      if (err || !res || res.error || !Array.isArray(res.images)) { chatMedia.replaceChildren(el('p', 'chat-media-empty', 'Não foi possível carregar as imagens. Tente de novo.')); return; }
+      renderChatMedia(res.images);
+    });
+  }
+  function renderChatMedia(list) {
+    if (!list.length) { chatMedia.replaceChildren(el('p', 'chat-media-empty', 'Nenhuma imagem nesta conversa.')); return; }
+    const items = list.map((img) => chatImageItem({ url: img.url, width: img.width, height: img.height, author: img.name, at: img.at }));
+    const thumbs = [];
+    const open = (i) => imageViewer?.open(items, i, { thumb: (k) => thumbs[k] });
+    const parts = [];
+    let day = null;
+    let grid = null;
+    list.forEach((img, i) => {
+      const label = mediaDay(img.at);
+      if (label !== day) { day = label; grid = el('div', 'chat-media-grid'); parts.push(el('h4', 'chat-media-day', label), grid); }
+      const b = el('button', 'chat-media-item');
+      b.type = 'button';
+      b.setAttribute('aria-label', `Imagem de ${img.name}, ${fullDate(img.at)}`);
+      b.dataset.tip = `${img.name} · ${new Date(img.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+      const pic = el('img');
+      pic.alt = '';
+      pic.loading = 'lazy';
+      pic.decoding = 'async';
+      // O arquivo não está mais no servidor: fica o ícone no lugar.
+      pic.addEventListener('error', () => { b.classList.add('is-missing'); pic.replaceWith(chatMediaBtn.querySelector('svg').cloneNode(true)); }, { once: true });
+      pic.src = img.url;
+      b.append(pic);
+      b.addEventListener('click', () => open(i));
+      b.addEventListener('contextmenu', (e) => imageTools?.menu(e, items[i], { view: () => open(i) }));
+      dragOut(b, () => items[i]);
+      thumbs[i] = b;
+      grid.append(b);
+    });
+    const keep = chatMedia.scrollTop;
+    chatMedia.replaceChildren(...parts);
+    chatMedia.scrollTop = keep;
+  }
+  // Imagem nova na conversa aberta: a grade lê de novo (uma vez para várias seguidas).
+  function chatMediaChanged() {
+    if (!chatMediaOpen) return;
+    clearTimeout(chatMediaTimer);
+    chatMediaTimer = setTimeout(loadChatMedia, 400);
+  }
+  chatMediaBtn.addEventListener('click', () => setChatMedia(!chatMediaOpen));
+  chatMedia.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !document.getElementById('image-view')?.open) { e.stopPropagation(); setChatMedia(false); chatMediaBtn.focus(); }
+  });
+
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
     sendChat(chatInput);
@@ -7261,14 +7373,14 @@
     if (res?.canceled) throw new Error('Escolha a pasta dos clipes em Configurações › Clipes e prints.');
     return { message: 'Trecho salvo nos seus clipes.' };
   }
-  gallery = window.WssGallery?.create({ socket, me: () => me, users: () => users, button: $('btn-gallery'), showToast, openSettings, share: shareGalleryItem,
+  gallery = window.WssGallery?.create({ socket, me: () => me, users: () => users, button: $('btn-gallery'), showToast, openSettings, share: shareGalleryItem, sendImage: sendGalleryImage,
     busy: () => capturePending || captureProbePending,
     saveFrame: window.wssDesktop?.saveCaptures ? saveGalleryFrame : null, saveClip: window.wssDesktop?.saveCaptures ? saveGalleryClip : null,
     log: (message, level = 'info') => { try { window.wssDesktop?.activity?.({ category: 'connection', direction: 'in', level, message }); } catch {} } }) || null;
   function syncGalleryButton() {
     const btn = $('btn-gallery');
     if (!btn) return;
-    btn.hidden = !gallery || !me;
+    btn.hidden = !gallery || !me || !(window.wssDesktop?.galleryList || [...users.values()].some((u) => u.gallery && u.id !== me.id));
     gallery?.usersChanged();
   }
   // Compartilhar no chat: o cartão leva quem salvou, o id e a miniatura (vira imagem do chat,
@@ -7284,6 +7396,15 @@
     const share = { owner: owner.name, id: item.id, kind: item.kind, game: item.game || '', seconds: item.seconds ?? undefined, savedAt: item.savedAt, people: item.people || [],
       ...(owner.at > 0 || owner.to > 0 ? { at: owner.at || 0 } : {}), ...(owner.to > 0 ? { to: owner.to } : {}), ...(thumb ? { thumb } : {}) };
     const res = await new Promise((resolve) => socket.timeout(10000).emit('chat:send', { text: '', share, ...(chatRoom ? { room: chatRoom } : {}) }, (err, value) => resolve(err ? { error: 'Não foi possível compartilhar.' } : value)));
+    if (res?.error) throw new Error(res.error);
+    return true;
+  }
+  // Um print da Galeria no chat, como imagem (preparada como as coladas), no chat aberto.
+  async function sendGalleryImage(blob) {
+    const image = await sendImageAsset('chat', await prepareChatImage(blob));
+    if (image.error) throw new Error(image.error);
+    const res = await new Promise((resolve) => socket.timeout(10000).emit('chat:send', { text: '', image: { url: image.url, width: image.width, height: image.height }, ...(chatRoom ? { room: chatRoom } : {}) },
+      (err, value) => resolve(err ? { error: 'Não foi possível enviar no chat. Tente de novo.' } : value)));
     if (res?.error) throw new Error(res.error);
     return true;
   }
@@ -9993,6 +10114,10 @@
     const pressed = (b) => b?.getAttribute('aria-pressed') === 'true';
     const hint = (id) => { const b = bindingOf(id); return b && Keys ? Keys.label(b, keyLayout) : ''; };
     if (paused) items.push({ label: 'Voltar a controlar', iconEl: icon('gamepad'), hint: 'Ctrl+Shift+M', run: () => {} }, { sep: true });
+    // Num quadro estreito, os botões que saem da barra (pelo tamanho) entram aqui.
+    const away = (b) => b && !b.hidden && !b.getClientRects().length;
+    if (away(s.btnReact)) items.push({ label: 'Reagir', iconEl: icon('smile'), run: () => toggleReactions(s) });
+    if (away(s.btnShot)) items.push({ label: 'Capturar imagem', iconEl: icon('camera'), run: () => capture(s) });
     if (s.sceneBtn && !s.sceneBtn.hidden) items.push({ label: 'Editar a cena', iconEl: icon('layers'), run: () => s.sceneBtn.click() });
     if (s.btnStats && !s.btnStats.hidden) items.push({ label: 'Estatísticas da conexão', iconEl: icon('info'), checked: !s.stats.hidden, run: () => s.btnStats.click() });
     if (s.btnPip) items.push({ label: 'Picture-in-picture', iconEl: icon('pip'), checked: document.pictureInPictureElement === s.video, run: () => s.btnPip.click() });

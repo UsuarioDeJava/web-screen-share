@@ -4,9 +4,9 @@
 // direto numa das pastas de Configurações › Clipes e prints (com as subpastas dela) ou deixa
 // escolher onde; no navegador, baixa.
 // Visualizador: passa pelas imagens da conversa (← e →), mostra quem mandou, quando, o tamanho
-// em pixels e em bytes, e alterna entre ajustar à janela e o tamanho original (clique na imagem;
-// no tamanho original, arrasta para ver o resto). Ctrl+C copia; Ctrl+S salva onde salvou da
-// última vez.
+// em pixels e em bytes, e alterna entre ajustar à janela e o tamanho original (clique na imagem).
+// Zoom pela rodinha (no ponto do mouse), pelos botões − e + e pelas teclas + − 0; maior que a
+// janela, arrasta para ver o resto. Ctrl+C copia; Ctrl+S salva onde salvou da última vez.
 //   WssImageTools.create({ doc, desktop, notify(kind, text, action?) })
 //     -> { menu(event, image, { view }), popup(event, items), viewer(dialog) -> { open(list, index), close() },
 //          copy(image), save(image, where), canCopy(image) }
@@ -28,6 +28,8 @@
     actual: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 9v6M12 10.5v.01M12 13.5v.01M16 9v6"/>',
     swap: '<path d="M16 3l4 4-4 4M20 7H8M8 21l-4-4 4-4M4 17h12"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    zoomIn: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/>',
+    zoomOut: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
   const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp', 'image/avif': 'avif' };
@@ -281,6 +283,9 @@
         <div class="iv-bar">
           <div class="iv-info"><b class="iv-title"></b><span class="iv-meta"></span></div>
           <div class="iv-actions">
+            <button type="button" class="icon-btn iv-zoom-out" aria-label="Diminuir o zoom" data-tip="Diminuir o zoom" data-tip-sub="−">${svg('zoomOut')}</button>
+            <span class="iv-zoom" aria-live="polite"></span>
+            <button type="button" class="icon-btn iv-zoom-in" aria-label="Aumentar o zoom" data-tip="Aumentar o zoom" data-tip-sub="+">${svg('zoomIn')}</button>
             <button type="button" class="icon-btn iv-size"></button>
             <button type="button" class="icon-btn iv-copy" aria-label="Copiar imagem" data-tip="Copiar imagem" data-tip-sub="Ctrl+C">${svg('copy')}</button>
             <button type="button" class="icon-btn iv-save" aria-label="Salvar imagem" data-tip="Salvar imagem" data-tip-sub="Ctrl+S">${svg('save')}</button>
@@ -292,7 +297,9 @@
       const img = q('.iv-img');
       let list = [];
       let index = 0;
-      let mode = null; // 'fit' (ajustada à janela) ou 'real' (tamanho original); null: o que couber
+      // A escala da imagem; null: o que couber (ajustada se for maior que a janela, senão 1:1).
+      let scale = null;
+      const MAX_ZOOM = 8;
       let size = 0;
       // A miniatura de cada imagem (de onde ela cresce ao abrir e para onde volta ao fechar).
       let thumbOf = () => null;
@@ -302,33 +309,68 @@
       const nat = () => ({ w: img.naturalWidth || current()?.width || 0, h: img.naturalHeight || current()?.height || 0 });
       const room = () => ({ w: Math.max(50, stage.clientWidth - 32), h: Math.max(50, stage.clientHeight - 32) });
       const fitScale = () => { const n = nat(), r = room(); return n.w && n.h ? Math.min(r.w / n.w, r.h / n.h) : 1; };
-      // O tamanho da imagem na tela: ajustada (cabe inteira, maior ou menor) ou 1:1.
+      const near = (a, b) => Math.abs(a - b) < 0.01;
+      const autoScale = () => Math.min(1, fitScale());
+      const maxScale = () => Math.max(MAX_ZOOM, fitScale());
+      const scaleNow = () => scale ?? autoScale();
+      // Clique na imagem (ou no botão): da que couber para a outra (1:1 ou ajustada); com zoom,
+      // volta para a que couber.
+      function toggleTarget() {
+        const auto = autoScale();
+        if (!near(scaleNow(), auto)) return auto;
+        return near(auto, 1) ? fitScale() : 1;
+      }
+      // O tamanho da imagem na tela.
       function layout() {
         const n = nat();
         if (!n.w) return;
-        const fits = n.w <= room().w && n.h <= room().h;
-        const m = mode || (fits ? 'real' : 'fit');
-        const s = m === 'fit' ? fitScale() : 1;
+        const fit = fitScale();
+        const s = scaleNow();
         img.style.width = `${Math.round(n.w * s)}px`;
         img.style.height = `${Math.round(n.h * s)}px`;
-        stage.classList.toggle('is-real', m === 'real' && !fits);
-        const other = m === 'fit' ? 'Tamanho original' : 'Ajustar à janela';
+        const over = n.w * s > room().w + 1 || n.h * s > room().h + 1;
+        stage.classList.toggle('is-real', over);
+        const atFit = near(s, fit);
+        const other = atFit ? 'Tamanho original' : 'Ajustar à janela';
         const btn = q('.iv-size');
-        btn.innerHTML = svg(m === 'fit' ? 'actual' : 'fit');
+        btn.innerHTML = svg(atFit ? 'actual' : 'fit');
         btn.setAttribute('aria-label', other);
         btn.dataset.tip = other;
-        btn.hidden = Math.abs(fitScale() - 1) < 0.02;
-        img.classList.toggle('can-grow', m === 'fit' && fitScale() < 0.98);
-        img.classList.toggle('can-shrink', m === 'real' && !fits);
-        dialog.dataset.mode = m;
+        btn.hidden = near(fit, 1) && near(s, 1);
+        const next = toggleTarget();
+        img.classList.toggle('can-grow', !btn.hidden && next > s);
+        img.classList.toggle('can-shrink', !btn.hidden && next < s);
+        q('.iv-zoom').textContent = `${Math.round(s * 100)}%`;
+        const zoomOut = q('.iv-zoom-out'), zoomIn = q('.iv-zoom-in');
+        zoomOut.disabled = s <= autoScale() + 0.001;
+        zoomIn.disabled = s >= maxScale() - 0.001;
+        // O botão com o foco desligou (chegou no limite): o foco vai para o outro, senão sai do
+        // visualizador e as teclas param.
+        if (zoomOut.disabled && doc.activeElement === zoomOut) zoomIn.focus({ preventScroll: true });
+        if (zoomIn.disabled && doc.activeElement === zoomIn) zoomOut.focus({ preventScroll: true });
+        dialog.dataset.mode = near(s, 1) ? 'real' : atFit ? 'fit' : 'zoom';
       }
-      function toggleSize() {
+      // Muda a escala mantendo o ponto at (na tela) da imagem no mesmo lugar.
+      function zoomTo(next, at = null) {
         const n = nat();
         if (!n.w) return;
-        const fits = n.w <= room().w && n.h <= room().h;
-        const m = mode || (fits ? 'real' : 'fit');
-        mode = m === 'fit' ? 'real' : 'fit';
+        let s = Math.min(maxScale(), Math.max(autoScale(), next));
+        for (const snap of [fitScale(), 1]) if (Math.abs(s / snap - 1) < 0.04) s = snap;
+        const before = img.getBoundingClientRect();
+        const box = stage.getBoundingClientRect();
+        const p = at || { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+        const fx = before.width ? Math.min(1, Math.max(0, (p.x - before.left) / before.width)) : 0.5;
+        const fy = before.height ? Math.min(1, Math.max(0, (p.y - before.top) / before.height)) : 0.5;
+        // De volta à que couber: segue a janela de novo quando ela muda de tamanho.
+        scale = near(s, autoScale()) ? null : s;
         layout();
+        const after = img.getBoundingClientRect();
+        stage.scrollLeft += after.left + fx * after.width - p.x;
+        stage.scrollTop += after.top + fy * after.height - p.y;
+      }
+      const ZOOM_STEP = 1.25;
+      function toggleSize(at = null) {
+        if (nat().w) zoomTo(toggleTarget(), at);
       }
       function paintInfo() {
         const it = current();
@@ -361,7 +403,7 @@
         if (!list.length) return;
         index = Math.max(0, Math.min(list.length - 1, i));
         const it = current();
-        mode = null;
+        scale = null;
         size = 0;
         img.style.width = '';
         img.style.height = '';
@@ -426,16 +468,8 @@
         const d = drag;
         drag = null;
         endDrag();
-        if (d && !d.moved && e.button === 0 && !q('.iv-size').hidden) {
-          // No tamanho original, a imagem cresce a partir de onde clicou.
-          const r = img.getBoundingClientRect();
-          const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
-          toggleSize();
-          if (stage.classList.contains('is-real')) {
-            stage.scrollLeft = fx * img.offsetWidth - stage.clientWidth / 2;
-            stage.scrollTop = fy * img.offsetHeight - stage.clientHeight / 2;
-          }
-        }
+        // A imagem cresce (ou volta) a partir de onde clicou.
+        if (d && !d.moved && e.button === 0 && !q('.iv-size').hidden) toggleSize({ x: e.clientX, y: e.clientY });
       });
       img.addEventListener('pointercancel', () => { drag = null; endDrag(); });
       // Fora da imagem: fecha.
@@ -443,7 +477,16 @@
       dialog.addEventListener('click', (e) => { if (e.target === dialog) shut(); });
       q('.iv-prev').addEventListener('click', () => show(index - 1));
       q('.iv-next').addEventListener('click', () => show(index + 1));
-      q('.iv-size').addEventListener('click', toggleSize);
+      q('.iv-size').addEventListener('click', () => zoomTo(near(scaleNow(), fitScale()) ? 1 : fitScale()));
+      q('.iv-zoom-in').addEventListener('click', () => zoomTo(scaleNow() * ZOOM_STEP));
+      q('.iv-zoom-out').addEventListener('click', () => zoomTo(scaleNow() / ZOOM_STEP));
+      // Rodinha: zoom no ponto do mouse.
+      stage.addEventListener('wheel', (e) => {
+        if (!nat().w || !img.style.width || dialog.classList.contains('is-zooming')) return;
+        e.preventDefault();
+        const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+        zoomTo(scaleNow() * Math.exp(-Math.max(-300, Math.min(300, dy)) * 0.0018), { x: e.clientX, y: e.clientY });
+      }, { passive: false });
       q('.iv-copy').addEventListener('click', async () => { if (await copy(current())) win.WssMotion?.confirm(q('.iv-copy')); });
       q('.iv-save').addEventListener('click', (e) => { if (desktop?.saveImage) menuSave(e); else save(current()); });
       q('.iv-close').addEventListener('click', () => shut());
@@ -463,6 +506,9 @@
         else if (!ctrl && e.key === 'ArrowRight' && index < list.length - 1) { e.preventDefault(); show(index + 1); }
         else if (ctrl && (e.key === 'c' || e.key === 'C') && !String(win.getSelection?.() || '') && canCopy(current())) { e.preventDefault(); copy(current()); }
         else if (ctrl && (e.key === 's' || e.key === 'S')) { e.preventDefault(); save(current()); }
+        else if (!ctrl && (e.key === '+' || e.key === '=')) { e.preventDefault(); zoomTo(scaleNow() * ZOOM_STEP); }
+        else if (!ctrl && (e.key === '-' || e.key === '_')) { e.preventDefault(); zoomTo(scaleNow() / ZOOM_STEP); }
+        else if (!ctrl && e.key === '0') { e.preventDefault(); zoomTo(autoScale()); }
       });
       win.addEventListener('resize', () => { if (dialog.open) layout(); });
       dialog.addEventListener('close', () => {

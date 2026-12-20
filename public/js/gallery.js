@@ -24,6 +24,7 @@
     trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     share: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6M9 10h6"/>',
     copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
     together: '<rect x="2" y="3" width="9" height="8" rx="1.5"/><rect x="13" y="3" width="9" height="8" rx="1.5"/><rect x="2" y="13" width="9" height="8" rx="1.5"/><path d="m15.5 14.5 5 2.5-5 2.5z" fill="currentColor"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
@@ -70,7 +71,7 @@
   // A tela: lista, filtros e o item aberto. host: o que vem da sala (conexão, quem está nela,
   // a ponte do app, compartilhar, salvar o quadro...).
   function createView({ host, windowed = false, onClose = null }) {
-    const { socket, me, users, desktop, openSettings, share } = host;
+    const { socket, me, users, desktop, openSettings, share, sendImage } = host;
     const dialog = el(windowed ? 'div' : 'dialog', windowed ? 'gallery-page' : 'dialog gallery-dialog motion-dialog');
     dialog.id = 'gallery-dialog';
     if (!windowed) dialog.setAttribute('aria-labelledby', 'gallery-title');
@@ -84,7 +85,6 @@
           <div class="gallery-tabs" role="tablist" aria-label="Tipo">
             <button type="button" role="tab" data-kind="clip" aria-selected="true">Clipes <span class="gallery-count"></span></button>
             <button type="button" role="tab" data-kind="print" aria-selected="false">Prints <span class="gallery-count"></span></button>
-            <button type="button" role="tab" data-kind="chat" aria-selected="false">Imagens do chat <span class="gallery-count"></span></button>
           </div>
           <button type="button" class="btn gallery-close">Fechar</button>
         </div>
@@ -118,7 +118,7 @@
     const viewer = q('.gallery-viewer');
     const media = q('.gallery-media');
 
-    const state = { owner: null, kind: 'clip', items: [], token: null, loading: 0, viewing: null, ownFolders: null, chat: null };
+    const state = { owner: null, kind: 'clip', items: [], token: null, loading: 0, viewing: null, ownFolders: null };
     let player = null; // o player do clipe aberto (clip-player.js)
     // Os prints: copiar e o menu do botão direito (image-tools.js), com o aviso na linha de baixo.
     const images = window.WssImageTools?.create({ doc: document, desktop, notify: (_kind, text) => { q('.gallery-viewer-status').textContent = text; } }) || null;
@@ -239,13 +239,11 @@
       const items = allItems();
       const ofKind = items.filter((i) => i.kind === state.kind);
       for (const tab of dialog.querySelectorAll('.gallery-tabs [role=tab]')) {
-        const n = tab.dataset.kind === 'chat' ? (state.chat || []).length : items.filter((i) => i.kind === tab.dataset.kind).length;
+        const n = items.filter((i) => i.kind === tab.dataset.kind).length;
         const count = tab.querySelector('.gallery-count');
         if (window.WssMotion) window.WssMotion.roll(count, n ? String(n) : ''); else count.textContent = n ? String(n) : '';
         tab.setAttribute('aria-selected', String(tab.dataset.kind === state.kind));
       }
-      if (state.kind === 'chat') return renderChatImages();
-      ownerSel.hidden = ownerSel.options.length < 2;
       const games = [...new Set(ofKind.map((i) => i.game).filter(Boolean))].sort((a, b) => a.localeCompare(b));
       fillSelect(gameSel, 'Todos os jogos', games);
       if (games.length && ofKind.some((i) => !i.game)) gameSel.append(new Option('Sem jogo', '\u0000'));
@@ -283,103 +281,6 @@
         }
         const grid = el('div', 'gallery-grid');
         grid.append(...g.items.map(card));
-        section.append(head, grid);
-        return section;
-      }));
-    }
-    // ---------- imagens do chat (de todas as salas) ----------
-    // Vêm do servidor a cada vez que a aba abre; abrem no visualizador das imagens e, no app,
-    // arrastam para fora como arquivo.
-    let chatViewer = null;
-    function loadChatImages() {
-      if (!socket || state.chatLoading) return;
-      state.chatLoading = true;
-      socket.timeout(10000).emit('chat:images', {}, (err, res) => {
-        state.chatLoading = false;
-        const ok = !err && res && Array.isArray(res.images);
-        state.chat = ok ? res.images : (state.chat || []);
-        state.chatError = ok ? '' : 'Não foi possível carregar as imagens do chat. Tente de novo.';
-        if (state.kind === 'chat') render();
-      });
-    }
-    const chatStem = (img) => `${img.name} ${new Date(img.at).toLocaleDateString('pt-BR').replace(/\//g, '-')} ${timeLabel(img.at).replace(':', '.')}`.replace(/[\\/:*?"<>|]+/g, ' ').trim();
-    const chatItem = (img) => ({ url: img.url, width: img.width, height: img.height, noun: 'imagem', title: img.name,
-      subtitle: [img.roomName, dateTimeLabel(img.at)].filter(Boolean).join(' · '), stem: chatStem(img) });
-    function renderChatImages() {
-      ownerSel.hidden = true;
-      const all = state.chat || [];
-      const people = [...new Set(all.map((i) => i.name))].sort((a, b) => a.localeCompare(b));
-      fillSelect(personSel, 'Todas as pessoas', people);
-      gameSel.hidden = true;
-      fillDates(all.map((i) => i.at));
-      q('.gallery-filters').hidden = !all.length;
-      if (!state.chat) return body.replaceChildren(emptyState('Carregando…'));
-      if (state.chatError && !all.length) return body.replaceChildren(emptyState(state.chatError));
-      const person = personSel.value;
-      const date = dateSel.value;
-      const today = dayStart(Date.now());
-      const list = all.filter((i) => {
-        if (person && i.name !== person) return false;
-        if (date === 'today' && i.at < today) return false;
-        if (/^\d+$/.test(date) && i.at < today - (Number(date) - 1) * 86400000) return false;
-        if (/^\d{4}-\d{2}$/.test(date)) { const d = new Date(i.at); if (`${d.getFullYear()}-${pad(d.getMonth() + 1)}` !== date) return false; }
-        return true;
-      });
-      if (!list.length) return body.replaceChildren(emptyState(all.length ? 'Nada com esses filtros.' : 'Nenhuma imagem no chat ainda.'));
-      const cards = [];
-      const open = (index) => {
-        if (!chatViewer && images) {
-          const box = document.createElement('dialog');
-          box.className = 'image-view';
-          box.setAttribute('aria-label', 'Imagem');
-          document.body.append(box);
-          chatViewer = images.viewer(box);
-        }
-        chatViewer?.open(list.map(chatItem), index, { thumb: (i) => cards[i] });
-      };
-      const groups = new Map();
-      list.forEach((img, index) => {
-        const key = dayStart(img.at);
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push([img, index]);
-      });
-      body.replaceChildren(...[...groups.entries()].map(([day, entries]) => {
-        const section = el('section', 'gallery-group');
-        const head = el('h4', 'gallery-group-head');
-        head.append(el('span', 'gallery-group-label', dayLabel(day)), el('small', null, entries.length === 1 ? '1 item' : `${entries.length} itens`));
-        const grid = el('div', 'gallery-grid');
-        for (const [img, index] of entries) {
-          const b = el('button', 'gallery-item is-print is-chat-image');
-          b.type = 'button';
-          b.setAttribute('aria-label', `Imagem de ${img.name}, ${dateTimeLabel(img.at)}`);
-          const thumb = el('span', 'gallery-thumb motion-loading');
-          const pic = el('img');
-          pic.alt = '';
-          pic.loading = 'lazy';
-          pic.decoding = 'async';
-          pic.addEventListener('load', () => thumb.classList.remove('motion-loading'), { once: true });
-          pic.addEventListener('error', () => { thumb.classList.remove('motion-loading'); pic.remove(); thumb.append(iconEl('print')); }, { once: true });
-          pic.src = img.url;
-          thumb.append(pic);
-          const meta = el('span', 'gallery-meta');
-          meta.append(el('b', null, img.name), el('small', null, [img.roomName, timeLabel(img.at)].filter(Boolean).join(' · ')));
-          b.append(thumb, meta);
-          b.addEventListener('click', () => open(index));
-          b.addEventListener('contextmenu', (e) => images?.menu(e, chatItem(img), { view: () => open(index) }));
-          if (desktop?.prepareDrag) {
-            let ready = null;
-            b.draggable = true;
-            b.addEventListener('pointerdown', (e) => {
-              if (e.button !== 0 || ready) return;
-              ready = fetch(img.url, { cache: 'force-cache' }).then((r) => (r.ok ? r.arrayBuffer() : null))
-                .then((buf) => (buf ? desktop.prepareDrag(new Uint8Array(buf), chatStem(img)) : null)).catch(() => null);
-              ready.then((file) => { if (!file) ready = null; });
-            });
-            b.addEventListener('dragstart', (e) => { e.preventDefault(); ready?.then((file) => { if (file) desktop.dragFile(file); }); });
-          }
-          cards[index] = b;
-          grid.append(b);
-        }
         section.append(head, grid);
         return section;
       }));
@@ -622,7 +523,25 @@
       // As ações: compartilhar no chat; a sua: abrir na pasta e apagar; de outra pessoa: baixar.
       const actions = q('.gallery-viewer-actions');
       actions.replaceChildren();
-      if (share) {
+      if (item.kind === 'print' && sendImage) {
+        // O print vai como imagem do chat (com visualizador, copiar e salvar para quem vê).
+        const sendBtn = action('send', 'Enviar no chat', async () => {
+          const status = q('.gallery-viewer-status');
+          sendBtn.disabled = true;
+          status.textContent = 'Enviando…';
+          try {
+            const res = await fetch(mediaUrl(item));
+            if (!res.ok) throw new Error('Não foi possível abrir este print.');
+            await sendImage(await res.blob());
+            if (state.viewing === item.id) status.textContent = 'Enviado no chat.';
+            window.WssMotion?.confirm(sendBtn);
+          } catch (err) {
+            if (state.viewing === item.id) status.textContent = err?.message || 'Não foi possível enviar no chat. Tente de novo.';
+          }
+          sendBtn.disabled = false;
+        });
+        actions.append(sendBtn);
+      } else if (share) {
         // Clipe: do começo ou deste momento (quem abrir o cartão começa a assistir dali, e a
         // miniatura é o quadro de agora). Print: direto.
         const send = async (at, to = null) => {
@@ -895,7 +814,7 @@
       player.handleKey(e);
     });
     for (const tab of dialog.querySelectorAll('.gallery-tabs [role=tab]')) {
-      tab.addEventListener('click', () => { closeViewer(); state.kind = tab.dataset.kind; if (state.kind === 'chat') loadChatImages(); render(); });
+      tab.addEventListener('click', () => { closeViewer(); state.kind = tab.dataset.kind; render(); });
     }
     for (const select of [gameSel, dateSel, personSel]) select.addEventListener('change', () => render());
     ownerSel.addEventListener('change', () => { closeViewer(); state.owner = ownerSel.value; load(); });
@@ -909,10 +828,6 @@
       if (!windowed && !dialog.open) dialog.showModal();
       closeViewer();
       body.focus({ preventScroll: true });
-      // Sem ninguém com galeria (no navegador), abre nas imagens do chat.
-      if (!itemId && !list.length && !desktop) state.kind = 'chat';
-      if (state.kind === 'chat' && !itemId) loadChatImages();
-      if (itemId) state.kind = state.kind === 'chat' ? 'clip' : state.kind;
       await load();
       if (itemId) {
         if (state.items.some((i) => i.id === itemId)) view(itemId, { at, to });
@@ -952,7 +867,7 @@
   }
 
   // ---------- na sala: o que serve a Galeria e o que responde aos outros ----------
-  function create({ socket, me, users, button, showToast, openSettings, share, saveFrame, saveClip, log = () => {}, busy = () => false }) {
+  function create({ socket, me, users, button, showToast, openSettings, share, sendImage = null, saveFrame, saveClip, log = () => {}, busy = () => false }) {
     const bridge = window.wssDesktop && typeof window.wssDesktop.galleryList === 'function' ? window.wssDesktop : null;
     // A ponte do app vista pela janela da Galeria (as chamadas saem daqui, da sala).
     const desktop = bridge ? Object.freeze({
@@ -1129,7 +1044,7 @@
     let inline = null;
     const setExpanded = (on) => { if (button) button.setAttribute('aria-expanded', String(on)); };
     const host = Object.freeze({
-      socket, me, users, desktop, showToast, openSettings, share, saveFrame, saveClip, makeThumbs, log,
+      socket, me, users, desktop, showToast, openSettings, share, sendImage, saveFrame, saveClip, makeThumbs, log,
       incoming: () => [...incoming.values()],
       pending: () => { const p = pending; pending = null; return p; },
       closed: () => setExpanded(false),
