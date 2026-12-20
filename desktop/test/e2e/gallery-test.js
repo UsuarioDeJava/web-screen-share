@@ -2,8 +2,9 @@
 // (Fortnite), um clipe solto antigo (sem informações nem miniatura) e um print. A Bia
 // (navegador) vê o botão Galeria e o da Ana na lista, abre a galeria dela pela sala e assiste
 // um clipe vindo do PC da Ana (pulando para o fim sem baixar tudo), filtra por jogo,
-// compartilha no chat e baixa. A Ana vê a própria galeria (com as miniaturas que faltavam
-// feitas na hora), abre o cartão do chat, apaga um print. Com a Ana fora, o cartão avisa.
+// compartilha no chat e baixa, e manda o print no chat como imagem. A Ana vê a própria
+// galeria (com as miniaturas que faltavam feitas na hora), abre o cartão do chat, apaga um
+// print. Com a Ana fora, o cartão avisa.
 const { chromium, _electron: electron } = require('./playwright.cjs');
 const { appSettings } = require('./settings-helper.js');
 const fs = require('fs'); const os = require('os'); const path = require('path');
@@ -104,7 +105,7 @@ async function makeClip(browser, seconds) {
     items: document.querySelectorAll('.gallery-item').length,
     owner: document.getElementById('gallery-owner').selectedOptions[0]?.textContent,
   }));
-  check(listed.tabs.join('|') === 'Clipes 3|Prints 1|Imagens do chat' && listed.items === 3, `a galeria da Ana: 3 clipes e 1 print (${JSON.stringify(listed)})`);
+  check(listed.tabs.join('|') === 'Clipes 3|Prints 1' && listed.items === 3, `a galeria da Ana: 3 clipes e 1 print (${JSON.stringify(listed)})`);
   check(listed.groups[0] === 'Fortnite · 07/12/26 10:42' && listed.groups.length === 2, `o momento do Salvar todos junto, o resto por dia (${listed.groups})`);
   // As miniaturas que faltavam: o app da Ana faz na hora em que alguém abre.
   await sleep(6000);
@@ -284,6 +285,21 @@ async function makeClip(browser, seconds) {
   check(await gw.isHidden('.vp-range-chip') && await gw.isHidden('.gallery-action:has-text("Baixar trecho")'), 'Delete tira o trecho');
   await gw.keyboard.press('Escape'); await sleep(300);
   check(await gw.isHidden('.gallery-viewer') && await gw.isVisible('.gallery-body'), 'Esc volta para a lista');
+  // Um print de outra pessoa: Enviar no chat manda a imagem de verdade (não o cartão).
+  await gw.click('.gallery-tabs [data-kind=print]'); await sleep(300);
+  await gw.locator('.gallery-item').first().click();
+  await gw.waitForSelector('.gallery-media img', { timeout: 5000 }).catch(() => {});
+  const printActions = await gw.evaluate(() => [...document.querySelectorAll('.gallery-viewer-actions .gallery-action:not([hidden])')].map((a) => a.textContent.trim()));
+  check(printActions[0] === 'Enviar no chat' && !printActions.includes('Compartilhar no chat'), `o print aberto: Enviar no chat (${printActions.join('|')})`);
+  const imagesBefore = await bia.locator('#chat-list .chat-image').count();
+  await gw.click('.gallery-action:has-text("Enviar no chat")');
+  await gw.waitForFunction(() => /Enviado no chat|Não foi possível/.test(document.querySelector('.gallery-viewer-status').textContent), null, { timeout: 10000 }).catch(() => {});
+  const sentStatus = await gw.textContent('.gallery-viewer-status');
+  await bia.waitForFunction((n) => document.querySelectorAll('#chat-list .chat-image').length > n && [...document.querySelectorAll('#chat-list .chat-image img')].at(-1)?.naturalWidth > 0, imagesBefore, { timeout: 8000 }).catch(() => {});
+  const sentImg = await bia.evaluate(() => { const i = [...document.querySelectorAll('#chat-list .chat-image img')].at(-1); return i ? { w: i.naturalWidth, src: i.getAttribute('src') } : null; });
+  check(sentStatus === 'Enviado no chat.' && sentImg && sentImg.w > 0 && /\/chat-image\//.test(sentImg.src), `Enviar no chat: o print vira imagem do chat (${sentStatus} ${JSON.stringify(sentImg)})`);
+  await gw.keyboard.press('Escape'); await sleep(300);
+  await gw.click('.gallery-tabs [data-kind=clip]'); await sleep(200);
   // De novo pela sala: a mesma janela, na galeria pedida.
   await bia.click('#btn-gallery');
   await sleep(300);
@@ -377,7 +393,7 @@ async function makeClip(browser, seconds) {
   await bia.locator('#chat-list .chat-share').last().click();
   await sleep(1200);
   check(/não está na sala agora/.test(await bia.evaluate(() => [...document.querySelectorAll('#notices .notice-text')].map((t) => t.textContent).join(' | '))), `com a Ana fora, o cartão avisa (${await bia.evaluate(() => [...document.querySelectorAll('#notices .notice-text')].map((t) => t.textContent).join(' | '))})`);
-  check(await bia.isVisible('#btn-gallery'), 'sem ninguém com galeria, o botão continua no navegador, pelas imagens do chat');
+  check(!(await bia.isVisible('#btn-gallery')), 'sem ninguém com galeria, o botão some no navegador');
   await browser.close();
 
   check(errors.length === 0, `sem erros nas páginas (${JSON.stringify(errors)})`);
