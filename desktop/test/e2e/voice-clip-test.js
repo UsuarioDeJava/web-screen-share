@@ -229,6 +229,9 @@ function clipFolders(dir) {
     await browser.close();
     for (const f of cleanup) await f().catch(() => {});
   }
+  // O app baixa o clipe direto para a pasta (.part) e só depois move: nada pela metade fica lá.
+  const parts = fs.readdirSync(clipDir, { recursive: true }).filter((n) => String(n).endsWith('.part'));
+  check(!parts.length, `nenhum arquivo pela metade na pasta dos clipes (${parts.join(', ')})`);
   check(!errors.length, `sem erros nas páginas (${errors.join(' | ')})`);
   console.log(failures ? `\n${failures} falha(s)` : '\nTUDO OK');
   process.exit(failures ? 1 : 0);
