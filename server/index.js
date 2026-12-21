@@ -570,7 +570,9 @@ const voiceState = (raw) => ({ muted: Boolean(raw && raw.muted), deafened: Boole
 // Quantas mensagens o chat guarda: o dono escolhe no painel (padrão 100).
 const chatLimit = () => roomConfig.get().chatHistory;
 const CHAT_MAX_LENGTH = 500;
-const CHAT_IMAGES_MAX = 10; // imagens num envio só (cada uma vira uma mensagem)
+const CHAT_IMAGES_MAX = 10; // imagens numa mensagem só (o mosaico)
+// O que uma mensagem sem texto mostra (no "respondendo a"): a imagem, as imagens ou o cartão.
+const mediaLabel = (m) => (m.images?.length > 1 ? `${m.images.length} imagens` : m.image ? 'Imagem' : m.share ? (m.share.kind === 'clip' ? 'Clipe' : 'Print') : '');
 const REACTIONS = ['🔥', '😂', '😮', '👏', '❤️', '💀'];
 const chats = new Map(); // sala -> mensagens (as das fixas ficam no arquivo)
 const chatOf = (room) => {
@@ -590,7 +592,7 @@ const chatImages = require('./chat-images').createChatImages({
   dir: path.join(DATA_DIR, 'chat-images'),
   maxBytes: quotaFromEnv('CHAT_IMAGES_MAX_MB', 2048),
   imageInfo: (buf) => { const type = avatarType(buf); const size = type && imageSize(buf, type); return size ? { type, width: size[0], height: size[1] } : null; },
-  inUse: () => [...chats.values()].flatMap((list) => list.flatMap((m) => [m.image?.url, m.share?.thumb?.url])).filter(Boolean).concat(chatArchive.images()),
+  inUse: () => [...chats.values()].flatMap((list) => list.flatMap((m) => [m.image?.url, ...(m.images || []).map((i) => i?.url), m.share?.thumb?.url])).filter(Boolean).concat(chatArchive.images()),
 });
 // Id da mensagem: cresce sempre, inclusive depois de o servidor reiniciar (é a hora em
 // ms), pra quem estava na sala saber o que ainda não leu.
@@ -707,10 +709,13 @@ function loadChatHistory() {
         const name = cleanName(m.name);
         const text = cleanChatText(m.text);
         const image = m.image ? chatImages.clean(m.image) : null;
+        // Várias imagens numa mensagem (o mosaico): as que ainda estão guardadas.
+        const images = image && Array.isArray(m.images) ? m.images.slice(0, CHAT_IMAGES_MAX).map((i) => chatImages.clean(i)).filter(Boolean) : [];
         const share = m.share ? cleanShare(m.share) : null; // o cartão da Galeria
         if (!name || (!text && !image && !share)) continue;
         const message = { id: m.id, name, text, at: m.at };
-        if (image) message.image = image;
+        if (image) message.image = images[0] || image;
+        if (images.length > 1) message.images = images;
         if (share) message.share = share;
         for (const key of ['hue', 'color', 'bot']) if (m[key] !== undefined) message[key] = m[key];
         if (!Number.isInteger(message.hue)) delete message.hue;
@@ -1137,7 +1142,8 @@ async function sendChat(socket, raw, ack) {
   // Uma imagem já enviada (asset:permit 'chat'); com ela, o texto é opcional.
   const image = raw && typeof raw === 'object' && raw.image !== undefined ? chatImages.clean(raw.image) : null;
   if (raw && typeof raw === 'object' && raw.image !== undefined && !image) return reply({ error: 'A imagem não chegou ao servidor. Mande de novo.' });
-  // Várias imagens de uma vez ({ images }, até 10): cada uma vira uma mensagem, o texto vai na primeira.
+  // Várias imagens de uma vez ({ images }, até 10): uma mensagem só, em mosaico. `image` fica
+  // com a primeira (quem só lê `image` vê ao menos ela) e `images` com todas.
   const many = raw && typeof raw === 'object' && raw.images !== undefined ? raw.images : null;
   const images = Array.isArray(many) && many.length >= 1 && many.length <= CHAT_IMAGES_MAX && raw.image === undefined ? many.map((m) => chatImages.clean(m)) : null;
   if (many !== null && (!images || images.some((m) => !m))) return reply({ error: 'As imagens não chegaram ao servidor. Mande de novo.' });
@@ -1164,10 +1170,13 @@ async function sendChat(socket, raw, ack) {
   }
   const privateUsers = privateTo ? [...users.values()].filter((u) => authorOf(u) === privateTo.author) : null;
   if (privateUsers && !privateUsers.length) return reply({ error: 'Quem usou o comando saiu da sala.' });
-  if (images && privateTo) return reply({ error: 'A resposta privada leva uma imagem só.' });
   if (!allow(socket, 'chat', 5, 5000)) return reply({ error: 'Aguarde um instante para mandar mais mensagens.' });
   lastChatId = Math.max(lastChatId + 1, Date.now());
   const message = { id: lastChatId, name: user.name, text, at: Date.now() };
+  if (images) {
+    message.image = images[0];
+    if (images.length > 1) message.images = images;
+  }
   if (privateTo) {
     if (Number.isInteger(user.hue)) message.hue = user.hue;
     if (user.color) message.color = user.color;
@@ -1183,23 +1192,11 @@ async function sendChat(socket, raw, ack) {
   if (Number.isInteger(user.hue)) message.hue = user.hue; // a cor fica no histórico
   if (user.color) message.color = user.color;
   if (user.bot) message.bot = true;
-  if (original) message.replyTo = { id: original.id, name: original.name, text: replyExcerpt(original.text || (original.image ? 'Imagem' : original.share ? (original.share.kind === 'clip' ? 'Clipe' : 'Print') : '')) };
-  const messages = [message];
-  if (images) {
-    message.image = images[0];
-    for (const pic of images.slice(1)) {
-      lastChatId += 1;
-      const next = { id: lastChatId, name: user.name, text: '', at: message.at, image: pic };
-      for (const key of ['hue', 'color', 'bot']) if (message[key] !== undefined) next[key] = message[key];
-      messages.push(next);
-    }
-  }
-  for (const m of messages) {
-    chatAuthors.set(m, authorOf(user));
-    keepChat(room, m);
-  }
+  if (original) message.replyTo = { id: original.id, name: original.name, text: replyExcerpt(original.text || mediaLabel(original)) };
+  chatAuthors.set(message, authorOf(user));
+  keepChat(room, message);
   chatChanged(room);
-  for (const m of messages) emitChat(room, 'chat:message', m);
+  emitChat(room, 'chat:message', message);
   if (call) {
     commandCalls.set(message.id, { botId: users.get(call.entry.to)?.botId, author: authorOf(user), room, at: message.at,
       quote: { id: message.id, name: message.name, text: replyExcerpt(text) } });
@@ -1207,7 +1204,7 @@ async function sendChat(socket, raw, ack) {
     io.to(call.entry.to).emit('bot:command', { id: message.id, name: call.command.name, options: call.options, args: call.args,
       text, user: { id: user.id, name: user.name }, at: message.at, room });
   }
-  reply({ ok: true, id: message.id, ...(images ? { ids: messages.map((m) => m.id) } : {}) });
+  reply({ ok: true, id: message.id });
 }
 
 // ---------- comandos de bot (API.md, "Comandos") ----------
@@ -1377,7 +1374,10 @@ function chatEvents(socket) {
     const MAX = 300;
     const out = [];
     const only = typeof raw?.room === 'string' && rooms.get(raw.room) ? raw.room : null;
-    const add = (room, m) => { if (m.image) out.push({ id: m.id, url: m.image.url, width: m.image.width, height: m.image.height, name: m.name, at: m.at, room, roomName: rooms.get(room)?.name || '' }); };
+    const add = (room, m) => {
+      if (!m.image) return;
+      for (const img of m.images?.length > 1 ? m.images : [m.image]) out.push({ id: m.id, url: img.url, width: img.width, height: img.height, name: m.name, at: m.at, room, roomName: rooms.get(room)?.name || '' });
+    };
     for (const r of rooms.list()) if (!only || r.id === only) for (const m of chats.get(r.id) || []) add(r.id, m);
     for (const r of rooms.fixed()) {
       if (r.kind !== 'text' || (only && r.id !== only)) continue;

@@ -482,12 +482,14 @@ A transmissão de um bot aparece como uma entrada à parte (`kind: 'obs'`, `bot:
   replyTo: { id, name, text },          // só se for resposta (text: um trecho da respondida)
   edited: 1764348060000,                // só se foi editada
   image: { url: '/chat-image/<hash>.png', width: 1280, height: 720 }, // só se tiver imagem
+  images: [{ url, width, height }, ...], // só com 2 a 10 imagens (o mosaico); image é a primeira
   reactions: [{ emoji: '👍', names: ['Ana', 'Bruno'] }] } // só se tiver reações
 ```
 
 `text` vem limpo: sem caracteres de controle, até 500 caracteres. Compare comandos de texto
 com `text.trim()`. Uma mensagem com imagem pode vir com `text` vazio; a imagem fica no
-servidor (`url` é o caminho dela). `command.to` compara com `bot.me.id` pra saber se o uso é
+servidor (`url` é o caminho dela). Com várias imagens, `images` traz todas, na ordem.
+`command.to` compara com `bot.me.id` pra saber se o uso é
 deste bot (no histórico de antes do servidor reiniciar, vem sem `to`).
 
 **Uso de comando** (evento `command`): veja [Receber um uso](#receber-um-uso).

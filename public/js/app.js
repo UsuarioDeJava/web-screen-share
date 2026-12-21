@@ -6002,9 +6002,11 @@
     const command = msg.command && new RegExp(`^/${msg.command.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=\\s|$)`, 'iu').exec(msg.text || '');
     if (command) body.append(el('span', 'chat-command', command[0]));
     if (msg.text) linkify(body, command ? msg.text.slice(command[0].length) : msg.text, mentionPattern());
+    li.querySelector('.chat-mosaic')?.remove();
     li.querySelector('.chat-image')?.remove();
     li.querySelector('.chat-share')?.remove();
-    if (msg.image) body.after(chatImageNode(msg.image, msg));
+    if (msg.images?.length > 1) body.after(chatMosaicNode(msg.images, msg));
+    else if (msg.image) body.after(chatImageNode(msg.image, msg));
     if (msg.share) body.after(shareCardNode(msg.share));
     if (msg.edited) body.append(el('span', 'chat-edited', 'editado'));
     li.classList.toggle('mention', mentionsMe(msg));
@@ -6277,7 +6279,7 @@
   // A prévia do chat fechado: as últimas mensagens de cada sala num aviso que some sozinho
   // (fica com o mouse em cima); clicar abre o chat nela.
   const previewLines = new Map(); // sala -> { lines, count, mention }
-  const messageSummary = (msg) => String(msg.text || (msg.image ? 'Imagem' : msg.share ? (msg.share.kind === 'clip' ? 'Clipe' : 'Print') : '')).slice(0, 200);
+  const messageSummary = (msg) => String(msg.text || (msg.images?.length > 1 ? `${msg.images.length} imagens` : msg.image ? 'Imagem' : msg.share ? (msg.share.kind === 'clip' ? 'Clipe' : 'Print') : '')).slice(0, 200);
   function openChatAt(room) {
     if (isTextRoom(room)) { openTextChannel(room); return; }
     if (textView) closeTextChannel();
@@ -7061,6 +7063,37 @@
     }
     return button;
   }
+  // Várias imagens numa mensagem: o mosaico. Duas lado a lado, três com uma grande, quatro ou
+  // mais em 2×2 com "+N" na quarta. O visualizador passa por todas, na ordem; as que passam de
+  // quatro ficam escondidas na grade. Com as imagens escondidas, mostrar uma mostra todas.
+  function chatMosaicNode(images, msg) {
+    const box = el('div', `chat-mosaic n${Math.min(images.length, 4)}`);
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', `${images.length} imagens`);
+    images.forEach((image, i) => {
+      const tile = chatImageNode(image, msg);
+      tile.style.width = '';
+      tile.style.aspectRatio = '';
+      if (i >= 4) tile.classList.add('is-extra');
+      if (i === 3 && images.length > 4) {
+        tile.append(el('span', 'chat-mosaic-more', `+${images.length - 4}`));
+        if (!tile.classList.contains('is-hidden')) tile.setAttribute('aria-label', `Ver as ${images.length} imagens`);
+      }
+      box.append(tile);
+    });
+    // Depois do clique (a que foi clicada se mostra sozinha), as outras também.
+    let revealing = false;
+    box.addEventListener('click', (e) => {
+      const tile = e.target.closest('.chat-image');
+      if (revealing || !tile?.classList.contains('is-hidden')) return;
+      setTimeout(() => {
+        revealing = true;
+        for (const other of box.querySelectorAll('.chat-image.is-hidden')) if (other !== tile) other.click();
+        revealing = false;
+      });
+    }, true);
+    return box;
+  }
   // No app: arrastar a imagem para fora (área de trabalho, Discord, uma pasta) como arquivo, com
   // o mesmo nome de quando salva. Ao apertar o mouse o app já prepara o arquivo.
   function dragOut(node, item) {
@@ -7091,7 +7124,8 @@
     const list = button.closest('ol, ul, .chat-list') || chatEl;
     const all = [...list.querySelectorAll('.chat-image')].filter((b) => b.imageData);
     const at = Math.max(0, all.indexOf(button));
-    imageViewer?.open(all.map((b) => chatImageItem(b.imageData)), at, { thumb: (i) => all[i] });
+    // As escondidas do mosaico voltam para a quarta miniatura (a do "+N").
+    imageViewer?.open(all.map((b) => chatImageItem(b.imageData)), at, { thumb: (i) => (all[i].classList.contains('is-extra') ? all[i].parentElement.children[3] : all[i]) });
   }
 
   // ---------- imagens da conversa ----------
@@ -7251,7 +7285,7 @@
     const li = el('li', 'fs-chat-line');
     const who = el('b', null, msg.name);
     paintName(who, msg, '80% 72%');
-    li.append(who, msg.text || (msg.image ? '🖼 Imagem' : msg.share ? (msg.share.kind === 'clip' ? '🎬 Clipe' : '🖼 Print') : ''));
+    li.append(who, msg.text || (msg.images?.length > 1 ? `🖼 ${msg.images.length} imagens` : msg.image ? '🖼 Imagem' : msg.share ? (msg.share.kind === 'clip' ? '🎬 Clipe' : '🖼 Print') : ''));
     fsFeed.append(li);
     while (fsFeed.childElementCount > 5) fsFeed.firstElementChild.remove();
     setTimeout(() => li.classList.add('fade'), 8000);

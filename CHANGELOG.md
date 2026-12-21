@@ -7,7 +7,7 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 
 ## 5.0.4 — 2026-12-21
 
-- **Chat:** as imagens anexadas ficam dentro do campo de texto, junto da mensagem. Até 10 por envio, cada uma com o X para tirar, o + para adicionar mais e um clique na imagem para editar antes de enviar.
+- **Chat:** as imagens anexadas ficam dentro do campo de texto, junto da mensagem. Até 10 por envio, cada uma com o X para tirar, o + para adicionar mais e um clique na imagem para editar antes de enviar. Várias imagens chegam numa mensagem só, em mosaico, e o visualizador passa por todas.
 - **Galeria:** os prints abrem no visualizador de imagens, com zoom pela rodinha, − e +, arrastar e as setas para passar de um print para outro. Enviar no chat, Abrir na pasta e Apagar ficam na barra dele.
 
 ## 5.0.3 — 2026-12-21

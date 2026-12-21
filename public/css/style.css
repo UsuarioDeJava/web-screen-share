@@ -2914,6 +2914,37 @@ span.chat-tray-open { cursor: default; }
 .chat-image.is-hidden { display: grid; place-items: center; cursor: pointer; background: rgb(var(--ink-rgb) / 0.05); }
 .chat-image.is-hidden img { display: none; }
 .chat-image-veil { color: var(--muted); font-size: 12.5px; font-weight: 600; }
+/* Várias imagens numa mensagem: o mosaico. */
+.chat-mosaic {
+  display: grid;
+  gap: 3px;
+  width: min(300px, calc(100% - 30px));
+  margin: 4px 0 4px 30px;
+  border-radius: calc(10px * var(--radius-scale));
+  overflow: hidden;
+}
+.chat-msg.grouped .chat-mosaic { margin-top: 2px; }
+.chat-mosaic.n2 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; aspect-ratio: 2 / 1; }
+.chat-mosaic.n3 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; aspect-ratio: 3 / 2; }
+.chat-mosaic.n3 > .chat-image:first-child { grid-row: span 2; }
+.chat-mosaic.n4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; aspect-ratio: 4 / 3; }
+.chat-mosaic > .chat-image { position: relative; width: auto; height: auto; min-width: 0; min-height: 0; max-width: none; margin: 0; border: 0; border-radius: 0; }
+.chat-mosaic > .chat-image.is-extra { display: none; }
+.chat-mosaic > .chat-image img, .chat-mosaic > .chat-image canvas { transition: transform var(--motion) var(--motion-out); }
+.chat-mosaic > .chat-image:hover img, .chat-mosaic > .chat-image:hover canvas { transform: scale(1.03); }
+.chat-mosaic-more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+  font-size: 22px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.app.chat-stage .chat-mosaic { width: min(360px, calc(100% - 30px)); }
+@media (prefers-reduced-motion: reduce) { .chat-mosaic > .chat-image:hover img, .chat-mosaic > .chat-image:hover canvas { transform: none; } }
 :root[data-chat-text="small"] .chat-text { font-size: 12.5px; }
 :root[data-chat-text="large"] .chat-text { font-size: 16px; line-height: 1.45; }
 .chat.drop-target { outline: 2px dashed var(--accent-2); outline-offset: -6px; }

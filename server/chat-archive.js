@@ -11,7 +11,7 @@ const path = require('path');
 const ROOM_ID = /^(sala|f_[a-f0-9]{12})$/;
 const FILE = /^(\d{15})\.json$/;
 const fileFor = (first) => `${String(first).padStart(15, '0')}.json`;
-const imagesOf = (m) => [m.image?.url, m.share?.thumb?.url].filter((u) => typeof u === 'string');
+const imagesOf = (m) => [m.image?.url, ...(Array.isArray(m.images) ? m.images.map((i) => i?.url) : []), m.share?.thumb?.url].filter((u) => typeof u === 'string');
 
 function createChatArchive({ dir, chunkSize = 500, cacheChunks = 6, writeDelayMs = 400, log = console.log } = {}) {
   const rooms = new Map(); // canal -> estado
