@@ -1,6 +1,6 @@
 // Imagens no chat: escolher pelo botão, colar e arrastar; as imagens ficam na bandeja dentro
 // do campo (X para tirar, + para adicionar, clicar para editar) e vão com a próxima mensagem
-// (o texto na primeira, cada imagem uma mensagem). A Bia vê a miniatura no tamanho certo e
+// (várias: uma mensagem só, em mosaico). A Bia vê a miniatura no tamanho certo e
 // abre ela inteira; imagem grande demais diminui antes de enviar; não imagem dá erro.
 const { chromium } = require('./playwright.cjs');
 const fs = require('fs'); const path = require('path');
@@ -26,8 +26,10 @@ const lastImage = (page) => page.evaluate(() => {
 (async () => {
   const errors = [];
   const browser = await chromium.launch({ args: ['--no-proxy-server'] });
-  const open = async (name) => {
-    const page = await (await browser.newContext({ viewport: { width: 1360, height: 900 } })).newPage();
+  const open = async (name, init = null) => {
+    const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 } });
+    if (init) await ctx.addInitScript(init);
+    const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
     await page.goto(`${BASE}/`);
     await page.fill('#nick', `${name}${Date.now() % 1000}`); await page.click('#login-btn');
@@ -146,13 +148,20 @@ const lastImage = (page) => page.evaluate(() => {
     await ana.waitForFunction(() => !document.querySelector('dialog.mk[open]'), null, { timeout: 3000 }).catch(() => {});
   }
   check(await ana.getAttribute('#chat-tray .chat-tray-item:first-child img', 'src') === before, 'cancelar deixa a imagem como estava');
-  // Enviar: o texto vai na primeira e cada imagem vira uma mensagem, na ordem.
-  const count = await bia.evaluate(() => document.querySelectorAll('#chat-list .chat-image').length);
+  // Enviar: uma mensagem só, com o texto e as três em mosaico (uma grande e duas menores).
+  const count = await bia.evaluate(() => document.querySelectorAll('#chat-list .chat-msg').length);
   await ana.fill('#chat-input', 'as três');
   await ana.press('#chat-input', 'Enter');
-  await bia.waitForFunction((n) => document.querySelectorAll('#chat-list .chat-image img').length >= n + 3, count, { timeout: 15000 }).catch(() => {});
-  const three = await bia.evaluate(() => [...document.querySelectorAll('#chat-list .chat-msg')].slice(-3).map((li) => ({ text: li.querySelector('.chat-text')?.textContent || '', img: Boolean(li.querySelector('.chat-image')) })));
-  check(three.length === 3 && three[0].text === 'as três' && three.every((m) => m.img) && !three[1].text && !three[2].text, `a Bia recebe três mensagens, o texto na primeira (${JSON.stringify(three)})`);
+  await bia.waitForFunction(() => [...document.querySelectorAll('#chat-list .chat-msg')].at(-1)?.querySelectorAll('.chat-mosaic .chat-image img').length === 3, null, { timeout: 15000 }).catch(() => {});
+  if (SHOTS) await bia.locator('#chat-list .chat-msg:last-child').screenshot({ path: `${SHOTS}/anexos-mosaico-3.png` });
+  const three = await bia.evaluate((n) => {
+    const all = [...document.querySelectorAll('#chat-list .chat-msg')];
+    const li = all.at(-1);
+    const tiles = [...li.querySelectorAll('.chat-mosaic .chat-image')].map((b) => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; });
+    return { added: all.length - n, text: li.querySelector('.chat-text')?.textContent || '', layout: li.querySelector('.chat-mosaic')?.className, tiles };
+  }, count);
+  check(three.added === 1 && three.text === 'as três' && /\bn3\b/.test(three.layout || '') && three.tiles.length === 3, `a Bia recebe uma mensagem só, com o texto e o mosaico (${JSON.stringify(three)})`);
+  check(three.tiles.length === 3 && three.tiles[0].h > three.tiles[1].h * 1.8 && three.tiles[1].w === three.tiles[2].w, `três: uma grande e duas menores (${JSON.stringify(three.tiles)})`);
   check(await trayGone(ana) && (await ana.inputValue('#chat-input')) === '', 'depois de mandar as três, o campo fica vazio');
   // Até 10 de uma vez: o resto fica de fora, com o aviso, e o + some.
   await ana.setInputFiles('#chat-image-file', Array.from({ length: 12 }, (_, i) => file(`n${i}.png`)));
@@ -180,16 +189,54 @@ const lastImage = (page) => page.evaluate(() => {
     await ask('chat:send', { text: 'x', images: [{ url: '/chat-image/' + 'a'.repeat(32) + '.png', width: 10, height: 10 }] }),
     await ask('chat:send', { text: 'x', images: [] }),
   ];
-  const good = await ask('chat:send', { text: 'dupla', images: kept });
+  const good = await ask('chat:send', { text: 'cinco', images: [kept[0], kept[1], kept[0], kept[1], kept[0]] });
+  const media = await ask('chat:images', {});
+  const listedFive = (media.images || []).filter((i) => i.id === good.id).length;
   raw.close();
   check(bad.every((r) => r && r.error), `o servidor recusa envio inválido de várias imagens (${JSON.stringify(bad)})`);
-  check(good && good.ok && Array.isArray(good.ids) && good.ids.length === 2 && good.ids[0] === good.id, `várias válidas: uma mensagem por imagem (${JSON.stringify(good)})`);
+  check(good && good.ok && Number.isFinite(good.id), `várias válidas: uma mensagem (${JSON.stringify(good)})`);
+  check(listedFive === 5, `"Imagens da conversa" lista as cinco separadas (${listedFive})`);
+  // Cinco: 2×2 com "+1" na quarta; o visualizador passa também pela quinta, escondida na grade.
+  await bia.waitForFunction(() => [...document.querySelectorAll('#chat-list .chat-msg')].at(-1)?.querySelector('.chat-text')?.textContent === 'cinco', null, { timeout: 8000 }).catch(() => {});
+  if (SHOTS) await bia.locator('#chat-list .chat-msg:last-child').screenshot({ path: `${SHOTS}/anexos-mosaico-5.png` });
+  const five = await bia.evaluate(() => {
+    const li = [...document.querySelectorAll('#chat-list .chat-msg')].at(-1);
+    const tiles = [...li.querySelectorAll('.chat-mosaic .chat-image')];
+    return { layout: li.querySelector('.chat-mosaic')?.className, n: tiles.length, shown: tiles.filter((t) => t.getBoundingClientRect().width > 0).length, more: li.querySelector('.chat-mosaic-more')?.textContent };
+  });
+  check(/\bn4\b/.test(five.layout || '') && five.n === 5 && five.shown === 4 && five.more === '+1', `cinco: quatro na grade e "+1" (${JSON.stringify(five)})`);
+  await bia.locator('#chat-list .chat-msg:last-child .chat-mosaic .chat-image').nth(3).click();
+  await bia.waitForFunction(() => document.getElementById('image-view').open, null, { timeout: 3000 }).catch(() => {});
+  const fourth = await bia.evaluate(() => document.querySelector('#image-view .iv-meta')?.textContent || '');
+  await bia.keyboard.press('ArrowRight');
+  await sleep(400);
+  const fifth = await bia.evaluate(() => document.querySelector('#image-view .iv-meta')?.textContent || '');
+  const pos = (t) => Number((/(\d+) de (\d+)/.exec(t) || [])[1]);
+  check(pos(fifth) === pos(fourth) + 1 && pos(fourth) > 0, `clicar no "+1" abre a quarta e a seta vai para a quinta (${fourth} → ${fifth})`);
+  await bia.keyboard.press('Escape');
+  await bia.waitForFunction(() => !document.getElementById('image-view').open, null, { timeout: 3000 }).catch(() => {});
+  // O "respondendo a" de uma mensagem só com imagens diz quantas.
 
   // O histórico guarda a imagem: quem entra depois vê.
   const carla = await open('Carla');
   await sleep(800);
   const history = await carla.evaluate(() => [...document.querySelectorAll('#chat-list .chat-image img')].length);
   check(history >= 3, `quem entra depois vê as imagens do histórico (${history})`);
+  const mosaics = await carla.evaluate(() => [...document.querySelectorAll('#chat-list .chat-mosaic')].map((m) => m.querySelectorAll('.chat-image').length));
+  check(mosaics.includes(3) && mosaics.includes(5), `e os mosaicos também (${mosaics})`);
+  // Com "mostrar imagens ao clicar": o mosaico chega escondido e um clique mostra todas.
+  const duda = await open('Duda', () => localStorage.setItem('wss-prefs', JSON.stringify({ chatImages: 'click' })));
+  await sleep(800);
+  const veiled = () => duda.evaluate(() => {
+    const m = [...document.querySelectorAll('#chat-list .chat-mosaic')].at(-1);
+    return m ? [...m.querySelectorAll('.chat-image')].map((b) => b.classList.contains('is-hidden')) : [];
+  });
+  const before5 = await veiled();
+  await duda.locator('#chat-list .chat-mosaic').last().locator('.chat-image').first().click();
+  await sleep(300);
+  const after5 = await veiled();
+  const viewerOpen = await duda.evaluate(() => document.getElementById('image-view').open);
+  check(before5.length === 5 && before5.every(Boolean) && after5.every((h) => !h) && !viewerOpen, `escondidas: um clique mostra as cinco, sem abrir o visualizador (${before5} → ${after5})`);
 
   await browser.close();
   check(errors.length === 0, `sem erros ${JSON.stringify(errors)}`);
