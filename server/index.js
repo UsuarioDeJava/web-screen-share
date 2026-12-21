@@ -570,6 +570,7 @@ const voiceState = (raw) => ({ muted: Boolean(raw && raw.muted), deafened: Boole
 // Quantas mensagens o chat guarda: o dono escolhe no painel (padrão 100).
 const chatLimit = () => roomConfig.get().chatHistory;
 const CHAT_MAX_LENGTH = 500;
+const CHAT_IMAGES_MAX = 10; // imagens num envio só (cada uma vira uma mensagem)
 const REACTIONS = ['🔥', '😂', '😮', '👏', '❤️', '💀'];
 const chats = new Map(); // sala -> mensagens (as das fixas ficam no arquivo)
 const chatOf = (room) => {
@@ -1136,17 +1137,22 @@ async function sendChat(socket, raw, ack) {
   // Uma imagem já enviada (asset:permit 'chat'); com ela, o texto é opcional.
   const image = raw && typeof raw === 'object' && raw.image !== undefined ? chatImages.clean(raw.image) : null;
   if (raw && typeof raw === 'object' && raw.image !== undefined && !image) return reply({ error: 'A imagem não chegou ao servidor. Mande de novo.' });
+  // Várias imagens de uma vez ({ images }, até 10): cada uma vira uma mensagem, o texto vai na primeira.
+  const many = raw && typeof raw === 'object' && raw.images !== undefined ? raw.images : null;
+  const images = Array.isArray(many) && many.length >= 1 && many.length <= CHAT_IMAGES_MAX && raw.image === undefined ? many.map((m) => chatImages.clean(m)) : null;
+  if (many !== null && (!images || images.some((m) => !m))) return reply({ error: 'As imagens não chegaram ao servidor. Mande de novo.' });
   // Um clipe ou print da Galeria: o cartão (quem salvou, o id, o jogo e a miniatura).
   const share = raw && typeof raw === 'object' && raw.share !== undefined ? cleanShare(raw.share) : null;
   if (raw && typeof raw === 'object' && raw.share !== undefined && !share) return reply({ error: 'Não foi possível compartilhar esse item.' });
-  if (!text && !image && !share) return reply({ error: 'Mensagem vazia.' });
+  if (!text && !image && !images && !share) return reply({ error: 'Mensagem vazia.' });
+  if (images && share) return reply({ error: 'Mande as imagens e o item da Galeria separados.' });
   const room = chatRoomFor(user, raw);
   if (!room) return reply({ error: 'Essa sala não existe mais.' });
   // A mensagem respondida: nas últimas ou, num canal de texto, no histórico em arquivo.
   const replyId = raw && typeof raw === 'object' ? raw.replyTo : undefined;
   const original = findChat(room, replyId) || (raw && typeof raw === 'object' && raw.private !== true ? await findArchived(room, replyId) : null);
   // /comando de um bot da sala: confere as opções antes de mandar (bots não chamam comandos).
-  const call = !user.bot && text && !image && !share && text.startsWith('/')
+  const call = !user.bot && text && !image && !images && !share && text.startsWith('/')
     ? botCommands.parseCommand(text, commandCatalog(room), { prefer: raw && typeof raw === 'object' && raw.command ? raw.command.to : null, findUser: (name) => personIn(room, name) })
     : null;
   if (call && call.error) return reply({ error: call.error });
@@ -1158,6 +1164,7 @@ async function sendChat(socket, raw, ack) {
   }
   const privateUsers = privateTo ? [...users.values()].filter((u) => authorOf(u) === privateTo.author) : null;
   if (privateUsers && !privateUsers.length) return reply({ error: 'Quem usou o comando saiu da sala.' });
+  if (images && privateTo) return reply({ error: 'A resposta privada leva uma imagem só.' });
   if (!allow(socket, 'chat', 5, 5000)) return reply({ error: 'Aguarde um instante para mandar mais mensagens.' });
   lastChatId = Math.max(lastChatId + 1, Date.now());
   const message = { id: lastChatId, name: user.name, text, at: Date.now() };
@@ -1177,10 +1184,22 @@ async function sendChat(socket, raw, ack) {
   if (user.color) message.color = user.color;
   if (user.bot) message.bot = true;
   if (original) message.replyTo = { id: original.id, name: original.name, text: replyExcerpt(original.text || (original.image ? 'Imagem' : original.share ? (original.share.kind === 'clip' ? 'Clipe' : 'Print') : '')) };
-  chatAuthors.set(message, authorOf(user));
-  keepChat(room, message);
+  const messages = [message];
+  if (images) {
+    message.image = images[0];
+    for (const pic of images.slice(1)) {
+      lastChatId += 1;
+      const next = { id: lastChatId, name: user.name, text: '', at: message.at, image: pic };
+      for (const key of ['hue', 'color', 'bot']) if (message[key] !== undefined) next[key] = message[key];
+      messages.push(next);
+    }
+  }
+  for (const m of messages) {
+    chatAuthors.set(m, authorOf(user));
+    keepChat(room, m);
+  }
   chatChanged(room);
-  emitChat(room, 'chat:message', message);
+  for (const m of messages) emitChat(room, 'chat:message', m);
   if (call) {
     commandCalls.set(message.id, { botId: users.get(call.entry.to)?.botId, author: authorOf(user), room, at: message.at,
       quote: { id: message.id, name: message.name, text: replyExcerpt(text) } });
@@ -1188,7 +1207,7 @@ async function sendChat(socket, raw, ack) {
     io.to(call.entry.to).emit('bot:command', { id: message.id, name: call.command.name, options: call.options, args: call.args,
       text, user: { id: user.id, name: user.name }, at: message.at, room });
   }
-  reply({ ok: true, id: message.id });
+  reply({ ok: true, id: message.id, ...(images ? { ids: messages.map((m) => m.id) } : {}) });
 }
 
 // ---------- comandos de bot (API.md, "Comandos") ----------

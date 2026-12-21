@@ -6775,7 +6775,7 @@
   function sendChat(input) {
     const text = input.value.trim();
     if (!me) return;
-    if (input === chatInput && chatAttachment) { sendChatImage(text); return; }
+    if (input === chatInput && chatAttachments.length) { sendChatImage(text); return; }
     const mode = input === chatInput ? compose : null;
     if (mode && mode.mode === 'edit') {
       if (!text) return;
@@ -6803,40 +6803,127 @@
     });
   }
 
-  // ---------- imagens no chat: colar, arrastar ou escolher; vai junto da próxima mensagem ----------
-  const chatAttachEl = $('chat-attach');
-  let chatAttachment = null; // { blob, url, name }
+  // ---------- imagens no chat: colar, arrastar ou escolher; ficam na bandeja do campo ----------
+  // Até 10 de uma vez. Cada uma tem o X para tirar; clicar nela (o lápis) abre o editor
+  // (image-markup.js) e a editada entra no lugar. O + adiciona mais. Enviar: o texto vai
+  // junto da primeira e cada imagem vira uma mensagem.
+  const chatTray = $('chat-tray');
+  const chatTrayAdd = $('chat-tray-add');
+  let chatAttachments = []; // [{ blob, url, name, node }]
   const CHAT_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
   const CHAT_IMAGE_MAX = 8 * 1024 * 1024;
-  function attachChatImage(file) {
-    if (!file || !me) return;
-    if (!CHAT_IMAGE_TYPES.includes(file.type)) { showChatError('Use PNG, JPG, WebP ou GIF.'); return; }
-    clearChatAttachment();
-    chatAttachment = { blob: file, url: URL.createObjectURL(file), name: file.name || 'Imagem colada' };
-    $('chat-attach-img').src = chatAttachment.url;
-    $('chat-attach-name').textContent = chatAttachment.name;
-    $('chat-attach-edit').hidden = file.type === 'image/gif' || !window.WssImageMarkup;
-    chatAttachEl.hidden = false;
+  const CHAT_ATTACH_MAX = 10;
+  const motionOff = () => !!window.WssMotion?.reduced?.() || document.documentElement.hasAttribute('data-wss-economy');
+  function attachChatImages(files) {
+    const list = [...(files || [])].filter(Boolean);
+    if (!list.length || !me) return;
+    const images = list.filter((f) => CHAT_IMAGE_TYPES.includes(f.type));
+    if (!images.length) { showChatError('Use PNG, JPG, WebP ou GIF.'); return; }
+    const room = CHAT_ATTACH_MAX - chatAttachments.length;
+    const wasEmpty = !chatAttachments.length;
+    for (const file of images.slice(0, Math.max(0, room))) {
+      const att = { blob: file, url: URL.createObjectURL(file), name: file.name || 'Imagem colada' };
+      att.node = chatTrayItem(att);
+      chatAttachments.push(att);
+      chatTray.insertBefore(att.node, chatTrayAdd);
+      if (!wasEmpty && !motionOff()) att.node.animate([{ opacity: 0, transform: 'scale(0.86)' }, { opacity: 1, transform: 'none' }], { duration: 190, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+    }
+    if (images.length > room) showChatError(`Até ${CHAT_ATTACH_MAX} imagens por envio.`);
+    else if (images.length < list.length) showChatError('Use PNG, JPG, WebP ou GIF.');
+    paintChatTray(wasEmpty);
+    chatTray.scrollLeft = chatTray.scrollWidth;
     chatInput.focus();
   }
-  // Marcar a imagem anexada (image-markup.js): a marcada entra no lugar dela, em PNG.
-  $('chat-attach-edit').addEventListener('click', async () => {
-    const current = chatAttachment;
-    if (!current || !window.WssImageMarkup) return;
-    const marked = await window.WssImageMarkup.open(current.blob);
-    if (marked && chatAttachment === current) {
-      URL.revokeObjectURL(current.url);
-      chatAttachment = { blob: marked, url: URL.createObjectURL(marked), name: current.name };
-      $('chat-attach-img').src = chatAttachment.url;
+  // Uma imagem na bandeja: a miniatura (clicar edita; o lápis aparece por cima) e o X.
+  function chatTrayItem(att) {
+    const item = el('div', 'chat-tray-item');
+    item.setAttribute('role', 'listitem');
+    const editable = att.blob.type !== 'image/gif' && !!window.WssImageMarkup;
+    const open = el(editable ? 'button' : 'span', 'chat-tray-open');
+    const img = el('img');
+    img.alt = att.name;
+    img.draggable = false;
+    img.src = att.url;
+    open.append(img);
+    if (editable) {
+      open.type = 'button';
+      open.setAttribute('aria-label', `Editar ${att.name}`);
+      const pencil = icon('edit');
+      pencil.classList.add('chat-tray-pencil');
+      open.append(pencil);
+      open.addEventListener('click', () => editChatAttachment(att));
+    }
+    const remove = el('button', 'chat-tray-remove');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', `Tirar ${att.name}`);
+    remove.dataset.tip = 'Tirar';
+    remove.append(icon('close'));
+    remove.addEventListener('click', () => { removeChatAttachments([att]); chatInput.focus(); });
+    item.append(open, remove);
+    return item;
+  }
+  async function editChatAttachment(att) {
+    if (!window.WssImageMarkup || chatImageSending) return;
+    const marked = await window.WssImageMarkup.open(att.blob);
+    if (marked && chatAttachments.includes(att)) {
+      URL.revokeObjectURL(att.url);
+      att.blob = marked;
+      att.url = URL.createObjectURL(marked);
+      att.node.querySelector('img').src = att.url;
     }
     chatInput.focus();
-  });
-  function clearChatAttachment() {
-    if (chatAttachment) URL.revokeObjectURL(chatAttachment.url);
-    chatAttachment = null;
-    chatAttachEl.hidden = true;
-    $('chat-attach-img').removeAttribute('src');
   }
+  function removeChatAttachments(list, { animate = true } = {}) {
+    const gone = list.filter((att) => chatAttachments.includes(att));
+    if (!gone.length) return;
+    chatAttachments = chatAttachments.filter((att) => !gone.includes(att));
+    const last = !chatAttachments.length;
+    for (const att of gone) {
+      URL.revokeObjectURL(att.url);
+      // A miniatura encolhe e as do lado vêm ocupar o lugar (a bandeja inteira fecha se era a última).
+      if (!animate || motionOff()) { att.node.remove(); continue; }
+      if (last) continue; // sai junto com a bandeja
+      const node = att.node;
+      node.style.pointerEvents = 'none';
+      const w = node.offsetWidth;
+      node.animate([{ opacity: 1, transform: 'none', width: `${w}px` }, { opacity: 0, transform: 'scale(0.86)', width: '0px', marginRight: '-8px' }],
+        { duration: 180, easing: 'cubic-bezier(0.4, 0, 1, 1)' }).finished.then(() => node.remove(), () => node.remove());
+    }
+    paintChatTray(false, animate);
+  }
+  // Mostra ou esconde a bandeja (crescendo e encolhendo dentro do campo) e o + quando cabe mais.
+  let chatTrayAnim = null;
+  function paintChatTray(opening = false, animate = true) {
+    const any = chatAttachments.length > 0;
+    chatTrayAdd.hidden = chatAttachments.length >= CHAT_ATTACH_MAX;
+    chatForm.classList.toggle('has-attachments', any);
+    if (any === !chatTray.hidden && !opening) return;
+    chatTrayAnim?.cancel();
+    chatTrayAnim = null;
+    if (any) {
+      clearTrayItems();
+      chatTray.hidden = false;
+      if (!animate || motionOff()) return;
+      const h = chatTray.offsetHeight;
+      chatTrayAnim = chatTray.animate([{ height: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px' }, { height: `${h}px`, opacity: 1 }],
+        { duration: 220, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+      return;
+    }
+    if (!animate || motionOff()) { chatTray.hidden = true; clearTrayItems(); return; }
+    const h = chatTray.offsetHeight;
+    chatTrayAnim = chatTray.animate([{ height: `${h}px`, opacity: 1 }, { height: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px' }],
+      { duration: 180, easing: 'cubic-bezier(0.4, 0, 1, 1)' });
+    const anim = chatTrayAnim;
+    anim.finished.then(() => { if (chatTrayAnim !== anim || chatAttachments.length) return; chatTray.hidden = true; clearTrayItems(); chatTrayAnim = null; }, () => {});
+  }
+  const clearTrayItems = () => { for (const node of chatTray.querySelectorAll('.chat-tray-item')) if (!chatAttachments.some((att) => att.node === node)) node.remove(); };
+  const clearChatAttachments = (opts) => removeChatAttachments(chatAttachments.slice(), opts);
+  // Na bandeja, a rodinha anda para os lados.
+  chatTray.addEventListener('wheel', (e) => {
+    if (chatTray.scrollWidth <= chatTray.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    chatTray.scrollLeft += e.deltaY;
+  }, { passive: false });
   // Grande demais: diminui (o maior lado até 2560 px) em WebP. O GIF vai como está (animado).
   async function prepareChatImage(blob) {
     if (blob.type === 'image/gif') {
@@ -6859,36 +6946,45 @@
   let chatImageSending = false;
   async function sendChatImage(text) {
     if (chatImageSending) return;
-    const attachment = chatAttachment;
+    const batch = chatAttachments.slice();
+    if (!batch.length) return;
     const mode = compose && compose.mode === 'reply' ? compose : null;
     const other = chatRoom;
     chatImageSending = true;
     chatForm.classList.add('sending');
+    for (const att of batch) att.node.classList.add('is-uploading');
     try {
-      const blob = await prepareChatImage(attachment.blob);
-      const image = await sendImageAsset('chat', blob);
-      if (image.error) throw new Error(image.error);
-      const res = await new Promise((resolve) => socket.emit('chat:send', { text, image: { url: image.url, width: image.width, height: image.height },
+      // Uma de cada vez: o servidor autoriza um upload por vez para cada conexão.
+      const images = [];
+      for (const att of batch) {
+        const image = await sendImageAsset('chat', await prepareChatImage(att.blob));
+        if (image.error) throw new Error(image.error);
+        att.node.classList.remove('is-uploading');
+        images.push({ url: image.url, width: image.width, height: image.height });
+      }
+      const res = await new Promise((resolve) => socket.emit('chat:send', { text, ...(images.length === 1 ? { image: images[0] } : { images }),
         ...(mode ? { replyTo: mode.msg.id } : {}), ...(other ? { room: other } : {}) }, resolve));
       if (res && res.error) throw new Error(res.error);
-      if (chatAttachment === attachment) clearChatAttachment();
+      removeChatAttachments(batch);
       if (chatInput.value.trim() === text) chatInput.value = '';
       if (mode) setCompose(null);
     } catch (error) {
       showChatError(error.message || 'Não foi possível mandar a imagem.');
     } finally {
+      for (const att of batch) att.node.classList.remove('is-uploading');
       chatImageSending = false;
       chatForm.classList.remove('sending');
     }
   }
-  $('chat-image-btn').addEventListener('click', () => { $('chat-image-file').value = ''; $('chat-image-file').click(); });
-  $('chat-image-file').addEventListener('change', () => attachChatImage($('chat-image-file').files[0]));
-  $('chat-attach-remove').addEventListener('click', () => { clearChatAttachment(); chatInput.focus(); });
+  const pickChatImages = () => { $('chat-image-file').value = ''; $('chat-image-file').click(); };
+  $('chat-image-btn').addEventListener('click', pickChatImages);
+  chatTrayAdd.addEventListener('click', pickChatImages);
+  $('chat-image-file').addEventListener('change', () => attachChatImages($('chat-image-file').files));
   chatInput.addEventListener('paste', (e) => {
-    const file = [...(e.clipboardData?.items || [])].find((item) => item.kind === 'file' && CHAT_IMAGE_TYPES.includes(item.type))?.getAsFile();
-    if (!file) return;
+    const files = [...(e.clipboardData?.items || [])].filter((item) => item.kind === 'file' && CHAT_IMAGE_TYPES.includes(item.type)).map((item) => item.getAsFile());
+    if (!files.length) return;
     e.preventDefault();
-    attachChatImage(file);
+    attachChatImages(files);
   });
   chatEl.addEventListener('dragover', (e) => {
     if (![...(e.dataTransfer?.items || [])].some((item) => item.kind === 'file')) return;
@@ -6898,10 +6994,10 @@
   chatEl.addEventListener('dragleave', (e) => { if (!chatEl.contains(e.relatedTarget)) chatEl.classList.remove('drop-target'); });
   chatEl.addEventListener('drop', (e) => {
     chatEl.classList.remove('drop-target');
-    const file = [...(e.dataTransfer?.files || [])].find((f) => CHAT_IMAGE_TYPES.includes(f.type));
-    if (!file) return;
+    const files = [...(e.dataTransfer?.files || [])].filter((f) => CHAT_IMAGE_TYPES.includes(f.type));
+    if (!files.length) return;
     e.preventDefault();
-    attachChatImage(file);
+    attachChatImages(files);
   });
   // A imagem na mensagem: miniatura no tamanho certo desde o começo (a lista não pula) e,
   // clicando, ela inteira por cima da sala. Botão direito: o menu da imagem (image-tools.js).
