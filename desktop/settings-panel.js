@@ -179,6 +179,7 @@ function createSettingsPanel({ getParent, getInset = () => 0, getState, readGame
     mobileChanged() { if (contents()) contents().send('settings:mobile-changed'); },
     visualModeChanged(value) { if (contents()) contents().send('desktop:visual-mode', value); },
     shortcutsChanged(value) { if (contents()) contents().send('settings:shortcuts', value); },
+    gamesChanged(value) { if (contents()) contents().send('settings:games', value); },
   };
 }
 

@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('desktopSettings', {
   mobileDevices: () => ipcRenderer.invoke('settings:mobile-devices'),
   mobileRemove: (id) => ipcRenderer.invoke('settings:mobile-remove', String(id || '')),
   onMobileChanged: (callback) => { ipcRenderer.on('settings:mobile-changed', () => callback()); },
+  onGames: (callback) => { ipcRenderer.on('settings:games', (_event, value) => callback(value)); },
   readRoom: (section) => ipcRenderer.invoke('settings:room-read', section),
   roomAction: (value) => ipcRenderer.invoke('settings:room-action', value),
   wallpaperStore: (value) => ipcRenderer.invoke('settings:wallpaper-store', value),

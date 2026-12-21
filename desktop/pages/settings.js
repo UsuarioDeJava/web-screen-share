@@ -670,27 +670,31 @@ function renderStartup() {
   $('auto-join').disabled = typeof roomState.autoJoin !== 'boolean';
 }
 $('auto-join').addEventListener('change', () => roomSet({ type: 'auto-join-set', on: $('auto-join').checked }, 'autoJoin', renderStartup));
-// Perfil › Atividade: os programas marcados no seletor (vêm do app).
+// Perfil › Atividade: os programas marcados no seletor e os que o app reconheceu sozinho
+// como jogo (vêm do app).
 function renderGames(games) {
   if (!games) return;
-  const rows = [...games.yes.map((path) => ({ path, game: true })), ...games.no.map((path) => ({ path, game: false }))];
+  const rows = [...(games.seen || []).map((path) => ({ path, game: true, seen: true })),
+    ...games.yes.map((path) => ({ path, game: true })), ...games.no.map((path) => ({ path, game: false }))];
   $('games-empty').hidden = rows.length > 0;
-  $('games-list').replaceChildren(...rows.map(({ path, game }) => {
+  $('games-list').replaceChildren(...rows.map(({ path, game, seen }) => {
     const li = document.createElement('li'); li.className = 'game-row';
     const name = path.split(/[\\/]/).pop().replace(/\.exe$/i, '');
     const text = document.createElement('div'); text.className = 'game-text';
     const b = document.createElement('b'); b.textContent = name;
-    const small = document.createElement('span'); small.textContent = game ? 'Jogo' : 'Não é jogo';
+    const small = document.createElement('span'); small.textContent = seen ? 'Reconhecido como jogo' : game ? 'Jogo' : 'Não é jogo';
     text.append(b, small);
     const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'btn'; toggle.textContent = game ? 'Não é jogo' : 'É jogo';
     toggle.addEventListener('click', () => gamesAction({ op: 'set', path, game: !game }));
     const forget = document.createElement('button'); forget.type = 'button'; forget.className = 'btn'; forget.textContent = 'Esquecer';
     forget.addEventListener('click', () => gamesAction({ op: 'forget', path }));
-    const actions = document.createElement('div'); actions.className = 'game-actions'; actions.append(toggle, forget);
+    const actions = document.createElement('div'); actions.className = 'game-actions'; actions.append(toggle);
+    if (!seen) actions.append(forget);
     li.append(text, actions);
     return li;
   }));
 }
+api.onGames?.(renderGames);
 async function gamesAction(value) {
   $('games-status').textContent = '';
   try { renderGames(await api.gamesAction(value)); } catch (error) { $('games-status').textContent = cleanError(error); }

@@ -65,7 +65,7 @@ function createGamePresence({ isGame, onChange, interval = 15000 }) {
       const path = processPath(pid[0]);
       if (!path || !(await isGame(path, hwnd))) return;
       const name = (title(hwnd) || path.split('\\').pop().replace(/\.exe$/i, '')).slice(0, 40);
-      current = { pid: pid[0], name };
+      current = { pid: pid[0], name, path };
       onChange({ name });
     } catch (err) {
       console.error('Jogo em primeiro plano:', err.message);
@@ -76,6 +76,10 @@ function createGamePresence({ isGame, onChange, interval = 15000 }) {
   setTimeout(poll, 3000).unref?.();
   return {
     current: () => (current ? { name: current.name } : null),
+    // Marcou "Não é jogo" (Configurações › Atividade): sai na hora, sem esperar fechar.
+    recheck(notGame) {
+      if (current && notGame(current.path)) { current = null; onChange(null); }
+    },
     stop() { clearInterval(timer); },
   };
 }

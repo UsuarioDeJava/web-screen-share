@@ -49,6 +49,9 @@ const DISPLAY_PORT = PUBLIC_PORT || PORT;
 // Pasta de dados (no container, /data): configurações da sala e, com contas, as contas.
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const accounts = ACCOUNTS_ON ? createAccounts({ file: process.env.ACCOUNTS_FILE || path.join(DATA_DIR, 'accounts.json') }) : null;
+// Com contas, o perfil de cada uma fica aqui (server/profiles.js): volta a cada entrada.
+const { createProfiles, PROFILE_IMAGE_KINDS } = require('./profiles');
+const profiles = accounts ? createProfiles({ dir: path.join(DATA_DIR, 'profiles'), log: (m) => logEvent(m) }) : null;
 const bots = require('./bots').createBots({ file: process.env.BOTS_FILE || path.join(DATA_DIR, 'bots.json') });
 const roomConfig = createRoomConfig({ file: process.env.SETTINGS_FILE || path.join(DATA_DIR, 'settings.json') });
 const MEDIAMTX_WEBRTC_URL = process.env.MEDIAMTX_WEBRTC_URL;
@@ -516,6 +519,24 @@ const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, title, s
 
 const relayLabel = (stream) => ({ app: 'App', game: 'Jogo', camera: 'Câmera' })[stream.source] || 'OBS';
 
+// O perfil salvo da conta (cor, estilos, foto e imagens próprias) na pessoa que entrou.
+const profileFields = (user) => ({ hue: Number.isInteger(user.hue) ? user.hue : null, color: user.color || null, style: user.style || null, look: user.look || null });
+function applySavedProfile(user, accountId, saved) {
+  const hue = cleanHue(saved.hue);
+  if (hue === null) delete user.hue; else user.hue = hue;
+  const color = cleanColor(saved.color);
+  if (color) user.color = color; else delete user.color;
+  const style = cleanStyle(saved.style);
+  if (style) user.style = style; else delete user.style;
+  user.look = profileLook.normalize(saved.look);
+  for (const kind of PROFILE_IMAGE_KINDS) {
+    const img = profiles.readImage(accountId, kind);
+    if (!img || !avatarType(img.buf)) continue;
+    const hash = storeAvatar(img.buf, img.type);
+    if (kind === 'avatar') user.avatar = hash;
+    else user[OWN_IMAGES[kind].field] = hash;
+  }
+}
 const cleanHue = (raw) => (Number.isInteger(raw) && raw >= 0 && raw < 360 ? raw : null);
 const cleanColor = (raw) => (typeof raw === 'string' && /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : null);
 
@@ -1031,7 +1052,7 @@ async function checkServices() {
   return {room:'Respondendo',turn:turn===null?'TURN externo configurado · sem teste TCP local':turn?'Porta TCP local respondendo':'Porta TCP local sem resposta',
     obs:!obs?'Não configurado':!obsOn()?'Desativado':media?'API do MediaMTX respondendo':'API do MediaMTX sem resposta'};
 }
-const accountAuth = accounts ? createAccountAuth({ io, accounts, users, removeUser, logEvent, allow, clientAddress }) : null;
+const accountAuth = accounts ? createAccountAuth({ io, accounts, users, removeUser, logEvent, allow, clientAddress, onRemoved: (id) => profiles?.remove(id) }) : null;
 createAdmin({ guided,checkServices,router: adminRouter, password: process.env.ADMIN_PASSWORD, io, users, config: roomConfig, diagnostics,
   removeUser, clearChat, onSettings: applySettings, logEvent, version: VERSION, obsAvailable: Boolean(obs), accounts, accountAuth,
   bots, botControl: { online: (id) => Boolean(botUser(id)), kick: kickBot, refresh: refreshBot, imageType: avatarType,
@@ -1584,23 +1605,24 @@ io.on('connection', (socket) => {
     const { maxUsers } = roomConfig.get();
     if (maxUsers && users.size >= maxUsers && !(account && account.admin)) return ack({ error: `A sala está cheia (até ${maxUsers} pessoas).` });
 
-    // Após uma queda de rede o cliente reconecta com outro socket, mas o antigo
-    // continua "vivo" aqui até o timeout de ping. Derruba esse fantasma pra
-    // pessoa não aparecer duplicada (nem com o nick trocado pra "Nome (2)").
+    // Uma conexão por conta (sem contas: o mesmo navegador/app, pelo clientId guardado lá, com
+    // o mesmo nick), como no Discord: a nova fica e a antiga sai. Cobre a queda de rede e o F5 (o socket antigo
+    // continua "vivo" aqui até o timeout de ping) e a mesma conta abrindo em outro lugar:
+    // a pessoa não aparece duplicada nem com o nick trocado para "Nome (2)". A antiga recebe
+    // o aviso e não tenta reconectar sozinha.
     const clientId = typeof payload.clientId === 'string' ? payload.clientId.slice(0, 64) : '';
-    if (clientId) {
-      for (const u of users.values()) {
-        const ghost = u.clientId === clientId && io.sockets.sockets.get(u.id);
-        if (ghost) {
-          removeUser(ghost, false);
-          ghost.disconnect(true);
-        }
-      }
+    for (const u of [...users.values()]) {
+      if (!(account ? u.account === account.id : clientId && u.clientId === clientId && u.wanted === name)) continue;
+      const old = io.sockets.sockets.get(u.id);
+      if (!old || old.id === socket.id) continue;
+      old.emit('session:replaced');
+      removeUser(old, false);
+      old.disconnect(true);
     }
 
     // A sala que a pessoa pediu (a última em que estava) ou a primeira.
     const room = typeof payload.room === 'string' && rooms.canEnter(payload.room) ? payload.room : rooms.defaultId();
-    const user = { id: socket.id, name: uniqueName(name), sharing: false, clientId, joinedAt: Date.now(), room };
+    const user = { id: socket.id, name: uniqueName(name), wanted: name, sharing: false, clientId, joinedAt: Date.now(), room };
     if (account) {
       user.account = account.id;
       user.admin = Boolean(account.admin);
@@ -1612,6 +1634,14 @@ io.on('connection', (socket) => {
     const style = cleanStyle(payload.style);
     user.look = profileLook.normalize(payload.look);
     if (style) user.style = style;
+    // Com contas, o perfil salvo no servidor vale (a página atualiza o dela com ele). Na
+    // primeira vez, o que veio da página fica salvo.
+    let profileRestored = false;
+    if (account && profiles) {
+      const saved = profiles.get(account.id);
+      if (saved) { applySavedProfile(user, account.id, saved); profileRestored = true; }
+      else profiles.save(account.id, profileFields(user));
+    }
     users.set(socket.id, user);
     rooms.occupied(room);
     logEvent(`${user.name} entrou na sala ${rooms.get(room).name} (${clientAddress(socket)})`);
@@ -1622,7 +1652,8 @@ io.on('connection', (socket) => {
     if (obs && user.account) obs.refreshOwners(); // o OBS dela (endereço antigo) já no ar: fica dela
     roomsChanged();
     ack({ me: { ...publicUser(user), admin: Boolean(user.admin) }, users: everyoneIn(room).map(publicUser), chat: chatOf(room), now: Date.now(), version: VERSION,
-      settings: { ...publicSettings(), obs: obsOn() }, assetUpload: 1, obsPublication: obs ? 1 : 0, scenes: 1, room: rooms.get(room), rooms: roomsSummary() });
+      settings: { ...publicSettings(), obs: obsOn() }, assetUpload: 1, obsPublication: obs ? 1 : 0, scenes: 1, room: rooms.get(room), rooms: roomsSummary(),
+      profile: profileRestored ? 1 : 0 });
     scenes.onEnter(socket, user);
   });
 
@@ -1706,6 +1737,7 @@ io.on('connection', (socket) => {
       else delete user.style;
     }
     if ('look' in msg) user.look = profileLook.normalize(msg.look);
+    if (user.account && profiles) profiles.save(user.account, profileFields(user));
     socket.to(roomKey(user.room)).emit('user:updated', publicUser(user));
     if ('hue' in msg || 'color' in msg) roomsChanged();
   });
@@ -1717,6 +1749,7 @@ io.on('connection', (socket) => {
     if (!user) return reply({ error: 'Você não está na sala.' });
     if (charge && !allow(socket, 'avatar', 6, 60000)) return reply({ error: 'Aguarde um instante para trocar a foto de novo.' });
     let hash = null;
+    let image = null;
     if (data != null) {
       const buf = Buffer.isBuffer(data) ? data : data instanceof ArrayBuffer ? Buffer.from(data) : null;
       if (!buf || !buf.length) return reply({ error: 'Não foi possível ler a foto.' });
@@ -1724,6 +1757,11 @@ io.on('connection', (socket) => {
       const type = avatarType(buf);
       if (!type) return reply({ error: 'Use uma foto PNG, JPG, WebP ou GIF.' });
       hash = storeAvatar(buf, type);
+      image = { buf, type };
+    }
+    if (user.account && profiles) {
+      if (image) profiles.saveImage(user.account, 'avatar', image.buf, image.type);
+      else profiles.removeImage(user.account, 'avatar');
     }
     if (charge) assetUploads.cancel(socket, 'avatar');
     releaseAvatar(user.avatar);
@@ -1746,6 +1784,7 @@ io.on('connection', (socket) => {
     if (!own) return reply({ error: 'Tipo de imagem inválido.' });
     if (charge && !allow(socket, 'fx-image', 12, 60000)) return reply({ error: 'Aguarde um instante para trocar a imagem de novo.' });
     let hash = null;
+    let image = null;
     if (msg.data != null) {
       const buf = Buffer.isBuffer(msg.data) ? msg.data : msg.data instanceof ArrayBuffer ? Buffer.from(msg.data) : null;
       if (!buf || !buf.length) return reply({ error: 'Não foi possível ler a imagem.' });
@@ -1755,6 +1794,11 @@ io.on('connection', (socket) => {
       const size = imageSize(buf, type);
       if (!size || size[0] > own.side || size[1] > own.side) return reply({ error: `A imagem pode ter até ${own.side} px de lado.` });
       hash = storeAvatar(buf, type);
+      image = { buf, type };
+    }
+    if (user.account && profiles) {
+      if (image) profiles.saveImage(user.account, kind, image.buf, image.type);
+      else profiles.removeImage(user.account, kind);
     }
     const field = own.field;
     if (charge) assetUploads.cancel(socket, kind);

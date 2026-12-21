@@ -540,7 +540,13 @@ cartão **Conta**. Nick que já existe não salva: aparece o aviso em
 vermelho. A sessão fica lembrada no navegador/app: da próxima vez entra direto, até
 clicar em **Sair**.
 
-As contas ficam em `accounts.json`, na pasta de dados (as senhas só como hash).
+O **perfil** de cada conta (foto, cor, estilos, moldura, setinha e ping) fica salvo no
+servidor e volta em qualquer navegador, PC ou link. Cada conta fica conectada em um lugar
+só, como no Discord: entrar de novo, por outro app, outro navegador ou um F5, tira a
+conexão antiga, e quem saiu volta com **Entrar aqui**.
+
+As contas ficam em `accounts.json` e os perfis em `profiles/`, na pasta de dados (as
+senhas só como hash).
 Tirando a variável `ACCOUNTS` (ou deixando vazia), a sala volta a ser só com nick; as
 contas continuam guardadas pra quando ligar de novo.
 

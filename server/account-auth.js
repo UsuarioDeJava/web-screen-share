@@ -5,7 +5,7 @@
 // Só o dono (a conta Admin) marca "Conta com administração" e mexe nessas contas. As outras contas com administração criam e mexem só em contas normais
 // (e renomeiam a própria), pra ninguém sair criando administradores.
 
-function createAccountAuth({ io, accounts, users, removeUser, logEvent = () => {}, allow, clientAddress, onChanged = () => {} }) {
+function createAccountAuth({ io, accounts, users, removeUser, logEvent = () => {}, allow, clientAddress, onChanged = () => {}, onRemoved = () => {} }) {
   const accountOf = (socket) => socket.data.account || null;
   const socketsOf = (id) => [...io.sockets.sockets.values()].filter((s) => s.data.account && s.data.account.id === id);
   // A própria pessoa vê também a chave do OBS dela.
@@ -163,6 +163,7 @@ function createAccountAuth({ io, accounts, users, removeUser, logEvent = () => {
     const res = accounts.remove(target.id);
     if (!res.ok) return res;
     logEvent(`${by.nick} apagou a conta ${target.nick}`);
+    onRemoved(target.id);
     refreshAccount(target.id, { kick: true, reason: 'A sua conta foi apagada pelo administrador.' });
     return res;
   }

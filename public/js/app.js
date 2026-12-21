@@ -149,7 +149,17 @@
   let stopRelayProbe = null;
   // Identifica esta aba entre reconexões do socket, pro servidor derrubar o
   // socket antigo ("fantasma") em vez de duplicar a pessoa na sala.
-  const clientId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  // Este navegador/app: o mesmo de uma vez para outra (F5, reabrir), para o servidor tirar a
+  // conexão antiga em vez de deixar a pessoa duplicada.
+  const clientId = (() => {
+    let id = '';
+    try { id = localStorage.getItem('wss-client-id') || ''; } catch {}
+    if (!/^[a-z0-9]{12,64}$/.test(id)) {
+      id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      try { localStorage.setItem('wss-client-id', id); } catch {}
+    }
+    return id;
+  })();
   const getIceServers = window.createIceServers({ fetch: window.fetch.bind(window),
     onRateLimit: seconds => showToast(`O servidor limitou as consultas de conexão. Aguarde ${seconds} s antes de tentar novamente.`) });
   const canShare = Boolean(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
@@ -745,6 +755,19 @@
 
   loginForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    // Saiu porque entrou em outro lugar: com a sessão guardada, volta sem digitar a senha.
+    if (replacedHere) {
+      replacedHere = false;
+      if (accountsMode && session) {
+        passwordInput.hidden = false;
+        sounds.unlock();
+        loginBtn.disabled = true;
+        loginBtn.textContent = 'Entrando…';
+        loginError.textContent = '';
+        if (socket.connected) resumeSession(); else socket.connect();
+        return;
+      }
+    }
     const name = nickInput.value.replace(/\s+/g, ' ').trim();
     if (!name) {
       loginError.textContent = 'Digite um nick.';
@@ -875,7 +898,12 @@
           if (u.voice.path) connectPathVoice(u.id);
           else if (shouldOffer(u.id)) connectVoice(u.id);
         }
+      } else if (desktop && voicePref.in && !voiceRestored) {
+        // O app fechou (ou recarregou) com você na voz: volta para ela, na sala em que estava.
+        voiceRestored = true;
+        joinVoice();
       }
+      voiceRestored = true;
       for (const u of users.values()) {
         if (u.sharing && u.id !== me.id) addStreamTile(u);
       }
@@ -886,7 +914,8 @@
         if (prefs.endedAt == null && !live.has(key)) prefs.endedAt = Date.now();
       }
       renderUsers(); // agora com os quadros criados (botões de assistir/ir pra tela)
-      restoreProfilePhoto();
+      // Com contas, o perfil salvo no servidor vale; sem ele (ou sem contas), vai o daqui.
+      if (res.profile === 1) adoptServerProfile(res.me); else restoreProfilePhoto();
       if (obsCredentials && obsIdentitySupported) getObsPublication().catch(() => {});
     });
   }
@@ -977,8 +1006,28 @@
     else if (wantedName) join();
   });
 
+  // A mesma conta (ou este navegador/app) entrou de novo em outro lugar: esta sai e não
+  // reconecta sozinha, senão as duas ficariam se derrubando. "Entrar aqui" volta.
+  let replacedHere = false;
+  socket.on('session:replaced', () => {
+    replacedHere = true;
+    leaveVoice();
+    stopSharing();
+  });
+  function showReplaced() {
+    showLogin(accountsMode ? 'A sua conta entrou na sala em outro lugar.' : 'Você entrou na sala em outro lugar.');
+    if (accountsMode && session) passwordInput.hidden = true;
+    loginBtn.textContent = 'Entrar aqui';
+  }
+
   socket.on('disconnect', (reason) => {
     setConnection(false);
+    if (replacedHere) {
+      if (me) leaveRoomLocally();
+      wantedName = null;
+      showReplaced();
+      return;
+    }
     if (me) leaveRoomLocally({ keepPublishing: ['transport close', 'transport error', 'ping timeout', 'io server disconnect'].includes(reason) });
     if (reason !== 'io server disconnect') return; // queda: o Socket.IO reconecta sozinho
     // O servidor fechou a conexão ao parar (reiniciando ou atualizando o container): nesse
@@ -5500,7 +5549,40 @@
   // chat da sala (no lugar do "Ninguém está transmitindo"). As transmissões, se houver, ficam
   // numa coluna do lado.
   const chatOnStage = () => Boolean(me) && (Boolean(textView) || (chatOpen && stageTiles === 0));
+  // Trocar entre o chat no meio e o do lado: o chat some ali mesmo (sem virar o painel do
+  // lado no meio do caminho) e só então a tela troca; o do lado entra deslizando e o do meio
+  // aparece subindo.
+  let stageLeaving = null;
   function renderChatStage() {
+    const on = chatOnStage();
+    const wasStage = appEl.classList.contains('chat-stage');
+    const still = !window.WssMotion || window.WssMotion.reduced() || appEl.hidden;
+    if (wasStage && !on && !still) {
+      if (stageLeaving) return;
+      stageLeaving = chatEl.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(10px) scale(0.985)' }],
+        { duration: 170, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
+      stageLeaving.finished.catch(() => {}).then(() => {
+        const fade = stageLeaving;
+        stageLeaving = null;
+        if (!fade || fade.playState === 'idle') return; // voltou para o meio no caminho
+        chatEl.style.transition = 'none';
+        applyChatStage();
+        void chatEl.offsetWidth;
+        chatEl.style.transition = '';
+        fade.cancel();
+        if (appEl.classList.contains('chat-stage')) return;
+        if (chatVisible() && chatSide()) chatEl.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+        document.querySelector('.stage')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+      });
+      return;
+    }
+    if (stageLeaving) { stageLeaving.cancel(); stageLeaving = null; }
+    applyChatStage();
+    if (!wasStage && on && !still) {
+      chatEl.animate([{ opacity: 0, transform: 'translateY(10px) scale(0.985)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+    }
+  }
+  function applyChatStage() {
     const on = chatOnStage();
     const mode = on ? `${textView ? 'text' : 'home'}${stageTiles ? '+tiles' : ''}` : '';
     appEl.classList.toggle('chat-stage', on);
@@ -7244,6 +7326,27 @@
   // phone: a voz está no celular (WSS Mobile); ownStream: o microfone do PC enquanto isso.
   const voice = { joined: false, joining: false, stream: null, muted: false, deafened: false, noMic: false, meter: null, speakingAt: 0,
     phone: false, ownStream: null };
+  // Mudo e sem áudio ficam guardados (entra na voz como estava) e, no app, a chamada também:
+  // fechou o app (ou recarregou) na voz, volta para ela ao abrir.
+  // A chamada fica numa chave à parte: é deste servidor (o app não leva para outro).
+  const VOICE_KEY = 'wss-voice';
+  const VOICE_IN_KEY = 'wss-voice-in';
+  const voicePref = { muted: false, deafened: false, in: false };
+  try {
+    const saved = JSON.parse(localStorage.getItem(VOICE_KEY) || '{}') || {};
+    for (const k of ['muted', 'deafened']) if (typeof saved[k] === 'boolean') voicePref[k] = saved[k];
+    voicePref.in = localStorage.getItem(VOICE_IN_KEY) === '1';
+  } catch {}
+  voice.muted = voicePref.muted;
+  voice.deafened = voicePref.deafened;
+  function saveVoicePref(change) {
+    Object.assign(voicePref, change);
+    try {
+      localStorage.setItem(VOICE_KEY, JSON.stringify({ muted: voicePref.muted, deafened: voicePref.deafened }));
+      if (voicePref.in) localStorage.setItem(VOICE_IN_KEY, '1'); else localStorage.removeItem(VOICE_IN_KEY);
+    } catch {}
+  }
+  let voiceRestored = false;
   const voicePeers = new Map(); // id -> { pc, sid, pending, audio, speakingAt, retryTimer }
   let volumeOpenFor = null; // pessoa com a barrinha de volume aberta na lista
   const voiceAudio = el('div');
@@ -7541,7 +7644,10 @@
     voice.joined = true;
     voice.stream = stream;
     voice.noMic = !stream;
+    voice.muted = voicePref.muted;
+    voice.deafened = voicePref.deafened;
     if (voice.noMic) voice.muted = true;
+    saveVoicePref({ in: true });
     applyMic();
     startMeter();
     users.get(me.id).voice = voiceState();
@@ -7563,6 +7669,7 @@
   function leaveVoice() {
     if (!voice.joined) return;
     voice.joined = false;
+    saveVoicePref({ in: false });
     if (me) {
       socket.emit('voice:leave');
       const self = users.get(me.id);
@@ -7599,6 +7706,7 @@
       voice.muted = false;
       voice.deafened = false;
     }
+    saveVoicePref({ muted: voice.muted, deafened: voice.deafened });
     sounds.play(micEnabled() ? 'unmute' : 'mute');
     sendVoiceState();
   }
@@ -7606,6 +7714,7 @@
   function toggleDeafen() {
     if (!voice.joined) return;
     voice.deafened = !voice.deafened;
+    saveVoicePref({ deafened: voice.deafened });
     sounds.play(voice.deafened ? 'mute' : 'unmute');
     sendVoiceState();
   }
@@ -8473,6 +8582,33 @@
       renderUsers();
     }
     return res;
+  }
+
+  // Com contas, o perfil fica no servidor (server/profiles.js): ao entrar, a página fica
+  // com o de lá (cor, estilos, foto e imagens próprias) sem mandar nada de novo. As imagens
+  // ficam também neste aparelho, que é de onde o editor abre.
+  function adoptServerProfile(p) {
+    myLookSettings = window.WssProfileLook.normalize(p.look);
+    myColor = HEX_COLOR.test(p.color || '') ? p.color : null;
+    myHue = !myColor && Number.isInteger(p.hue) ? p.hue : null;
+    myStyle = plainStyle(p.style || null);
+    for (const [kind, field] of Object.entries(IMAGE_FIELDS)) myImages[kind] = AVATAR_PATH.test(p[field] || '') ? p[field] : null;
+    refreshMyFull();
+    try {
+      localStorage.setItem('wss-profile-look', JSON.stringify(myLookSettings));
+      if (myColor) localStorage.setItem('wss-color', myColor); else localStorage.removeItem('wss-color');
+      if (myHue !== null) localStorage.setItem('wss-hue', String(myHue)); else localStorage.removeItem('wss-hue');
+      const plain = Fx.isDefault(myStyle) ? null : myStyle;
+      if (plain) localStorage.setItem('wss-style', JSON.stringify(plain)); else localStorage.removeItem('wss-style');
+    } catch {}
+    indexProfiles();
+    renderUsers();
+    onMyProfileChanged();
+    const files = { avatar: p.avatar, 'fx-cursor': p.cursorImg, 'fx-ping': p.pingImg, 'fx-frame': p.frameImg };
+    for (const [key, url] of Object.entries(files)) {
+      if (!AVATAR_PATH.test(url || '')) { photoStore.set(null, key); continue; }
+      fetch(url).then((r) => (r.ok ? r.blob() : null)).then((blob) => { if (blob && blob.size) photoStore.set(blob, key); }).catch(() => {});
+    }
   }
 
   // Entrou na sala: a foto salva vai junto, sem precisar escolher de novo (e as imagens

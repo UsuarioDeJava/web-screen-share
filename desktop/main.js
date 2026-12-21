@@ -803,6 +803,17 @@ function openSettings(section = 'profile') {
 ipcMain.on('desktop:settings-open', (event, section) => {
   if (fromServer(event) || fromSetup(event)) openSettings(section);
 });
+// As preferências da sala guardadas no app (room-store.js): a página pede ao abrir e manda o
+// que muda.
+let roomStore = null;
+const roomStoreOf = () => roomStore || (roomStore = require('./room-store').createRoomStore({
+  file: path.join(app.getPath('userData'), 'room-store.json'), log: (message) => console.error(message) }));
+ipcMain.on('desktop:room-store-get', (event) => { event.returnValue = fromServer(event) ? roomStoreOf().all() : {}; });
+ipcMain.on('desktop:room-store-put', (event, changes) => {
+  if (fromServer(event)) roomStoreOf().apply(changes);
+  event.returnValue = true;
+});
+app.on('will-quit', () => { if (roomStore) roomStore.flush(); });
 ipcMain.on('desktop:activity', (event, entry) => {
   if (!fromServer(event)) return;
   activity.add(entry);
@@ -1058,6 +1069,7 @@ const gamePresence = require('./game-presence').createGamePresence({
       game = Boolean(info) && windowKind({ ...info, path: info.path || exePath }) === 'game';
     }
     gameKindCache.set(key, game);
+    if (game) rememberSeen(key);
     return game;
   },
   onChange(value) {
@@ -1282,20 +1294,34 @@ function windowKind(info) {
   if (typeof info.marked === 'boolean') return info.marked ? 'game' : 'window';
   return info.game ? 'game' : 'window';
 }
-// Configurações › Perfil › Atividade: o que você marcou como jogo ou não jogo no seletor.
-const gamesState = () => ({ yes: gameList('gameExes'), no: gameList('notGameExes') });
+// Configurações › Perfil › Atividade: o que você marcou como jogo ou não jogo no seletor e o
+// que o app reconheceu sozinho como jogo ("Jogando X"), para poder dizer que não é.
+function gamesState() {
+  const yes = gameList('gameExes');
+  const no = gameList('notGameExes');
+  return { yes, no, seen: gameList('seenGames').filter((key) => !yes.includes(key) && !no.includes(key)) };
+}
+function rememberSeen(key) {
+  const list = gameList('seenGames');
+  if (list[0] === key) return;
+  config.seenGames = [key, ...list.filter((v) => v !== key)].slice(0, 50);
+  saveConfig();
+  settingsPanel?.gamesChanged?.(gamesState());
+}
 function gamesAction(value) {
   const key = typeof value?.path === 'string' ? value.path.toLowerCase() : '';
-  if (!key || (!gameList('gameExes').includes(key) && !gameList('notGameExes').includes(key))) throw new Error('Programa não encontrado.');
+  if (!key || ![...gameList('gameExes'), ...gameList('notGameExes'), ...gameList('seenGames')].includes(key)) throw new Error('Programa não encontrado.');
   if (value.op === 'forget') {
     config.gameExes = gameList('gameExes').filter((v) => v !== key);
     config.notGameExes = gameList('notGameExes').filter((v) => v !== key);
+    config.seenGames = gameList('seenGames').filter((v) => v !== key);
     gameKindCache?.clear?.();
     if (!saveConfig()) throw new Error('Não foi possível salvar.');
   } else if (value.op === 'set' && typeof value.game === 'boolean') {
     rememberGame(key, value.game);
     gameKindCache?.clear?.();
   } else throw new Error('Ação inválida.');
+  gamePresence?.recheck?.((path) => gameList('notGameExes').includes(path.toLowerCase()));
   return gamesState();
 }
 function rememberGame(path, game) {

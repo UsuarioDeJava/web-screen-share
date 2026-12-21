@@ -5,6 +5,15 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.0.3 — 2026-12-21
+
+- **Contas:** o perfil fica salvo no servidor. Foto, cor, estilos, moldura, setinha e ping voltam em qualquer navegador, PC ou link.
+- **Contas:** uma conexão por conta, como no Discord. Entrar de novo, por outro app, outro navegador ou F5, tira a conexão antiga, sem "Nome (2)". Quem saiu vê o aviso e volta com "Entrar aqui". Sem contas, vale para o mesmo navegador ou app com o mesmo nick.
+- **App:** plano de fundo, atalhos, temas, layout e as outras preferências da sala ficam guardados no app. Trocar o link do servidor não perde mais nada.
+- **Voz:** mudo e sem áudio ficam guardados. No app, fechar ou recarregar com você na voz volta direto para a chamada.
+- **Chat:** fechar o chat do meio da tela não pula mais para o tamanho do painel: ele some no lugar. Abrir e trocar entre o meio e o lado também ficaram suaves.
+- **Atividade:** os jogos reconhecidos sozinhos aparecem em Jogos reconhecidos, com "Não é jogo". Marcar tira o "Jogando" na hora.
+
 ## 5.0.2 — 2026-12-21
 
 - **Chat:** o botão de imagens no topo do chat mostra as imagens da conversa por dia, no lugar das mensagens. Num canal de texto, só as do canal, inclusive as antigas.

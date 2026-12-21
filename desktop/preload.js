@@ -108,6 +108,7 @@ if (receiverPage) {
     },
   });
 } else if (location.protocol === 'https:' || location.protocol === 'http:') {
+  syncRoomStore();
   try {
     contextBridge.executeInMainWorld({ func: installRoomObserver, args: [(entry) => ipcRenderer.send('desktop:activity', entry)] });
   } catch (error) {
@@ -589,4 +590,43 @@ function installRoomObserver(report) {
   }
   window.addEventListener('error', (event) => send('error', `Erro da interface: ${event.message || 'falha ao carregar recurso'}.`, 'local', 'error'));
   window.addEventListener('unhandledrejection', (event) => send('error', `Operação rejeitada: ${event.reason && event.reason.message || event.reason}.`, 'local', 'error'));
+}
+
+// As preferências da sala guardadas no app (room-store.js): voltam para o localStorage da
+// página antes dos scripts dela (o app manda: trocou o link do servidor, nada se perde) e o
+// que a página muda volta para o app, a cada 2 s e ao sair.
+function syncRoomStore() {
+  let ls = null;
+  try { ls = window.localStorage; } catch { return; }
+  // As do servidor em que está ficam de fora (as mesmas de room-store.js).
+  const skip = new Set(['wss-session', 'wss-room', 'wss-client-id', 'wss-auto-join', 'wss-voice-in', 'wss-admin-out', 'wss-obs-publication']);
+  const keep = (key) => /^wss-[a-z0-9-]{1,60}$/.test(key) && !skip.has(key);
+  let saved = {};
+  try { saved = ipcRenderer.sendSync('desktop:room-store-get') || {}; } catch { return; }
+  for (const [key, value] of Object.entries(saved)) {
+    if (keep(key) && typeof value === 'string') try { ls.setItem(key, value); } catch { /* cheio */ }
+  }
+  const snapshot = () => {
+    const out = {};
+    for (let i = 0; i < ls.length; i += 1) {
+      const key = ls.key(i);
+      if (key && keep(key)) out[key] = ls.getItem(key);
+    }
+    return out;
+  };
+  // O que o app tem: o que só está na página (de antes do app guardar) sobe na primeira vez.
+  let last = {};
+  for (const [key, value] of Object.entries(saved)) if (keep(key) && typeof value === 'string') last[key] = value;
+  const flush = (sync) => {
+    const now = snapshot();
+    const set = {};
+    const remove = [];
+    for (const [key, value] of Object.entries(now)) if (last[key] !== value) set[key] = value;
+    for (const key of Object.keys(last)) if (!(key in now)) remove.push(key);
+    if (!Object.keys(set).length && !remove.length) return;
+    last = now;
+    try { if (sync) ipcRenderer.sendSync('desktop:room-store-put', { set, remove }); else ipcRenderer.send('desktop:room-store-put', { set, remove }); } catch { /* app fechando */ }
+  };
+  setInterval(() => flush(false), 2000);
+  window.addEventListener('pagehide', () => flush(true));
 }
