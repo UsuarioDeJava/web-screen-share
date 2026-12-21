@@ -288,17 +288,21 @@ async function makeClip(browser, seconds) {
   // Um print de outra pessoa: Enviar no chat manda a imagem de verdade (não o cartão).
   await gw.click('.gallery-tabs [data-kind=print]'); await sleep(300);
   await gw.locator('.gallery-item').first().click();
-  await gw.waitForSelector('.gallery-media img', { timeout: 5000 }).catch(() => {});
-  const printActions = await gw.evaluate(() => [...document.querySelectorAll('.gallery-viewer-actions .gallery-action:not([hidden])')].map((a) => a.textContent.trim()));
-  check(printActions[0] === 'Enviar no chat' && !printActions.includes('Compartilhar no chat'), `o print aberto: Enviar no chat (${printActions.join('|')})`);
+  await gw.waitForFunction(() => document.querySelector('#gallery-image-view[open] .iv-img')?.naturalWidth > 0, null, { timeout: 8000 }).catch(() => {});
+  await sleep(400);
+  const printView = await gw.evaluate(() => ({ extra: [...document.querySelectorAll('#gallery-image-view .iv-extra-btn')].map((b) => b.getAttribute('aria-label')),
+    zoom: document.querySelector('#gallery-image-view .iv-zoom')?.textContent || '', save: Boolean(document.querySelector('#gallery-image-view .iv-save')), list: !document.querySelector('.gallery-body').hidden }));
+  if (SHOTS) await gw.screenshot({ path: path.join(SHOTS, 'galeria-print.png') });
+  check(printView.extra.join('|') === 'Enviar no chat' && /^\d+%$/.test(printView.zoom) && printView.save && printView.list, `o print abre no visualizador de imagens, com zoom, salvar e Enviar no chat (${JSON.stringify(printView)})`);
   const imagesBefore = await bia.locator('#chat-list .chat-image').count();
-  await gw.click('.gallery-action:has-text("Enviar no chat")');
-  await gw.waitForFunction(() => /Enviado no chat|Não foi possível/.test(document.querySelector('.gallery-viewer-status').textContent), null, { timeout: 10000 }).catch(() => {});
-  const sentStatus = await gw.textContent('.gallery-viewer-status');
+  await gw.click('#gallery-image-view .iv-extra-btn[aria-label="Enviar no chat"]');
+  await gw.waitForFunction(() => /Enviado no chat|Não foi possível/.test(document.querySelector('#gallery-image-view .iv-meta').textContent), null, { timeout: 10000 }).catch(() => {});
+  const sentStatus = await gw.textContent('#gallery-image-view .iv-meta');
   await bia.waitForFunction((n) => document.querySelectorAll('#chat-list .chat-image').length > n && [...document.querySelectorAll('#chat-list .chat-image img')].at(-1)?.naturalWidth > 0, imagesBefore, { timeout: 8000 }).catch(() => {});
   const sentImg = await bia.evaluate(() => { const i = [...document.querySelectorAll('#chat-list .chat-image img')].at(-1); return i ? { w: i.naturalWidth, src: i.getAttribute('src') } : null; });
   check(sentStatus === 'Enviado no chat.' && sentImg && sentImg.w > 0 && /\/chat-image\//.test(sentImg.src), `Enviar no chat: o print vira imagem do chat (${sentStatus} ${JSON.stringify(sentImg)})`);
-  await gw.keyboard.press('Escape'); await sleep(300);
+  await gw.keyboard.press('Escape'); await sleep(500);
+  check(!(await gw.evaluate(() => document.getElementById('gallery-image-view').open)) && await gw.isVisible('.gallery-body'), 'Esc fecha o visualizador e fica na lista');
   await gw.click('.gallery-tabs [data-kind=clip]'); await sleep(200);
   // De novo pela sala: a mesma janela, na galeria pedida.
   await bia.click('#btn-gallery');
@@ -363,10 +367,13 @@ async function makeClip(browser, seconds) {
   await ag.click('.gallery-viewer-close');
   await ag.click('.gallery-tabs [data-kind=print]');
   await ag.locator('.gallery-item').first().click();
-  await ag.click('.gallery-viewer-actions .gallery-action:has-text("Apagar")');
+  await ag.waitForSelector('#gallery-image-view[open] .iv-extra-btn', { timeout: 8000 }).catch(() => {});
+  const ownExtra = await ag.$$eval('#gallery-image-view .iv-extra-btn', (els) => els.map((b) => b.getAttribute('aria-label')));
+  check(ownExtra.join('|') === 'Enviar no chat|Abrir na pasta|Apagar', `o seu print no visualizador: enviar, abrir na pasta e apagar (${ownExtra.join('|')})`);
+  await ag.click('#gallery-image-view .iv-extra-btn[aria-label="Apagar"]');
   await sleep(600);
   check(fs.readdirSync(printDir).length === 1, 'um clique em Apagar não apaga');
-  const delBox = await ag.locator('.gallery-viewer-actions .gallery-action:has-text("Apagar"), .gallery-viewer-actions .gallery-action:has-text("Segure para apagar")').first().boundingBox();
+  const delBox = await ag.locator('#gallery-image-view .iv-extra-btn[aria-label="Apagar"]').boundingBox();
   await ag.mouse.move(delBox.x + delBox.width / 2, delBox.y + delBox.height / 2);
   await ag.mouse.down(); await sleep(1300); await ag.mouse.up();
   await sleep(1000);

@@ -194,14 +194,15 @@ const png = (file, size, color) => { execFileSync('ffmpeg', ['-v', 'error', '-y'
     await gw.waitForSelector('.gallery-tabs [data-kind="print"]', { timeout: 10000 });
     await gw.click('.gallery-tabs [data-kind="print"]');
     await gw.locator('.gallery-item').first().click();
-    await gw.waitForSelector('.gallery-viewer:not([hidden]) .gallery-action', { timeout: 5000 }).catch(() => {});
-    const copyBtn = gw.locator('.gallery-action', { hasText: 'Copiar imagem' });
-    check(await copyBtn.count() === 1, 'o print tem Copiar imagem');
+    await gw.waitForFunction(() => document.querySelector('#gallery-image-view[open] .iv-img')?.naturalWidth > 0, null, { timeout: 8000 }).catch(() => {});
+    await sleep(400);
+    const copyBtn = gw.locator('#gallery-image-view .iv-copy');
+    check(await copyBtn.isVisible(), 'o print abre no visualizador, com Copiar imagem');
     await app.evaluate(async ({ clipboard }) => { await clipboard.writeText('x'); });
     await copyBtn.click();
     const printClip = await until(() => clipImage(app));
     check(printClip && printClip.width === 800, `e copia (${JSON.stringify(printClip)})`);
-    await gw.locator('.gallery-media img:not(.gallery-hero)').click({ button: 'right' });
+    await gw.locator('#gallery-image-view .iv-img').click({ button: 'right' });
     check(JSON.stringify(await menuLabels(gw)) === JSON.stringify(['Copiar imagem', 'Salvar em']), `botão direito no print: copiar e salvar (${await menuLabels(gw)})`);
     await gw.keyboard.press('Escape');
 
