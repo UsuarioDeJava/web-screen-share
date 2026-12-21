@@ -1,13 +1,22 @@
-// Imagens no chat: escolher pelo botão, colar e arrastar; a imagem vai junto da próxima
-// mensagem (com ou sem texto), a Bia vê a miniatura no tamanho certo e abre ela inteira;
-// imagem grande demais diminui antes de enviar; arquivo que não é imagem dá erro.
+// Imagens no chat: escolher pelo botão, colar e arrastar; as imagens ficam na bandeja dentro
+// do campo (X para tirar, + para adicionar, clicar para editar) e vão com a próxima mensagem
+// (o texto na primeira, cada imagem uma mensagem). A Bia vê a miniatura no tamanho certo e
+// abre ela inteira; imagem grande demais diminui antes de enviar; não imagem dá erro.
 const { chromium } = require('./playwright.cjs');
 const fs = require('fs'); const path = require('path');
 const BASE = 'http://localhost:3002';
+const { io } = require(path.resolve(__dirname, '..', '..', '..', 'bots', 'node_modules', 'socket.io-client'));
 const ICON = fs.readFileSync(path.resolve(__dirname, '..', '..', 'pages', 'icon.png'));
 let failures = 0;
 const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); if (!ok) failures += 1; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const SHOTS = process.env.SHOTS || null;
+const tray = (page) => page.evaluate(() => {
+  const t = document.getElementById('chat-tray');
+  return { shown: !t.hidden && t.getBoundingClientRect().height > 0, inField: t.parentElement?.id === 'chat-field',
+    names: [...t.querySelectorAll('.chat-tray-item img')].map((i) => i.alt), add: !document.getElementById('chat-tray-add').hidden };
+});
+const trayGone = (page) => page.waitForFunction(() => document.getElementById('chat-tray').hidden, null, { timeout: 5000 }).then(() => true, () => false);
 const lastImage = (page) => page.evaluate(() => {
   const li = [...document.querySelectorAll('#chat-list .chat-msg')].at(-1);
   const img = li?.querySelector('.chat-image img');
@@ -31,16 +40,18 @@ const lastImage = (page) => page.evaluate(() => {
   const ana = await open('Ana');
   const bia = await open('Bia');
 
-  // Pelo botão: a imagem aparece em cima do campo e vai com o texto.
+  // Pelo botão: a imagem aparece na bandeja dentro do campo e vai com o texto.
   await ana.setInputFiles('#chat-image-file', { name: 'icone.png', mimeType: 'image/png', buffer: ICON });
-  check(await ana.isVisible('#chat-attach') && (await ana.textContent('#chat-attach-name')) === 'icone.png', 'escolheu: a imagem em cima do campo, com o nome');
+  await sleep(300);
+  let t = await tray(ana);
+  check(t.shown && t.inField && t.names.join() === 'icone.png' && t.add, `escolheu: a imagem na bandeja dentro do campo, com o + (${JSON.stringify(t)})`);
   await ana.fill('#chat-input', 'olha isso');
   await ana.press('#chat-input', 'Enter');
-  await bia.waitForFunction(() => [...document.querySelectorAll('#chat-list .chat-msg')].at(-1)?.querySelector('.chat-image img')?.naturalWidth > 0, null, { timeout: 10000 }).catch(() => {});
+  await bia.waitForFunction(() => { const li = [...document.querySelectorAll('#chat-list .chat-msg')].at(-1); return li?.querySelector('.chat-text')?.textContent === 'olha isso' && li.querySelector('.chat-image img')?.naturalWidth > 0; }, null, { timeout: 10000 }).catch(() => {});
   let got = await lastImage(bia);
   check(got && got.text === 'olha isso' && /^\/chat-image\/[a-f0-9]{32}\.png$/.test(got.src || '') && got.loaded, `a Bia recebe o texto e a imagem (${JSON.stringify(got)})`);
   check(got && got.width > 40 && got.width <= 262, `miniatura no tamanho certo (${got && got.width}px)`);
-  check(!(await ana.isVisible('#chat-attach')) && (await ana.inputValue('#chat-input')) === '', 'depois de mandar, o campo fica vazio');
+  check(await trayGone(ana) && (await ana.inputValue('#chat-input')) === '', 'depois de mandar, o campo fica vazio');
   const served = await bia.evaluate(async (src) => { const r = await fetch(src); return { ok: r.ok, type: r.headers.get('content-type'), cache: r.headers.get('cache-control') }; }, got.src);
   check(served.ok && served.type === 'image/png' && /immutable/.test(served.cache), `o servidor entrega a imagem (${JSON.stringify(served)})`);
   // Abrir inteira.
@@ -56,7 +67,7 @@ const lastImage = (page) => page.evaluate(() => {
     const dt = new DataTransfer(); dt.items.add(new File([blob], 'colada.jpg', { type: 'image/jpeg' }));
     document.getElementById('chat-input').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   });
-  check(await ana.isVisible('#chat-attach'), 'colar uma imagem: ela fica pronta para mandar');
+  check((await tray(ana)).names.join() === 'colada.jpg', 'colar uma imagem: ela fica pronta para mandar');
   await ana.press('#chat-input', 'Enter');
   await bia.waitForFunction(() => /\.jpg$/.test([...document.querySelectorAll('#chat-list .chat-msg')].at(-1)?.querySelector('.chat-image img')?.getAttribute('src') || ''), null, { timeout: 10000 }).catch(() => {});
   got = await lastImage(bia);
@@ -76,7 +87,8 @@ const lastImage = (page) => page.evaluate(() => {
     chat.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
     chat.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
-  check(await ana.isVisible('#chat-attach') && (await ana.textContent('#chat-attach-name')) === 'grande.png', `arrastar uma imagem (${await ana.evaluate(() => Math.round(window.__bigSize / 1048576))} MB)`);
+  await trayGone(ana);
+  check((await tray(ana)).names.join() === 'grande.png', `arrastar uma imagem (${await ana.evaluate(() => Math.round(window.__bigSize / 1048576))} MB)`);
   await ana.fill('#chat-input', 'grandona');
   await ana.press('#chat-input', 'Enter');
   await bia.waitForFunction(() => [...document.querySelectorAll('#chat-list .chat-msg')].at(-1)?.querySelector('.chat-text')?.textContent === 'grandona', null, { timeout: 20000 }).catch(() => {});
@@ -98,12 +110,80 @@ const lastImage = (page) => page.evaluate(() => {
   await bia.evaluate(() => { document.getElementById('chat').style.width = ''; });
 
   // Não é imagem.
+  await trayGone(ana);
   await ana.setInputFiles('#chat-image-file', { name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('oi') });
-  check(!(await ana.isVisible('#chat-attach')) && (await ana.textContent('#chat-error')) === 'Use PNG, JPG, WebP ou GIF.', 'arquivo que não é imagem dá erro');
-  // Tirar a imagem antes de mandar.
+  check(!(await tray(ana)).shown && (await ana.textContent('#chat-error')) === 'Use PNG, JPG, WebP ou GIF.', 'arquivo que não é imagem dá erro');
+  // Tirar a imagem antes de mandar: o X no canto.
   await ana.setInputFiles('#chat-image-file', { name: 'icone.png', mimeType: 'image/png', buffer: ICON });
-  await ana.click('#chat-attach-remove');
-  check(!(await ana.isVisible('#chat-attach')), 'dá para tirar a imagem antes de mandar');
+  await ana.click('#chat-tray .chat-tray-remove');
+  check(await trayGone(ana), 'o X tira a imagem e a bandeja fecha');
+
+  // Várias de uma vez: três na bandeja, o + adiciona mais, o X tira a do meio.
+  const file = (name) => ({ name, mimeType: 'image/png', buffer: ICON });
+  await ana.setInputFiles('#chat-image-file', [file('a.png'), file('b.png'), file('c.png')]);
+  t = await tray(ana);
+  check(t.names.join() === 'a.png,b.png,c.png' && t.add, `escolher três: as três na bandeja, na ordem (${t.names})`);
+  const [chooser] = await Promise.all([ana.waitForEvent('filechooser'), ana.click('#chat-tray-add')]);
+  await chooser.setFiles([file('d.png')]);
+  t = await tray(ana);
+  check(t.names.join() === 'a.png,b.png,c.png,d.png', `o + abre a escolha e adiciona no fim (${t.names})`);
+  await ana.click('#chat-tray .chat-tray-item:nth-child(2) .chat-tray-remove');
+  await ana.waitForFunction(() => document.querySelectorAll('#chat-tray .chat-tray-item').length === 3, null, { timeout: 3000 }).catch(() => {});
+  t = await tray(ana);
+  check(t.names.join() === 'a.png,c.png,d.png', `o X tira só aquela (${t.names})`);
+  // Passar o mouse mostra o lápis; clicar na imagem abre o editor; Cancelar volta como estava.
+  await ana.hover('#chat-tray .chat-tray-item:first-child .chat-tray-open');
+  await sleep(250);
+  const pencil = await ana.evaluate(() => Number(getComputedStyle(document.querySelector('#chat-tray .chat-tray-item .chat-tray-pencil')).opacity));
+  check(pencil > 0.9, `o lápis aparece por cima ao passar o mouse (${pencil})`);
+  if (SHOTS) await ana.locator('#chat-form').screenshot({ path: `${SHOTS}/anexos-bandeja.png` });
+  const before = await ana.getAttribute('#chat-tray .chat-tray-item:first-child img', 'src');
+  await ana.click('#chat-tray .chat-tray-item:first-child .chat-tray-open');
+  const editor = await ana.waitForSelector('dialog.mk[open]', { timeout: 3000 }).then(() => true, () => false);
+  check(editor, 'clicar na imagem abre o editor');
+  if (editor) {
+    await ana.keyboard.press('Escape');
+    await ana.waitForFunction(() => !document.querySelector('dialog.mk[open]'), null, { timeout: 3000 }).catch(() => {});
+  }
+  check(await ana.getAttribute('#chat-tray .chat-tray-item:first-child img', 'src') === before, 'cancelar deixa a imagem como estava');
+  // Enviar: o texto vai na primeira e cada imagem vira uma mensagem, na ordem.
+  const count = await bia.evaluate(() => document.querySelectorAll('#chat-list .chat-image').length);
+  await ana.fill('#chat-input', 'as três');
+  await ana.press('#chat-input', 'Enter');
+  await bia.waitForFunction((n) => document.querySelectorAll('#chat-list .chat-image img').length >= n + 3, count, { timeout: 15000 }).catch(() => {});
+  const three = await bia.evaluate(() => [...document.querySelectorAll('#chat-list .chat-msg')].slice(-3).map((li) => ({ text: li.querySelector('.chat-text')?.textContent || '', img: Boolean(li.querySelector('.chat-image')) })));
+  check(three.length === 3 && three[0].text === 'as três' && three.every((m) => m.img) && !three[1].text && !three[2].text, `a Bia recebe três mensagens, o texto na primeira (${JSON.stringify(three)})`);
+  check(await trayGone(ana) && (await ana.inputValue('#chat-input')) === '', 'depois de mandar as três, o campo fica vazio');
+  // Até 10 de uma vez: o resto fica de fora, com o aviso, e o + some.
+  await ana.setInputFiles('#chat-image-file', Array.from({ length: 12 }, (_, i) => file(`n${i}.png`)));
+  t = await tray(ana);
+  check(t.names.length === 10 && !t.add && /10 imagens por envio/.test(await ana.textContent('#chat-error')), `até 10 de uma vez (${t.names.length}, + ${t.add ? 'visível' : 'escondido'})`);
+  const scroll = await ana.evaluate(async () => {
+    const form = document.getElementById('chat-form'), el = document.getElementById('chat-tray');
+    form.style.width = '340px';
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const out = { over: el.scrollWidth > el.clientWidth, page: form.scrollWidth <= form.clientWidth + 1 };
+    form.style.width = '';
+    return out;
+  });
+  check(scroll.over && scroll.page, `muitas: a bandeja anda para os lados sem alargar o campo (${JSON.stringify(scroll)})`);
+  while (await ana.locator('#chat-tray .chat-tray-item').count()) { await ana.locator('#chat-tray .chat-tray-item .chat-tray-remove').first().click(); await sleep(220); }
+  check(await trayGone(ana), 'tirando todas, a bandeja fecha');
+  // O servidor: no máximo 10 por envio e só imagens guardadas nele; válidas, uma mensagem por imagem.
+  const kept = await bia.evaluate(() => [...document.querySelectorAll('#chat-list .chat-image img')].slice(-2).map((img) => ({ url: img.getAttribute('src'), width: img.naturalWidth, height: img.naturalHeight })));
+  const raw = io(BASE, { transports: ['websocket'] });
+  const ask = (event, msg) => new Promise((resolve) => raw.timeout(8000).emit(event, msg, (err, v) => resolve(err ? { error: 'sem resposta' } : v)));
+  await new Promise((r) => raw.on('connect', r));
+  await ask('join', { name: `Robo${Date.now() % 1000}`, clientId: 'anexos-direto', look: {}, color: null });
+  const bad = [
+    await ask('chat:send', { text: 'x', images: Array.from({ length: 11 }, () => kept[0]) }),
+    await ask('chat:send', { text: 'x', images: [{ url: '/chat-image/' + 'a'.repeat(32) + '.png', width: 10, height: 10 }] }),
+    await ask('chat:send', { text: 'x', images: [] }),
+  ];
+  const good = await ask('chat:send', { text: 'dupla', images: kept });
+  raw.close();
+  check(bad.every((r) => r && r.error), `o servidor recusa envio inválido de várias imagens (${JSON.stringify(bad)})`);
+  check(good && good.ok && Array.isArray(good.ids) && good.ids.length === 2 && good.ids[0] === good.id, `várias válidas: uma mensagem por imagem (${JSON.stringify(good)})`);
 
   // O histórico guarda a imagem: quem entra depois vê.
   const carla = await open('Carla');

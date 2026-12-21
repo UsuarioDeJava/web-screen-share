@@ -88,9 +88,9 @@ const clearClip = (app) => app.evaluate(({ clipboard }) => clipboard.writeText('
     await win.evaluate(() => { if (!document.getElementById('app').classList.contains('show-chat')) document.getElementById('btn-chat')?.click(); if (document.getElementById('btn-chat-pin').getAttribute('aria-pressed') !== 'true') document.getElementById('btn-chat-pin').click(); });
     await bia.evaluate(() => { if (!document.getElementById('app').classList.contains('show-chat')) document.getElementById('btn-chat')?.click(); if (document.getElementById('btn-chat-pin').getAttribute('aria-pressed') !== 'true') document.getElementById('btn-chat-pin').click(); });
     await win.setInputFiles('#chat-image-file', photo);
-    await win.waitForSelector('#chat-attach-edit:not([hidden])', { timeout: 5000 });
-    check(await win.getAttribute('#chat-attach-edit', 'aria-label') === 'Marcar a imagem', 'o anexo tem "Marcar a imagem"');
-    await win.click('#chat-attach-edit');
+    await win.waitForSelector('#chat-tray .chat-tray-open', { timeout: 5000 });
+    check(/^Editar /.test(await win.getAttribute('#chat-tray .chat-tray-open', 'aria-label') || ''), 'a imagem anexada abre o editor ao clicar');
+    await win.click('#chat-tray .chat-tray-open');
     await win.waitForSelector('dialog.mk[open] .mk-canvas', { timeout: 5000 });
     const tools = await win.evaluate(() => [...document.querySelectorAll('.mk-tool')].map((b) => b.getAttribute('aria-label')));
     check(JSON.stringify(tools) === JSON.stringify(['Seta', 'Caixa', 'Círculo', 'Texto', 'Caneta', 'Recortar']), `as ferramentas (${tools})`);
@@ -136,14 +136,15 @@ const clearClip = (app) => app.evaluate(({ clipboard }) => clipboard.writeText('
       `a Bia recebe a imagem com a seta e o texto, no tamanho original (${JSON.stringify(red)})`);
     // Cancelar não muda nada (o botão de imagem limpa o campo antes de escolher).
     await win.evaluate(() => { document.getElementById('chat-image-file').value = ''; });
+    await win.waitForFunction(() => document.getElementById('chat-tray').hidden, null, { timeout: 5000 }).catch(() => {});
     await win.setInputFiles('#chat-image-file', photo);
-    await win.click('#chat-attach-edit');
+    await win.click('#chat-tray .chat-tray-open');
     await win.waitForSelector('dialog.mk[open]');
-    const before = await win.getAttribute('#chat-attach-img', 'src');
+    const before = await win.getAttribute('#chat-tray .chat-tray-open img', 'src');
     await win.click('.mk-cancel');
     await win.waitForFunction(() => !document.querySelector('dialog.mk[open]'));
-    check(await win.getAttribute('#chat-attach-img', 'src') === before, 'Cancelar deixa a imagem como estava');
-    await win.click('#chat-attach-remove');
+    check(await win.getAttribute('#chat-tray .chat-tray-open img', 'src') === before, 'Cancelar deixa a imagem como estava');
+    await win.click('#chat-tray .chat-tray-remove');
 
     // ---------- arrastar para fora ----------
     const dragged = await win.evaluate(async () => {
