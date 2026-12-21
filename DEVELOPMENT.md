@@ -82,7 +82,8 @@ conta (Bearer) e o WHEP, a sessão. Na página, `public/js/admin.js` monta o pai
 `app.js` cuida da entrada (token em `localStorage`, `wss-session`). As contas só ligam
 com `ACCOUNTS=on` (sem ela, fica o modo sem contas de sempre, em que os testes antigos
 rodam); `DATA_DIR` diz onde ficam os arquivos (fora do container, `data/` na raiz do
-projeto); `ADMIN_RESET_PASSWORD=1` dá uma senha nova pro Admin.
+projeto); com `ADMIN_PASSWORD`, ele é a senha do Admin (conferida a cada início); sem ele,
+`ADMIN_RESET_PASSWORD=1` dá uma senha nova pro Admin no log.
 
 Só o som deste programa (transmitindo uma janela): `desktop/window-audio-worker.js` roda
 num `utilityProcess` e usa o loopback por processo do Windows (`ActivateAudioInterfaceAsync`

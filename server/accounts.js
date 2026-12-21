@@ -3,8 +3,9 @@
 // (nick, senha guardada como scrypt com sal, se tem administração) e as
 // sessões abertas (só o hash do token: o token mesmo fica só no navegador/app da pessoa).
 //
-// A conta "Admin" (root) é criada na primeira vez, com uma senha aleatória que aparece no
-// log do servidor/container. Ela só abre o painel: não entra na sala.
+// A conta "Admin" (root) é criada na primeira vez. A senha dela é o ADMIN_PASSWORD, quando o
+// servidor tem um; sem ele, uma senha aleatória que aparece no log do servidor/container.
+// Ela só abre o painel: não entra na sala.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -121,18 +122,39 @@ function createAccounts({ file, log = console.log, now = Date.now } = {}) {
     return null;
   }
 
-  // A conta Admin: criada na primeira vez (ou com senha nova, se reset). Mostra a senha
+  // A conta Admin. Com a senha do servidor (fixed, o ADMIN_PASSWORD): a senha dela é essa,
+  // conferida a cada início (mudou a variável, muda a senha e as sessões dela caem). Sem:
+  // criada na primeira vez (ou com senha nova, se reset) com uma senha aleatória, que aparece
   // no log uma vez só.
-  async function ensureRoot({ reset = false } = {}) {
+  let rootFixed = false;
+  function newRoot() {
+    let nick = 'Admin';
+    for (let i = 2; byNick(nick); i += 1) nick = `Admin${i}`;
+    const root = { id: newId(), nick, root: true, admin: true, createdAt: now(), obsKey: newSecret(18) };
+    accounts.unshift(root);
+    return root;
+  }
+  async function ensureRoot({ reset = false, fixed = null } = {}) {
     let root = accounts.find((a) => a.root);
+    if (fixed && passwordProblem(fixed)) {
+      log(`AVISO: o ADMIN_PASSWORD precisa de pelo menos ${MIN_PASSWORD} caracteres para ser a senha da conta Admin. Ela segue com a senha do log.`);
+      fixed = null;
+    }
+    rootFixed = Boolean(fixed);
+    if (fixed) {
+      if (root && !root.mustChange && await checkPassword(fixed, root.password)) return null;
+      const created = !root;
+      if (!root) root = newRoot();
+      root.password = await hashPassword(fixed);
+      root.mustChange = false;
+      revokeSessions(root.id);
+      saveNow();
+      log(`Conta de administração ${created ? 'criada' : 'atualizada'}: nick "${root.nick}", com a senha do ADMIN_PASSWORD.`);
+      return { nick: root.nick, fixed: true };
+    }
     if (root && !reset) return null;
     const password = readablePassword();
-    if (!root) {
-      let nick = 'Admin';
-      for (let i = 2; byNick(nick); i += 1) nick = `Admin${i}`;
-      root = { id: newId(), nick, root: true, admin: true, createdAt: now(), obsKey: newSecret(18) };
-      accounts.unshift(root);
-    }
+    if (!root) root = newRoot();
     root.password = await hashPassword(password);
     root.mustChange = true;
     revokeSessions(root.id);
@@ -199,6 +221,7 @@ function createAccounts({ file, log = console.log, now = Date.now } = {}) {
   async function changePassword(id, { current, next, keepToken = null }) {
     const account = byId(id);
     if (!account) return { error: 'Essa conta não existe mais.' };
+    if (account.root && rootFixed) return { error: 'A senha da conta Admin é o ADMIN_PASSWORD do servidor.' };
     if (!account.mustChange && !(await checkPassword(String(current || ''), account.password))) return { error: 'A senha atual não confere.' };
     const problem = passwordProblem(next);
     if (problem) return { error: problem };
@@ -289,7 +312,7 @@ function createAccounts({ file, log = console.log, now = Date.now } = {}) {
 
   load();
   return {
-    ensureRoot, create, update, remove, rename, changePassword, login, resume, logout, revokeSessions,
+    ensureRoot, rootPasswordFixed: () => rootFixed, create, update, remove, rename, changePassword, login, resume, logout, revokeSessions,
     list: () => accounts.map(publicAccount),
     get: (id) => { const a = byId(id); return a ? publicAccount(a) : null; },
     byNick: (nick) => { const a = byNick(nick); return a ? publicAccount(a) : null; },

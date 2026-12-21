@@ -19,7 +19,7 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
   router.get('/', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'admin.html')));
   const enabled = Boolean(accounts) || sessions.enabled;
   // A página pergunta antes do login: contas (nick e senha) ou a senha do painel.
-  router.get('/api/mode', (_req, res) => res.json({ accounts: Boolean(accounts), enabled }));
+  router.get('/api/mode', (_req, res) => res.json({ accounts: Boolean(accounts), enabled, version }));
   router.use('/api', (req, res, next) => {
     if (!enabled) return res.status(503).json({ error: 'Defina ADMIN_PASSWORD no servidor para habilitar o painel.' });
     // Requisições de outro site não conseguem enviar JSON com esse cabeçalho sem CORS.
@@ -101,7 +101,8 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     ...(rooms ? { rooms: rooms.list() } : {}),
     server: { startedAt, version, obs: obsAvailable },
     ...(bots ? { bots: bots.list().map((b) => ({ ...b, online: botControl.online(b.id) })) } : {}),
-    ...(accounts ? { accounts: accountAuth.list(), me: { id: req.by.id, nick: req.by.nick, root: Boolean(req.by.root) } } : {}),
+    ...(accounts ? { accounts: accountAuth.list(), me: { id: req.by.id, nick: req.by.nick, root: Boolean(req.by.root),
+      ...(req.by.root && accounts.rootPasswordFixed?.() ? { fixedPassword: true } : {}) } } : {}),
   }));
   router.post('/api/services',async(req,res)=>{
     const relay=['respondeu','sem confirmação'].includes(req.body?.relay)?req.body.relay:'indisponível';

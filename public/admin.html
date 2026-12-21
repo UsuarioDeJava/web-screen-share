@@ -22,23 +22,32 @@
 <body>
   <section id="login" class="login">
     <form id="admin-login" class="login-card">
-      <h1>Administração</h1>
+      <div class="login-brand">
+        <div class="login-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+        </div>
+        <h1>Administração</h1>
+      </div>
       <!-- Com contas (ACCOUNTS=on): nick e senha de uma conta com administração. -->
-      <p id="login-sub" class="login-sub" hidden>Entre com uma conta com administração.</p>
-      <label for="nick" id="nick-label" hidden>Nick</label>
-      <input id="nick" maxlength="24" autocomplete="username" hidden>
-      <label for="password" id="password-label">Senha do painel</label>
-      <input id="password" type="password" maxlength="200" autocomplete="current-password" required>
-      <button class="btn btn-primary">Entrar</button>
+      <p id="login-sub" class="login-sub">Entre com a senha do painel.</p>
+      <input id="nick" maxlength="24" placeholder="Seu nick" aria-label="Seu nick" autocomplete="username" hidden>
+      <input id="password" type="password" maxlength="200" placeholder="Senha do painel" aria-label="Senha do painel" autocomplete="current-password" required>
+      <button type="submit" class="btn btn-primary">Entrar</button>
       <p id="error" class="login-error" role="alert"></p>
+      <p id="admin-version" class="app-version"></p>
     </form>
     <!-- Primeiro acesso (ou senha resetada pelo dono): a pessoa cria a senha dela. -->
     <form id="admin-newpass" class="login-card" hidden>
-      <h1>Crie a sua senha</h1>
-      <p class="login-sub">Primeiro acesso de <b id="newpass-nick"></b>: troque a senha provisória por uma só sua.</p>
-      <input id="newpass" type="password" maxlength="200" placeholder="Senha nova (pelo menos 6 caracteres)" aria-label="Senha nova" autocomplete="new-password">
-      <input id="newpass2" type="password" maxlength="200" placeholder="Repita a senha nova" aria-label="Repita a senha nova" autocomplete="new-password">
-      <button class="btn btn-primary">Salvar e entrar</button>
+      <div class="login-brand">
+        <div class="login-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        </div>
+        <h1>Crie a sua senha</h1>
+      </div>
+      <p class="login-sub">Primeiro acesso de <b id="newpass-nick"></b>.</p>
+      <input id="newpass" type="password" maxlength="200" placeholder="Nova senha" aria-label="Nova senha" autocomplete="new-password">
+      <input id="newpass2" type="password" maxlength="200" placeholder="Confirme a nova senha" aria-label="Confirme a nova senha" autocomplete="new-password">
+      <button type="submit" class="btn btn-primary">Salvar e entrar</button>
       <p id="newpass-error" class="login-error" role="alert"></p>
     </form>
   </section>

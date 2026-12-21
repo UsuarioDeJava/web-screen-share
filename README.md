@@ -500,16 +500,21 @@ Pra ligar as contas (só entra quem tem conta, e quem cria as contas é o dono d
 servidor), adicione no container a variável **`ACCOUNTS=on`** (no CasaOS: nas
 configurações do app, em variáveis de ambiente; no `docker-compose.yml`, descomente a
 linha `ACCOUNTS=on`). Com contas, o `/admin` abre com o nick e a senha de uma conta com
-administração, e o `ADMIN_PASSWORD` fica sem uso.
+administração.
 
-1. **A conta Admin.** Na primeira vez que o servidor sobe com `ACCOUNTS=on`, ele cria a
-   conta **Admin** com uma senha aleatória e mostra no log: no CasaOS, nos **Logs** do app; no Docker, `docker logs web-screen-share`.
-   Procure a linha `Conta de administração criada: nick "Admin", senha: ...`. Ela só
-   aparece essa vez. Esqueceu? Suba o container com a variável
-   `ADMIN_RESET_PASSWORD=1`: uma senha nova aparece no log (depois tire a variável).
+1. **A conta Admin.** Com `ACCOUNTS=on`, o servidor cria a conta **Admin**, a única que
+   gerencia as outras contas com administração.
+   - **Com o `ADMIN_PASSWORD` definido**, a senha do Admin é ele. Para trocar, mude a
+     variável e reinicie o container: as sessões abertas do Admin caem.
+   - **Sem o `ADMIN_PASSWORD`**, na primeira vez o servidor cria uma senha aleatória e
+     mostra no log: no CasaOS, nos **Logs** do app; no Docker, `docker logs web-screen-share`.
+     Procure a linha `Conta de administração criada: nick "Admin", senha: ...`. Ela só
+     aparece essa vez. Esqueceu? Defina o `ADMIN_PASSWORD` e reinicie, ou suba o container
+     com `ADMIN_RESET_PASSWORD=1` para uma senha nova no log (depois tire a variável).
 2. **Entre com o Admin** no `/admin` (ou na página da sala, que leva pro `/admin`), com
-   o nick `Admin` e a senha do log. No primeiro acesso ela pede uma senha sua. A conta
-   Admin não entra na sala (não aparece na lista, não transmite nem assiste).
+   o nick `Admin` e a senha. Com a senha aleatória do log, o primeiro acesso pede uma
+   senha sua. A conta Admin não entra na sala (não aparece na lista, não transmite nem
+   assiste).
 3. **No painel**, em **Contas**, crie a conta de cada pessoa: o nick e uma senha
    provisória (o botão **Gerar** sugere uma fácil de digitar). Passe a senha pra
    pessoa: no primeiro acesso ela troca por uma dela. Marque **Conta com

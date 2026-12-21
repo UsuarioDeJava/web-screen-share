@@ -703,6 +703,13 @@
 
   function buildMe(panel, me) {
     const card = el('div', 'admin-card');
+    // A senha do Admin vem do servidor: não troca por aqui.
+    if (me.root && me.fixedPassword) {
+      card.append(el('h2', null, 'Senha da conta Admin'),
+        el('p', 'admin-hint', 'A senha da conta Admin é o ADMIN_PASSWORD do servidor. Para trocar, mude a variável e reinicie o container.'));
+      panel.append(card);
+      return () => {};
+    }
     card.append(el('h2', null, 'Trocar a minha senha'));
     const current = input({ type: 'password', placeholder: 'Senha atual', maxLength: 200, autocomplete: 'current-password' });
     const next = input({ type: 'password', placeholder: 'Senha nova (pelo menos 6 caracteres)', maxLength: 200, autocomplete: 'new-password' });
@@ -714,7 +721,7 @@
     const fields = el('div', 'admin-fields');
     fields.append(current, next, again);
     card.append(fields, save, msg);
-    if (me.root) card.append(el('p', 'admin-hint', 'Esqueceu a senha do Admin? Reinicie o container com a variável ADMIN_RESET_PASSWORD=1: uma senha nova aparece no log (depois tire a variável).'));
+    if (me.root) card.append(el('p', 'admin-hint', 'Esqueceu a senha do Admin? Defina o ADMIN_PASSWORD no servidor e reinicie o container: ele passa a ser a senha do Admin.'));
     panel.append(card);
     save.addEventListener('click', async () => {
       if (next.value.length < 6) { message(msg, 'A senha nova precisa de pelo menos 6 caracteres.'); return; }
@@ -885,13 +892,17 @@
   // Com contas: nick e senha (de uma conta com administração); se este navegador estiver
   // na sala com uma conta assim, entra direto com a sessão dela.
   function useAccounts() {
-    for (const id of ['login-sub', 'nick-label', 'nick']) document.getElementById(id).hidden = false;
-    document.getElementById('nick').required = true;
-    document.getElementById('password-label').textContent = 'Senha';
+    const nick = document.getElementById('nick'), password = document.getElementById('password');
+    nick.hidden = false;
+    nick.required = true;
+    document.getElementById('login-sub').textContent = 'Entre com uma conta com administração.';
+    password.placeholder = 'Senha';
+    password.setAttribute('aria-label', 'Senha');
   }
   ask('mode').then(async (value) => {
     mode = value && typeof value.accounts === 'boolean' ? value : { accounts: false };
     if (mode.accounts) useAccounts();
+    if (typeof value?.version === 'string' && value.version) document.getElementById('admin-version').textContent = value.version === 'dev' ? 'versão de desenvolvimento' : `versão ${value.version}`;
     const state = await ask('state');
     if (state.settings && !current) { open(state); return; }
     let session = null, out = false;

@@ -37,6 +37,41 @@ test('contas: Admin criado uma vez, com senha no log; entra e troca a senha no p
   assert.equal(again.resume(login.token), null);
 });
 
+test('contas: com o ADMIN_PASSWORD, ele é a senha do Admin; mudou a variável, muda a senha', async () => {
+  const file = tempFile();
+  const lines = [];
+  const acc = createAccounts({ file, log: (l) => lines.push(l) });
+  const root = await acc.ensureRoot({ fixed: 'senha-do-servidor' });
+  assert.equal(root.nick, 'Admin');
+  assert.equal(root.password, undefined, 'sem senha aleatória');
+  assert.ok(lines.some((l) => l.includes('com a senha do ADMIN_PASSWORD')) && !lines.some((l) => l.includes('senha-do-servidor')), 'o log avisa sem mostrar a senha');
+  assert.equal(acc.rootPasswordFixed(), true);
+  const login = await acc.login('Admin', 'senha-do-servidor', 'ip1');
+  assert.equal(login.ok, true);
+  assert.equal(login.account.mustChange, false, 'a senha é a do dono: não pede outra');
+  assert.equal((await acc.changePassword(login.account.id, { current: 'senha-do-servidor', next: 'outra-senha' })).error, 'A senha da conta Admin é o ADMIN_PASSWORD do servidor.');
+  assert.equal(await acc.ensureRoot({ fixed: 'senha-do-servidor' }), null, 'mesma senha: nada muda');
+  assert.ok(acc.resume(login.token), 'a sessão continua');
+  // O servidor reinicia com outra senha: ela vale e as sessões do Admin caem.
+  acc.flush();
+  const again = createAccounts({ file, log: quiet });
+  assert.equal((await again.ensureRoot({ fixed: 'senha-nova-do-servidor' })).fixed, true);
+  assert.equal(again.resume(login.token), null);
+  assert.equal((await again.login('Admin', 'senha-do-servidor', 'ip1')).ok, undefined);
+  assert.equal((await again.login('Admin', 'senha-nova-do-servidor', 'ip2')).ok, true);
+  // Sem a variável: a senha fica a última e o Admin troca pelo painel de novo.
+  assert.equal(await again.ensureRoot(), null);
+  assert.equal(again.rootPasswordFixed(), false);
+  const id = again.list().find((a) => a.root).id;
+  assert.equal((await again.changePassword(id, { current: 'senha-nova-do-servidor', next: 'minha-senha' })).ok, true);
+  // Senha curta demais na variável: segue a senha aleatória do log.
+  const short = createAccounts({ file: tempFile(), log: (l) => lines.push(l) });
+  const made = await short.ensureRoot({ fixed: '123' });
+  assert.ok(made.password && made.password !== '123', 'senha aleatória');
+  assert.equal(short.rootPasswordFixed(), false);
+  assert.ok(lines.some((l) => l.includes('precisa de pelo menos 6 caracteres')));
+});
+
 test('contas: nick único (sem diferenciar maiúsculas), criar, renomear, apagar', async () => {
   const acc = createAccounts({ file: tempFile(), log: quiet });
   await acc.ensureRoot();

@@ -5,12 +5,14 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
-## 5.0.2 — 2026-12-20
+## 5.0.2 — 2026-12-21
 
 - **Chat:** o botão de imagens no topo do chat mostra as imagens da conversa por dia, no lugar das mensagens. Num canal de texto, só as do canal, inclusive as antigas.
 - **Galeria:** volta a ter só clipes e prints, e no navegador o botão aparece quando alguém da sala tem galeria. "Enviar no chat" manda o print como imagem do chat.
 - **Canais de texto:** a borda entre o chat e as transmissões arrasta para deixar a coluna mais larga ou mais estreita. Dois cliques voltam ao tamanho padrão.
 - **Quadros:** num quadro estreito, a barra não embola mais. O que não cabe vai para o menu do "⋯".
+- **Contas:** com o `ADMIN_PASSWORD` definido, ele é a senha da conta Admin. Sem ele, segue a senha aleatória do log.
+- **Administração:** a tela de entrada tem o mesmo visual da entrada da sala.
 - **Imagens:** zoom no visualizador pela rodinha, no ponto do mouse, pelos botões − e + e pelas teclas `+`, `-` e `0`. Ampliada, a imagem arrasta.
 
 ## 5.0.1 — 2026-12-20

@@ -199,6 +199,18 @@ jobs:
           done
           # Reiniciou: o Admin já existe, nada de senha nova no log.
           test "$(docker logs wss-cert 2>&1 | grep -c 'Conta de administração criada')" = 1
+          # Com o ADMIN_PASSWORD: ele vira a senha do Admin, e a senha não aparece no log.
+          docker rm -f wss-cert
+          docker run -d --name wss-cert -p 3001:3000 -e PUBLIC_PORT=3001 -e ACCOUNTS=on -e ADMIN_PASSWORD=senha-do-teste-de-fumaca \
+            -v "$PWD/smoke-data:/data" web-screen-share:smoke-test
+          for i in $(seq 1 30); do
+            if docker logs wss-cert 2>&1 | grep -q 'com a senha do ADMIN_PASSWORD'; then break; fi
+            sleep 1
+          done
+          docker logs wss-cert 2>&1 | grep -q 'Conta de administração atualizada: nick "Admin", com a senha do ADMIN_PASSWORD.'
+          if docker logs wss-cert 2>&1 | grep -q 'senha-do-teste-de-fumaca'; then
+            echo "A senha do ADMIN_PASSWORD apareceu no log"; exit 1
+          fi
 
       - name: Build and push
         uses: docker/build-push-action@v6

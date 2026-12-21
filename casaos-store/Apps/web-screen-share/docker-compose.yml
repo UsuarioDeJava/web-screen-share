@@ -42,18 +42,24 @@ services:
         - container: ADMIN_PASSWORD
           description:
             en_US: >-
-              Password for the web panel at /admin. Leave empty to disable the panel.
+              Password for the web panel at /admin. With accounts on, it is the
+              password of the Admin account. Leave empty to disable the panel
+              (with accounts on, the Admin password is printed in the app's logs).
             pt_BR: >-
-              Senha do painel web em /admin. Deixe vazia para desabilitar o painel.
+              Senha do painel web em /admin. Com as contas ligadas, é a senha da conta
+              Admin. Deixe vazia para desabilitar o painel (com as contas ligadas, a
+              senha do Admin aparece nos logs do app).
         - container: ACCOUNTS
           description:
             en_US: >-
               "on" turns on accounts: only people with an account you create in /admin
-              can join (the Admin password is printed in the app's logs). Empty: anyone
+              can join (the Admin password is ADMIN_PASSWORD or, without it, printed in
+              the app's logs). Empty: anyone
               joins with a nickname
             pt_BR: >-
               "on" liga as contas: só entra quem tem conta, criada por você no /admin
-              (a senha do Admin aparece nos logs do app). Vazio: entra quem escolher
+              (a senha do Admin é o ADMIN_PASSWORD ou, sem ele, aparece nos logs do
+              app). Vazio: entra quem escolher
               um nick
       ports:
         - container: "3000"

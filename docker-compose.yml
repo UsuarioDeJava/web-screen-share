@@ -36,7 +36,8 @@ services:
       # - /caminho/no/hd/wss-chat:/chat-archive
     environment:
       - PORT=3000
-      # Senha do painel /admin, definida no ambiente do Compose ou no .env.
+      # Senha do painel /admin, definida no ambiente do Compose ou no .env. Com as contas
+      # ligadas, é a senha da conta Admin.
       - ADMIN_PASSWORD
       # Contas (nick e senha, criadas por você no /admin). Sem esta linha, entra quem
       # escolher um nick, como sempre (e o /admin abre com o ADMIN_PASSWORD).

@@ -1977,13 +1977,14 @@ io.on('connection', (socket) => {
   socket.on('disconnect', reason => removeUser(socket, !['transport close', 'transport error', 'ping timeout'].includes(reason)));
 });
 
-// Com contas: a conta Admin (com a senha no log), na primeira vez; ADMIN_RESET_PASSWORD=1 dá outra.
+// Com contas: a conta Admin, com a senha do ADMIN_PASSWORD ou, sem ele, uma senha aleatória no
+// log na primeira vez (ADMIN_RESET_PASSWORD=1 dá outra).
 if (accounts && obsAuth.enabled) logEvent('AVISO: com ACCOUNTS=on, o endereço antigo do OBS usa a chave de cada conta; o OBS_PUBLISH_TOKEN fica sem uso.');
-if (accounts && process.env.ADMIN_PASSWORD) logEvent('AVISO: com ACCOUNTS=on, o /admin abre com as contas com administração; o ADMIN_PASSWORD fica sem uso.');
-if (!accounts && process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.length < 16)
-  logEvent('AVISO: o ADMIN_PASSWORD tem menos de 16 caracteres. Use uma senha aleatória maior ou ligue as contas (ACCOUNTS=on).');
+if (process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.length < 16)
+  logEvent(accounts ? 'AVISO: o ADMIN_PASSWORD, a senha da conta Admin, tem menos de 16 caracteres. Use uma senha aleatória maior.'
+    : 'AVISO: o ADMIN_PASSWORD tem menos de 16 caracteres. Use uma senha aleatória maior ou ligue as contas (ACCOUNTS=on).');
 if (!accounts) logEvent('AVISO: as contas estão desligadas. Com o servidor na internet, qualquer pessoa entra na sala: ligue ACCOUNTS=on.');
-if (accounts) accounts.ensureRoot({ reset: process.env.ADMIN_RESET_PASSWORD === '1' }).catch((err) => logEvent(`ERRO criando a conta Admin: ${err.message}`));
+if (accounts) accounts.ensureRoot({ reset: process.env.ADMIN_RESET_PASSWORD === '1', fixed: process.env.ADMIN_PASSWORD || null }).catch((err) => logEvent(`ERRO criando a conta Admin: ${err.message}`));
 
 server.listen(PORT, HOST, () => {
   if (process.env.WSS_PUBLIC_TIME !== '0') publicTime.start();
