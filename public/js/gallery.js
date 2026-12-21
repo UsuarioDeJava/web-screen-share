@@ -121,7 +121,9 @@
     const state = { owner: null, kind: 'clip', items: [], token: null, loading: 0, viewing: null, ownFolders: null };
     let player = null; // o player do clipe aberto (clip-player.js)
     // Os prints: copiar e o menu do botão direito (image-tools.js), com o aviso na linha de baixo.
-    const images = window.WssImageTools?.create({ doc: document, desktop, notify: (_kind, text) => { q('.gallery-viewer-status').textContent = text; } }) || null;
+    const images = window.WssImageTools?.create({ doc: document, desktop, notify: (_kind, text) => {
+      if (printViewer?.isOpen) printViewer.note(text); else q('.gallery-viewer-status').textContent = text;
+    } }) || null;
     const printItem = (item) => ({ url: mediaUrl(item), noun: 'imagem', title: (item.people || []).join(', ') || item.game || 'Print',
       stem: String(item.name || 'print').replace(/\.[^.]+$/, '') });
     let stale = false; // a sua pasta mudou com um item aberto: lê de novo ao voltar
@@ -411,7 +413,59 @@
       media.append(node);
       return true;
     }
+    // ---------- os prints: o visualizador de imagens ----------
+    // Abrem no mesmo visualizador das imagens do chat (zoom pela rodinha, − e +, arrastar,
+    // tamanho original, setas entre os prints da lista), com as ações da Galeria na barra.
+    let printViewer = null;
+    function openPrint(item) {
+      if (!images) return false;
+      if (!printViewer) {
+        const box = el('dialog');
+        box.id = 'gallery-image-view';
+        document.body.append(box);
+        printViewer = images.viewer(box);
+      }
+      const prints = filtered().filter((i) => i.kind === 'print' && !i.incoming);
+      if (!prints.some((i) => i.id === item.id)) prints.unshift(item);
+      const at = prints.findIndex((i) => i.id === item.id);
+      const thumbOf = (i) => body.querySelector(`.gallery-item[data-id="${CSS.escape(String(prints[i]?.id))}"] .gallery-thumb img`);
+      printViewer.open(prints.map((p) => ({ ...printItem(p), subtitle: dateTimeLabel(p.savedAt), width: p.width, height: p.height, galleryId: p.id })), at,
+        { thumb: thumbOf, actions: (it) => printActions(prints.find((p) => p.id === it.galleryId)) });
+      return true;
+    }
+    function printActions(item) {
+      if (!item) return [];
+      const out = [];
+      if (sendImage) {
+        out.push({ icon: svg('send'), label: 'Enviar no chat', run: async (_it, b) => {
+          b.disabled = true;
+          try {
+            const res = await fetch(mediaUrl(item));
+            if (!res.ok) throw new Error('Não foi possível abrir este print.');
+            await sendImage(await res.blob());
+            printViewer.note('Enviado no chat.');
+            window.WssMotion?.confirm(b);
+          } catch (err) { printViewer.note(err?.message || 'Não foi possível enviar no chat. Tente de novo.'); }
+          b.disabled = false;
+        } });
+      }
+      if (isSelf()) {
+        out.push({ icon: svg('folder'), label: 'Abrir na pasta', run: () => desktop.reveal(item.id) });
+        out.push({ icon: svg('trash'), label: 'Apagar', hold: 'Segure para apagar', run: async () => {
+          try {
+            await desktop.remove(item.id);
+            state.items = state.items.filter((i) => i.id !== item.id);
+            const left = filtered().filter((i) => i.kind === 'print' && !i.incoming);
+            const next = left[Math.min(printViewer.index, left.length - 1)];
+            render();
+            if (next) openPrint(next); else printViewer.close();
+          } catch { printViewer.note('Não foi possível apagar.'); }
+        } });
+      }
+      return out;
+    }
     function openFromCard(b, item) {
+      if (item.kind === 'print' && openPrint(item)) return;
       const img = b.querySelector('.gallery-thumb img');
       if (!canMorph() || !img?.complete || !img.naturalWidth) { view(item.id); return; }
       const thumb = b.querySelector('.gallery-thumb');
@@ -485,6 +539,7 @@
       const item = list.find((i) => i.id === id) || state.items.find((i) => i.id === id);
       if (!item || item.incoming) return;
       if (item.kind !== state.kind) { state.kind = item.kind; render(); }
+      if (item.kind === 'print' && openPrint(item)) { if (state.viewing) closeViewer(); return; }
       state.viewing = item.id;
       viewer.hidden = false;
       body.hidden = true;

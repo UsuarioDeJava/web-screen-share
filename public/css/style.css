@@ -2862,6 +2862,8 @@ button.room-head:focus-visible { outline: 2px solid rgb(var(--accent-rgb) / 0.7)
 .iv-actions .icon-btn:disabled { opacity: 0.35; background: none; }
 .iv-zoom { min-width: 46px; color: rgb(255 255 255 / 0.85); font-size: 12.5px; font-variant-numeric: tabular-nums; text-align: center; }
 .iv-zoom:empty { display: none; }
+.iv-extra { display: flex; gap: 4px; margin-right: 6px; padding-right: 10px; border-right: 1px solid rgb(255 255 255 / 0.16); }
+.iv-extra:empty { display: none; }
 /* Marcar a imagem antes de mandar (image-markup.js): as ferramentas em cima, a imagem no meio. */
 .mk { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: rgb(var(--shade-rgb) / 0.92); color: var(--text); display: flex; flex-direction: column; }
 .mk:not([open]) { display: none; }

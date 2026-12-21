@@ -8,7 +8,8 @@
 // Zoom pela rodinha (no ponto do mouse), pelos botões − e + e pelas teclas + − 0; maior que a
 // janela, arrasta para ver o resto. Ctrl+C copia; Ctrl+S salva onde salvou da última vez.
 //   WssImageTools.create({ doc, desktop, notify(kind, text, action?) })
-//     -> { menu(event, image, { view }), popup(event, items), viewer(dialog) -> { open(list, index), close() },
+//     -> { menu(event, image, { view }), popup(event, items),
+//          viewer(dialog) -> { open(list, index, { thumb, actions, onClose }), close(), note(text), isOpen, index },
 //          copy(image), save(image, where), canCopy(image) }
 //   copy(image) também aceita { blob, noun } (uma imagem já pronta, como o print).
 //   image: { url, stem (o nome do arquivo, sem extensão), noun ('imagem' ou 'foto'), title, subtitle }
@@ -283,6 +284,7 @@
         <div class="iv-bar">
           <div class="iv-info"><b class="iv-title"></b><span class="iv-meta"></span></div>
           <div class="iv-actions">
+            <span class="iv-extra"></span>
             <button type="button" class="icon-btn iv-zoom-out" aria-label="Diminuir o zoom" data-tip="Diminuir o zoom" data-tip-sub="−">${svg('zoomOut')}</button>
             <span class="iv-zoom" aria-live="polite"></span>
             <button type="button" class="icon-btn iv-zoom-in" aria-label="Aumentar o zoom" data-tip="Aumentar o zoom" data-tip-sub="+">${svg('zoomIn')}</button>
@@ -303,6 +305,11 @@
       let size = 0;
       // A miniatura de cada imagem (de onde ela cresce ao abrir e para onde volta ao fechar).
       let thumbOf = () => null;
+      // Ações a mais de quem abriu (a Galeria: enviar no chat, abrir na pasta, apagar), por
+      // imagem: actionsOf(item) -> [{ icon (svg), label, run(item, botão), hold }].
+      let actionsOf = () => [];
+      let onClosed = null;
+      let noteTimer = null;
       let entering = null;
       let shutting = false;
       const current = () => list[index];
@@ -372,6 +379,26 @@
       function toggleSize(at = null) {
         if (nat().w) zoomTo(toggleTarget(), at);
       }
+      function paintExtra() {
+        const it = current();
+        const box = q('.iv-extra');
+        box.replaceChildren(...(it ? actionsOf(it) : []).map((a) => {
+          const b = el('button', 'icon-btn iv-extra-btn');
+          b.type = 'button';
+          b.innerHTML = a.icon;
+          b.setAttribute('aria-label', a.label);
+          b.dataset.tip = a.label;
+          if (a.hold && win.WssMotion?.hold) win.WssMotion.hold(b, { ms: 1000, hint: a.hold, onConfirm: () => a.run(it, b) });
+          else b.addEventListener('click', () => a.run(it, b));
+          return b;
+        }));
+      }
+      // Um aviso curto no lugar das informações (ex.: "Enviado no chat.").
+      function note(text) {
+        clearTimeout(noteTimer);
+        q('.iv-meta').textContent = text;
+        noteTimer = setTimeout(paintInfo, 3500);
+      }
       function paintInfo() {
         const it = current();
         if (!it) return;
@@ -410,7 +437,9 @@
         stage.classList.remove('is-real');
         delete dialog.dataset.mode; // volta quando a imagem nova carregar e tiver o tamanho certo
         img.src = it.url;
+        clearTimeout(noteTimer);
         paintInfo();
+        paintExtra();
         stage.scrollTo(0, 0);
       }
       img.addEventListener('load', () => { layout(); paintInfo(); learnSize(current()); enter(); });
@@ -519,17 +548,25 @@
         dialog.classList.remove('is-entering', 'is-zooming', 'is-leaving');
         list = [];
         thumbOf = () => null;
+        actionsOf = () => [];
+        clearTimeout(noteTimer);
+        q('.iv-extra').replaceChildren();
         entering = null;
         shutting = false;
+        const done = onClosed;
+        onClosed = null;
+        done?.();
       });
       return {
         // thumb: a miniatura da imagem i (função) ou a da que abriu (elemento).
-        open(items, at = 0, { thumb = null } = {}) {
+        open(items, at = 0, { thumb = null, actions = null, onClose = null } = {}) {
           const all = items.filter((it) => it && it.url);
-          if (!all.length) return;
+          if (!all.length) { if (dialog.open) shut(); return; }
           const first = list.length === 0 || !dialog.open;
           list = all;
           thumbOf = typeof thumb === 'function' ? thumb : (i) => (i === at ? thumb : null);
+          actionsOf = typeof actions === 'function' ? actions : () => [];
+          if (onClose) onClosed = onClose;
           if (first && motion() && !motion().reduced()) {
             dialog.classList.add('is-entering');
             img.style.opacity = '0';
@@ -542,6 +579,8 @@
           if (first) win.requestAnimationFrame(() => win.requestAnimationFrame(() => { if (entering) dialog.classList.remove('is-entering'); }));
         },
         close: () => shut(),
+        note,
+        get isOpen() { return dialog.open; },
         get index() { return index; },
       };
     }

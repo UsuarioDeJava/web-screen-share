@@ -5,6 +5,10 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.0.4 — 2026-12-21
+
+- **Galeria:** os prints abrem no visualizador de imagens, com zoom pela rodinha, − e +, arrastar e as setas para passar de um print para outro. Enviar no chat, Abrir na pasta e Apagar ficam na barra dele.
+
 ## 5.0.3 — 2026-12-21
 
 - **Contas:** o perfil fica salvo no servidor. Foto, cor, estilos, moldura, setinha e ping voltam em qualquer navegador, PC ou link.
