@@ -31,9 +31,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     });
     await page.setInputFiles('#chat-image-file', { name: 'grade.png', mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') });
     await page.press('#chat-input', 'Enter');
-    await page.waitForSelector('#chat-list .chat-image img', { timeout: 8000 });
+    // A que acabou de mandar (o chat da sala pode ter imagens de antes).
+    await page.waitForFunction(() => [...document.querySelectorAll('#chat-list .chat-image img')].at(-1)?.naturalWidth > 0, null, { timeout: 8000 });
     await sleep(500);
-    await page.click('#chat-list .chat-image img');
+    await page.locator('#chat-list .chat-image img').last().click();
     await page.waitForFunction(() => document.getElementById('image-view').open && document.getElementById('image-view').dataset.mode && !document.getElementById('image-view').classList.contains('is-zooming'), null, { timeout: 8000 });
     await sleep(500);
     const st = () => page.evaluate(() => {
