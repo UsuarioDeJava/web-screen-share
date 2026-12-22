@@ -1353,10 +1353,11 @@ body.is-tile-dragging, body.is-tile-dragging * { cursor: move !important; user-s
   /* Gravando replay: só a bolinha. */
   .tile-bar .tag-replay { justify-content: center; width: 18px; height: 18px; padding: 0; gap: 0; border-radius: 50%; font-size: 0; }
 }
+@container (max-width: 560px) { .tile-bar .codes-btn { display: none; } }
 @container (max-width: 420px) {
   .tile-bar { gap: 4px; padding: 0 6px 0 10px; }
   .volume { width: 56px; }
-  .tile-bar .codes-btn, .tile-bar .live-badge, .tile-end .full-btn, .tile-end .pin-btn, .tile-bar .replay-tile-btn,
+  .tile-bar .live-badge, .tile-end .full-btn, .tile-end .pin-btn, .tile-bar .replay-tile-btn,
   .tile-bar .mouse-btn, .tile-bar .sens-btn { display: none; }
 }
 @container (max-width: 360px) {

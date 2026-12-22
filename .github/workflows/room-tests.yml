@@ -1,0 +1,110 @@
+# Os testes de unidade e os de navegador da sala, a cada envio. Os de navegador ficam em outro
+# branch (desktop/test/e2e nunca entra no main): aqui a pasta só é copiada para rodar.
+name: Room tests
+
+on:
+  push:
+    branches:
+      - main
+      - claude/**
+      - '!claude/web-interface-pc-streaming-xp75m8'
+    paths:
+      - server/**
+      - public/**
+      - bots/**
+      - desktop/**
+      - scripts/**
+      - package.json
+      - package-lock.json
+      - .github/workflows/room-tests.yml
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: room-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  E2E_BRANCH: claude/web-interface-pc-streaming-xp75m8
+  PLAYWRIGHT_VERSION: 1.63.0
+  MEDIAMTX_VERSION: 1.21.2
+  MEDIAMTX_SHA256: 121be6e00397e473a95d83c75f4fcd3819a6af3b0e1a50889cba43ab4fab6a27
+
+jobs:
+  unit:
+    name: Unidade
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+            bots/package-lock.json
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix bots
+          npm ci --prefix desktop
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Test
+        run: sh scripts/test-unit.sh
+
+  room:
+    name: Sala, ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: chat
+            tests: chat chat-image chat-images room-chat text-channel image-zoom
+          - name: conversas e salas
+            tests: chat-tools bot-commands rooms account-session
+          - name: transmissão
+            tests: self-preview stage-column tile-order quick-menu scene-crop scene-print code-lens
+          - name: atividades e línguas
+            tests: youtube gamepad-panel own-cursor-fx fx-editor mouse-game i18n
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testes de navegador
+        run: |
+          git fetch --depth 1 origin "$E2E_BRANCH"
+          git checkout FETCH_HEAD -- desktop/test/e2e
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            bots/package-lock.json
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix bots
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save "playwright@$PLAYWRIGHT_VERSION"
+          echo "WSS_PLAYWRIGHT=$RUNNER_TEMP/pw/node_modules/playwright" >> "$GITHUB_ENV"
+      - name: Chromium
+        run: node "$RUNNER_TEMP/pw/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: MediaMTX
+        run: |
+          curl -sfL -o "$RUNNER_TEMP/mediamtx.tar.gz" "https://github.com/bluenviron/mediamtx/releases/download/v$MEDIAMTX_VERSION/mediamtx_v${MEDIAMTX_VERSION}_linux_amd64.tar.gz"
+          echo "$MEDIAMTX_SHA256  $RUNNER_TEMP/mediamtx.tar.gz" | sha256sum -c -
+          mkdir -p desktop/test/e2e/bin
+          tar xzf "$RUNNER_TEMP/mediamtx.tar.gz" -C desktop/test/e2e/bin mediamtx
+      - name: Test
+        run: sh scripts/test-room.sh ${{ matrix.tests }}
+      - name: Registros
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: registros-${{ strategy.job-index }}
+          path: /tmp/wss-e2e/*.log
+          retention-days: 7
