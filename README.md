@@ -26,4 +26,6 @@ Local: `./gradlew assembleRelease` (precisa do Android SDK).
 
 - `app/src/main/java/…/` — a parte nativa: conexão com o PC, pareamento, QR, microfone e tela cheia.
 - `app/src/main/assets/web/` — a interface (WebView): transmissões, chat, pessoas, voz e marcações.
+- `app/src/main/assets/web/i18n/` — os textos em cada língua (a chave é o texto em português). O app segue a língua do
+  celular; `i18n.js` é o mesmo de `desktop/shared/i18n.js` no `main`.
 - `PROTOCOLO.md` — o que o app do PC precisa ter.

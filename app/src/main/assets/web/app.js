@@ -75,8 +75,8 @@
     a.style.background = colorOf(name);
     return a;
   }
-  const SOURCES = { camera: 'Câmera do celular', game: 'Jogo', app: 'Captura do app' };
-  const kindLabel = (s) => (s.kind === 'obs' ? SOURCES[s.source] || 'OBS' : 'Tela');
+  const SOURCES = { camera: __('Câmera do celular'), game: __('Jogo'), app: __('Captura do app') };
+  const kindLabel = (s) => (s.kind === 'obs' ? SOURCES[s.source] || 'OBS' : __('Tela'));
 
   // ---------- pareamento ----------
   function showPair(text = '', err = false) {
@@ -101,7 +101,7 @@
     e.preventDefault();
     const ip = $('pair-ip').value.trim();
     if (!ip) return;
-    setPairBusy(true, 'Procurando o PC…');
+    setPairBusy(true, __('Procurando o PC…'));
     N && N.pair(ip);
   });
   $('btn-pair-cancel').addEventListener('click', () => { N && N.cancelPair(); setPairBusy(false, ''); });
@@ -113,18 +113,27 @@
     render();
   }
 
+  // Os avisos do lado nativo (Link.kt, PcLink.kt, MainActivity.kt) chegam em português; o que o
+  // PC responde já vem na língua dele.
+  void [__k('Pareamento removido no PC'), __k('Conexão com o PC caiu'), __k('PC não encontrado na rede'), __k('QR não é do WSS Mobile'), __k('IP inválido'),
+    __k('Não é o app do PC'), __k('Recusado no PC'), __k('Ninguém respondeu no PC'), __k('Resposta inválida do PC')];
+  function errorText(error) {
+    const code = /^Erro (\d+)$/.exec(error || '');
+    return code ? __('Erro {code}', { code: code[1] }) : error ? __(error) : '';
+  }
+
   // ---------- conexão ----------
   function renderConn() {
     const dot = $('conn-dot');
     dot.className = 'dot' + (app.conn === 'open' && app.room ? ' ok' : app.conn === 'waiting' ? ' err' : '');
     const roomName = app.room && app.room.room && app.room.room.name;
-    $('conn-text').textContent = app.conn === 'open' ? (app.room ? roomName || 'Conectado' : 'Entrando…')
-      : app.conn === 'waiting' ? (app.connError || 'Sem conexão') : 'Conectando…';
+    $('conn-text').textContent = app.conn === 'open' ? (app.room ? roomName || __('Conectado') : __('Entrando…'))
+      : app.conn === 'waiting' ? (app.connError || __('Sem conexão')) : __('Conectando…');
   }
 
   function onStatus(s) {
     app.conn = s.state;
-    app.connError = s.error || '';
+    app.connError = errorText(s.error);
     if (s.ip) app.ip = s.ip;
     if (s.state !== 'open') { app.room = null; closeAllPeers(); }
     if (s.state === 'unpaired') {
@@ -152,8 +161,8 @@
         if (!before) renderConn();
         syncVoice();
         render();
-        if (viewer && !app.room.streams.some((s) => s.id === viewer.id)) { closeViewer(); toast('A transmissão acabou.'); }
-        else if (viewer && viewer.waiting) { viewer.waiting = false; setViewerStatus('Conectando…'); sendRoom({ type: 'watch', stream: viewer.id, on: true }); }
+        if (viewer && !app.room.streams.some((s) => s.id === viewer.id)) { closeViewer(); toast(__('A transmissão acabou.')); }
+        else if (viewer && viewer.waiting) { viewer.waiting = false; setViewerStatus(__('Conectando…')); sendRoom({ type: 'watch', stream: viewer.id, on: true }); }
         break;
       }
       case 'chat':
@@ -211,7 +220,7 @@
     const ref = done ? `r${++refCounter}` : undefined;
     if (done) {
       replies.set(ref, done);
-      setTimeout(() => { if (replies.delete(ref)) done({ error: 'O PC não respondeu.' }); }, 8000);
+      setTimeout(() => { if (replies.delete(ref)) done({ error: __('O PC não respondeu.') }); }, 8000);
     }
     sendRoom({ type: 'emit', event, data, ref });
   }
@@ -246,8 +255,8 @@
       thumb.style.background = colorOf(s.name);
       thumb.append(el('span', 'live-dot'));
       const info = el('div', 'card-info');
-      info.append(el('b', null, s.mine ? 'Você' : s.name), el('small', null, kindLabel(s)));
-      const btn = el('button', 'btn primary', 'Assistir');
+      info.append(el('b', null, s.mine ? __('Você') : s.name), el('small', null, kindLabel(s)));
+      const btn = el('button', 'btn primary', __('Assistir'));
       btn.type = 'button';
       li.append(thumb, info, btn);
       li.addEventListener('click', () => openViewer(s.id));
@@ -255,9 +264,9 @@
     }));
     const empty = $('streams-empty');
     empty.hidden = streams.length > 0;
-    empty.querySelector('b').textContent = app.room ? 'Ninguém transmitindo' : app.conn === 'waiting' ? 'Sem conexão com o PC' : 'Conectando ao PC…';
-    empty.querySelector('.muted').textContent = app.room ? 'Quando alguém começar, aparece aqui.'
-      : app.conn === 'waiting' ? (app.connError || 'Abra o app no PC e entre na sala.') : '';
+    empty.querySelector('b').textContent = app.room ? __('Ninguém transmitindo') : app.conn === 'waiting' ? __('Sem conexão com o PC') : __('Conectando ao PC…');
+    empty.querySelector('.muted').textContent = app.room ? __('Quando alguém começar, aparece aqui.')
+      : app.conn === 'waiting' ? (app.connError || __('Abra o app no PC e entre na sala.')) : '';
   }
 
   function voiceIcon(v) {
@@ -280,23 +289,23 @@
       for (const u of arr) {
         const li = el('li', 'person');
         const info = el('div', 'person-info');
-        info.append(el('b', null, u.id === me ? `${u.name} (você)` : u.name));
+        info.append(el('b', null, u.id === me ? __('{name} (você)', { name: u.name }) : u.name));
         const sub = [];
         const live = app.room.streams.find((s) => s.id === u.id || app.room.users.some((o) => o.kind === 'obs' && o.ownerId === u.id && o.id === s.id));
         if (u.bot) sub.push('bot');
-        if (u.playing) sub.push(`Jogando ${u.playing}`);
+        if (u.playing) sub.push(__('Jogando {playing}', { playing: u.playing }));
         if (sub.length) info.append(el('small', null, sub.join(' · ')));
         li.append(avatar(u.name), info);
         if (live) {
-          li.append(el('span', 'tag live', 'AO VIVO'));
+          li.append(el('span', 'tag live', __('AO VIVO')));
           li.addEventListener('click', () => openViewer(live.id));
         }
         if (u.voice) li.insertAdjacentHTML('beforeend', voiceIcon(u.voice));
         items.push(li);
       }
     };
-    add('Na voz', people.filter((u) => u.voice));
-    add('Na sala', people.filter((u) => !u.voice));
+    add(__('Na voz'), people.filter((u) => u.voice));
+    add(__('Na sala'), people.filter((u) => !u.voice));
     list.replaceChildren(...items);
   }
 
@@ -331,7 +340,7 @@
   // Como no PC: respostas, edição, reações, imagens e clipes (só o cartão: a imagem fica no
   // servidor, e o celular só fala com o PC), comandos de bot e mensagens só para você.
   const CHAT_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎉', '💀', '🤔', '👀', '✅'];
-  const chatTime = (at) => new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const chatTime = (at) => new Date(at).toLocaleTimeString(WssI18n.locale(), { hour: '2-digit', minute: '2-digit' });
   const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const excerpt = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 140);
   const canReply = () => Boolean(app.room && Array.isArray(app.room.features) && app.room.features.includes('chat-reply'));
@@ -349,12 +358,11 @@
 
   function mmss(t) { return `${Math.floor(t / 60)}:${String(Math.floor(t) % 60).padStart(2, '0')}`; }
   function shareLabel(sh) {
-    const kind = sh.kind === 'clip' ? 'Clipe' : 'Print';
-    const span = sh.to > 0 ? `trecho ${mmss(sh.at || 0)}–${mmss(sh.to)}` : sh.at > 0 ? `a partir de ${mmss(sh.at)}` : '';
-    return [`${kind} de ${sh.owner}`, sh.game, span].filter(Boolean).join(' · ');
+    const span = sh.to > 0 ? __('trecho {from}–{to}', { from: mmss(sh.at || 0), to: mmss(sh.to) }) : sh.at > 0 ? __('a partir de {time}', { time: mmss(sh.at) }) : '';
+    return [sh.kind === 'clip' ? __('Clipe de {name}', { name: sh.owner }) : __('Print de {name}', { name: sh.owner }), sh.game, span].filter(Boolean).join(' · ');
   }
   // O que a mensagem diz, numa linha (avisos e o chat por cima da transmissão).
-  const chatSummary = (msg) => msg.text || (msg.image ? 'Imagem' : msg.share ? shareLabel(msg.share) : '');
+  const chatSummary = (msg) => msg.text || (msg.image ? __('Imagem') : msg.share ? shareLabel(msg.share) : '');
 
   function renderMsgBody(body, msg) {
     body.replaceChildren();
@@ -362,9 +370,9 @@
     const command = msg.command && msg.command.name && new RegExp(`^/${escapeRe(msg.command.name)}(?=\\s|$)`, 'iu').exec(msg.text || '');
     if (command) text.append(el('span', 'msg-command', command[0]), document.createTextNode(msg.text.slice(command[0].length)));
     else if (msg.text) text.textContent = msg.text;
-    if (msg.edited) text.append(el('span', 'msg-edited', 'editado'));
+    if (msg.edited) text.append(el('span', 'msg-edited', __('editado')));
     if (msg.text || msg.edited) body.append(text);
-    if (msg.image) body.append(el('div', 'msg-card', 'Imagem · veja no PC'));
+    if (msg.image) body.append(el('div', 'msg-card', __('Imagem · veja no PC')));
     if (msg.share) body.append(el('div', 'msg-card', shareLabel(msg.share)));
     const list = Array.isArray(msg.reactions) ? msg.reactions : [];
     if (list.length) {
@@ -401,7 +409,7 @@
       name.style.color = colorOf(msg.name);
       meta.append(name);
       if (msg.bot) meta.append(el('span', 'tag', 'BOT'));
-      if (msg.private) meta.append(el('span', 'tag', 'Só você vê'));
+      if (msg.private) meta.append(el('span', 'tag', __('Só você vê')));
       meta.append(el('time', null, chatTime(msg.at)));
       main.append(meta);
     }
@@ -512,7 +520,7 @@
   $('btn-msg-copy').addEventListener('click', () => {
     const m = menuMsg;
     closeMsgMenu();
-    navigator.clipboard?.writeText(m.text || '').then(() => toast('Mensagem copiada.'), () => {});
+    navigator.clipboard?.writeText(m.text || '').then(() => toast(__('Mensagem copiada.')), () => {});
   });
 
   function setCompose(next) {
@@ -522,19 +530,19 @@
     const input = $('chat-input');
     if (!compose) { if (wasEdit) input.value = ''; return; }
     const label = $('chat-compose-text');
-    if (compose.mode === 'reply') label.replaceChildren('Respondendo a ', el('b', null, compose.msg.name));
-    else { label.textContent = 'Editando mensagem'; input.value = compose.msg.text || ''; }
+    if (compose.mode === 'reply') label.replaceChildren(...WssI18n.nodes('Respondendo a {name}', { name: el('b', null, compose.msg.name) }));
+    else { label.textContent = __('Editando mensagem'); input.value = compose.msg.text || ''; }
     input.focus();
   }
-  setIcon($('btn-compose-close'), 'close', 'Cancelar');
+  setIcon($('btn-compose-close'), 'close', __('Cancelar'));
   $('btn-compose-close').addEventListener('click', () => setCompose(null));
 
-  setIcon($('btn-send'), 'send', 'Enviar');
+  setIcon($('btn-send'), 'send', __('Enviar'));
   $('chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const input = $('chat-input');
     const text = input.value.trim();
-    if (!app.room) return chatError('Sem conexão com o PC.');
+    if (!app.room) return chatError(__('Sem conexão com o PC.'));
     const mode = compose;
     if (mode && mode.mode === 'edit') {
       if (!text) return;
@@ -568,20 +576,20 @@
     if (!v) { bar.hidden = true; return; }
     bar.hidden = false;
     if (!v.joined) {
-      const join = el('button', 'btn primary', v.joining ? 'Entrando…' : 'Entrar na voz');
+      const join = el('button', 'btn primary', v.joining ? __('Entrando…') : __('Entrar na voz'));
       join.type = 'button';
       join.disabled = Boolean(v.joining);
       join.addEventListener('click', () => { joinToPhone = true; sendRoom({ type: 'voice', action: 'join' }); });
       const info = el('span', 'grow');
       const count = app.room.users.filter((u) => u.voice && u.kind !== 'obs').length;
-      info.textContent = count ? `${count} na voz` : 'Voz vazia';
+      info.textContent = count ? __n(count, '{n} na voz', '{n} na voz') : __('Voz vazia');
       bar.append(info, join);
       return;
     }
     const info = el('span', 'grow');
     // Onde está a voz: no celular (com o mic dele, ou só ouvindo) ou no PC.
-    const where = !v.phone ? 'pelo PC' : !voicePeer ? 'passando para o celular…' : voicePeer.mic ? 'no celular' : 'no celular · só ouvindo';
-    info.innerHTML = `<b>Na voz</b> · ${where}`;
+    const where = !v.phone ? __('pelo PC') : !voicePeer ? __('passando para o celular…') : voicePeer.mic ? __('no celular') : __('no celular · só ouvindo');
+    info.replaceChildren(el('b', null, __('Na voz')), ` · ${where}`);
     const btn = (icon, label, cls, fn) => {
       const b = el('button', `icon-btn ${cls}`);
       b.type = 'button';
@@ -646,7 +654,7 @@
     try {
       return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: !headphones, noiseSuppression: true, autoGainControl: true } });
     } catch {
-      toast('Sem microfone: só ouvindo.');
+      toast(__('Sem microfone: só ouvindo.'));
       return null;
     }
   }
@@ -670,7 +678,7 @@
     stopCamera(false);
     for (const id of [...peers.keys()]) closePeer(id);
     closeVoicePeer();
-    if (viewer) { viewer.pc = null; setViewerStatus(app.conn === 'open' ? 'Reconectando…' : 'Sem conexão com o PC'); viewer.waiting = true; }
+    if (viewer) { viewer.pc = null; setViewerStatus(app.conn === 'open' ? __('Reconectando…') : __('Sem conexão com o PC')); viewer.waiting = true; }
   }
 
   async function onRtc(m) {
@@ -678,7 +686,7 @@
     if (id === 'camera') return onCameraRtc(m);
     if (m.close) {
       closePeer(id);
-      if (viewer && id === `stream:${viewer.id}`) { setViewerStatus(m.error || 'Sem imagem'); viewer.pc = null; }
+      if (viewer && id === `stream:${viewer.id}`) { setViewerStatus(m.error || __('Sem imagem')); viewer.pc = null; }
       if (id === 'voice' && m.error) toast(m.error);
       return;
     }
@@ -694,8 +702,8 @@
         if (pc.connectionState === 'failed') {
           closePeer(id);
           sendRoom({ type: 'rtc', id, close: true });
-          if (viewer && id === `stream:${viewer.id}`) { setViewerStatus('Sem conexão pela rede. Tentando de novo…'); retryViewer(); }
-          if (id === 'voice') toast('A voz no celular caiu.');
+          if (viewer && id === `stream:${viewer.id}`) { setViewerStatus(__('Sem conexão pela rede. Tentando de novo…')); retryViewer(); }
+          if (id === 'voice') toast(__('A voz no celular caiu.'));
         }
       };
       if (id === 'voice') {
@@ -747,7 +755,7 @@
     const s = streamById(id);
     if (!s) return;
     if (viewer && viewer.id !== id) closeViewer();
-    viewer = { id, name: s.mine ? 'Você' : s.name, retry: null };
+    viewer = { id, name: s.mine ? __('Você') : s.name, retry: null };
     $('viewer-name').textContent = viewer.name;
     $('viewer-kind').textContent = kindLabel(s);
     $('viewer').hidden = false;
@@ -756,7 +764,7 @@
     $('viewer').classList.remove('chrome-hidden', 'drawing');
     $('draw-hint').hidden = true;
     clearFx();
-    setViewerStatus('Conectando…');
+    setViewerStatus(__('Conectando…'));
     applyAudio();
     renderReactions();
     showChrome();
@@ -801,7 +809,7 @@
   video.addEventListener('loadedmetadata', layoutFx);
   video.addEventListener('resize', layoutFx);
   window.addEventListener('resize', layoutFx);
-  video.addEventListener('waiting', () => { if (viewer && video.srcObject) setViewerStatus('Carregando…'); });
+  video.addEventListener('waiting', () => { if (viewer && video.srcObject) setViewerStatus(__('Carregando…')); });
   video.addEventListener('playing', () => setViewerStatus(''));
 
   const audioKey = () => (viewer ? viewer.name : '');
@@ -812,7 +820,7 @@
     const volume = Number.isFinite(ui.volume[key]) ? ui.volume[key] : 1;
     video.muted = muted;
     video.volume = volume;
-    setIcon($('btn-mute'), muted || volume === 0 ? 'volumeX' : 'volume', muted ? 'Ativar som' : 'Silenciar');
+    setIcon($('btn-mute'), muted || volume === 0 ? 'volumeX' : 'volume', muted ? __('Ativar som') : __('Silenciar'));
     $('volume').value = String(muted ? 0 : Math.round(volume * 100));
   }
   $('btn-mute').addEventListener('click', () => {
@@ -848,12 +856,12 @@
   function setFull(on) {
     full = on;
     N && N.fullscreen(on);
-    setIcon($('btn-full'), on ? 'minimize' : 'maximize', on ? 'Sair da tela cheia' : 'Tela cheia');
+    setIcon($('btn-full'), on ? 'minimize' : 'maximize', on ? __('Sair da tela cheia') : __('Tela cheia'));
     showChrome();
   }
-  setIcon($('btn-close'), 'back', 'Voltar');
-  setIcon($('btn-full'), 'maximize', 'Tela cheia');
-  setIcon($('btn-draw'), 'pen', 'Marcar');
+  setIcon($('btn-close'), 'back', __('Voltar'));
+  setIcon($('btn-full'), 'maximize', __('Tela cheia'));
+  setIcon($('btn-draw'), 'pen', __('Marcar'));
   $('btn-close').addEventListener('click', () => closeViewer());
   $('btn-full').addEventListener('click', () => setFull(!full));
 
@@ -1046,6 +1054,7 @@
   // voz: o PC oferece um vídeo recvonly e o celular responde com a câmera.
   let camera = null; // { facing, stream, offer, pc, pending }
   let pendingCameraOffer = null;
+  // Vão para o PC, que mostra na língua dele.
   const CAMERA_DENIED = 'Sem permissão da câmera no celular.';
   const CAMERA_FAILED = 'A câmera do celular não abriu.';
   const CAMERA_HIDDEN = 'O WSS Mobile saiu da tela.';
@@ -1188,7 +1197,7 @@
   $('btn-camera-later').addEventListener('click', () => { $('camera-ask').hidden = true; N && N.cameraAskedDone(); });
 
   // ---------- menu ----------
-  setIcon($('btn-menu'), 'menu', 'Menu');
+  setIcon($('btn-menu'), 'menu', __('Menu'));
   $('btn-menu').addEventListener('click', () => {
     $('sheet-title').textContent = config.pcName || 'PC';
     $('app-version').textContent = `WSS Mobile ${config.version || ''} · ${config.host || ''}`;
@@ -1213,7 +1222,7 @@
       try { d = JSON.parse(json); } catch { return; }
       if (name === 'status') onStatus(d);
       else if (name === 'event') onEvent(d);
-      else if (name === 'pairing') setPairBusy(true, d.asking ? 'Confirme no PC…' : 'Conectando…');
+      else if (name === 'pairing') setPairBusy(true, d.asking ? __('Confirme no PC…') : __('Conectando…'));
       else if (name === 'pair') {
         setPairBusy(false, '');
         if (d.ok) {
@@ -1222,7 +1231,7 @@
           showMain();
           askCameraOnce();
         } else if (d.error) {
-          $('pair-status').textContent = d.error;
+          $('pair-status').textContent = errorText(d.error);
           $('pair-status').classList.add('err');
         }
       } else if (name === 'mic') startPhoneVoice();

@@ -34,7 +34,7 @@ jobs:
           cache: gradle
 
       - name: Página (sintaxe)
-        run: node --check app/src/main/assets/web/app.js
+        run: for f in app/src/main/assets/web/*.js app/src/main/assets/web/i18n/*.js; do node --check "$f" || exit 1; done
 
       - name: Chave de assinatura (opcional)
         env:

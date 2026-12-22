@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <title>WSS Mobile</title>
+  <!-- A língua do celular. -->
+  <script>try { localStorage.setItem('wss-lang', 'auto'); } catch (e) { /* sem armazenamento */ }</script>
+  <script src="i18n.js"></script>
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -127,6 +130,7 @@
   </div>
 
   <div id="toast" class="toast" hidden></div>
+  <script>WssI18n.translateDom(document);</script>
   <script src="app.js"></script>
 </body>
 </html>
