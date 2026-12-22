@@ -22,5 +22,8 @@
  ],
  "public/js/guided-test.js": [
   "teste"
+ ],
+ "public/js/admin-diagnostics.js": [
+  " Mbps"
  ]
 }

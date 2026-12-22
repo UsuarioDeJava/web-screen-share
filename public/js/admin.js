@@ -43,15 +43,15 @@
 
   // Com contas (ACCOUNTS=on), as abas Contas e Minha conta entram.
   const TABS = [
-    ['accounts', 'Contas', true],
-    ['online', 'Online agora'],
-    ['rooms', 'Salas'],
-    ['room', 'Configurações'],
-    ['bots', 'Bots'],
-    ['me', 'Minha conta', true],
-    ['server', 'Servidor e contêiner'],
-    ['streams', 'Transmissões'],
-    ['errors', 'Erros agrupados'],
+    ['accounts', __('Contas'), true],
+    ['online', __('Online agora')],
+    ['rooms', __('Salas')],
+    ['room', __('Configurações')],
+    ['bots', __('Bots')],
+    ['me', __('Minha conta'), true],
+    ['server', __('Servidor e contêiner')],
+    ['streams', __('Transmissões')],
+    ['errors', __('Erros agrupados')],
   ];
 
   function build(root, onLogout, me) {
@@ -59,13 +59,13 @@
     const wrap = el('div', 'admin-wrap');
     const head = el('header', 'admin-head');
     const titles = el('div');
-    const title = el('h1', 'admin-title', 'Administração');
+    const title = el('h1', 'admin-title', __('Administração'));
     // O título diz o que é a página; o nome da sala vai na linha de baixo.
     const sub = el('p', 'admin-sub', `Web Screen Share`);
     titles.append(title, sub);
     const actions = el('div', 'admin-head-actions');
     if (me) actions.append(el('span', 'admin-hint', `Conta: ${me.nick}`));
-    actions.append(button('Sair', 'btn admin-logout', onLogout));
+    actions.append(button(__('Sair'), 'btn admin-logout', onLogout));
     head.append(titles, actions);
 
     const nav = el('nav', 'admin-tabs');
@@ -98,23 +98,23 @@
   function buildAccounts(panel, view, me) {
     const owner = Boolean(me.root);
     const card = el('div', 'admin-card');
-    card.append(el('h2', null, 'Criar conta'));
+    card.append(el('h2', null, __('Criar conta')));
     card.append(el('p', 'admin-hint', owner
-      ? 'Nick e senha provisória. A pessoa cria a própria senha no primeiro acesso.'
-      : 'Nick e senha provisória. A pessoa cria a própria senha no primeiro acesso. Só o dono do servidor cria contas de administração.'));
+      ? __('Nick e senha provisória. A pessoa cria a própria senha no primeiro acesso.')
+      : __('Nick e senha provisória. A pessoa cria a própria senha no primeiro acesso. Só o dono do servidor cria contas de administração.')));
     const row = el('div', 'admin-create');
-    const nick = input({ placeholder: 'Nick', maxLength: 24, autocomplete: 'off' });
-    nick.setAttribute('aria-label', 'Nick da conta nova');
-    const pass = input({ placeholder: 'Senha provisória', maxLength: 200, autocomplete: 'off' });
-    pass.setAttribute('aria-label', 'Senha provisória');
-    const gen = button('Gerar', 'btn admin-gen', () => { pass.value = readablePassword(); });
+    const nick = input({ placeholder: __('Nick'), maxLength: 24, autocomplete: 'off' });
+    nick.setAttribute('aria-label', __('Nick da conta nova'));
+    const pass = input({ placeholder: __('Senha provisória'), maxLength: 200, autocomplete: 'off' });
+    pass.setAttribute('aria-label', __('Senha provisória'));
+    const gen = button(__('Gerar'), 'btn admin-gen', () => { pass.value = readablePassword(); });
     row.append(nick, pass, gen);
     const adminLabel = el('label', 'admin-check');
     const adminBox = input({ type: 'checkbox' });
     adminBox.className = '';
-    adminLabel.append(adminBox, el('span', null, 'Administração'));
+    adminLabel.append(adminBox, el('span', null, __('Administração')));
     adminLabel.hidden = !owner;
-    const create = button('Criar conta', 'btn btn-primary admin-create-btn');
+    const create = button(__('Criar conta'), 'btn btn-primary admin-create-btn');
     const msg = el('p', 'admin-msg');
     msg.setAttribute('role', 'status');
     create.addEventListener('click', async () => {
@@ -123,7 +123,7 @@
       const res = await ask('account-create', { nick: nick.value, password, admin: owner && adminBox.checked });
       create.disabled = false;
       if (res.error) { message(msg, res.error); return; }
-      message(msg, `Conta de ${res.account.nick} criada. Senha provisória: ${password}`, true);
+      message(msg, __('Conta de {nick} criada. Senha provisória: {password}', { nick: res.account.nick, password }), true);
       nick.value = '';
       pass.value = '';
       adminBox.checked = false;
@@ -132,7 +132,7 @@
     card.append(row, adminLabel, create, msg);
 
     const listCard = el('div', 'admin-card');
-    listCard.append(el('h2', null, 'Contas'));
+    listCard.append(el('h2', null, __('Contas')));
     const list = el('ul', 'admin-list admin-accounts');
     const listMsg = el('p', 'admin-msg');
     listMsg.setAttribute('role', 'status');
@@ -150,11 +150,11 @@
         const name = el('div', 'admin-name');
         name.append(el('b', null, a.nick));
         const badges = el('span', 'admin-badges');
-        if (a.root) badges.append(el('span', 'admin-badge is-root', 'Admin'));
-        else if (a.admin) badges.append(el('span', 'admin-badge is-admin', 'Administração'));
-        if (a.mustChange) badges.append(el('span', 'admin-badge is-temp', 'Senha provisória'));
-        if (a.online) badges.append(el('span', 'admin-badge is-online', 'Na sala'));
-        if (a.id === meId) badges.append(el('span', 'admin-badge', 'Você'));
+        if (a.root) badges.append(el('span', 'admin-badge is-root', __('Admin')));
+        else if (a.admin) badges.append(el('span', 'admin-badge is-admin', __('Administração')));
+        if (a.mustChange) badges.append(el('span', 'admin-badge is-temp', __('Senha provisória')));
+        if (a.online) badges.append(el('span', 'admin-badge is-online', __('Na sala')));
+        if (a.id === meId) badges.append(el('span', 'admin-badge', __('Você')));
         name.append(badges);
         who.append(name);
         const tools = el('div', 'admin-tools');
@@ -167,36 +167,36 @@
         };
         const self = a.id === meId;
         const manage = owner || plain(a);
-        if (!manage && !self) tools.append(el('small', 'admin-hint', 'Só o dono do servidor mexe nesta conta.'));
-        if (manage || self) tools.append(button('Renomear', 'btn btn-small', () => openEditor((box) => {
+        if (!manage && !self) tools.append(el('small', 'admin-hint', __('Só o dono do servidor mexe nesta conta.')));
+        if (manage || self) tools.append(button(__('Renomear'), 'btn btn-small', () => openEditor((box) => {
           const field = input({ value: a.nick, maxLength: 24 });
-          field.setAttribute('aria-label', `Novo nick para ${a.nick}`);
-          const save = button('Salvar', 'btn btn-primary btn-small');
-          const cancel = button('Cancelar', 'btn btn-small', () => { editor.hidden = true; });
+          field.setAttribute('aria-label', __('Novo nick para {nick}', { nick: a.nick }));
+          const save = button(__('Salvar'), 'btn btn-primary btn-small');
+          const cancel = button(__('Cancelar'), 'btn btn-small', () => { editor.hidden = true; });
           const out = el('span', 'admin-msg');
           save.addEventListener('click', async () => {
             const res = await ask('account-rename', { id: a.id, nick: field.value });
             if (res.error) { message(out, res.error); return; }
             editor.hidden = true;
-            message(listMsg, `Agora é ${res.account.nick}.`, true);
+            message(listMsg, __('Agora é {nick}.', { nick: res.account.nick }), true);
             view.refresh();
           });
           box.append(field, save, cancel, out);
           field.focus();
           field.select();
         })));
-        if (!self && manage) tools.append(button('Senha nova', 'btn btn-small', () => openEditor((box) => {
+        if (!self && manage) tools.append(button(__('Senha nova'), 'btn btn-small', () => openEditor((box) => {
           const field = input({ value: readablePassword(), maxLength: 200 });
-          field.setAttribute('aria-label', `Nova senha provisória para ${a.nick}`);
-          const save = button('Dar essa senha', 'btn btn-primary btn-small');
-          const cancel = button('Cancelar', 'btn btn-small', () => { editor.hidden = true; });
+          field.setAttribute('aria-label', __('Nova senha provisória para {nick}', { nick: a.nick }));
+          const save = button(__('Dar essa senha'), 'btn btn-primary btn-small');
+          const cancel = button(__('Cancelar'), 'btn btn-small', () => { editor.hidden = true; });
           const out = el('span', 'admin-msg');
           save.addEventListener('click', async () => {
             const password = field.value;
             const res = await ask('account-update', { id: a.id, password });
             if (res.error) { message(out, res.error); return; }
             editor.hidden = true;
-            message(listMsg, `Nova senha provisória de ${a.nick}: ${password}`, true);
+            message(listMsg, __('Nova senha provisória de {nick}: {password}', { nick: a.nick, password }), true);
             view.refresh();
           });
           box.append(field, save, cancel, out);
@@ -210,16 +210,16 @@
           box.addEventListener('change', async () => {
             const res = await ask('account-update', { id: a.id, admin: box.checked });
             if (res.error) { box.checked = !box.checked; message(listMsg, res.error); return; }
-            message(listMsg, `${a.nick} ${box.checked ? 'agora tem' : 'não tem mais'} administração.`, true);
+            message(listMsg, box.checked ? __('{nick} agora tem administração.', { nick: a.nick }) : __('{nick} não tem mais administração.', { nick: a.nick }), true);
             view.refresh();
           });
-          adminLabel.append(box, el('span', null, 'Administração'));
+          adminLabel.append(box, el('span', null, __('Administração')));
           adminLabel.hidden = !owner;
           tools.append(adminLabel);
-          const remove = holdButton('Apagar', 'btn btn-small btn-danger-soft', 'Segure para apagar', `Apagar a conta de ${a.nick}? Ela sai da sala na hora e não entra mais.`, async () => {
+          const remove = holdButton(__('Apagar'), 'btn btn-small btn-danger-soft', __('Segure para apagar'), __('Apagar a conta de {nick}? Ela sai da sala na hora e não entra mais.', { nick: a.nick }), async () => {
             const res = await ask('account-delete', { id: a.id });
             if (res.error) { message(listMsg, res.error); return; }
-            message(listMsg, `Conta de ${a.nick} apagada.`, true);
+            message(listMsg, __('Conta de {nick} apagada.', { nick: a.nick }), true);
             view.refresh();
           });
           remove.disabled = a.id === meId;
@@ -234,12 +234,12 @@
   // Bots: o token aparece uma vez (criar ou gerar outro). Veja BOTS.md.
   function buildBots(panel, view) {
     const card = el('div', 'admin-card');
-    card.append(el('h2', null, 'Criar bot'));
-    card.append(el('p', 'admin-hint', 'Bots entram na sala com um token para usar o chat, a voz e transmitir.'));
+    card.append(el('h2', null, __('Criar bot')));
+    card.append(el('p', 'admin-hint', __('Bots entram na sala com um token para usar o chat, a voz e transmitir.')));
     const row = el('div', 'admin-create admin-create-bot');
-    const name = input({ placeholder: 'Nome do bot', maxLength: 24, autocomplete: 'off' });
-    name.setAttribute('aria-label', 'Nome do bot novo');
-    const create = button('Criar', 'btn btn-primary');
+    const name = input({ placeholder: __('Nome do bot'), maxLength: 24, autocomplete: 'off' });
+    name.setAttribute('aria-label', __('Nome do bot novo'));
+    const create = button(__('Criar'), 'btn btn-primary');
     row.append(name, create);
     const msg = el('p', 'admin-msg');
     msg.setAttribute('role', 'status');
@@ -250,10 +250,10 @@
     function showToken(bot, token) {
       tokenBox.replaceChildren();
       const code = el('code', 'admin-token-value', token);
-      const copy = button('Copiar', 'btn btn-small', async () => {
-        try { await navigator.clipboard.writeText(token); if (window.WssMotion) window.WssMotion.confirm(copy); else copy.textContent = 'Copiado'; } catch { copy.textContent = 'Selecione e copie'; }
+      const copy = button(__('Copiar'), 'btn btn-small', async () => {
+        try { await navigator.clipboard.writeText(token); if (window.WssMotion) window.WssMotion.confirm(copy); else copy.textContent = __('Copiado'); } catch { copy.textContent = __('Selecione e copie'); }
       });
-      tokenBox.append(el('p', 'admin-hint', `Token de ${bot.name}. Ele não será exibido novamente.`), code, copy);
+      tokenBox.append(el('p', 'admin-hint', __('Token de {name}. Ele não será exibido novamente.', { name: bot.name })), code, copy);
       tokenBox.hidden = false;
     }
     create.addEventListener('click', async () => {
@@ -269,7 +269,7 @@
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter') create.click(); });
 
     const listCard = el('div', 'admin-card');
-    listCard.append(el('h2', null, 'Bots'));
+    listCard.append(el('h2', null, __('Bots')));
     const list = el('ul', 'admin-list admin-bots');
     const listMsg = el('p', 'admin-msg');
     listMsg.setAttribute('role', 'status');
@@ -282,7 +282,7 @@
     return function render(state) {
       lastRooms = state.rooms || lastRooms;
       const rows = (state.bots || []).slice().sort((a, b) => a.name.localeCompare(b.name, WssI18n.locale()));
-      if (!rows.length) { list.replaceChildren(el('li', 'admin-empty', 'Nenhum bot ainda.')); return; }
+      if (!rows.length) { list.replaceChildren(el('li', 'admin-empty', __('Nenhum bot ainda.'))); return; }
       list.replaceChildren(...rows.map((b) => {
         const li = el('li', 'admin-row');
         li.dataset.bot = b.id;
@@ -294,11 +294,11 @@
         info.append(nameText);
         const badges = el('span', 'admin-badges');
         badges.append(el('span', 'admin-badge', 'BOT'));
-        if (b.online) badges.append(el('span', 'admin-badge is-online', 'Online'));
+        if (b.online) badges.append(el('span', 'admin-badge is-online', __('Online')));
         const voiceRooms = (state.rooms || []).filter((r) => r.kind !== 'text');
         const home = voiceRooms.find((r) => r.id === b.room) || voiceRooms[0];
         if (home && voiceRooms.filter((r) => !r.temp).length > 1) badges.append(el('span', 'admin-badge', home.name));
-        else if (b.seenAt) badges.append(el('span', 'admin-badge', `Visto em ${when(b.seenAt)}`));
+        else if (b.seenAt) badges.append(el('span', 'admin-badge', __('Visto em {when}', { when: when(b.seenAt) })));
         info.append(badges);
         who.append(info);
         const tools = el('div', 'admin-tools');
@@ -309,22 +309,22 @@
           editor.hidden = true;
           editors.set(b.id, editor);
         }
-        tools.append(button('Editar perfil', 'btn btn-small', () => {
+        tools.append(button(__('Editar perfil'), 'btn btn-small', () => {
           if (editing.has(b.id)) { editing.delete(b.id); editor.hidden = true; return; }
           editing.add(b.id);
           buildBotEditor(editor, b);
           editor.hidden = false;
         }));
-        tools.append(holdButton('Gerar outro token', 'btn btn-small', 'Segure para gerar', `Gerar um novo token para ${b.name}? O atual deixa de valer e o bot sai da sala.`, async () => {
+        tools.append(holdButton(__('Gerar outro token'), 'btn btn-small', __('Segure para gerar'), __('Gerar um novo token para {name}? O atual deixa de valer e o bot sai da sala.', { name: b.name }), async () => {
           const res = await ask('bot-token', { id: b.id });
           if (res.error) { message(listMsg, res.error); return; }
           showToken(res.bot, res.token);
           view.refresh();
         }));
-        tools.append(holdButton('Apagar', 'btn btn-small btn-danger-soft', 'Segure para apagar', `Apagar o ${b.name}? Ele sai da sala e o token para de valer.`, async () => {
+        tools.append(holdButton(__('Apagar'), 'btn btn-small btn-danger-soft', __('Segure para apagar'), __('Apagar o {name}? Ele sai da sala e o token para de valer.', { name: b.name }), async () => {
           const res = await ask('bot-delete', { id: b.id });
           if (res.error) { message(listMsg, res.error); return; }
-          message(listMsg, `${b.name} apagado.`, true);
+          message(listMsg, __('{name} apagado.', { name: b.name }), true);
           view.refresh();
         }));
         li.append(who, tools, editor);
@@ -342,30 +342,30 @@
       const photoRow = el('div', 'admin-bot-field');
       const file = input({ type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' });
       file.hidden = true;
-      const pick = button(b.avatar ? 'Trocar foto' : 'Pôr foto', 'btn btn-small', () => file.click());
-      const drop = button('Tirar foto', 'btn btn-small', async () => {
+      const pick = button(b.avatar ? __('Trocar foto') : __('Pôr foto'), 'btn btn-small', () => file.click());
+      const drop = button(__('Tirar foto'), 'btn btn-small', async () => {
         const res = await sendPhoto(b.id, null);
         if (res.error) { message(out, res.error); return; }
-        done(`Foto do ${b.name} tirada.`);
+        done(__('Foto do {name} tirada.', { name: b.name }));
       });
       drop.hidden = !b.avatar;
       file.addEventListener('change', async () => {
         const chosen = file.files && file.files[0];
         if (!chosen) return;
-        if (chosen.size > 5 * 1024 * 1024) { message(out, 'A foto passa de 5 MB.'); return; }
+        if (chosen.size > 5 * 1024 * 1024) { message(out, __('A foto passa de 5 MB.')); return; }
         pick.disabled = true;
         const res = await sendPhoto(b.id, chosen);
         pick.disabled = false;
         if (res.error) { message(out, res.error); return; }
-        done(`Foto do ${b.name} salva.`);
+        done(__('Foto do {name} salva.', { name: b.name }));
       });
       photoRow.append(botFace(b, 'admin-avatar admin-avatar-big'), pick, drop, file);
 
       const field = input({ value: b.name, maxLength: 24, autocomplete: 'off' });
-      field.setAttribute('aria-label', `Nome do ${b.name}`);
+      field.setAttribute('aria-label', __('Nome do {name}', { name: b.name }));
       const color = input({ type: 'color', value: b.color || '#5865f2' });
       color.className = 'admin-color';
-      color.setAttribute('aria-label', `Cor do nome do ${b.name}`);
+      color.setAttribute('aria-label', __('Cor do nome do {name}', { name: b.name }));
       let auto = !b.color;
       const autoLabel = el('label', 'admin-check admin-check-small');
       const autoBox = input({ type: 'checkbox', checked: auto });
@@ -373,32 +373,32 @@
       autoBox.addEventListener('change', () => { auto = autoBox.checked; color.disabled = auto; });
       color.disabled = auto;
       color.addEventListener('input', () => { auto = false; autoBox.checked = false; });
-      autoLabel.append(autoBox, el('span', null, 'Cor automática'));
+      autoLabel.append(autoBox, el('span', null, __('Cor automática')));
       const nameRow = el('div', 'admin-bot-field');
       nameRow.append(field, color, autoLabel);
       const fixedRooms = (lastRooms || []).filter((r) => !r.temp && r.kind !== 'text');
       const roomPick = el('select', 'admin-input');
-      roomPick.setAttribute('aria-label', `Sala do ${b.name}`);
+      roomPick.setAttribute('aria-label', __('Sala do {name}', { name: b.name }));
       fixedRooms.forEach((r, i) => {
-        const o = el('option', null, i === 0 ? `${r.name} (a de entrada)` : r.name);
+        const o = el('option', null, i === 0 ? __('{name} (a de entrada)', { name: r.name }) : r.name);
         o.value = i === 0 ? '' : r.id;
         o.selected = b.room ? b.room === r.id : i === 0;
         roomPick.append(o);
       });
       const roomRow = el('label', 'admin-bot-field');
-      roomRow.append(el('span', 'admin-label', 'Sala'), roomPick);
+      roomRow.append(el('span', 'admin-label', __('Sala')), roomPick);
       roomRow.hidden = fixedRooms.length < 2;
 
-      const save = button('Salvar', 'btn btn-primary btn-small', async () => {
+      const save = button(__('Salvar'), 'btn btn-primary btn-small', async () => {
         save.disabled = true;
         const res = await ask('bot-update', { id: b.id, name: field.value, color: auto ? null : color.value,
           ...(roomRow.hidden ? {} : { room: roomPick.value || null }) });
         save.disabled = false;
         if (res.error) { message(out, res.error); return; }
-        done(res.bot.name !== b.name ? `Renomeado para ${res.bot.name}.` : `Perfil do ${res.bot.name} salvo.`);
+        done(res.bot.name !== b.name ? __('Renomeado para {name}.', { name: res.bot.name }) : __('Perfil do {name} salvo.', { name: res.bot.name }));
       });
       field.addEventListener('keydown', (e) => { if (e.key === 'Enter') save.click(); });
-      const cancel = button('Fechar', 'btn btn-small', () => { editing.delete(b.id); box.hidden = true; });
+      const cancel = button(__('Fechar'), 'btn btn-small', () => { editing.delete(b.id); box.hidden = true; });
       const actions = el('div', 'admin-bot-field');
       actions.append(save, cancel, out);
       box.append(photoRow, nameRow, roomRow, actions);
@@ -425,19 +425,19 @@
         method: 'POST', cache: 'no-store', body: blob || new Uint8Array(0),
         headers: { 'Content-Type': 'application/octet-stream', 'X-WSS-Admin': '1' },
       });
-      if (response.status === 413) return { error: 'A foto passa de 5 MB.' };
+      if (response.status === 413) return { error: __('A foto passa de 5 MB.') };
       return await response.json();
     } catch {
-      return { error: 'Não foi possível acessar o servidor.' };
+      return { error: __('Não foi possível acessar o servidor.') };
     }
   }
 
   function buildOnline(panel, view, me) {
     const card = el('div', 'admin-card');
-    card.append(el('h2', null, 'Online agora'));
+    card.append(el('h2', null, __('Online agora')));
     card.append(el('p', 'admin-hint', me
-      ? 'Desconectar tira a pessoa da sala. Para impedir que volte, troque a senha ou apague a conta.'
-      : 'Desconectar tira a pessoa da sala.'));
+      ? __('Desconectar tira a pessoa da sala. Para impedir que volte, troque a senha ou apague a conta.')
+      : __('Desconectar tira a pessoa da sala.')));
     const list = el('ul', 'admin-list');
     const msg = el('p', 'admin-msg');
     msg.setAttribute('role', 'status');
@@ -445,7 +445,7 @@
     panel.append(card);
     return function render(state) {
       if (!state.online.length) {
-        list.replaceChildren(el('li', 'admin-empty', 'Ninguém online agora. Quem entrar aparece aqui, com o botão Desconectar.'));
+        list.replaceChildren(el('li', 'admin-empty', __('Ninguém online agora. Quem entrar aparece aqui, com o botão Desconectar.')));
         return;
       }
       // Com o menu de sala aberto, espera fechar (a lista atualiza a cada 5 s).
@@ -458,32 +458,32 @@
         const name = el('div', 'admin-name');
         name.append(el('b', null, u.name));
         const badges = el('span', 'admin-badges');
-        if (u.sharing) badges.append(el('span', 'admin-badge is-live', 'Transmitindo'));
-        if (u.voice) badges.append(el('span', 'admin-badge is-online', 'Na voz'));
-        if (u.admin) badges.append(el('span', 'admin-badge is-admin', 'Administração'));
+        if (u.sharing) badges.append(el('span', 'admin-badge is-live', __('Transmitindo')));
+        if (u.voice) badges.append(el('span', 'admin-badge is-online', __('Na voz')));
+        if (u.admin) badges.append(el('span', 'admin-badge is-admin', __('Administração')));
         if (u.since) badges.append(el('span', 'admin-badge', `desde ${when(u.since)}`));
         name.append(badges);
         who.append(name);
         const tools = el('div', 'admin-tools');
         if (roomList.length > 1) {
           const where = el('select', 'admin-input admin-input-small');
-          where.setAttribute('aria-label', `Sala de ${u.name}`);
+          where.setAttribute('aria-label', __('Sala de {name}', { name: u.name }));
           for (const r of roomList) {
-            const o = el('option', null, r.temp ? `${r.name} (temporária)` : r.name);
+            const o = el('option', null, r.temp ? __('{name} (temporária)', { name: r.name }) : r.name);
             o.value = r.id;
             o.selected = r.id === u.room;
             where.append(o);
           }
           where.addEventListener('change', async () => {
             const res = await ask('user-move', { id: u.id, room: where.value });
-            message(msg, res.error || `${u.name} foi para outra sala.`, !res.error);
+            message(msg, res.error || __('{name} foi para outra sala.', { name: u.name }), !res.error);
             view.refresh();
           });
           tools.append(where);
         } else if (roomList[0]) badges.append(el('span', 'admin-badge', roomList[0].name));
-        tools.append(holdButton('Desconectar', 'btn btn-small btn-danger-soft', 'Segure para desconectar', `Desconectar ${u.name} da sala?`, async () => {
+        tools.append(holdButton(__('Desconectar'), 'btn btn-small btn-danger-soft', __('Segure para desconectar'), __('Desconectar {name} da sala?', { name: u.name }), async () => {
           const res = await ask('kick', { id: u.id });
-          message(msg, res.error || `${u.name} foi desconectado.`, !res.error);
+          message(msg, res.error || __('{name} foi desconectado.', { name: u.name }), !res.error);
           view.refresh();
         }));
         li.append(who, tools);
@@ -497,19 +497,19 @@
   // aqui também, enquanto existem.
   function buildRooms(panel, view) {
     const card = el('div', 'admin-card');
-    card.append(el('h2', null, 'Criar sala'));
-    card.append(el('p', 'admin-hint', 'Salas de voz têm transmissões, voz e chat; quem entra começa na primeira. Canais de texto têm só o chat e guardam todas as mensagens.'));
+    card.append(el('h2', null, __('Criar sala')));
+    card.append(el('p', 'admin-hint', __('Salas de voz têm transmissões, voz e chat; quem entra começa na primeira. Canais de texto têm só o chat e guardam todas as mensagens.')));
     const row = el('div', 'admin-create admin-create-bot');
     const kind = el('select', 'admin-input admin-input-small');
-    kind.setAttribute('aria-label', 'Tipo');
-    for (const [value, label] of [['voice', 'Sala de voz'], ['text', 'Canal de texto']]) {
+    kind.setAttribute('aria-label', __('Tipo'));
+    for (const [value, label] of [['voice', __('Sala de voz')], ['text', __('Canal de texto')]]) {
       const o = el('option', null, label);
       o.value = value;
       kind.append(o);
     }
-    const name = input({ placeholder: 'Nome', maxLength: 32, autocomplete: 'off' });
-    name.setAttribute('aria-label', 'Nome da sala nova');
-    const create = button('Criar', 'btn btn-primary');
+    const name = input({ placeholder: __('Nome'), maxLength: 32, autocomplete: 'off' });
+    name.setAttribute('aria-label', __('Nome da sala nova'));
+    const create = button(__('Criar'), 'btn btn-primary');
     row.append(kind, name, create);
     const msg = el('p', 'admin-msg');
     msg.setAttribute('role', 'status');
@@ -519,14 +519,14 @@
       const res = await ask('room-create', { name: name.value, kind: kind.value });
       create.disabled = false;
       if (res.error) { message(msg, res.error); return; }
-      message(msg, res.room.kind === 'text' ? `Canal ${res.room.name} criado.` : `Sala ${res.room.name} criada.`, true);
+      message(msg, res.room.kind === 'text' ? __('Canal {name} criado.', { name: res.room.name }) : __('Sala {name} criada.', { name: res.room.name }), true);
       name.value = '';
       view.refresh();
     });
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter') create.click(); });
 
     const listCard = el('div', 'admin-card');
-    listCard.append(el('h2', null, 'Salas'));
+    listCard.append(el('h2', null, __('Salas')));
     const list = el('ul', 'admin-list admin-rooms');
     const listMsg = el('p', 'admin-msg');
     listMsg.setAttribute('role', 'status');
@@ -545,7 +545,7 @@
       const all = state.rooms || [];
       const fixed = all.filter((r) => !r.temp);
       const voice = fixed.filter((r) => r.kind !== 'text');
-      if (!all.length) { list.replaceChildren(el('li', 'admin-empty', 'Nenhuma sala.')); return; }
+      if (!all.length) { list.replaceChildren(el('li', 'admin-empty', __('Nenhuma sala.'))); return; }
       list.replaceChildren(...all.map((r) => {
         const li = el('li', 'admin-row');
         li.dataset.room = r.id;
@@ -554,9 +554,9 @@
         const title = el('b', null, r.kind === 'text' ? `# ${r.name}` : r.name);
         info.append(title);
         const badges = el('span', 'admin-badges');
-        if (r.id === voice[0]?.id) badges.append(el('span', 'admin-badge is-online', 'Entrada'));
-        if (r.temp) badges.append(el('span', 'admin-badge', 'Temporária'));
-        if (r.kind === 'text') badges.append(el('span', 'admin-badge', 'Canal de texto'));
+        if (r.id === voice[0]?.id) badges.append(el('span', 'admin-badge is-online', __('Entrada')));
+        if (r.temp) badges.append(el('span', 'admin-badge', __('Temporária')));
+        if (r.kind === 'text') badges.append(el('span', 'admin-badge', __('Canal de texto')));
         const people = r.people || 0;
         if (r.kind !== 'text') badges.append(el('span', 'admin-badge', people === 1 ? '1 pessoa' : `${people} pessoas`));
         if (r.bots) badges.append(el('span', 'admin-badge', r.bots === 1 ? '1 bot' : `${r.bots} bots`));
@@ -565,42 +565,42 @@
         const tools = el('div', 'admin-tools');
         if (renaming === r.id) {
           const field = input({ value: r.name, maxLength: 32, autocomplete: 'off' });
-          field.setAttribute('aria-label', `Nome novo da sala ${r.name}`);
-          const save = button('Salvar', 'btn btn-primary btn-small', async () => {
+          field.setAttribute('aria-label', __('Nome novo da sala {name}', { name: r.name }));
+          const save = button(__('Salvar'), 'btn btn-primary btn-small', async () => {
             const res = await ask('room-rename', { id: r.id, name: field.value });
             if (res.error) { message(listMsg, res.error); return; }
             renaming = null;
             field.blur();
-            message(listMsg, 'Nome salvo.', true);
+            message(listMsg, __('Nome salvo.'), true);
             view.refresh();
           });
           field.addEventListener('keydown', (e) => { if (e.key === 'Enter') save.click(); if (e.key === 'Escape') { renaming = null; paint(last); } });
           info.replaceChildren(field);
-          tools.append(save, button('Cancelar', 'btn btn-small', () => { renaming = null; paint(last); }));
+          tools.append(save, button(__('Cancelar'), 'btn btn-small', () => { renaming = null; paint(last); }));
           setTimeout(() => field.focus(), 0);
         } else {
-          tools.append(button('Renomear', 'btn btn-small', () => { renaming = r.id; paint(last); }));
+          tools.append(button(__('Renomear'), 'btn btn-small', () => { renaming = r.id; paint(last); }));
           if (!r.temp) {
             const i = fixed.indexOf(r);
             const up = button('↑', 'btn btn-small', async () => { const res = await ask('room-move', { id: r.id, dir: -1 }); if (res.error) message(listMsg, res.error); view.refresh(); });
-            up.title = 'Subir'; up.setAttribute('aria-label', `Subir ${r.name}`); up.disabled = i === 0;
+            up.title = __('Subir'); up.setAttribute('aria-label', __('Subir {name}', { name: r.name })); up.disabled = i === 0;
             const down = button('↓', 'btn btn-small', async () => { const res = await ask('room-move', { id: r.id, dir: 1 }); if (res.error) message(listMsg, res.error); view.refresh(); });
-            down.title = 'Descer'; down.setAttribute('aria-label', `Descer ${r.name}`); down.disabled = i === fixed.length - 1;
+            down.title = __('Descer'); down.setAttribute('aria-label', __('Descer {name}', { name: r.name })); down.disabled = i === fixed.length - 1;
             tools.append(up, down);
           }
-          tools.append(holdButton('Apagar o chat', 'btn btn-small', 'Segure para apagar', `Apagar as mensagens do chat da sala ${r.name}?`, async () => {
+          tools.append(holdButton(__('Apagar o chat'), 'btn btn-small', __('Segure para apagar'), __('Apagar as mensagens do chat da sala {name}?', { name: r.name }), async () => {
             const res = await ask('chat-clear', { room: r.id });
-            message(listMsg, res.error || `Chat da sala ${r.name} apagado.`, !res.error);
+            message(listMsg, res.error || __('Chat da sala {name} apagado.', { name: r.name }), !res.error);
           }));
-          const extra = people || r.bots ? ` Quem está nela vai para ${r.id === voice[0]?.id ? voice[1]?.name : voice[0]?.name}.` : '';
-          const what = r.kind === 'text' ? `o canal ${r.name} e todas as mensagens dele` : `a sala ${r.name}`;
-          const del = holdButton('Apagar', 'btn btn-small btn-danger-soft', 'Segure para apagar', `Apagar ${what}?${extra}`, async () => {
+          const extra = people || r.bots ? ` ${__('Quem está nela vai para {name}.', { name: r.id === voice[0]?.id ? voice[1]?.name : voice[0]?.name })}` : '';
+          const question = r.kind === 'text' ? __('Apagar o canal {name} e todas as mensagens dele?', { name: r.name }) : __('Apagar a sala {name}?', { name: r.name });
+          const del = holdButton(__('Apagar'), 'btn btn-small btn-danger-soft', __('Segure para apagar'), `${question}${extra}`, async () => {
             const res = await ask('room-delete', { id: r.id });
-            message(listMsg, res.error || (r.kind === 'text' ? `Canal ${r.name} apagado.` : `Sala ${r.name} apagada.`), !res.error);
+            message(listMsg, res.error || (r.kind === 'text' ? __('Canal {name} apagado.', { name: r.name }) : __('Sala {name} apagada.', { name: r.name })), !res.error);
             view.refresh();
           });
           del.disabled = !r.temp && (fixed.length < 2 || (r.kind !== 'text' && voice.length < 2));
-          if (del.disabled) del.title = 'Precisa ter pelo menos uma sala de voz.';
+          if (del.disabled) del.title = __('Precisa ter pelo menos uma sala de voz.');
           tools.append(del);
         }
         li.append(who, tools);
@@ -613,8 +613,8 @@
 
   function buildRoom(panel, view, me) {
     const card = el('div', 'admin-card');
-    card.append(el('h2', null, 'Configurações'));
-    card.append(el('p', 'admin-hint', 'Valem na hora para todos e ficam salvas no servidor.'));
+    card.append(el('h2', null, __('Configurações')));
+    card.append(el('p', 'admin-hint', __('Valem na hora para todos e ficam salvas no servidor.')));
     const form = el('div', 'admin-form');
     const field = (label, control, hint) => {
       const row = el('label', 'admin-field');
@@ -624,9 +624,9 @@
       return control;
     };
     const roomName = field('Nome do servidor', input({ maxLength: 40, placeholder: 'Web Screen Share' }), 'Aparece na tela de entrada e em cima da lista de salas.');
-    const notice = field('Recado na tela de entrada', input({ maxLength: 200, placeholder: me ? 'Exemplo: peça a sua conta ao administrador' : 'Bem-vindos à sala' }));
+    const notice = field('Recado na tela de entrada', input({ maxLength: 200, placeholder: me ? __('Exemplo: peça a sua conta ao administrador') : __('Bem-vindos à sala') }));
     const sharing = el('select', 'admin-input');
-    for (const [value, label] of [['all', 'Todo mundo'], ['admins', 'Só contas com administração']]) {
+    for (const [value, label] of [['all', __('Todo mundo')], ['admins', __('Só contas com administração')]]) {
       const o = el('option', null, label);
       o.value = value;
       sharing.append(o);
@@ -641,17 +641,17 @@
       if (hint) form.append(el('small', 'admin-hint admin-check-hint', hint));
       return box;
     };
-    const tempRooms = check('Salas temporárias', 'Qualquer pessoa pode criar uma sala, que some quando a última pessoa sai.');
-    const control = check('Controle remoto', 'Permite que quem transmite libere teclado, mouse e gamepad para os outros.');
-    const obs = check('Transmissão pelo OBS', '');
+    const tempRooms = check(__('Salas temporárias'), __('Qualquer pessoa pode criar uma sala, que some quando a última pessoa sai.'));
+    const control = check(__('Controle remoto'), __('Permite que quem transmite libere teclado, mouse e gamepad para os outros.'));
+    const obs = check(__('Transmissão pelo OBS'), '');
     // O texto depende de o servidor ter o OBS (preenchido no render).
     const obsHint = el('small', 'admin-hint admin-check-hint');
     form.append(obsHint);
     const maxUsers = field('Limite de pessoas no servidor', input({ type: 'number', min: 0, max: 500, step: 1 }), '0: sem limite (somando todas as salas).');
     const chatHistory = field('Mensagens guardadas no chat', input({ type: 'number', min: 0, max: 1000, step: 1 }), 'Nas salas de voz, quem entra vê as últimas mensagens. Com 0, o chat não guarda nada. Os canais de texto guardam tudo.');
     const actions = el('div', 'admin-actions');
-    const save = button('Salvar', 'btn btn-primary');
-    const clear = button('Apagar o chat de todas as salas', 'btn btn-danger-soft');
+    const save = button(__('Salvar'), 'btn btn-primary');
+    const clear = button(__('Apagar o chat de todas as salas'), 'btn btn-danger-soft');
     const msg = el('p', 'admin-msg');
     msg.setAttribute('role', 'status');
     actions.append(save, clear);
@@ -681,10 +681,10 @@
     });
     const clearAll = async () => {
       const res = await ask('chat-clear', {});
-      message(msg, res.error || 'O histórico do chat foi apagado.', !res.error);
+      message(msg, res.error || __('O histórico do chat foi apagado.'), !res.error);
     };
-    if (window.WssMotion) window.WssMotion.hold(clear, { ms: 1100, hint: 'Segure para apagar', onConfirm: clearAll });
-    else clear.addEventListener('click', () => { if (window.confirm('Apagar todas as mensagens do chat de todas as salas?')) clearAll(); });
+    if (window.WssMotion) window.WssMotion.hold(clear, { ms: 1100, hint: __('Segure para apagar'), onConfirm: clearAll });
+    else clear.addEventListener('click', () => { if (window.confirm(__('Apagar todas as mensagens do chat de todas as salas?'))) clearAll(); });
     return function render(state) {
       if (dirty) return; // não atropela o que está sendo editado
       const s = state.settings;
@@ -695,7 +695,7 @@
       tempRooms.checked = s.tempRooms !== false;
       obs.checked = s.obs;
       obs.disabled = !state.server.obs;
-      obsHint.textContent = state.server.obs ? 'Desligado, ninguém inicia novas transmissões pelo OBS.' : 'O OBS não está configurado neste servidor.';
+      obsHint.textContent = state.server.obs ? __('Desligado, ninguém inicia novas transmissões pelo OBS.') : __('O OBS não está configurado neste servidor.');
       maxUsers.value = String(s.maxUsers);
       chatHistory.value = String(s.chatHistory);
     };
@@ -705,27 +705,27 @@
     const card = el('div', 'admin-card');
     // A senha do Admin vem do servidor: não troca por aqui.
     if (me.root && me.fixedPassword) {
-      card.append(el('h2', null, 'Senha da conta Admin'),
-        el('p', 'admin-hint', 'A senha da conta Admin é o ADMIN_PASSWORD do servidor. Para trocar, mude a variável e reinicie o container.'));
+      card.append(el('h2', null, __('Senha da conta Admin')),
+        el('p', 'admin-hint', __('A senha da conta Admin é o ADMIN_PASSWORD do servidor. Para trocar, mude a variável e reinicie o container.')));
       panel.append(card);
       return () => {};
     }
-    card.append(el('h2', null, 'Trocar a minha senha'));
-    const current = input({ type: 'password', placeholder: 'Senha atual', maxLength: 200, autocomplete: 'current-password' });
-    const next = input({ type: 'password', placeholder: 'Senha nova (pelo menos 6 caracteres)', maxLength: 200, autocomplete: 'new-password' });
-    const again = input({ type: 'password', placeholder: 'Repita a senha nova', maxLength: 200, autocomplete: 'new-password' });
-    for (const [i, label] of [[current, 'Senha atual'], [next, 'Senha nova'], [again, 'Repita a senha nova']]) i.setAttribute('aria-label', label);
-    const save = button('Trocar senha', 'btn btn-primary');
+    card.append(el('h2', null, __('Trocar a minha senha')));
+    const current = input({ type: 'password', placeholder: __('Senha atual'), maxLength: 200, autocomplete: 'current-password' });
+    const next = input({ type: 'password', placeholder: __('Senha nova (pelo menos 6 caracteres)'), maxLength: 200, autocomplete: 'new-password' });
+    const again = input({ type: 'password', placeholder: __('Repita a senha nova'), maxLength: 200, autocomplete: 'new-password' });
+    for (const [i, label] of [[current, __('Senha atual')], [next, __('Senha nova')], [again, __('Repita a senha nova')]]) i.setAttribute('aria-label', label);
+    const save = button(__('Trocar senha'), 'btn btn-primary');
     const msg = el('p', 'admin-msg');
     msg.setAttribute('role', 'status');
     const fields = el('div', 'admin-fields');
     fields.append(current, next, again);
     card.append(fields, save, msg);
-    if (me.root) card.append(el('p', 'admin-hint', 'Esqueceu a senha do Admin? Defina o ADMIN_PASSWORD no servidor e reinicie o container: ele passa a ser a senha do Admin.'));
+    if (me.root) card.append(el('p', 'admin-hint', __('Esqueceu a senha do Admin? Defina o ADMIN_PASSWORD no servidor e reinicie o container: ele passa a ser a senha do Admin.')));
     panel.append(card);
     save.addEventListener('click', async () => {
-      if (next.value.length < 6) { message(msg, 'A senha nova precisa de pelo menos 6 caracteres.'); return; }
-      if (next.value !== again.value) { message(msg, 'As duas senhas novas não estão iguais.'); return; }
+      if (next.value.length < 6) { message(msg, __('A senha nova precisa de pelo menos 6 caracteres.')); return; }
+      if (next.value !== again.value) { message(msg, __('As duas senhas novas não estão iguais.')); return; }
       save.disabled = true;
       const res = await ask('password', { current: current.value, next: next.value });
       save.disabled = false;
@@ -733,24 +733,24 @@
       current.value = '';
       next.value = '';
       again.value = '';
-      message(msg, 'Senha trocada. As sessões da sua conta na sala foram desconectadas.', true);
+      message(msg, __('Senha trocada. As sessões da sua conta na sala foram desconectadas.'), true);
     });
     return () => {};
   }
 
   function buildServer(panel) {
     const card = el('div', 'admin-card');
-    card.append(el('h2', null, 'Servidor'));
+    card.append(el('h2', null, __('Servidor')));
     const dl = el('dl', 'admin-facts');
     card.append(dl);
-    card.append(el('p', 'admin-hint', 'As configurações ficam em settings.json na pasta de dados do servidor.'));
+    card.append(el('p', 'admin-hint', __('As configurações ficam em settings.json na pasta de dados do servidor.')));
     panel.append(card);
     return function render(state) {
       const facts = [
-        ['Versão', state.server.version],
-        ['Ligado desde', when(state.server.startedAt)],
-        ['Transmissão pelo OBS', state.server.obs ? (state.settings.obs ? 'disponível' : 'desligada nas configurações') : 'não configurada'],
-        ['Na sala agora', String(state.online.length)],
+        [__('Versão'), state.server.version],
+        [__('Ligado desde'), when(state.server.startedAt)],
+        [__('Transmissão pelo OBS'), state.server.obs ? (state.settings.obs ? __('disponível') : __('desligada nas configurações')) : __('não configurada')],
+        [__('Na sala agora'), String(state.online.length)],
       ];
       dl.replaceChildren(...facts.flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)]));
     };
@@ -840,7 +840,7 @@
       }
       return result;
     } catch {
-      return { error: 'Não foi possível acessar o servidor.' };
+      return { error: __('Não foi possível acessar o servidor.') };
     }
   }
 
@@ -853,7 +853,7 @@
   }
   const enter = () => ask('state').then((state) => {
     if (state.settings) open(state);
-    else error.textContent = state.error || 'Não foi possível abrir o painel.';
+    else error.textContent = state.error || __('Não foi possível abrir o painel.');
   });
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -880,10 +880,10 @@
   newpassForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const next = document.getElementById('newpass').value;
-    if (next.length < 6) { newpassError.textContent = 'A senha precisa de pelo menos 6 caracteres.'; return; }
-    if (next !== document.getElementById('newpass2').value) { newpassError.textContent = 'As duas senhas não estão iguais.'; return; }
+    if (next.length < 6) { newpassError.textContent = __('A senha precisa de pelo menos 6 caracteres.'); return; }
+    if (next !== document.getElementById('newpass2').value) { newpassError.textContent = __('As duas senhas não estão iguais.'); return; }
     const result = await ask('new-password', { ticket, next });
-    if (!result.ok) { newpassError.textContent = result.error || 'Não foi possível salvar a senha.'; return; }
+    if (!result.ok) { newpassError.textContent = result.error || __('Não foi possível salvar a senha.'); return; }
     ticket = null;
     newpassForm.reset();
     enter();
@@ -895,14 +895,14 @@
     const nick = document.getElementById('nick'), password = document.getElementById('password');
     nick.hidden = false;
     nick.required = true;
-    document.getElementById('login-sub').textContent = 'Entre com uma conta com administração.';
-    password.placeholder = 'Senha';
-    password.setAttribute('aria-label', 'Senha');
+    document.getElementById('login-sub').textContent = __('Entre com uma conta com administração.');
+    password.placeholder = __('Senha');
+    password.setAttribute('aria-label', __('Senha'));
   }
   ask('mode').then(async (value) => {
     mode = value && typeof value.accounts === 'boolean' ? value : { accounts: false };
     if (mode.accounts) useAccounts();
-    if (typeof value?.version === 'string' && value.version) document.getElementById('admin-version').textContent = value.version === 'dev' ? 'versão de desenvolvimento' : `versão ${value.version}`;
+    if (typeof value?.version === 'string' && value.version) document.getElementById('admin-version').textContent = value.version === 'dev' ? __('versão de desenvolvimento') : __('versão {version}', { version: value.version });
     const state = await ask('state');
     if (state.settings && !current) { open(state); return; }
     let session = null, out = false;
