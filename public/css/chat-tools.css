@@ -113,5 +113,7 @@ a.chat-file-main:hover .chat-file-name { text-decoration: underline; text-underl
   .user { position: relative; }
   .user:hover .person-menu-btn, .person-menu-btn:focus-visible, .person-menu-btn[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
 }
+/* Na faixa do celular, a conexão fica só no ponto (o texto aparece quando ela cai). */
+@media (max-width: 760px) { #conn-text.is-ok { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .me-info { flex: none; margin-right: 2px; } }
 .user-voice.is-silenced { color: var(--live); }
 @media (prefers-reduced-motion: reduce) { .chat-typing, .chat-search { transition: none; animation: none; } .chat-typing-dots i { animation: none; opacity: 0.8; } }

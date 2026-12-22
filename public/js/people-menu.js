@@ -41,7 +41,7 @@
       event.stopPropagation();
       // Pelo ⋯, ao lado dele; pelo botão direito, no ponto do clique.
       const r = anchor?.getBoundingClientRect();
-      popup(r ? { clientX: r.right + 6, clientY: r.top - 6, detail: event.detail } : event, list, anchor ? { owner: anchor } : {});
+      popup(r ? { clientX: anchor.classList.contains('person-menu-btn') ? r.right + 6 : r.left, clientY: anchor.classList.contains('person-menu-btn') ? r.top - 6 : r.bottom + 6, detail: event.detail } : event, list, anchor ? { owner: anchor } : {});
       return true;
     }
     function button(p) {

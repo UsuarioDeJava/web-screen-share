@@ -1051,6 +1051,7 @@
   function setConnection(ok) {
     connDot.className = ok ? 'dot ok' : 'dot err';
     connText.textContent = ok ? __('Conectado') : __('Reconectando…');
+    connText.classList.toggle('is-ok', ok);
     // A lista de pessoas fica escondida no computador: o aviso aparece no topo também.
     topbarConn.hidden = ok;
   }
@@ -1434,6 +1435,15 @@
       item.addEventListener('click', () => { closeRoomMenu(); openTextChannel(talk.id); });
       items.push(item);
     }
+    if (direct?.enabled) {
+      const item = el('button', 'room-menu-item');
+      item.type = 'button';
+      item.setAttribute('role', 'menuitem');
+      item.append(icon('plus'), el('span', 'room-name-text', __('Nova conversa')));
+      item.firstChild.classList.add('room-icon');
+      item.addEventListener('click', () => { const anchor = roomMenuAnchor; closeRoomMenu(); direct.choose(anchor); });
+      items.push(item);
+    }
     roomMenu.replaceChildren(...items);
     if (tempRoomsAllowed) {
       const form = el('form', 'room-menu-new');
@@ -1607,7 +1617,12 @@
       if (!u.kind) {
         const person = { ...u, live: entry.live || Boolean(yt) };
         const more = peopleMenu?.button(person);
-        if (more) { li.append(more); li.addEventListener('contextmenu', (e) => peopleMenu.open(e, person)); }
+        if (more) {
+          li.append(more);
+          li.addEventListener('contextmenu', (e) => peopleMenu.open(e, person));
+          // Na faixa do celular, o toque na pessoa abre o menu (com transmissões, o toque assiste).
+          if (!tiles.length && !selfHidden) li.addEventListener('click', (e) => { if (!desktopLayout.matches) peopleMenu.open(e, person, li); });
+        }
       }
       if (tiles.length || selfHidden) {
         li.tabIndex = 0;
@@ -8033,7 +8048,7 @@
     } }) || null;
   peopleMenu = window.WssPeopleMenu?.create({ socket, me: () => me, direct, icon, toast: showToast, popup: (...args) => imageTools?.popup(...args), openGallery: (id) => gallery?.open(id) }) || null;
   chatSearch = window.WssChatSearch?.create({ button: $('btn-chat-search'), panel: $('chat-search'), face: avatar, summary: messageSummary,
-    paintName: (node, msg) => paintName(node, msg, '75% 72%'), time: fullDate,
+    paintName: (node, msg) => paintName(node, msg, '75% 72%'), time: (at) => (new Date(at).toDateString() === new Date().toDateString() ? chatTime(at) : fullDate(at)),
     ask: (q, before) => new Promise((resolve) => socket.timeout(15000).emit('chat:search', { room: chatRoomId(), q, ...(before ? { before } : {}) }, (err, res) => resolve(err ? null : res))),
     open(msg) { chatSearch.close(); openMessage(msg.id); },
     onToggle(on) { if (on && chatMediaOpen) setChatMedia(false); chatEl.classList.toggle('search-open', on); if (!on) scrollChatIfEnd(); } }) || null;

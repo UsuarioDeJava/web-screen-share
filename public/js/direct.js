@@ -142,7 +142,7 @@
     // A foto e a cor de quem está fora ou em outra sala, para o chat pintar pelo nome.
     const known = new Map();
     return { load, clear: () => load(null), get enabled() { return enabled; }, is, get: (id) => talks.get(id) || null,
-      people: () => [...known.values(), ...talks.values()], list: sorted, block, badge: (id) => badges.get(id) || null, start };
+      people: () => [...known.values(), ...talks.values()], list: sorted, block, badge: (id) => badges.get(id) || null, start, choose: openPicker };
   }
   window.WssDirect = Object.freeze({ create, is });
 })();
