@@ -437,17 +437,44 @@
   function buildOnline(panel, view, me) {
     const card = el('div', 'admin-card');
     card.append(el('h2', null, __('Online agora')));
-    card.append(el('p', 'admin-hint', me
-      ? __('Desconectar tira a pessoa da sala. Para impedir que volte, troque a senha ou apague a conta.')
-      : __('Desconectar tira a pessoa da sala.')));
+    card.append(el('p', 'admin-hint', me ? __('Quem foi expulso volta quando o tempo acabar ou quando você liberar.')
+      : __('Quem foi expulso volta quando o tempo acabar. Sem contas, a pessoa pode voltar com outro nick em outro navegador.')));
     const list = el('ul', 'admin-list');
     const msg = el('p', 'admin-msg');
     msg.setAttribute('role', 'status');
     card.append(list, msg);
-    panel.append(card);
+    // Expulsões com prazo e microfones silenciados, inclusive de quem está fora.
+    const held = el('div', 'admin-card');
+    const heldList = el('ul', 'admin-list');
+    held.append(el('h2', null, __('Expulsos e silenciados')), heldList);
+    held.hidden = true;
+    panel.append(card, held);
+    const EXPEL = [[0, __('Só desconectar')], [5, __('5 minutos')], [60, __('1 hora')], [1440, __('1 dia')], [10080, __('7 dias')]];
+    const chosen = new Map(); // pessoa -> por quanto tempo (a lista se refaz a cada 5 s)
+    const act = async (action, data, done) => {
+      const res = await ask(action, data);
+      message(msg, res.error || done, !res.error);
+      view.refresh();
+    };
+    function renderHeld({ bans = [], mutes = [] } = {}) {
+      held.hidden = !bans.length && !mutes.length;
+      const row = (entry, text) => {
+        const li = el('li', 'admin-row');
+        const who = el('div', 'admin-who');
+        const name = el('div', 'admin-name');
+        name.append(el('b', null, entry.name), el('span', 'admin-hint', text));
+        who.append(el('span', 'admin-avatar', [...entry.name][0] || '?'), name);
+        const tools = el('div', 'admin-tools');
+        tools.append(button(__('Liberar'), 'btn btn-small', () => act('lift', { id: entry.id }, __('{name} foi liberado.', { name: entry.name }))));
+        li.append(who, tools);
+        return li;
+      };
+      heldList.replaceChildren(...bans.map((b) => row(b, __('Expulso até {when}', { when: when(b.until) }))), ...mutes.map((m) => row(m, __('Microfone silenciado'))));
+    }
     return function render(state) {
+      renderHeld(state.moderation);
       if (!state.online.length) {
-        list.replaceChildren(el('li', 'admin-empty', __('Ninguém online agora. Quem entrar aparece aqui, com o botão Desconectar.')));
+        list.replaceChildren(el('li', 'admin-empty', __('Ninguém online agora.')));
         return;
       }
       // Com o menu de sala aberto, espera fechar (a lista atualiza a cada 5 s).
@@ -460,8 +487,9 @@
         const name = el('div', 'admin-name');
         name.append(el('b', null, u.name));
         const badges = el('span', 'admin-badges');
-        if (u.sharing) badges.append(el('span', 'admin-badge is-live', __('Transmitindo')));
+        if (u.live) badges.append(el('span', 'admin-badge is-live', __('Transmitindo')));
         if (u.voice) badges.append(el('span', 'admin-badge is-online', __('Na voz')));
+        if (u.silenced) badges.append(el('span', 'admin-badge is-bad', __('Microfone silenciado')));
         if (u.admin) badges.append(el('span', 'admin-badge is-admin', __('Administração')));
         if (u.since) badges.append(el('span', 'admin-badge', __('desde {when}', { when: when(u.since) })));
         name.append(badges);
@@ -483,11 +511,21 @@
           });
           tools.append(where);
         } else if (roomList[0]) badges.append(el('span', 'admin-badge', roomLabel(roomList[0])));
-        tools.append(holdButton(__('Desconectar'), 'btn btn-small btn-danger-soft', __('Segure para desconectar'), __('Desconectar {name} da sala?', { name: u.name }), async () => {
-          const res = await ask('kick', { id: u.id });
-          message(msg, res.error || __('{name} foi desconectado.', { name: u.name }), !res.error);
-          view.refresh();
-        }));
+        // Contas com administração, só a conta Admin modera.
+        const may = !me || me.root || !u.admin;
+        if (may && u.live) tools.append(button(__('Parar a transmissão'), 'btn btn-small', () => act('stop-share', { id: u.id }, __('A transmissão de {name} foi encerrada.', { name: u.name }))));
+        if (may) {
+          tools.append(button(u.silenced ? __('Liberar o microfone') : __('Silenciar o microfone'), 'btn btn-small', () => act('silence', { id: u.id, on: !u.silenced },
+            u.silenced ? __('{name} já pode falar.', { name: u.name }) : __('O microfone de {name} foi silenciado.', { name: u.name }))));
+          const time = el('select', 'admin-input admin-input-small');
+          time.setAttribute('aria-label', __('Expulsar {name} por quanto tempo', { name: u.name }));
+          for (const [value, label] of u.bot ? EXPEL.slice(0, 1) : EXPEL) { const o = el('option', null, label); o.value = String(value); o.selected = (chosen.get(u.id) || 0) === value; time.append(o); }
+          time.addEventListener('change', () => { chosen.set(u.id, Number(time.value)); time.blur(); });
+          tools.append(time, holdButton(__('Expulsar'), 'btn btn-small btn-danger-soft', __('Segure para expulsar'), __('Expulsar {name} da sala?', { name: u.name }), () => {
+            const minutes = chosen.get(u.id) || 0;
+            act('kick', { id: u.id, minutes }, minutes ? __('{name} foi expulso.', { name: u.name }) : __('{name} foi desconectado.', { name: u.name }));
+          }));
+        }
         li.append(who, tools);
         return li;
       }));
@@ -651,6 +689,7 @@
     form.append(obsHint);
     const maxUsers = field(__('Limite de pessoas no servidor'), input({ type: 'number', min: 0, max: 500, step: 1 }), __('0: sem limite (somando todas as salas).'));
     const chatHistory = field(__('Mensagens guardadas no chat'), input({ type: 'number', min: 0, max: 1000, step: 1 }), __('Nas salas de voz, quem entra vê as últimas mensagens. Com 0, o chat não guarda nada. Os canais de texto guardam tudo.'));
+    const fileLimit = field(__('Tamanho máximo dos arquivos do chat, em MB'), input({ type: 'number', min: 0, max: 2048, step: 1 }), __('Vídeos, PDFs, zips e outros. Com 0, o chat só aceita imagens.'));
     const actions = el('div', 'admin-actions');
     const save = button(__('Salvar'), 'btn btn-primary');
     const clear = button(__('Apagar o chat de todas as salas'), 'btn btn-danger-soft');
@@ -672,13 +711,14 @@
         obs: obs.checked,
         maxUsers: Math.max(0, Math.min(500, Math.round(Number(maxUsers.value) || 0))),
         chatHistory: Math.max(0, Math.min(1000, Math.round(Number(chatHistory.value) || 0))),
+        fileLimitMb: Math.max(0, Math.min(2048, Math.round(Number(fileLimit.value) || 0))),
       };
       save.disabled = true;
       const res = await ask('settings', { settings });
       save.disabled = false;
       if (res.error) { message(msg, res.error); return; }
       dirty = false;
-      message(msg, 'Salvo.', true);
+      message(msg, __('Salvo.'), true);
       view.refresh();
     });
     const clearAll = async () => {
@@ -700,6 +740,7 @@
       obsHint.textContent = state.server.obs ? __('Desligado, ninguém inicia novas transmissões pelo OBS.') : __('O OBS não está configurado neste servidor.');
       maxUsers.value = String(s.maxUsers);
       chatHistory.value = String(s.chatHistory);
+      fileLimit.value = String(s.fileLimitMb);
     };
   }
 
@@ -747,7 +788,10 @@
     card.append(dl);
     card.append(el('p', 'admin-hint', __('As configurações ficam em settings.json na pasta de dados do servidor.')));
     panel.append(card);
+    const backup = buildBackup();
+    panel.append(backup.card);
     return function render(state) {
+      backup.render(state);
       const facts = [
         [__('Versão'), state.server.version],
         [__('Ligado desde'), when(state.server.startedAt)],
@@ -756,6 +800,82 @@
       ];
       dl.replaceChildren(...facts.flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)]));
     };
+  }
+
+  // Backup: baixar um arquivo com tudo do servidor e restaurar de um deles (server/backup.js).
+  function buildBackup() {
+    const card = el('div', 'admin-card');
+    card.hidden = true;
+    card.append(el('h2', null, __('Backup')),
+      el('p', 'admin-hint', __('Contas, perfis, salas, configurações, bots, cenas e conversas num arquivo só. Guarde em um lugar seguro.')));
+    const row = el('label', 'admin-check');
+    const uploads = input({ type: 'checkbox', checked: true });
+    uploads.className = '';
+    row.append(uploads, el('span', null, __('Incluir as imagens e os arquivos do chat e das cenas')));
+    const actions = el('div', 'admin-actions');
+    const file = input({ type: 'file', accept: '.gz,.tgz,application/gzip' });
+    file.hidden = true;
+    const pick = button(__('Restaurar um backup'), 'btn', () => { file.value = ''; file.click(); });
+    actions.append(button(__('Baixar backup'), 'btn btn-primary', () => {
+      const a = el('a');
+      a.href = `/admin/api/backup${uploads.checked ? '?uploads=1' : ''}`;
+      a.download = '';
+      a.click();
+    }), pick, file);
+    const bar = el('progress', 'admin-progress');
+    bar.max = 1;
+    bar.hidden = true;
+    // Conferido: mostra de quando é e pede a confirmação.
+    const confirm = el('div', 'admin-confirm');
+    confirm.hidden = true;
+    const msg = el('p', 'admin-msg');
+    msg.setAttribute('role', 'status');
+    card.append(row, actions, bar, confirm, msg);
+    let boot = null;
+    const upload = (blob) => new Promise((resolve) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/admin/api/backup-restore');
+      xhr.responseType = 'json';
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.setRequestHeader('X-WSS-Admin', '1');
+      xhr.upload.addEventListener('progress', (e) => { if (e.lengthComputable && e.loaded < e.total) bar.value = e.loaded / e.total; else bar.removeAttribute('value'); });
+      xhr.addEventListener('load', () => resolve(xhr.response || { error: xhr.status === 413 ? __('O arquivo é grande demais para o proxy na frente do servidor.') : __('Não foi possível enviar o backup. Tente de novo.') }));
+      xhr.addEventListener('error', () => resolve({ error: __('Não foi possível enviar o backup. Tente de novo.') }));
+      xhr.send(blob);
+    });
+    file.addEventListener('change', async () => {
+      const chosen = file.files[0];
+      if (!chosen) return;
+      message(msg, '');
+      confirm.hidden = true;
+      pick.disabled = true;
+      bar.hidden = false;
+      bar.value = 0;
+      const res = await upload(chosen);
+      bar.hidden = true;
+      pick.disabled = false;
+      if (res.error) { message(msg, res.error); return; }
+      confirm.replaceChildren(el('p', null, res.uploads ? __('Backup de {when}, da versão {version}, com as imagens e os arquivos.', { when: when(res.at), version: res.version })
+        : __('Backup de {when}, da versão {version}, sem as imagens e os arquivos.', { when: when(res.at), version: res.version })),
+      el('p', 'admin-hint', __('O que está no servidor agora é trocado pelo do backup e vai para a pasta before-restore. Quem estiver na sala é desconectado.')),
+      holdButton(__('Restaurar'), 'btn btn-danger-soft', __('Segure para restaurar'), __('Trocar tudo pelo backup?'), apply));
+      confirm.hidden = false;
+    });
+    async function apply() {
+      const res = await ask('backup-apply');
+      confirm.hidden = true;
+      if (res.error) { message(msg, res.error); return; }
+      if (!res.restarting) { message(msg, __('Backup pronto. Reinicie o servidor para concluir.'), true); return; }
+      message(msg, __('Reiniciando o servidor…'), true);
+      // Voltou com outra partida: a página abre de novo, já com os dados do backup.
+      for (let i = 0; i < 90; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const now = await fetch('/admin/api/mode', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+        if (now?.boot && now.boot !== boot) { location.reload(); return; }
+      }
+      message(msg, __('O servidor não voltou sozinho. Inicie o contêiner de novo.'));
+    }
+    return { card, render(state) { card.hidden = !state.server.backup; boot = state.server.boot; } };
   }
 
   // ---------- abrir / fechar ----------

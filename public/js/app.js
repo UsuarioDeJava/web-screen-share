@@ -65,6 +65,9 @@
     move: '<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/>',
     gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
     room: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    ban: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
+    trash: '<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/>',
     hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
     hourglass: '<path d="M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
     sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
@@ -420,8 +423,15 @@
     const styles = new Map();
     const looks = new Map();
     const frames = new Map();
+    // Quem está em outra sala ou fora (conversas diretas): só a foto e a cor.
+    for (const p of [...(direct?.people() || []), ...roomList.flatMap((r) => r.members || [])]) {
+      if (typeof p.color === 'string' && HEX_COLOR.test(p.color)) colors.set(p.name, p.color);
+      if (Number.isInteger(p.hue)) hues.set(p.name, p.hue);
+      if (typeof p.avatar === 'string' && AVATAR_PATH.test(p.avatar)) photos.set(p.name, p.avatar);
+    }
     for (const u of users.values()) {
       if (u.kind === 'obs') continue; // o OBS usa o perfil de quem tem o mesmo nick
+      if (u.name) { colors.delete(u.name); hues.delete(u.name); photos.delete(u.name); }
       looks.set(u.name, window.WssProfileLook.normalize(u.id === me?.id ? myLookSettings : u.look));
       if ((u.style && typeof u.style === 'object') || u.cursorImg || u.pingImg) {
         const imgs = { img: AVATAR_PATH.test(u.cursorImg || '') ? u.cursorImg : null, pingImg: AVATAR_PATH.test(u.pingImg || '') ? u.pingImg : null };
@@ -482,6 +492,11 @@
       opts.onClose?.(reason);
     } });
   }
+
+  // Partes da sala em arquivo próprio, criadas mais embaixo (quando o que elas usam existe):
+  // conversas diretas, arquivos e busca do chat, e o menu de cada pessoa.
+  let direct = null, chatFiles = null, chatSearch = null, peopleMenu = null;
+  let fileLimitMb = 0; // o maior arquivo do chat (0: só imagens)
 
   // ---------- login / sala ----------
 
@@ -610,6 +625,8 @@
       control: next.control !== false,
     };
     if (typeof next.tempRooms === 'boolean') { tempRoomsAllowed = next.tempRooms; renderRooms(); }
+    fileLimitMb = Number.isInteger(next.fileLimitMb) ? next.fileLimitMb : 0;
+    renderAttachButton();
     $('login-title').textContent = roomSettings.roomName || 'Web Screen Share';
     $('room-name').textContent = roomSettings.roomName || 'Web Screen Share';
     $('login-notice').textContent = roomSettings.notice;
@@ -738,7 +755,29 @@
     saveSession(null);
     account = null;
     if (me) leaveRoomLocally();
-    showLogin(msg && msg.by ? __('Você foi desconectado da sala por {name}.', { name: msg.by }) : __('Você foi desconectado da sala.'));
+    showLogin(msg && msg.until ? bannedText(msg) : msg && msg.by ? __('Você foi desconectado da sala por {name}.', { name: msg.by }) : __('Você foi desconectado da sala.'));
+  });
+  // Expulso por um tempo: até quando, no relógio daqui (com o dia, se não for hoje).
+  function bannedText({ until, by }) {
+    const d = new Date(until);
+    const time = d.toLocaleTimeString(WssI18n.locale(), { hour: '2-digit', minute: '2-digit' });
+    const when = d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString(WssI18n.locale(), { day: 'numeric', month: 'long' })}, ${time}`;
+    return by && by !== 'Administração' ? __('{name} expulsou você da sala até {when}.', { name: by, when }) : __('Você foi expulso da sala até {when}.', { when }); // i18n-ok
+  }
+  // A administração parou a sua transmissão: a tela, a captura do app, o OBS e a câmera.
+  socket.on('share:stopped', (msg) => {
+    if (localGame) stopGameCapture(); else stopSharing();
+    if (localCamera) stopCamera();
+    showToast(msg && msg.by ? __('{name} parou a sua transmissão.', { name: msg.by }) : __('A administração parou a sua transmissão.'), 9000);
+  });
+  // O microfone, pela administração: aqui ele trava; nos outros, a sua voz não toca.
+  socket.on('voice:silenced', (msg) => {
+    const self = me && users.get(me.id);
+    if (!self) return;
+    const on = Boolean(msg && msg.on);
+    if (on) self.silenced = true; else delete self.silenced;
+    if (voice.joined) sendVoiceState(); else renderUsers();
+    showToast(on ? __('A administração silenciou o seu microfone.') : __('O seu microfone foi liberado.'), 8000);
   });
   socket.on('room:settings', (next) => {
     if (!next) return;
@@ -852,7 +891,7 @@
         // Com contas: sem sessão (expirou), ou a conta ainda precisa de senha nova.
         if (res && res.auth && account && account.mustChange) { showNewPass(); return; }
         if (res && res.auth && account && account.root) { afterAuth(false); return; }
-        showLogin((res && res.error) || __('Não foi possível entrar na sala.'));
+        showLogin(res && res.banned ? bannedText(res.banned) : (res && res.error) || __('Não foi possível entrar na sala.'));
         return;
       }
       me = { id: res.me.id, name: res.me.name, admin: Boolean(res.me.admin) };
@@ -881,6 +920,9 @@
       else notices.close('server-update');
       users.clear();
       for (const u of res.users) users.set(u.id, u);
+      if (res.me.silenced && users.get(me.id)) users.get(me.id).silenced = true;
+      direct?.load(res.direct);
+      for (const talk of res.direct || []) roomUnread.set(talk.id, talk.unread);
       applyRoom(res.room, res.rooms);
       indexProfiles();
       sendDesktopIdentity();
@@ -1083,6 +1125,7 @@
       if (user.voice) onVoiceJoined(user);
       else onVoiceLeft(user.id);
     }
+    if (Boolean(user.silenced) !== Boolean(before && before.silenced)) applyPeerVolume(user.id);
     renderUsers();
   });
 
@@ -1109,6 +1152,11 @@
   // A primeira sala nasce como "Geral": sem ninguém ter mudado o nome, aparece na língua de quem vê.
   const localRoom = (room) => (room && room.id === 'sala' && room.name === 'Geral' ? { ...room, name: __('Geral') } : room); // i18n-ok
   const isTextRoom = (id) => Boolean(id) && roomList.some((r) => r.id === id && r.kind === 'text');
+  // Conversas diretas (direct.js): o id começa com d_. Como os canais de texto, abrem no meio da
+  // tela e guardam todas as mensagens.
+  const isDirect = (id) => Boolean(window.WssDirect?.is(id));
+  const isTalk = (id) => isDirect(id) || isTextRoom(id);
+  const roomNameOf = (id) => (isDirect(id) ? direct?.get(id)?.name : roomList.find((r) => r.id === id)?.name) || '';
   const roomChatButtons = new Map(); // sala -> o botão do chat dela na lista
   let tempRoomsAllowed = true;
   // Os textos que o CSS desenha por cima do vídeo (::after).
@@ -1136,9 +1184,11 @@
     const mine = list.find((r) => r.id === currentRoom?.id);
     if (mine && mine.name !== currentRoom.name) { currentRoom.name = mine.name; window.WssMobileHost?.changed(); } // renomeada
     // O chat de uma sala que sumiu: volta para o da sua.
-    for (const room of roomUnread.keys()) if (!list.some((r) => r.id === room)) roomUnread.delete(room);
-    if (textView && !list.some((r) => r.id === textView)) closeTextChannel();
-    if (chatRoom && !list.some((r) => r.id === chatRoom)) showRoomChat(null);
+    const gone = (room) => !isDirect(room) && !list.some((r) => r.id === room);
+    for (const room of roomUnread.keys()) if (gone(room)) roomUnread.delete(room);
+    if (textView && gone(textView)) closeTextChannel();
+    if (chatRoom && gone(chatRoom)) showRoomChat(null);
+    indexProfiles();
     renderRooms();
     renderChatTitle();
     renderUnread();
@@ -1148,6 +1198,7 @@
   // quem não está na nova some sem aviso, quem está aparece, e a voz entra de novo.
   socket.on('room:moved', (snap) => {
     if (!me || !snap || !snap.room || !Array.isArray(snap.users)) return;
+    if (textView) closeTextChannel();
     quietUntil = Date.now() + 3000;
     const next = new Set(snap.users.map((u) => u.id));
     for (const [id, u] of [...users]) {
@@ -1304,6 +1355,7 @@
           if (m.voice) { const v = icon(m.voice.deafened ? 'headphonesOff' : m.voice.muted ? 'micOff' : 'headphones'); v.classList.add('room-member-voice'); v.title = __('Na voz'); li.append(v); }
           li.title = __('Entrar na sala {name}', { name: r.name });
           li.addEventListener('click', () => switchRoom(r.id));
+          li.addEventListener('contextmenu', (e) => peopleMenu?.open(e, m));
           ul.append(li);
         }
         block.append(ul);
@@ -1312,6 +1364,7 @@
     });
     // Os canais de texto ficam embaixo das salas, num grupo só deles.
     if (texts.length) blocks.push(textChannelsBlock(texts));
+    if (direct?.enabled) blocks.push(direct.block(textView));
     // O formulário de sala nova fica no fim; a lista da sala atual é sempre o mesmo nó.
     roomsEl.replaceChildren(...blocks, roomNewForm);
     if (!currentRoom) roomsEl.append(userListEl);
@@ -1369,6 +1422,18 @@
       item.addEventListener('click', () => { closeRoomMenu(); switchRoom(r.id); });
       return item;
     });
+    for (const talk of direct?.enabled ? direct.list().filter((t) => t.last) : []) {
+      const item = el('button', textView === talk.id ? 'room-menu-item is-current' : 'room-menu-item');
+      item.type = 'button';
+      item.setAttribute('role', 'menuitemradio');
+      item.setAttribute('aria-checked', String(textView === talk.id));
+      const unread = roomUnread.get(talk.id) || 0;
+      item.append(icon('chat'), el('span', 'room-name-text', talk.name));
+      item.firstChild.classList.add('room-icon');
+      if (unread) item.append(el('span', 'room-unread', unreadText(unread)));
+      item.addEventListener('click', () => { closeRoomMenu(); openTextChannel(talk.id); });
+      items.push(item);
+    }
     roomMenu.replaceChildren(...items);
     if (tempRoomsAllowed) {
       const form = el('form', 'room-menu-new');
@@ -1537,6 +1602,12 @@
         g.setAttribute('aria-label', own ? __('Abrir a sua galeria') : __('Ver a galeria de {name}', { name: u.name }));
         g.addEventListener('click', (e) => { e.stopPropagation(); gallery.open(u.id); });
         li.append(g);
+      }
+      // Botão direito, ou o ⋯ da linha: conversar e, para a administração, moderar.
+      if (!u.kind) {
+        const person = { ...u, live: entry.live || Boolean(yt) };
+        const more = peopleMenu?.button(person);
+        if (more) { li.append(more); li.addEventListener('contextmenu', (e) => peopleMenu.open(e, person)); }
       }
       if (tiles.length || selfHidden) {
         li.tabIndex = 0;
@@ -5733,7 +5804,7 @@
     appEl.classList.toggle('text-view', Boolean(textView));
     appEl.classList.toggle('stage-tiles', on && stageTiles > 0);
     const closeBtn = $('btn-chat-close');
-    const label = textView ? __('Fechar o canal') : __('Fechar chat');
+    const label = isDirect(textView) ? __('Fechar a conversa') : textView ? __('Fechar o canal') : __('Fechar chat');
     closeBtn.setAttribute('aria-label', label);
     closeBtn.dataset.tip = label;
     if (mode === stageWas) return;
@@ -5746,9 +5817,10 @@
     if (on) { markChatRead(); scrollChat(); }
   }
 
-  // Abre um canal de texto no meio da tela (as transmissões da sala ficam numa coluna).
+  // Abre um canal de texto, ou uma conversa direta, no meio da tela (as transmissões da sala
+  // ficam numa coluna).
   function openTextChannel(room) {
-    if (!me || !isTextRoom(room)) return;
+    if (!me || !isTalk(room)) return;
     textView = room;
     showRoomChat(room);
     renderChatStage();
@@ -5915,6 +5987,7 @@
     const room = chatRoomId();
     if (!room) return;
     closeChatPreview();
+    if (isDirect(room) && chatLastId > (roomSeen.get(room) || 0)) socket.emit('direct:seen', { room, id: chatLastId });
     roomSeen.set(room, chatLastId);
     roomUnread.set(room, 0);
     renderUnread();
@@ -5934,8 +6007,12 @@
 
   // O botão do chat de cada sala (na lista): aceso com o chat dela no painel, e as não lidas.
   function renderRoomChatButtons() {
+    for (const talk of direct?.list() || []) {
+      const item = direct.badge(talk.id);
+      if (item) roomChatButtons.set(talk.id, item);
+    }
     for (const [room, btn] of roomChatButtons) {
-      const on = isTextRoom(room) ? textView === room : chatOpen && !textView && chatRoomId() === room;
+      const on = isTalk(room) ? textView === room : chatOpen && !textView && chatRoomId() === room;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-pressed', String(on));
       const n = roomUnread.get(room) || 0;
@@ -5958,6 +6035,12 @@
   // O título do painel e o campo dizem de que sala é o chat (com mais de uma sala).
   const chatTitle = chatEl.querySelector('.chat-title');
   function renderChatTitle() {
+    const talk = isDirect(chatRoomId()) ? direct?.get(chatRoomId()) : null;
+    if (talk) {
+      chatTitle.textContent = talk.name;
+      chatInput.placeholder = talk.gone ? __('Essa conta não existe mais') : __('Mensagem para {name}', { name: talk.name });
+      return;
+    }
     const room = roomList.find((r) => r.id === chatRoomId());
     const name = room ? room.name : currentRoom?.name;
     if (room && room.kind === 'text') {
@@ -5978,6 +6061,8 @@
     chatRoom = next;
     renderChatTitle();
     renderRoomChatButtons();
+    renderTyping();
+    chatSearch?.close();
     if (chatMediaOpen) { chatMedia.replaceChildren(); loadChatMedia(); }
     const ask = ++chatRequest;
     if (!chatRoom) { loadChat(mobileChat.slice()); return; }
@@ -5992,21 +6077,23 @@
 
   // Canal de texto: rolando até o começo, vêm as mensagens de antes (e, no fim, o início do canal).
   let chatMore = false; // o servidor tem mensagens mais antigas que as do painel
+  let chatNewer = false; // aberto num resultado da busca: há mais novas que ainda não estão aqui
   let chatLoadingMore = false;
   const chatTop = el('li', 'chat-top');
   function renderChatTop() {
-    const text = isTextRoom(chatRoomId());
+    const text = isTalk(chatRoomId());
     chatTop.remove();
-    if (!text || (!chatMore && !chatList.querySelector('.chat-msg'))) return;
-    const name = roomList.find((r) => r.id === chatRoomId())?.name || '';
+    if ((!text && !chatMore) || (!chatMore && !chatList.querySelector('.chat-msg'))) return;
+    const name = roomNameOf(chatRoomId());
     chatTop.classList.toggle('is-loading', chatMore);
-    chatTop.replaceChildren(chatMore ? el('span', 'chat-top-loading') : el('span', 'chat-top-start', __('Início de #{name}', { name })));
+    chatTop.replaceChildren(chatMore ? el('span', 'chat-top-loading')
+      : el('span', 'chat-top-start', isDirect(chatRoomId()) ? __('Início da conversa com {name}', { name }) : __('Início de #{name}', { name })));
     chatList.prepend(chatTop);
   }
   function loadMoreChat() {
     const room = chatRoomId();
     const first = chatList.querySelector('.chat-msg');
-    if (!chatMore || chatLoadingMore || !first || !isTextRoom(room)) return;
+    if (!chatMore || chatLoadingMore || !first) return;
     chatLoadingMore = true;
     const ask = chatRequest;
     socket.emit('chat:history', { room, before: Number(first.dataset.id) }, (res) => {
@@ -6018,7 +6105,48 @@
       if (chatMore && chatList.scrollTop < 200) requestAnimationFrame(loadMoreChat);
     });
   }
-  chatList.addEventListener('scroll', () => { if (chatList.scrollTop < 200) loadMoreChat(); }, { passive: true });
+  chatList.addEventListener('scroll', () => { if (chatList.scrollTop < 200) loadMoreChat(); else if (chatNewer && chatAtBottom()) loadNewerChat(); }, { passive: true });
+  // Aberto no meio do histórico (um resultado da busca): descendo, vêm as mais novas; o botão
+  // volta direto para o fim. As mensagens que chegam só entram quando a lista alcança o fim.
+  const chatToEnd = $('chat-to-end');
+  function setChatNewer(on) {
+    chatNewer = on;
+    chatToEnd.hidden = !on;
+  }
+  function loadNewerChat() {
+    const room = chatRoomId(), ask = chatRequest;
+    if (!chatNewer || chatLoadingMore) return;
+    chatLoadingMore = true;
+    socket.emit('chat:history', { room, after: chatLastId }, (res) => {
+      chatLoadingMore = false;
+      if (ask !== chatRequest || !res || res.room !== room || res.error) return;
+      const top = chatList.scrollTop;
+      for (const msg of res.chat || []) if (msg.id > chatLastId) appendChatMessage(msg);
+      chatList.scrollTop = top;
+      setChatNewer(res.newer === true);
+      if (!chatNewer && chatVisible()) markChatRead();
+    });
+  }
+  function reloadChat() {
+    const room = chatRoomId(), ask = ++chatRequest;
+    socket.emit('chat:history', { room }, (res) => {
+      if (ask !== chatRequest || !res || res.room !== room || res.error) return;
+      loadChat(res.chat || [], { more: res.more === true });
+      if (chatVisible()) markChatRead();
+    });
+  }
+  chatToEnd.addEventListener('click', () => { reloadChat(); chatInput.focus(); });
+  // Vai até uma mensagem: a que está na tela, ou a página em volta dela.
+  function openMessage(id) {
+    if (chatLine(id)) { jumpToMessage(id); return; }
+    const room = chatRoomId(), ask = ++chatRequest;
+    socket.emit('chat:history', { room, around: Number(id) }, (res) => {
+      if (ask !== chatRequest || !res || res.room !== room || res.error) return;
+      loadChat(res.chat || [], { more: res.more === true, newer: res.newer === true });
+      if (chatLine(id)) requestAnimationFrame(() => jumpToMessage(id, { smooth: false }));
+      else showChatError(__('Essa mensagem não está mais no chat.'));
+    });
+  }
   // Põe as mais antigas em cima sem tirar do lugar o que está na tela.
   function prependChat(older) {
     const height = chatList.scrollHeight, top = chatList.scrollTop;
@@ -6035,7 +6163,7 @@
 
   // O botão de uma sala na lista: abre o chat dela (ou fecha, se já é o que está na tela).
   function toggleRoomChat(room) {
-    if (isTextRoom(room)) { if (textView === room) closeTextChannel(); else openTextChannel(room); return; }
+    if (isTalk(room)) { if (textView === room) closeTextChannel(); else openTextChannel(room); return; }
     if (textView) closeTextChannel();
     const target = room === currentRoom?.id ? null : room;
     if (chatOpen && target === chatRoom && (chatOnStage() || chatDocked || chatShown || !chatSide())) { setChat(false); return; }
@@ -6109,12 +6237,14 @@
     chatList.scrollTop = chatList.scrollHeight;
   }
 
+  // Voltando da busca: a lista ficou escondida e pode ter perdido o fim.
+  function scrollChatIfEnd() { if (!chatNewer) scrollChat(); }
   const chatAtBottom = () => chatList.scrollHeight - chatList.scrollTop - chatList.clientHeight < 80;
 
   function pushChatLine(li, { stick = false } = {}) {
     const atBottom = chatAtBottom();
     chatList.append(li);
-    if (!isTextRoom(chatRoomId())) while (chatList.childElementCount > 200) chatList.firstElementChild.remove();
+    if (!isTalk(chatRoomId()) && !chatNewer) while (chatList.childElementCount > 200) chatList.firstElementChild.remove();
     chatEmpty.hidden = true;
     if (atBottom || stick) scrollChat();
   }
@@ -6130,7 +6260,7 @@
   const lookOf = (name) => [...users.values()].find((u) => u.name === name) || { name };
 
   // Mensagem só com imagem, clipe ou print: o que ela é, na língua de quem lê.
-  const mediaText = (m) => (m.kind === 'images' ? __n(Number(m.count) || 2, '{n} imagem', '{n} imagens') : m.kind === 'clip' ? __('Clipe') : m.kind === 'print' ? __('Print') : __('Imagem'));
+  const mediaText = (m) => (m.kind === 'files' ? __n(Number(m.count) || 2, '{n} arquivo', '{n} arquivos') : m.kind === 'file' ? m.name || __('Arquivo') : m.kind === 'images' ? __n(Number(m.count) || 2, '{n} imagem', '{n} imagens') : m.kind === 'clip' ? __('Clipe') : m.kind === 'print' ? __('Print') : __('Imagem'));
 
   function replyQuote(reply) {
     const quote = el('button', 'chat-reply');
@@ -6138,8 +6268,15 @@
     quote.dataset.replyTo = String(reply.id);
     const name = el('span', 'chat-reply-name', reply.name);
     paintName(name, chatById.get(reply.id) || lookOf(reply.name), '75% 72%');
-    quote.append(name, el('span', 'chat-reply-text', reply.media ? mediaText(reply.media) : reply.text));
+    quote.append(name, el('span', 'chat-reply-text'));
+    paintQuote(quote, reply);
     return quote;
+  }
+
+  // O trecho citado (ou que a mensagem foi apagada).
+  function paintQuote(quote, reply) {
+    quote.classList.toggle('is-deleted', Boolean(reply.deleted));
+    quote.querySelector('.chat-reply-text').textContent = reply.deleted ? __('Mensagem apagada') : reply.media ? mediaText(reply.media) : reply.text;
   }
 
   function renderChatBody(li, msg) {
@@ -6152,6 +6289,8 @@
     li.querySelector('.chat-mosaic')?.remove();
     li.querySelector('.chat-image')?.remove();
     li.querySelector('.chat-share')?.remove();
+    li.querySelector('.chat-files')?.remove();
+    if (msg.files?.length && chatFiles) body.after(chatFiles.node(msg.files));
     if (msg.images?.length > 1) body.after(chatMosaicNode(msg.images, msg));
     else if (msg.image) body.after(chatImageNode(msg.image, msg));
     if (msg.share) body.after(shareCardNode(msg.share));
@@ -6187,9 +6326,15 @@
 
   function appendChatMessage(msg) {
     chatById.set(msg.id, msg);
-    if (!isTextRoom(chatRoomId())) while (chatById.size > 400) chatById.delete(chatById.keys().next().value);
+    if (!isTalk(chatRoomId()) && !chatNewer) while (chatById.size > 400) chatById.delete(chatById.keys().next().value);
     const mine = Boolean(me) && msg.name === me.name;
     const grouped = !msg.replyTo && !msg.private && chatLast && !chatLast.private && chatLast.name === msg.name && msg.at - chatLast.at < 300000;
+    pushChatLine(chatMessageNode(msg, grouped), { stick: mine && !chatNewer });
+    chatLast = { name: msg.name, at: msg.at, private: Boolean(msg.private) };
+    chatLastId = Math.max(chatLastId, msg.id);
+    if (!chatTop.isConnected && isTalk(chatRoomId())) renderChatTop(); // a primeira mensagem
+  }
+  function chatMessageNode(msg, grouped) {
     const li = el('li', 'chat-msg');
     li.dataset.id = String(msg.id);
     li.classList.toggle('grouped', Boolean(grouped));
@@ -6210,9 +6355,7 @@
     li.append(el('div', 'chat-text'));
     renderChatBody(li, msg);
     renderReactions(li, msg);
-    pushChatLine(li, { stick: mine });
-    chatLast = { name: msg.name, at: msg.at, private: Boolean(msg.private) };
-    chatLastId = Math.max(chatLastId, msg.id);
+    return li;
   }
 
   // Linha cinza de aviso (entrou, saiu, começou a transmitir). Fica só nesta página.
@@ -6229,10 +6372,11 @@
   }
 
   // Põe no painel o histórico do chat que ele mostra (chatRoomId).
-  function loadChat(history, { more = false } = {}) {
+  function loadChat(history, { more = false, newer = false } = {}) {
     chatList.replaceChildren();
     chatById.clear();
     chatMore = more;
+    setChatNewer(newer);
     chatLoadingMore = false;
     closeChatPicker();
     setCompose(null);
@@ -6242,13 +6386,17 @@
     chatEmpty.hidden = history.length > 0;
     const room = chatRoomId();
     const lastId = history.length ? history[history.length - 1].id : 0;
-    if (!roomSeen.has(room) || chatVisible()) roomSeen.set(room, lastId); // aberto pela primeira vez: conta como lido
-    const seen = roomSeen.get(room);
-    roomUnread.set(room, history.filter((m) => m.id > seen && m.name !== me.name).length);
+    if (newer) { /* no meio do histórico: as não lidas não mudam */ }
+    else if (isDirect(room) && history.length) { if (chatVisible()) markChatRead(); }
+    else {
+      if (!roomSeen.has(room) || chatVisible()) roomSeen.set(room, lastId); // aberto pela primeira vez: conta como lido
+      const seen = roomSeen.get(room);
+      roomUnread.set(room, history.filter((m) => m.id > seen && m.name !== me.name).length);
+    }
     renderUnread();
     renderChatTitle();
     renderChatTop();
-    scrollChat();
+    if (!newer) scrollChat();
   }
 
   // Entrou numa sala (ou chegou o histórico dela de novo): o celular e o painel com o chat dela.
@@ -6279,20 +6427,26 @@
       sceneChatChanged();
     }
     const shown = room === chatRoomId();
+    const talk = isDirect(room);
+    clearTyping(room, msg.name);
     if (shown) {
       if (msg.id <= chatLastId) return;
-      appendChatMessage(msg);
+      // No meio do histórico: a sua volta para o fim; a dos outros espera a lista chegar lá.
+      if (chatNewer) { if (msg.name === me.name) reloadChat(); } else appendChatMessage(msg);
       if (msg.image) chatMediaChanged();
     }
-    if (mine) fsChatLine(msg);
+    if (mine || talk) fsChatLine(msg);
     if (msg.name === me.name) return;
-    const visible = shown && chatVisible();
-    if (visible) roomSeen.set(room, msg.id);
+    const visible = shown && chatVisible() && !chatNewer;
+    if (visible && talk) markChatRead();
+    else if (visible) roomSeen.set(room, msg.id);
     else {
-      roomUnread.set(room, (roomUnread.get(room) || 0) + 1);
+      // Numa conversa direta, a conta já veio do servidor (direct:update).
+      if (!talk) roomUnread.set(room, (roomUnread.get(room) || 0) + 1);
       renderUnread();
     }
-    const mention = mentionsMe(msg);
+    // Numa conversa direta, toda mensagem é para você: avisa como uma menção.
+    const mention = talk || mentionsMe(msg);
     if (mention) sounds.play('mention');
     else if (!visible && mine) sounds.play('message');
     if (desktop && notifyPrefs.flash && (mine || mention) && (!visible || !document.hasFocus())) desktop.attention();
@@ -6300,9 +6454,9 @@
     const previewed = !visible && (mine || shown) && notifyPrefs.preview && onScreen() && !fullscreenTile();
     if (previewed) chatPreview(room, msg, mention);
     if (!mention && mine) notify('messages', { title: msg.name, body: messageSummary(msg), kind: 'mention', room });
-    const mentionTitle = () => (mine ? __('{name} marcou você', { name: msg.name }) : __('{name} marcou você em {room}', { name: msg.name, room: roomList.find((r) => r.id === room)?.name || __('outra sala') }));
-    if (mention) notify('mentions', { title: mentionTitle(), body: String(msg.text || '').slice(0, 200), kind: 'mention', room },
-      visible || previewed ? null : { id: `mention:${room}:${msg.id}`, kind: 'mention', title: mentionTitle(), text: messageSummary(msg), onClick: () => openChatAt(room) });
+    const mentionTitle = () => (talk ? msg.name : mine ? __('{name} marcou você', { name: msg.name }) : __('{name} marcou você em {room}', { name: msg.name, room: roomList.find((r) => r.id === room)?.name || __('outra sala') }));
+    if (mention) notify('mentions', { title: mentionTitle(), body: messageSummary(msg), kind: 'mention', room },
+      visible || previewed ? null : { id: `mention:${room}:${talk ? '' : msg.id}`, kind: talk ? 'chat' : 'mention', title: mentionTitle(), text: messageSummary(msg), onClick: () => openChatAt(room) });
   });
 
   // ---------- "Jogando X": o jogo na frente (o app vê no Windows) vai para a lista ----------
@@ -6428,9 +6582,9 @@
   // A prévia do chat fechado: as últimas mensagens de cada sala num aviso que some sozinho
   // (fica com o mouse em cima); clicar abre o chat nela.
   const previewLines = new Map(); // sala -> { lines, count, mention }
-  const messageSummary = (msg) => String(msg.text || (msg.images?.length > 1 ? __n(msg.images.length, '{n} imagem', '{n} imagens') : msg.image ? __('Imagem') : msg.share ? (msg.share.kind === 'clip' ? __('Clipe') : __('Print')) : '')).slice(0, 200);
+  const messageSummary = (msg) => String(msg.text || (msg.files?.length ? window.WssChatFiles.summary(msg.files) : msg.images?.length > 1 ? __n(msg.images.length, '{n} imagem', '{n} imagens') : msg.image ? __('Imagem') : msg.share ? (msg.share.kind === 'clip' ? __('Clipe') : __('Print')) : '')).slice(0, 200);
   function openChatAt(room) {
-    if (isTextRoom(room)) { openTextChannel(room); return; }
+    if (isTalk(room)) { openTextChannel(room); return; }
     if (textView) closeTextChannel();
     if (!chatOpen) setChat(true, { focus: true });
     else if (!chatVisible()) setChatShown(true, CHAT_PEEK_MS);
@@ -6443,7 +6597,7 @@
     last.count += 1;
     last.mention = last.mention || mention;
     previewLines.set(room, last);
-    const other = room !== currentRoom?.id ? roomList.find((r) => r.id === room)?.name || __('Outra sala') : '';
+    const other = isDirect(room) ? __('Mensagem direta') : room !== currentRoom?.id ? roomList.find((r) => r.id === room)?.name || __('Outra sala') : '';
     const many = last.count > 1 ? __n(last.count, '{n} mensagem nova', '{n} mensagens novas') : '';
     notices.show({ id, kind: last.mention ? 'mention' : 'chat', title: [other, many].filter(Boolean).join(' · '), lines: last.lines,
       onClick: () => openChatAt(room), onClose: () => { if (!notices.get(id)) previewLines.delete(room); } });
@@ -6483,6 +6637,83 @@
       for (const quote of chatList.querySelectorAll(`.chat-reply[data-reply-to="${Number(edit.id)}"] .chat-reply-text`)) quote.textContent = excerpt;
     });
   });
+
+  // Apagada: sai da lista (encolhendo) e a resposta a ela perde o trecho.
+  socket.on('chat:deleted', (gone) => {
+    if (!me || !gone || !Number.isFinite(gone.id)) return;
+    const room = roomOfChat(gone);
+    const scrub = (m) => { if (m.replyTo && m.replyTo.id === gone.id) { m.replyTo.text = ''; delete m.replyTo.media; m.replyTo.deleted = true; } };
+    if (room === currentRoom?.id) {
+      mobileChat = mobileChat.filter((m) => m.id !== gone.id);
+      mobileChat.forEach(scrub);
+      sceneChatChanged();
+      window.WssMobileHost?.chatReset?.();
+    }
+    const unread = roomUnread.get(room) || 0;
+    if (unread && gone.name !== me.name && gone.id > (roomSeen.get(room) || 0)) { roomUnread.set(room, unread - 1); renderUnread(); }
+    if (room !== chatRoomId()) return;
+    if (compose?.msg.id === gone.id) setCompose(null);
+    if (actionsFor?.id === gone.id) { closeChatPicker(); imageTools?.closeMenus(); chatActions.remove(); actionsFor = null; }
+    const was = chatById.get(gone.id);
+    chatById.delete(gone.id);
+    for (const m of chatById.values()) scrub(m);
+    for (const quote of chatList.querySelectorAll(`.chat-reply[data-reply-to="${gone.id}"]`)) paintQuote(quote, { deleted: true });
+    if (was?.image) chatMediaChanged();
+    const li = chatLine(gone.id);
+    if (!li) return;
+    // A de baixo era do mesmo grupo: ganha o nome e a foto que estavam nesta.
+    const next = li.nextElementSibling;
+    if (!li.classList.contains('grouped') && next?.classList.contains('grouped') && chatById.has(Number(next.dataset.id))) next.replaceWith(chatMessageNode(chatById.get(Number(next.dataset.id)), false));
+    if (li === chatList.lastElementChild) chatLast = null;
+    li.classList.add('is-leaving');
+    li.removeAttribute('data-id');
+    const done = () => { li.remove(); chatEmpty.hidden = Boolean(chatList.querySelector('.chat-msg, .chat-note')); renderChatTop(); };
+    if (motionOff()) { done(); return; }
+    li.animate([{ height: `${li.offsetHeight}px`, opacity: 1 }, { height: '0px', opacity: 0, marginTop: '0px', paddingTop: '0px', paddingBottom: '0px' }],
+      { duration: 200, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' }).finished.then(done, done);
+  });
+
+  // ---------- "Fulano está digitando" ----------
+  // Quem digita avisa no máximo a cada 3 s; aqui o aviso some 6 s depois do último, quando a
+  // mensagem chega ou quando a pessoa apaga o que escreveu.
+  const typingEl = $('chat-typing');
+  const typing = new Map(); // sala -> Map(nick -> timer)
+  function clearTyping(room, name) {
+    const list = typing.get(room);
+    if (!list?.has(name)) return;
+    clearTimeout(list.get(name));
+    list.delete(name);
+    if (room === chatRoomId()) renderTyping();
+  }
+  function renderTyping() {
+    const names = [...(typing.get(chatRoomId())?.keys() || [])];
+    typingEl.classList.toggle('is-on', names.length > 0);
+    if (!names.length) return;
+    const b = (name) => el('b', null, name);
+    typingEl.replaceChildren(el('span', 'chat-typing-dots'), el('span', null));
+    typingEl.lastChild.append(...(names.length === 1 ? WssI18n.nodes('{name} está digitando', { name: b(names[0]) })
+      : names.length === 2 ? WssI18n.nodes('{a} e {b} estão digitando', { a: b(names[0]), b: b(names[1]) }) : [__('Várias pessoas estão digitando')]));
+    typingEl.firstChild.append(el('i'), el('i'), el('i'));
+  }
+  socket.on('chat:typing', (msg) => {
+    if (!me || !msg || typeof msg.name !== 'string' || msg.name === me.name) return;
+    const room = roomOfChat(msg);
+    if (!msg.on) { clearTyping(room, msg.name); return; }
+    if (!typing.has(room)) typing.set(room, new Map());
+    const list = typing.get(room), fresh = !list.has(msg.name);
+    clearTimeout(list.get(msg.name));
+    list.set(msg.name, setTimeout(() => clearTyping(room, msg.name), 6000));
+    if (fresh && room === chatRoomId()) renderTyping();
+  });
+  let typingSent = { room: null, at: 0 };
+  function tellTyping(input, room) {
+    const on = Boolean(input.value.trim()) && !input.value.startsWith('/') && !(input === chatInput && compose?.mode === 'edit');
+    if (!me || !room || (!on && !typingSent.at)) return;
+    if (on && typingSent.room === room && Date.now() - typingSent.at < 3000) return;
+    socket.emit('chat:typing', { room, on });
+    typingSent = { room, at: on ? Date.now() : 0 };
+  }
+  chatInput.addEventListener('input', () => tellTyping(chatInput, chatRoomId()));
 
   socket.on('chat:reaction', (reaction) => {
     if (!me || !reaction || !Array.isArray(reaction.reactions)) return;
@@ -6547,10 +6778,10 @@
     socket.emit('chat:react', withChatRoom({ id, emoji }), (res) => { if (res && res.error) showChatError(res.error); });
   }
 
-  function jumpToMessage(id) {
+  function jumpToMessage(id, { smooth = true } = {}) {
     const li = chatLine(id);
     if (!li) return;
-    li.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    li.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
     li.classList.remove('flash');
     void li.offsetWidth;
     li.classList.add('flash');
@@ -6561,7 +6792,18 @@
   const btnMsgReact = iconButton('smilePlus', __('Reagir'));
   const btnMsgReply = iconButton('reply', __('Responder'));
   const btnMsgEdit = iconButton('edit', __('Editar'));
-  chatActions.append(btnMsgReact, btnMsgReply, btnMsgEdit);
+  const btnMsgDelete = iconButton('trash', __('Apagar'));
+  btnMsgDelete.classList.add('is-danger');
+  chatActions.append(btnMsgReact, btnMsgReply, btnMsgEdit, btnMsgDelete);
+  // Confirma no próprio botão: um menu com uma opção só.
+  btnMsgDelete.addEventListener('click', (e) => {
+    const msg = actionsFor;
+    if (!msg || !imageTools) return;
+    btnMsgDelete.classList.add('active');
+    imageTools.popup(e, [{ label: msg.name === me?.name ? __('Apagar mensagem') : __('Apagar mensagem de {name}', { name: msg.name }), iconEl: icon('trash'), danger: true,
+      run: () => socket.emit('chat:delete', withChatRoom({ id: msg.id }), (res) => { if (res && res.error) showChatError(res.error); }) }],
+    { owner: btnMsgDelete, anchor: btnMsgDelete, onClose: () => { btnMsgDelete.classList.remove('active'); if (!chatList.matches(':hover')) hideChatActions(); } });
+  });
   let actionsFor = null;
 
   function showChatActions(li) {
@@ -6569,10 +6811,11 @@
     if (!msg || msg.private) return; // a resposta só para você não fica no chat: sem ações
     actionsFor = msg;
     btnMsgEdit.hidden = !(me && msg.name === me.name) || Boolean(msg.command);
+    btnMsgDelete.hidden = !me || !(msg.name === me.name || (me.admin && !isDirect(chatRoomId())));
     li.append(chatActions);
   }
   function hideChatActions() {
-    if (!chatPicker.hidden) return;
+    if (!chatPicker.hidden || btnMsgDelete.classList.contains('active')) return;
     chatActions.remove();
     actionsFor = null;
   }
@@ -6587,7 +6830,7 @@
     const chip = e.target.closest('.chat-reaction');
     if (chip) { reactTo(Number(chip.closest('.chat-msg').dataset.id), chip.dataset.emoji); return; }
     const quote = e.target.closest('.chat-reply');
-    if (quote) { jumpToMessage(quote.dataset.replyTo); return; }
+    if (quote) { if (!quote.classList.contains('is-deleted')) openMessage(quote.dataset.replyTo); return; }
     if (!(isTouch || e.pointerType === 'touch') || e.target.closest('a, button, .chat-actions')) return;
     const li = e.target.closest('.chat-msg');
     if (li && chatActions.parentElement === li) hideChatActions();
@@ -6733,7 +6976,7 @@
     });
   }
   // No chat de outra sala, quem está nela (o que a lista das salas traz).
-  const chatPeople = () => (chatRoom ? (roomList.find((r) => r.id === chatRoom)?.members || []) : [...users.values()]);
+  const chatPeople = () => (isDirect(chatRoom) ? [direct?.get(chatRoom)].filter(Boolean) : chatRoom ? (roomList.find((r) => r.id === chatRoom)?.members || []) : [...users.values()]);
   attachMentions(chatInput, chatForm, chatPeople);
 
   // ---------- / no campo do chat: os comandos dos bots da sala ----------
@@ -6940,6 +7183,7 @@
     }
     if (!text) return;
     input.value = '';
+    typingSent.at = 0;
     const replyTo = mode && mode.mode === 'reply' ? mode.msg.id : null;
     if (replyTo) setCompose(null);
     const other = input === chatInput && chatRoom;
@@ -6954,13 +7198,13 @@
     });
   }
 
-  // ---------- imagens no chat: colar, arrastar ou escolher; ficam na bandeja do campo ----------
-  // Até 10 de uma vez. Cada uma tem o X para tirar; clicar nela (o lápis) abre o editor
-  // (image-markup.js) e a editada entra no lugar. O + adiciona mais. Enviar: o texto vai
-  // junto da primeira e cada imagem vira uma mensagem.
+  // ---------- anexos do chat: colar, arrastar ou escolher; ficam na bandeja do campo ----------
+  // Imagens e outros arquivos (chat-files.js), até 10 de uma vez, numa mensagem só. Cada uma tem o X para tirar; clicar nela (o lápis) abre o editor
+  // (image-markup.js) e a editada entra no lugar. O + adiciona mais. Um arquivo
+  // mostra o quanto já subiu, e o X cancela.
   const chatTray = $('chat-tray');
   const chatTrayAdd = $('chat-tray-add');
-  let chatAttachments = []; // [{ blob, url, name, node }]
+  let chatAttachments = []; // [{ blob, name, node, url (imagem) | file: true, control }]
   const CHAT_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
   const CHAT_IMAGE_MAX = 8 * 1024 * 1024;
   const CHAT_ATTACH_MAX = 10;
@@ -6968,19 +7212,27 @@
   function attachChatImages(files) {
     const list = [...(files || [])].filter(Boolean);
     if (!list.length || !me) return;
-    const images = list.filter((f) => CHAT_IMAGE_TYPES.includes(f.type));
-    if (!images.length) { showChatError(__('Use PNG, JPG, WebP ou GIF.')); return; }
+    // Sem o envio de arquivos no servidor, só imagens.
+    const isImage = (f) => CHAT_IMAGE_TYPES.includes(f.type);
+    let problem = '';
+    const images = list.filter((f) => {
+      if (isImage(f)) return true;
+      const error = fileLimitMb && chatFiles ? chatFiles.check(f) : __('Use PNG, JPG, WebP ou GIF.');
+      problem ||= error;
+      return !error;
+    });
+    if (!images.length) { showChatError(problem); return; }
     const room = CHAT_ATTACH_MAX - chatAttachments.length;
     const wasEmpty = !chatAttachments.length;
     for (const file of images.slice(0, Math.max(0, room))) {
-      const att = { blob: file, url: URL.createObjectURL(file), name: file.name || __('Imagem colada') };
-      att.node = chatTrayItem(att);
+      const att = isImage(file) ? { blob: file, url: URL.createObjectURL(file), name: file.name || __('Imagem colada') } : { blob: file, name: file.name || __('Arquivo'), file: true, control: {} };
+      att.node = att.file ? chatTrayFile(att) : chatTrayItem(att);
       chatAttachments.push(att);
       chatTray.insertBefore(att.node, chatTrayAdd);
       if (!wasEmpty && !motionOff()) att.node.animate([{ opacity: 0, transform: 'scale(0.86)' }, { opacity: 1, transform: 'none' }], { duration: 190, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
     }
-    if (images.length > room) showChatError(__('Até {CHAT_ATTACH_MAX} imagens por envio.', { CHAT_ATTACH_MAX }));
-    else if (images.length < list.length) showChatError(__('Use PNG, JPG, WebP ou GIF.'));
+    if (images.length > room) showChatError(__('Até {n} anexos por mensagem.', { n: CHAT_ATTACH_MAX }));
+    else if (problem) showChatError(problem);
     paintChatTray(wasEmpty);
     chatTray.scrollLeft = chatTray.scrollWidth;
     chatInput.focus();
@@ -7004,13 +7256,27 @@
       open.append(pencil);
       open.addEventListener('click', () => editChatAttachment(att));
     }
+    item.append(open, chatTrayRemove(att));
+    return item;
+  }
+  function chatTrayRemove(att) {
     const remove = el('button', 'chat-tray-remove');
     remove.type = 'button';
     remove.setAttribute('aria-label', __('Tirar {name}', { name: att.name }));
     remove.dataset.tip = __('Tirar');
     remove.append(icon('close'));
-    remove.addEventListener('click', () => { removeChatAttachments([att]); chatInput.focus(); });
-    item.append(open, remove);
+    remove.addEventListener('click', () => { att.control?.abort?.(); removeChatAttachments([att]); chatInput.focus(); });
+    return remove;
+  }
+  // Um arquivo na bandeja: a extensão, o nome e o tamanho; subindo, a barra enche embaixo.
+  function chatTrayFile(att) {
+    const item = el('div', 'chat-tray-item is-file');
+    item.setAttribute('role', 'listitem');
+    const text = el('span', 'chat-tray-file');
+    text.append(el('b', null, att.name), el('small', null, window.WssChatFiles.size(att.blob.size)));
+    const bar = el('span', 'chat-tray-bar');
+    item.append(chatFiles.tile(att.name), text, bar, chatTrayRemove(att));
+    att.progress = (value) => bar.style.setProperty('--done', String(value));
     return item;
   }
   async function editChatAttachment(att) {
@@ -7020,6 +7286,7 @@
       URL.revokeObjectURL(att.url);
       att.blob = marked;
       att.url = URL.createObjectURL(marked);
+      att.sent = null;
       att.node.querySelector('img').src = att.url;
     }
     chatInput.focus();
@@ -7030,7 +7297,7 @@
     chatAttachments = chatAttachments.filter((att) => !gone.includes(att));
     const last = !chatAttachments.length;
     for (const att of gone) {
-      URL.revokeObjectURL(att.url);
+      if (att.url) URL.revokeObjectURL(att.url);
       // A miniatura encolhe e as do lado vêm ocupar o lugar (a bandeja inteira fecha se era a última).
       if (!animate || motionOff()) { att.node.remove(); continue; }
       if (last) continue; // sai junto com a bandeja
@@ -7106,33 +7373,52 @@
     for (const att of batch) att.node.classList.add('is-uploading');
     try {
       // Uma de cada vez: o servidor autoriza um upload por vez para cada conexão.
-      const images = [];
+      const images = [], files = [];
       for (const att of batch) {
-        const image = await sendImageAsset('chat', await prepareChatImage(att.blob));
-        if (image.error) throw new Error(image.error);
+        if (!chatAttachments.includes(att)) continue; // tirado enquanto os outros subiam
+        if (att.file) {
+          att.sent ||= await chatFiles.upload(att.blob, att.name, { onProgress: att.progress, control: att.control });
+          files.push({ url: att.sent.url });
+        } else {
+          const image = att.sent || await sendImageAsset('chat', await prepareChatImage(att.blob));
+          if (image.error) throw new Error(image.error);
+          att.sent = image;
+          images.push({ url: image.url, width: image.width, height: image.height });
+        }
         att.node.classList.remove('is-uploading');
-        images.push({ url: image.url, width: image.width, height: image.height });
       }
-      const res = await new Promise((resolve) => socket.emit('chat:send', { text, ...(images.length === 1 ? { image: images[0] } : { images }),
+      if (!images.length && !files.length) return;
+      const res = await new Promise((resolve) => socket.emit('chat:send', { text, ...(images.length === 1 ? { image: images[0] } : images.length ? { images } : {}), ...(files.length ? { files } : {}),
         ...(mode ? { replyTo: mode.msg.id } : {}), ...(other ? { room: other } : {}) }, resolve));
       if (res && res.error) throw new Error(res.error);
       removeChatAttachments(batch);
       if (chatInput.value.trim() === text) chatInput.value = '';
       if (mode) setCompose(null);
     } catch (error) {
-      showChatError(error.message || __('Não foi possível mandar a imagem.'));
+      if (error.name !== 'AbortError') showChatError(error.message || __('Não foi possível enviar o anexo.'));
     } finally {
       for (const att of batch) att.node.classList.remove('is-uploading');
       chatImageSending = false;
       chatForm.classList.remove('sending');
     }
   }
+  // O botão e a escolha dizem o que dá para mandar: arquivos ou, com eles desligados no painel,
+  // só imagens.
+  function renderAttachButton() {
+    const any = Boolean(fileLimitMb && chatFiles), label = any ? __('Anexar arquivo') : __('Mandar imagem');
+    for (const [btn, text] of [[$('chat-image-btn'), label], [chatTrayAdd, any ? __('Adicionar arquivo') : __('Adicionar imagem')]]) {
+      btn.dataset.tip = text;
+      btn.setAttribute('aria-label', text);
+    }
+    $('chat-image-btn').classList.toggle('is-any', any);
+    $('chat-image-file').accept = any ? '' : CHAT_IMAGE_TYPES.join(',');
+  }
   const pickChatImages = () => { $('chat-image-file').value = ''; $('chat-image-file').click(); };
   $('chat-image-btn').addEventListener('click', pickChatImages);
   chatTrayAdd.addEventListener('click', pickChatImages);
   $('chat-image-file').addEventListener('change', () => attachChatImages($('chat-image-file').files));
   chatInput.addEventListener('paste', (e) => {
-    const files = [...(e.clipboardData?.items || [])].filter((item) => item.kind === 'file' && CHAT_IMAGE_TYPES.includes(item.type)).map((item) => item.getAsFile());
+    const files = [...(e.clipboardData?.items || [])].filter((item) => item.kind === 'file' && (fileLimitMb || CHAT_IMAGE_TYPES.includes(item.type))).map((item) => item.getAsFile());
     if (!files.length) return;
     e.preventDefault();
     attachChatImages(files);
@@ -7145,7 +7431,7 @@
   chatEl.addEventListener('dragleave', (e) => { if (!chatEl.contains(e.relatedTarget)) chatEl.classList.remove('drop-target'); });
   chatEl.addEventListener('drop', (e) => {
     chatEl.classList.remove('drop-target');
-    const files = [...(e.dataTransfer?.files || [])].filter((f) => CHAT_IMAGE_TYPES.includes(f.type));
+    const files = [...(e.dataTransfer?.files || [])];
     if (!files.length) return;
     e.preventDefault();
     attachChatImages(files);
@@ -7292,6 +7578,7 @@
   };
   function setChatMedia(on) {
     chatMediaOpen = on;
+    if (on) chatSearch?.close();
     clearTimeout(chatMediaTimer);
     chatEl.classList.toggle('media-open', on);
     chatMedia.hidden = !on;
@@ -7435,7 +7722,7 @@
     const li = el('li', 'fs-chat-line');
     const who = el('b', null, msg.name);
     paintName(who, msg, '80% 72%');
-    li.append(who, msg.text || (msg.images?.length > 1 ? `🖼 ${__n(msg.images.length, '{n} imagem', '{n} imagens')}` : msg.image ? `🖼 ${__('Imagem')}` : msg.share ? (msg.share.kind === 'clip' ? `🎬 ${__('Clipe')}` : `🖼 ${__('Print')}`) : ''));
+    li.append(who, msg.text || (msg.images?.length > 1 ? `🖼 ${__n(msg.images.length, '{n} imagem', '{n} imagens')}` : msg.image ? `🖼 ${__('Imagem')}` : msg.share ? (msg.share.kind === 'clip' ? `🎬 ${__('Clipe')}` : `🖼 ${__('Print')}`) : msg.files?.length ? `📎 ${messageSummary(msg)}` : ''));
     fsFeed.append(li);
     while (fsFeed.childElementCount > 5) fsFeed.firstElementChild.remove();
     setTimeout(() => li.classList.add('fade'), 8000);
@@ -7721,7 +8008,9 @@
   try { voiceVolumes = JSON.parse(localStorage.getItem('wss-voice-volumes') || '{}') || {}; } catch {}
 
   // noClip: a pessoa não quer a voz dela nos clipes dos outros (Configurações › Voz e vídeo).
-  const voiceState = () => ({ muted: voice.muted, deafened: voice.deafened, ...(userPrefs.voiceInClips ? {} : { noClip: true }) });
+  // Silenciado pela administração: o microfone não liga até ela liberar.
+  const micBlocked = () => Boolean(me && users.get(me.id)?.silenced);
+  const voiceState = () => ({ muted: voice.muted || micBlocked(), deafened: voice.deafened, ...(userPrefs.voiceInClips ? {} : { noClip: true }) });
   const shouldOffer = (peerId) => Boolean(me) && me.id < peerId;
   const micTrack = () => (voice.stream ? voice.stream.getAudioTracks()[0] || null : null);
   function sendTrackToPeers(track) {
@@ -7730,6 +8019,25 @@
       if (sender) sender.replaceTrack(track).catch(() => {});
     }
   }
+  // ---------- partes da sala em arquivo próprio ----------
+  chatFiles = window.WssChatFiles?.create({ socket, limitMb: () => fileLimitMb, lazy: () => userPrefs.chatImages === 'click', resized: keepChatBottom }) || null;
+  direct = window.WssDirect?.create({ socket, open: openTextChannel, face: avatar, icon, toast: showToast,
+    changed(talk, { render = true } = {}) {
+      indexProfiles();
+      if (!render || !me) return;
+      // As não lidas são as do servidor, menos com a conversa na tela.
+      if (talk && !(talk.id === chatRoomId() && chatVisible())) roomUnread.set(talk.id, talk.unread);
+      renderRooms();
+      renderChatTitle();
+      renderUnread();
+    } }) || null;
+  peopleMenu = window.WssPeopleMenu?.create({ socket, me: () => me, direct, icon, toast: showToast, popup: (...args) => imageTools?.popup(...args), openGallery: (id) => gallery?.open(id) }) || null;
+  chatSearch = window.WssChatSearch?.create({ button: $('btn-chat-search'), panel: $('chat-search'), face: avatar, summary: messageSummary,
+    paintName: (node, msg) => paintName(node, msg, '75% 72%'), time: fullDate,
+    ask: (q, before) => new Promise((resolve) => socket.timeout(15000).emit('chat:search', { room: chatRoomId(), q, ...(before ? { before } : {}) }, (err, res) => resolve(err ? null : res))),
+    open(msg) { chatSearch.close(); openMessage(msg.id); },
+    onToggle(on) { if (on && chatMediaOpen) setChatMedia(false); chatEl.classList.toggle('search-open', on); if (!on) scrollChatIfEnd(); } }) || null;
+
   // ---------- Galeria (gallery.js) ----------
   // O botão aparece no app (a sua galeria) e no navegador quando alguém na sala tem galeria.
   // Salvar o quadro de um clipe (o player da Galeria): no app, vira um print na sua pasta.
@@ -7824,7 +8132,7 @@
   }
   // micEnabled: o que a pessoa escolheu (o botão do microfone); micOn: o que vai na voz agora
   // (com apertar para falar, só com a tecla apertada).
-  const micEnabled = () => !voice.muted && !voice.deafened;
+  const micEnabled = () => !voice.muted && !voice.deafened && !micBlocked();
   // Com a voz no celular, a tecla de apertar para falar não vale: o celular não tem tecla.
   const micOn = () => micEnabled() && (voice.phone || !pttKey() || pttHeld);
   let pttHeld = false;
@@ -7884,7 +8192,7 @@
     if (!peer || !peer.audio) return;
     const volume = user ? voiceVolumes[user.name] : undefined;
     peer.audio.volume = Number.isFinite(volume) ? volume : 1;
-    peer.audio.muted = voice.deafened || voice.phone; // com a voz no celular, o PC fica quieto
+    peer.audio.muted = voice.deafened || voice.phone || Boolean(user?.silenced); // com a voz no celular, o PC fica quieto
   }
 
   function setVoiceVolume(name, value) {
@@ -7982,6 +8290,7 @@
   // Ligar o microfone também volta a ouvir (como no Discord).
   function toggleMic() {
     if (!voice.joined || voice.noMic) return;
+    if (micBlocked()) { showToast(__('A administração silenciou o seu microfone.')); return; }
     if (micEnabled()) {
       voice.muted = true;
     } else {
@@ -8272,6 +8581,7 @@
   // volume da voz daquela pessoa.
   function voiceIndicator(u) {
     const state = voiceStateIcon(u.voice, 'user-voice');
+    if (u.silenced) { state.classList.add('is-silenced'); state.title = __('Microfone silenciado pela administração'); }
     if (!canAdjustVoice(u)) return state;
     const btn = el('button', 'user-voice-btn');
     btn.type = 'button';

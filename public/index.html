@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="css/fx.css" />
   <link rel="stylesheet" href="css/scene.css" />
   <link rel="stylesheet" href="css/code-lens.css" />
+  <link rel="stylesheet" href="css/chat-tools.css" />
   <link rel="stylesheet" href="css/visual-policy.css" />
   <link rel="stylesheet" href="/shared/tips.css" />
   <link rel="stylesheet" href="/shared/profile-look.css" />
@@ -181,6 +182,9 @@
         <div id="chat-resize" class="chat-resize" role="separator" aria-orientation="vertical" aria-label="Largura do chat" tabindex="-1"></div>
         <div class="chat-head">
           <span class="chat-title">Chat</span>
+          <button id="btn-chat-search" class="icon-btn chat-search-btn" type="button" data-tip="Buscar" aria-label="Buscar nesta conversa" aria-pressed="false" aria-controls="chat-search">
+            <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span>
+          </button>
           <button id="btn-chat-images" class="icon-btn chat-images-btn" type="button" data-tip="Imagens da conversa" aria-label="Imagens da conversa" aria-pressed="false" aria-controls="chat-media">
             <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg></span>
           </button>
@@ -190,6 +194,9 @@
           </button>
         </div>
         <ol id="chat-list" class="chat-list"></ol>
+        <div id="chat-search" class="chat-search" role="search" hidden></div>
+        <button id="chat-to-end" class="chat-to-end" type="button" hidden>Voltar para as mais novas</button>
+        <p id="chat-typing" class="chat-typing" aria-live="polite"></p>
         <div id="chat-media" class="chat-media" aria-label="Imagens da conversa" tabindex="-1" hidden></div>
         <p id="chat-empty" class="chat-empty">Nenhuma mensagem ainda.</p>
         <div id="chat-compose" class="chat-compose" hidden>
@@ -200,11 +207,11 @@
         </div>
         <form id="chat-form" class="chat-form" autocomplete="off">
           <button id="chat-image-btn" class="icon-btn chat-image-btn" type="button" data-tip="Mandar imagem" aria-label="Mandar imagem">
-            <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m21 16-5-5-8 8"/></svg></span>
+            <span class="icon"><svg class="attach-any" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg><svg class="attach-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m21 16-5-5-8 8"/></svg></span>
           </button>
           <input id="chat-image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
           <div id="chat-field" class="chat-field">
-            <div id="chat-tray" class="chat-tray" role="list" aria-label="Imagens anexadas" hidden>
+            <div id="chat-tray" class="chat-tray" role="list" aria-label="Anexos" hidden>
               <button id="chat-tray-add" class="chat-tray-add" type="button" data-tip="Adicionar imagem" aria-label="Adicionar imagem">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
               </button>
@@ -509,6 +516,10 @@
   <script src="js/image-tools.js"></script>
   <script src="js/code-actions.js"></script>
   <script src="js/code-lens.js"></script>
+  <script src="js/chat-files.js"></script>
+  <script src="js/chat-search.js"></script>
+  <script src="js/direct.js"></script>
+  <script src="js/people-menu.js"></script>
   <script src="js/image-markup.js"></script>
   <script src="js/gallery.js"></script>
   <script src="js/app.js"></script>

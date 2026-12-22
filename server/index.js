@@ -28,6 +28,7 @@ const relaySelection = createRelaySelection();
 const PORT = process.env.PORT || 3000;
 const HOST = '0.0.0.0';
 const VERSION = process.env.APP_VERSION || 'dev';
+const BOOT_ID = crypto.randomBytes(8).toString('hex'); // muda a cada início: o bot refaz a mídia, e o painel sabe que reiniciou
 const LOCAL_TURN_SECRET = process.env.LOCAL_TURN_SECRET;
 // Contas: desligadas por padrão (entra quem escolher um nick; o painel /admin abre com o
 // ADMIN_PASSWORD). ACCOUNTS=on liga: só entra quem tem conta, criada no painel.
@@ -51,6 +52,21 @@ const PUBLIC_PORT = /^\d+$/.test(process.env.PUBLIC_PORT || '') ? process.env.PU
 const DISPLAY_PORT = PUBLIC_PORT || PORT;
 // Pasta de dados (no container, /data): configurações da sala e, com contas, as contas.
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+// O que o backup do painel leva (server/backup.js). Um backup confirmado entra aqui, antes de
+// qualquer parte abrir os dados.
+const inData = (name) => path.join(DATA_DIR, name);
+const BACKUP_PARTS = {
+  'settings.json': { path: process.env.SETTINGS_FILE || inData('settings.json') }, 'rooms.json': { path: process.env.ROOMS_FILE || inData('rooms.json') },
+  'bots.json': { path: process.env.BOTS_FILE || inData('bots.json') }, 'scenes.json': { path: process.env.SCENES_FILE || inData('scenes.json') },
+  'moderation.json': { path: inData('moderation.json') },
+  ...(ACCOUNTS_ON ? { 'accounts.json': { path: process.env.ACCOUNTS_FILE || inData('accounts.json') }, 'direct.json': { path: inData('direct.json') }, profiles: { path: inData('profiles'), dir: true } } : {}),
+  ...(process.env.CHAT_FILE ? { 'chat.json': { path: process.env.CHAT_FILE } } : {}),
+  'chat-archive': { path: process.env.CHAT_ARCHIVE_DIR || inData('chat-archive'), dir: true },
+  'chat-images': { path: inData('chat-images'), dir: true, uploads: true }, 'chat-files': { path: inData('chat-files'), dir: true, uploads: true },
+  'scene-assets': { path: inData('scene-assets'), dir: true, uploads: true },
+};
+const { createBackup, applyRestore } = require('./backup');
+try { applyRestore({ dir: DATA_DIR, parts: BACKUP_PARTS, log: (m) => logEvent(m) }); } catch (err) { logEvent(`ERRO restaurando o backup: ${err.message}`); }
 const accounts = ACCOUNTS_ON ? createAccounts({ file: process.env.ACCOUNTS_FILE || path.join(DATA_DIR, 'accounts.json') }) : null;
 // Com contas, o perfil de cada uma fica aqui (server/profiles.js): volta a cada entrada.
 const { createProfiles, PROFILE_IMAGE_KINDS } = require('./profiles');
@@ -978,6 +994,7 @@ function roomsSummary() {
     if (Number.isInteger(u.hue)) m.hue = u.hue;
     if (u.bot) m.bot = true;
     if (u.sharing || owners.has(u.id)) m.live = true;
+    if (u.silenced) m.silenced = true;
     if (u.sharing) room.live += 1;
     if (u.voice) m.voice = { muted: Boolean(u.voice.muted), deafened: Boolean(u.voice.deafened) };
     room.members.push(m);
@@ -1118,6 +1135,8 @@ function moderated(by, id) {
   return { user, socket: io.sockets.sockets.get(user.id), name: by ? by.nick : null, who: by ? by.nick : 'Administração' }; // o nome só no log, i18n-ok
 }
 const moderate = {
+  // No ar por qualquer caminho: a tela no navegador, o app, o OBS ou a câmera.
+  live: (user) => Boolean(user.sharing || (obs && obs.list().some((s) => s.ownerId === user.id))),
   // O microfone: a página da pessoa desliga e trava, e as dos outros não tocam a voz dela.
   silence(by, id, on) {
     const m = moderated(by, id);
@@ -1225,7 +1244,11 @@ async function checkServices() {
 const accountAuth = accounts ? createAccountAuth({ io, accounts, users, removeUser, logEvent, allow, clientAddress, onRemoved: (id) => profiles?.remove(id),
   // Conta nova, com outro nick ou apagada: as listas de conversas diretas abertas se atualizam.
   onChanged: () => { if (direct) for (const u of users.values()) if (u.account) io.to(u.id).emit('direct:list', directList(u)); } }) : null;
-createAdmin({ guided,checkServices,router: adminRouter, password: process.env.ADMIN_PASSWORD, io, users, config: roomConfig, diagnostics,
+const backup = createBackup({ dir: DATA_DIR, parts: BACKUP_PARTS, version: VERSION,
+  flush: async () => { scenes.flush(); await Promise.all([chatStore.flush(), chatArchive.flush(), direct?.flush()]); } });
+// Restaurado: no container, o servidor para e o Docker sobe de novo, já com os dados novos.
+const restartForBackup = () => { if (!process.env.IN_CONTAINER) return false; setTimeout(() => process.kill(process.pid, 'SIGTERM'), 400); return true; };
+createAdmin({ backup, restartForBackup, bootId: BOOT_ID, guided,checkServices,router: adminRouter, password: process.env.ADMIN_PASSWORD, io, users, config: roomConfig, diagnostics,
   moderate, moderation: () => moderation.list(), clearChat, onSettings: applySettings, logEvent, version: VERSION, obsAvailable: Boolean(obs), accounts, accountAuth,
   bots, botControl: { online: (id) => Boolean(botUser(id)), kick: kickBot, refresh: refreshBot, imageType: avatarType,
     room(id, room) {
@@ -1745,7 +1768,6 @@ function chatEvents(socket) {
 // com a etiqueta BOT, fala no chat e mostra o que está tocando. A voz (botv_) e a
 // transmissão (bot_) chegam por WHIP no MediaMTX (obs.js).
 const botVoices = new Set(); // ids dos bots com a voz no ar
-const BOOT_ID = require('crypto').randomBytes(8).toString('hex'); // muda a cada início: o bot refaz a mídia
 const botVoiceState = (id) => ({ muted: false, deafened: false, path: `botv_${id}` });
 function botUser(botId) {
   for (const u of users.values()) if (u.botId === botId) return u;

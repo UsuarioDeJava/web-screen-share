@@ -6,7 +6,7 @@ const { createAdminSessions } = require('./admin-sessions');
 // accounts/accountAuth (só com ACCOUNTS=on): o painel abre com o nick e a senha de uma conta
 // com administração (no lugar do ADMIN_PASSWORD) e ganha as contas.
 function createAdmin({ router, password, io, users, config, diagnostics, moderate, moderation = () => ({ bans: [], mutes: [] }), clearChat, onSettings, logEvent, version, obsAvailable, checkServices, guided,
-  accounts = null, accountAuth = null, bots = null, botControl = null, rooms = null }) {
+  backup = null, restartForBackup = () => false, bootId = '', accounts = null, accountAuth = null, bots = null, botControl = null, rooms = null }) {
   let services=null, pendingCheck=null;
   const startedAt = Date.now();
   const sessions = createAdminSessions({
@@ -20,13 +20,15 @@ function createAdmin({ router, password, io, users, config, diagnostics, moderat
   router.get('/', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'admin.html')));
   const enabled = Boolean(accounts) || sessions.enabled;
   // A página pergunta antes do login: contas (nick e senha) ou a senha do painel.
-  router.get('/api/mode', (_req, res) => res.json({ accounts: Boolean(accounts), enabled, version }));
+  router.get('/api/mode', (_req, res) => res.json({ accounts: Boolean(accounts), enabled, version, boot: bootId }));
   router.use('/api', (req, res, next) => {
     if (!enabled) return res.status(503).json({ error: __('Defina ADMIN_PASSWORD no servidor para habilitar o painel.') });
     // Requisições de outro site não conseguem enviar JSON com esse cabeçalho sem CORS.
     // A foto do bot vai como os bytes da imagem (só nessa rota), com o mesmo cabeçalho.
     const photo = req.path === '/bot-avatar' && req.is('application/octet-stream');
-    if (req.method !== 'GET' && ((!req.is('application/json') && !photo) || req.get('X-WSS-Admin') !== '1'))
+    // O backup a restaurar também vai como os bytes do arquivo.
+    const restore = req.path === '/backup-restore' && req.is('application/octet-stream');
+    if (req.method !== 'GET' && ((!req.is('application/json') && !photo && !restore) || req.get('X-WSS-Admin') !== '1'))
       return res.status(403).json({ error: __('Requisição inválida.') });
     next();
   }, express.json({ limit: '4kb' }));
@@ -97,11 +99,11 @@ function createAdmin({ router, password, io, users, config, diagnostics, moderat
   router.get('/api/state', (req, res) => res.json({
     settings: config.get(), changes:config.history?.(), services, guided:guided?.state(),
     diagnostics: diagnostics?.state(),
-    online: [...users.values()].map(({ id, name, sharing, voice, joinedAt, admin, room, bot, silenced }) => ({ id, name, sharing, voice: Boolean(voice), since: joinedAt, silenced: Boolean(silenced),
+    online: [...users.values()].map(({ id, name, sharing, voice, joinedAt, admin, room, bot, silenced }) => ({ id, name, sharing, live: Boolean(moderate?.live?.(users.get(id))), voice: Boolean(voice), since: joinedAt, silenced: Boolean(silenced),
       admin: Boolean(admin), room: room || null, bot: Boolean(bot) })),
     ...(rooms ? { rooms: rooms.list() } : {}),
     moderation: moderation(),
-    server: { startedAt, version, obs: obsAvailable },
+    server: { startedAt, version, obs: obsAvailable, boot: bootId, backup: Boolean(backup) && canBackup(req) },
     ...(bots ? { bots: bots.list().map((b) => ({ ...b, online: botControl.online(b.id) })) } : {}),
     ...(accounts ? { accounts: accountAuth.list(), me: { id: req.by.id, nick: req.by.nick, root: Boolean(req.by.root),
       ...(req.by.root && accounts.rootPasswordFixed?.() ? { fixedPassword: true } : {}) } } : {}),
@@ -132,6 +134,29 @@ function createAdmin({ router, password, io, users, config, diagnostics, moderat
       logEvent(`${who(req)} atualizou as configurações da sala.`);
     }
     res.json({ ok: true });
+  });
+  // Backup (server/backup.js): tem as senhas (embaralhadas) e as conversas de todo mundo. Com
+  // contas, só a do dono.
+  const canBackup = (req) => !accounts || Boolean(req.by?.root);
+  const ownerOnly = (req, res, next) => (backup && canBackup(req) ? next() : res.status(403).json({ error: __('Só a conta Admin faz backup e restaura.') }));
+  router.get('/api/backup', ownerOnly, async (req, res) => {
+    const uploads = req.query.uploads === '1';
+    const day = new Date().toISOString().slice(0, 10);
+    res.set({ 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="wss-backup-${day}.tar.gz"`, 'X-Content-Type-Options': 'nosniff' });
+    logEvent(`${who(req)} baixou um backup${uploads ? ' com as imagens e os arquivos' : ''}.`);
+    try { await backup.write(res, { uploads }); } catch (err) { if (!res.writableEnded) { logEvent(`AVISO: o backup parou no meio (${err.message}).`); res.destroy(); } }
+  });
+  router.post('/api/backup-restore', ownerOnly, async (req, res) => {
+    const result = await backup.receive(req);
+    if (res.destroyed) return;
+    if (result.error) res.set('connection', 'close');
+    res.status(result.error ? 400 : 200).json(result);
+  });
+  router.post('/api/backup-apply', ownerOnly, (req, res) => {
+    const result = backup.commit();
+    if (result.error) return res.status(400).json(result);
+    logEvent(`${who(req)} restaurou um backup.`);
+    res.json({ ok: true, restarting: restartForBackup() });
   });
   // Moderação: as mesmas ações de quem tem administração na sala (index.js, moderate).
   const modRoute = (name, run) => router.post(`/api/${name}`, (req, res) => {
