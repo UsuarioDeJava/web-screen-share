@@ -1,8 +1,9 @@
 // Janela da instalação do Velopack com a cara da janela de início do app: abre a própria
-// pages/splash.html fora da tela, em "Instalando a versão X…", e grava um ciclo da animação
-// (o ícone respirando e a barra correndo) num GIF que o vpk pack embute no Setup.exe.
+// pages/splash.html fora da tela, instalando, e grava um ciclo da animação (o ícone respirando e
+// a barra correndo) num GIF que o vpk pack embute no Setup.exe. É um GIF só para todas as
+// línguas: em vez de texto, só o número da versão.
 // Uso (no build do Windows, com as fontes do Windows): electron build/splash-gif.cjs <versão> <saída.gif>
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { encodeGif } = require('./gif.cjs');
@@ -14,6 +15,9 @@ const STEP = 50;
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
 app.disableHardwareAcceleration();
 
+// O preload pergunta a língua (sendSync): sem resposta, a página ficaria parada para sempre.
+ipcMain.on('i18n:lang', (event) => { event.returnValue = 'en'; });
+
 async function main() {
   if (!version || !out) throw new Error('uso: splash-gif.cjs <versão> <saída.gif>');
   const win = new BrowserWindow({
@@ -23,6 +27,7 @@ async function main() {
   await win.loadFile(path.join(__dirname, '..', 'pages', 'splash.html'), { query: { version } });
   win.webContents.send('splash:state', { step: 'install', version });
   await new Promise((r) => setTimeout(r, 500));
+  await win.webContents.executeJavaScript(`document.getElementById('text').textContent = ${JSON.stringify(version)}; document.getElementById('version').textContent = ''; true`);
   const frames = [];
   for (let t = 0; t < LOOP; t += STEP) {
     await win.webContents.executeJavaScript(`(() => {
@@ -45,4 +50,5 @@ async function main() {
   console.log(`${out}: ${frames.length} quadros`);
 }
 
+setTimeout(() => { console.error('o GIF demorou demais'); app.exit(1); }, 90000).unref();
 app.whenReady().then(main).then(() => app.exit(0), (err) => { console.error(err); app.exit(1); });
