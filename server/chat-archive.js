@@ -1,17 +1,19 @@
-// O histórico antigo dos canais de texto: tudo o que sai das últimas mensagens (que ficam na
+// O histórico antigo dos canais de texto e das conversas diretas (direct.js): tudo o que sai das últimas mensagens (que ficam na
 // memória e no chat.json) vem para cá e fica para sempre, até a administração apagar.
 // Uma pasta por canal, com blocos de até `chunkSize` mensagens em ordem (um arquivo JSON por
 // bloco, com o nome pelo id da primeira). O bloco aberto (o último) fica na memória e vai
 // para o disco logo depois de mudar; os outros são lidos quando alguém pede ("carregar
 // mais") e guardados em poucos na memória. Editar ou reagir numa mensagem antiga reescreve
-// só o bloco dela. CHAT_ARCHIVE_DIR põe a pasta em outro disco.
+// só o bloco dela; apagar uma também tira o trecho dela das respostas. CHAT_ARCHIVE_DIR põe a pasta em outro disco.
 const fs = require('fs');
 const path = require('path');
 
-const ROOM_ID = /^(sala|f_[a-f0-9]{12})$/;
+const ROOM_ID = /^(sala|f_[a-f0-9]{12}|d_[a-f0-9]{24})$/;
 const FILE = /^(\d{15})\.json$/;
 const fileFor = (first) => `${String(first).padStart(15, '0')}.json`;
-const imagesOf = (m) => [m.image?.url, ...(Array.isArray(m.images) ? m.images.map((i) => i?.url) : []), m.share?.thumb?.url].filter((u) => typeof u === 'string');
+// As imagens e os arquivos que uma mensagem usa.
+const imagesOf = (m) => [m.image?.url, ...(Array.isArray(m.images) ? m.images.map((i) => i?.url) : []), m.share?.thumb?.url,
+  ...(Array.isArray(m.files) ? m.files.map((f) => f?.url) : [])].filter((u) => typeof u === 'string');
 
 function createChatArchive({ dir, chunkSize = 500, cacheChunks = 6, writeDelayMs = 400, log = console.log } = {}) {
   const rooms = new Map(); // canal -> estado
@@ -23,6 +25,7 @@ function createChatArchive({ dir, chunkSize = 500, cacheChunks = 6, writeDelayMs
     return s;
   }
   const roomDir = (room) => path.join(dir, room);
+  const dropImages = (s, m) => { for (const url of imagesOf(m)) { const n = (s.images.get(url) || 0) - 1; if (n > 0) s.images.set(url, n); else s.images.delete(url); } };
   const addImages = (s, m) => { for (const url of imagesOf(m)) s.images.set(url, (s.images.get(url) || 0) + 1); };
 
   // Na partida: lê os blocos de cada canal (os ids, quantas e as imagens que eles usam).
@@ -103,6 +106,21 @@ function createChatArchive({ dir, chunkSize = 500, cacheChunks = 6, writeDelayMs
     return found;
   }
 
+  const blocksOf = (s) => [...s.chunks, ...(s.open ? [s.open] : [])];
+  // Guarda um bloco depois de mudar; vazio, ele sai (do disco também).
+  async function store(room, s, chunk, list) {
+    if (list.length) {
+      Object.assign(chunk, { first: list[0].id, last: list[list.length - 1].id, count: list.length });
+      if (chunk === s.open) { chunk.messages = list; touchOpen(room); return; }
+      remember(path.join(roomDir(room), chunk.file), list);
+      await write(room, chunk.file, list);
+      return;
+    }
+    if (chunk === s.open) { s.open = null; s.dirty = false; clearTimeout(s.timer); s.timer = null; } else s.chunks = s.chunks.filter((c) => c !== chunk);
+    cache.delete(path.join(roomDir(room), chunk.file));
+    await fs.promises.rm(path.join(roomDir(room), chunk.file), { force: true });
+  }
+
   const count = (room) => { const s = rooms.get(room); return s ? s.chunks.reduce((n, c) => n + c.count, 0) + (s.open ? s.open.messages.length : 0) : 0; };
   const lastId = (room) => { const s = rooms.get(room); return s ? (s.open ? s.open.last : s.chunks.length ? s.chunks[s.chunks.length - 1].last : 0) : 0; };
 
@@ -179,6 +197,64 @@ function createChatArchive({ dir, chunkSize = 500, cacheChunks = 6, writeDelayMs
         if (chunk === s.open) touchOpen(room);
         else await write(room, chunk.file, list);
         return m;
+      });
+    },
+
+    // Até `limit` mensagens depois de `after` (em ordem) e se há mais aqui.
+    after(room, after, limit = 50) {
+      return serial(room, async () => {
+        const s = rooms.get(room);
+        const out = [];
+        for (const chunk of s ? blocksOf(s) : []) {
+          if (chunk.last <= after) continue;
+          if (out.length >= limit) return { messages: out, more: true };
+          const newer = (chunk.messages || await load(room, chunk)).filter((m) => m.id > after);
+          const fits = newer.slice(0, limit - out.length);
+          out.push(...fits);
+          if (fits.length < newer.length) return { messages: out, more: true };
+        }
+        return { messages: out, more: false };
+      });
+    },
+
+    // Procura da mais nova para a mais antiga: as que passam em test(m), antes de `before`.
+    search(room, test, { before = Infinity, limit = 50 } = {}) {
+      return serial(room, async () => {
+        const s = rooms.get(room);
+        const out = [];
+        const blocks = s ? blocksOf(s) : [];
+        for (let i = blocks.length - 1; i >= 0; i -= 1) {
+          if (blocks[i].first >= before) continue;
+          const list = blocks[i].messages || await load(room, blocks[i]);
+          for (let k = list.length - 1; k >= 0; k -= 1) {
+            if (list[k].id >= before || !test(list[k])) continue;
+            if (out.length >= limit) return { messages: out, more: true };
+            out.push(list[k]);
+          }
+        }
+        return { messages: out, more: false };
+      });
+    },
+
+    // Apaga uma mensagem antiga e, nas respostas a ela que também estão aqui, o trecho
+    // (scrub(resposta) limpa). Devolve a mensagem, ou null.
+    remove(room, id, scrub = () => {}) {
+      return serial(room, async () => {
+        const s = rooms.get(room);
+        const chunk = s && Number.isFinite(id) ? chunkFor(s, id) : null;
+        if (!chunk || id > chunk.last) return null;
+        const gone = (chunk.messages || await load(room, chunk)).find((m) => m.id === id);
+        if (!gone) return null;
+        for (const block of blocksOf(s)) {
+          if (block.last < id) continue;
+          const list = block.messages || await load(room, block);
+          const replies = list.filter((m) => m.replyTo && m.replyTo.id === id);
+          for (const m of replies) scrub(m.replyTo);
+          if (block === chunk) await store(room, s, block, list.filter((m) => m.id !== id));
+          else if (replies.length) await store(room, s, block, list);
+        }
+        dropImages(s, gone);
+        return gone;
       });
     },
 

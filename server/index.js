@@ -57,6 +57,12 @@ const { createProfiles, PROFILE_IMAGE_KINDS } = require('./profiles');
 const profiles = accounts ? createProfiles({ dir: path.join(DATA_DIR, 'profiles'), log: (m) => logEvent(m) }) : null;
 const bots = require('./bots').createBots({ file: process.env.BOTS_FILE || path.join(DATA_DIR, 'bots.json') });
 const roomConfig = createRoomConfig({ file: process.env.SETTINGS_FILE || path.join(DATA_DIR, 'settings.json') });
+// Expulsões com prazo e microfones silenciados pela administração (server/moderation.js).
+const { createModeration, keysOf } = require('./moderation');
+const moderation = createModeration({ file: path.join(DATA_DIR, 'moderation.json') });
+// Mensagens diretas entre duas contas (server/direct.js): sem contas, não existem.
+const { createDirect, isDirect } = require('./direct');
+const direct = accounts ? createDirect({ file: path.join(DATA_DIR, 'direct.json'), nickOf: (id) => accounts.get(id)?.nick || null }) : null;
 const MEDIAMTX_WEBRTC_URL = process.env.MEDIAMTX_WEBRTC_URL;
 const MEDIAMTX_API_URL = process.env.MEDIAMTX_API_URL;
 // Replay pelo servidor: o recorte do que o MediaMTX gravou (server/replay.js).
@@ -222,8 +228,25 @@ function releaseAvatar(hash) {
   if (entry.refs <= 0) avatars.delete(hash);
 }
 
+// A foto salva no perfil de uma conta que está fora da sala (mensagens diretas): o hash é o
+// mesmo de quando ela está, e os bytes são lidos do arquivo só quando alguém pede.
+const savedFaces = new Map(); // conta -> { at, hash }
+function savedAvatar(id) {
+  const at = profiles.imageTime(id, 'avatar');
+  if (!at) { savedFaces.delete(id); return null; }
+  const known = savedFaces.get(id);
+  if (known && known.at === at) return known.hash;
+  const img = profiles.readImage(id, 'avatar');
+  const hash = img && avatarType(img.buf) ? crypto.createHash('sha256').update(img.buf).digest('hex').slice(0, 32) : null;
+  savedFaces.set(id, { at, hash });
+  return hash;
+}
+function savedFace(hash) {
+  for (const [id, face] of savedFaces) if (face.hash === hash && savedAvatar(id) === hash) return profiles.readImage(id, 'avatar');
+  return null;
+}
 app.get('/avatar/:hash', (req, res) => {
-  const entry = avatars.get(req.params.hash);
+  const entry = avatars.get(req.params.hash) || savedFace(req.params.hash);
   if (!entry) {
     res.status(404).end();
     return;
@@ -496,7 +519,7 @@ function uniqueName(name) {
 // cursorImg/pingImg/frameImg: as imagens próprias da setinha, do ping e da moldura (no mesmo
 // lugar das fotos).
 const profileLook = require('../desktop/shared/profile-look');
-const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, title, since, startedAt, voice, hue, color, avatar, style, look, cursorImg, pingImg, frameImg, bot, nowPlaying, playing, gallery }) => {
+const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, title, since, startedAt, voice, hue, color, avatar, style, look, cursorImg, pingImg, frameImg, bot, nowPlaying, playing, gallery, silenced }) => {
   const user = kind ? { id, name, sharing, kind, stream } : { id, name, sharing };
   if (kind === 'obs') user.ownerId = ownerId || null;
   // Publicação pelo repasse do app: captura nativa (app), jogo ou câmera, no lugar de "OBS".
@@ -510,6 +533,7 @@ const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, title, s
   if (gallery) user.gallery = true; // tem Galeria (o app com a pasta dos clipes ou dos prints)
   if (sharing) user.since = since || startedAt || null;
   if (voice) user.voice = voice;
+  if (silenced) user.silenced = true; // o microfone, pela administração: a sala não toca a voz dela
   if (Number.isInteger(hue)) user.hue = hue;
   if (color) user.color = color;
   if (avatar) user.avatar = `/avatar/${avatar}`;
@@ -569,16 +593,23 @@ function cleanStyle(raw) {
 // noClip: a pessoa não quer a voz dela nos clipes dos outros.
 const voiceState = (raw) => ({ muted: Boolean(raw && raw.muted), deafened: Boolean(raw && raw.deafened), ...(raw && raw.noClip === true ? { noClip: true } : {}) });
 
+// Silenciado pela administração: na lista, sempre com o microfone desligado.
+const voiceOf = (user, raw) => ({ ...voiceState(raw), ...(user.silenced ? { muted: true } : {}) });
+
 // ---------- chat, reações e "apontar" ----------
 
 // Quantas mensagens o chat guarda: o dono escolhe no painel (padrão 100).
 const chatLimit = () => roomConfig.get().chatHistory;
 const CHAT_MAX_LENGTH = 500;
 const CHAT_IMAGES_MAX = 10; // imagens numa mensagem só (o mosaico)
-// O que uma mensagem sem texto mostra (no "respondendo a"): a imagem, as imagens ou o cartão.
-const mediaOf = (m) => (m.images?.length > 1 ? { kind: 'images', count: m.images.length } : m.image ? { kind: 'image' } : m.share ? { kind: m.share.kind === 'clip' ? 'clip' : 'print' } : null);
+const CHAT_FILES_MAX = 10; // arquivos numa mensagem só
+// O que uma mensagem sem texto mostra (no "respondendo a"): a imagem, as imagens, o cartão ou
+// os arquivos.
+const mediaOf = (m) => (m.images?.length > 1 ? { kind: 'images', count: m.images.length } : m.image ? { kind: 'image' } : m.share ? { kind: m.share.kind === 'clip' ? 'clip' : 'print' }
+  : m.files?.length > 1 ? { kind: 'files', count: m.files.length } : m.files?.length ? { kind: 'file', name: m.files[0].name } : null);
+const MEDIA_KINDS = ['images', 'image', 'clip', 'print', 'files', 'file'];
 // O texto pronto, para bots e apps de antes dos idiomas; a sala usa o media, na língua dela.
-const mediaLabel = (m) => { const media = mediaOf(m); return media ? { images: `${media.count} imagens`, image: 'Imagem', clip: 'Clipe', print: 'Print' }[media.kind] : ''; }; // i18n-ok
+const mediaLabel = (m) => { const media = mediaOf(m); return media ? { images: `${media.count} imagens`, image: 'Imagem', clip: 'Clipe', print: 'Print', files: `${media.count} arquivos`, file: media.name }[media.kind] : ''; }; // i18n-ok
 const REACTIONS = ['🔥', '😂', '😮', '👏', '❤️', '💀'];
 const chats = new Map(); // sala -> mensagens (as das fixas ficam no arquivo)
 const chatOf = (room) => {
@@ -594,11 +625,20 @@ const chatArchive = require('./chat-archive').createChatArchive({ dir: process.e
 // Imagens do chat (coladas ou arrastadas): em arquivo, pelo hash; saem quando nenhuma mensagem
 // usa mais.
 const { quotaFromEnv } = require('./disk-quota');
+// Os endereços que as mensagens guardadas usam (as da memória e as do histórico em arquivo).
+const chatUploads = () => [...chats.values()].flatMap((list) => list.flatMap((m) => [m.image?.url, ...(m.images || []).map((i) => i?.url), m.share?.thumb?.url, ...(m.files || []).map((f) => f?.url)])).filter(Boolean).concat(chatArchive.images());
 const chatImages = require('./chat-images').createChatImages({
   dir: path.join(DATA_DIR, 'chat-images'),
   maxBytes: quotaFromEnv('CHAT_IMAGES_MAX_MB', 2048),
   imageInfo: (buf) => { const type = avatarType(buf); const size = type && imageSize(buf, type); return size ? { type, width: size[0], height: size[1] } : null; },
-  inUse: () => [...chats.values()].flatMap((list) => list.flatMap((m) => [m.image?.url, ...(m.images || []).map((i) => i?.url), m.share?.thumb?.url])).filter(Boolean).concat(chatArchive.images()),
+  inUse: chatUploads,
+});
+// Os outros arquivos (vídeo curto, PDF, zip...), com o limite do painel e um teto da pasta.
+const chatFiles = require('./chat-files').createChatFiles({
+  dir: path.join(DATA_DIR, 'chat-files'),
+  limitBytes: () => roomConfig.get().fileLimitMb * 1024 * 1024,
+  maxBytes: quotaFromEnv('CHAT_FILES_MAX_MB', 4096),
+  inUse: chatUploads,
 });
 // Id da mensagem: cresce sempre, inclusive depois de o servidor reiniciar (é a hora em
 // ms), pra quem estava na sala saber o que ainda não leu.
@@ -609,15 +649,17 @@ const chatAuthors = new WeakMap();
 const authorOf = (user) => (user.account ? `a:${user.account}` : user.botId ? `b:${user.botId}` : `n:${user.name.toLowerCase()}`);
 const CHAT_REACTIONS_MAX = 20; // emojis diferentes por mensagem
 const findChat = (room, id) => (Number.isFinite(id) ? chatOf(room).find((m) => m.id === id) : null) || null;
+// Canais de texto e conversas diretas guardam tudo; as salas de voz, só as últimas.
+const keepsAll = (room) => rooms.isText(room) || isDirect(room);
 // Uma mensagem de canal de texto que já foi para o histórico em arquivo (com o autor).
-const findArchived = (room, id) => (rooms.isText(room) && Number.isFinite(id) ? chatArchive.get(room, id) : Promise.resolve(null));
+const findArchived = (room, id) => (keepsAll(room) && Number.isFinite(id) ? chatArchive.get(room, id) : Promise.resolve(null));
 const withAuthor = (m) => ({ ...m, author: chatAuthors.get(m) });
 const forClient = ({ author, ...m }) => m;
-// Guarda a mensagem nova: nas salas de voz, até o limite do painel; nos canais de texto, as
-// últimas aqui e o resto no arquivo.
+// Guarda a mensagem nova: nas salas de voz, até o limite do painel; nos canais de texto e nas
+// conversas diretas, as últimas aqui e o resto no arquivo.
 function keepChat(room, message) {
   const history = chatOf(room);
-  if (rooms.isText(room)) {
+  if (keepsAll(room)) {
     history.push(message);
     if (history.length > TEXT_WINDOW) chatArchive.append(room, history.splice(0, history.length - TEXT_WINDOW).map(withAuthor));
     return;
@@ -630,12 +672,27 @@ async function textPage(room, before, limit = TEXT_PAGE) {
   const recent = chatOf(room).filter((m) => before == null || m.id < before);
   let messages = recent.slice(-limit);
   let more = recent.length > messages.length;
-  if (!more) {
+  if (!more && keepsAll(room)) {
     const older = await chatArchive.page(room, messages.length ? messages[0].id : (before ?? Infinity), limit - messages.length);
     messages = [...older.messages.map(forClient), ...messages];
     more = older.more;
   }
   return { messages, more };
+}
+// A página depois de `after` (de volta para as mais novas, saindo de uma busca).
+async function newerPage(room, after, limit = TEXT_PAGE) {
+  const older = keepsAll(room) ? await chatArchive.after(room, after, limit) : { messages: [], more: false };
+  const messages = older.messages.map(forClient);
+  if (older.more) return { messages, more: true };
+  const recent = chatOf(room).filter((m) => m.id > after);
+  messages.push(...recent.slice(0, limit - messages.length));
+  return { messages, more: messages.length > 0 && messages[messages.length - 1].id < (recent.at(-1)?.id || 0) };
+}
+// A página em volta de uma mensagem (abrir um resultado da busca): { messages, more, newer }.
+async function pageAround(room, id) {
+  const before = await textPage(room, id, TEXT_PAGE / 2);
+  const rest = await newerPage(room, id - 1, TEXT_PAGE / 2 + 1);
+  return { messages: [...before.messages, ...rest.messages], more: before.more, newer: rest.more };
 }
 // O trecho da mensagem respondida que aparece em cima da resposta.
 const replyExcerpt = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 140);
@@ -653,7 +710,8 @@ function cleanStoredExtras(m, message) {
   const reply = m.replyTo;
   if (reply && Number.isFinite(reply.id) && cleanName(reply.name)) {
     message.replyTo = { id: reply.id, name: cleanName(reply.name), text: replyExcerpt(cleanChatText(reply.text)) };
-    if (['images', 'image', 'clip', 'print'].includes(reply.media?.kind)) message.replyTo.media = { kind: reply.media.kind, ...(Number.isInteger(reply.media.count) ? { count: reply.media.count } : {}) };
+    if (MEDIA_KINDS.includes(reply.media?.kind)) message.replyTo.media = { kind: reply.media.kind, ...(Number.isInteger(reply.media.count) ? { count: reply.media.count } : {}), ...(typeof reply.media.name === 'string' ? { name: reply.media.name.slice(0, 120) } : {}) };
+    if (reply.deleted === true) message.replyTo.deleted = true;
   }
   if (Number.isFinite(m.edited)) message.edited = m.edited;
   const command = m.command && typeof m.command === 'object' && typeof m.command.name === 'string' ? m.command.name.toLowerCase() : '';
@@ -697,7 +755,7 @@ function cleanChatText(raw) {
 const CHAT_FILE = process.env.CHAT_FILE || null;
 const chatStore = require('./snapshot-store').createSnapshotStore({
   file: CHAT_FILE,
-  snapshot: () => ({ v: 2, rooms: Object.fromEntries(rooms.fixed().map((r) => [r.id, (chats.get(r.id) || []).map((m) => ({ ...m, author: chatAuthors.get(m) }))]).filter(([, list]) => list.length)) }),
+  snapshot: () => ({ v: 2, rooms: Object.fromEntries([...rooms.fixed().map((r) => r.id), ...(direct?.ids() || [])].map((id) => [id, (chats.get(id) || []).map(withAuthor)]).filter(([, list]) => list.length)) }),
   onError: err => console.log(`AVISO: não deu pra salvar o histórico do chat (${err.message}).`),
 });
 
@@ -708,8 +766,8 @@ function loadChatHistory() {
     // Antes das salas o arquivo era uma lista só: vira o chat da primeira sala.
     const byRoom = Array.isArray(saved) ? { [rooms.DEFAULT_ID]: saved } : saved && saved.rooms && typeof saved.rooms === 'object' ? saved.rooms : {};
     for (const [room, list] of Object.entries(byRoom)) {
-      if (!rooms.has(room) || !Array.isArray(list)) continue;
-      const textRoom = rooms.isText(room);
+      if (!(rooms.has(room) || direct?.has(room)) || !Array.isArray(list)) continue;
+      const textRoom = keepsAll(room);
       for (const m of textRoom ? list : chatLimit() ? list.slice(-chatLimit()) : []) {
         if (!m || !Number.isFinite(m.id) || !Number.isFinite(m.at)) continue;
         if (textRoom && m.id <= chatArchive.lastId(room)) continue; // já foi para o arquivo
@@ -719,11 +777,13 @@ function loadChatHistory() {
         // Várias imagens numa mensagem (o mosaico): as que ainda estão guardadas.
         const images = image && Array.isArray(m.images) ? m.images.slice(0, CHAT_IMAGES_MAX).map((i) => chatImages.clean(i)).filter(Boolean) : [];
         const share = m.share ? cleanShare(m.share) : null; // o cartão da Galeria
-        if (!name || (!text && !image && !share)) continue;
+        const files = Array.isArray(m.files) ? m.files.slice(0, CHAT_FILES_MAX).map((f) => chatFiles.clean(f)).filter(Boolean) : [];
+        if (!name || (!text && !image && !share && !files.length)) continue;
         const message = { id: m.id, name, text, at: m.at };
         if (image) message.image = images[0] || image;
         if (images.length > 1) message.images = images;
         if (share) message.share = share;
+        if (files.length) message.files = files;
         for (const key of ['hue', 'color', 'bot']) if (m[key] !== undefined) message[key] = m[key];
         if (!Number.isInteger(message.hue)) delete message.hue;
         if (!/^#[0-9a-f]{6}$/i.test(message.color || '')) delete message.color;
@@ -742,9 +802,10 @@ function loadChatHistory() {
 }
 
 // Painel: "Apagar o histórico do chat" (pra todo mundo, na hora): de uma sala ou de todas.
+// As conversas diretas são das duas pessoas: não entram.
 function clearChat(room = null) {
   for (const [id, list] of chats) {
-    if (room && id !== room) continue;
+    if (isDirect(id) || (room && id !== room)) continue;
     list.length = 0;
     emitChat(id, 'chat:cleared', {});
   }
@@ -771,7 +832,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     io.disconnectSockets(true);
     scenes.flush();
     await chatArchive.flush().catch(() => {});
-    const saved = (await Promise.all([chatStore.close(), diagnostics.close()])).every(Boolean);
+    const saved = (await Promise.all([chatStore.close(), diagnostics.close(), direct ? direct.close() : true])).every(Boolean);
     process.exit(saved ? 0 : 1);
   });
 }
@@ -989,6 +1050,7 @@ function authorizePublish(req, nick) {
   const account = accounts.byObsKey(bearer(req));
   if (!account || account.root) return { status: 401, error: __('Chave do OBS errada: use o endereço e o token de Configurações > Conexão e testes.') };
   if (settings.sharing === 'admins' && !account.admin) return { status: 403, error: __('Nesta sala só contas com administração transmitem.') };
+  if (onHold(keysOf({ account: account.id }))) return { status: 403, error: __('A administração parou a sua transmissão. Tente de novo em um minuto.') };
   return { nick: account.nick };
 }
 // Assistir uma transmissão do OBS: com contas, só com uma sessão aberta.
@@ -1011,14 +1073,15 @@ function obsRefusal(user) {
   const settings = roomConfig.get();
   if (!settings.obs) return { status: 403, error: __('A transmissão pelo OBS está desligada nesta sala.') };
   if (accounts && settings.sharing === 'admins' && !(user && user.admin)) return { status: 403, error: __('Nesta sala só contas com administração transmitem.') };
+  if (user && onHold(keysFor(user))) return { status: 403, error: __('A administração parou a sua transmissão. Tente de novo em um minuto.') };
   return null;
 }
 // Com contas, o painel pode deixar só quem tem administração transmitir.
 const sharingRefused = (user) => Boolean(accounts) && roomConfig.get().sharing === 'admins' && !(user && user.admin);
 // O que a sala mostra (todo mundo, inclusive na tela de entrada).
 function publicSettings() {
-  const { roomName, notice, control, sharing, tempRooms } = roomConfig.get();
-  return { roomName, notice, control, sharing: accounts ? sharing : 'all', tempRooms };
+  const { roomName, notice, control, sharing, tempRooms, fileLimitMb } = roomConfig.get();
+  return { roomName, notice, control, sharing: accounts ? sharing : 'all', tempRooms, fileLimitMb };
 }
 
 // IP de onde o cliente chega até este servidor (ex.: o do Tailscale). Vai junto dos
@@ -1038,6 +1101,98 @@ function ownsStream(user, id) {
 
 const remoteControl = require('./control').createControl({ io, users, ownsStream, allow, logEvent, enabled: () => roomConfig.get().control });
 
+// ---------- moderação (server/moderation.js) ----------
+// Quem tem administração, na sala, e o painel /admin (by nulo sem contas): silenciar o
+// microfone, parar a transmissão e expulsar por um tempo. Contas com administração só a do
+// dono modera, e ela só abre o painel.
+const keysFor = (user) => keysOf({ account: user.account, clientId: user.clientId, name: user.wanted || user.name });
+// Parou pela administração: o OBS (que tenta de novo sozinho) espera um pouco para voltar.
+const STREAM_HOLD_MS = 60000;
+const streamHolds = new Map(); // chave da pessoa -> até quando
+const onHold = (keys) => { const t = Date.now(); for (const [k, until] of streamHolds) if (until <= t) streamHolds.delete(k); return keys.some((k) => streamHolds.has(k)); };
+function moderated(by, id) {
+  const user = typeof id === 'string' ? users.get(id) : null;
+  if (!user) return { error: __('Essa pessoa já saiu.') };
+  if (by && user.account === by.id) return { error: __('Escolha outra pessoa.') };
+  if (user.admin && by && !by.root) return { error: __('Só a conta Admin modera contas com administração.') };
+  return { user, socket: io.sockets.sockets.get(user.id), name: by ? by.nick : null, who: by ? by.nick : 'Administração' }; // o nome só no log, i18n-ok
+}
+const moderate = {
+  // O microfone: a página da pessoa desliga e trava, e as dos outros não tocam a voz dela.
+  silence(by, id, on) {
+    const m = moderated(by, id);
+    if (m.error) return m;
+    if (Boolean(m.user.silenced) === Boolean(on)) return { ok: true };
+    moderation.mute(keysFor(m.user), Boolean(on), { name: m.user.name, by: m.who });
+    setSilenced(m.user, Boolean(on));
+    logEvent(`${m.who} ${on ? 'silenciou' : 'liberou'} o microfone de ${m.user.name}.`);
+    return { ok: true };
+  },
+  // Tudo o que a pessoa está transmitindo: a tela, o OBS, a câmera e o YouTube juntos.
+  stop(by, id) {
+    const m = moderated(by, id);
+    if (m.error) return m;
+    const { user } = m;
+    const own = obs ? obs.list().filter((s) => s.ownerId === user.id) : [];
+    const watching = youtube.endFor(user);
+    if (!user.sharing && !own.length && !watching) return { error: __('{name} não está transmitindo.', { name: user.name }) };
+    if (own.length) for (const key of keysFor(user)) streamHolds.set(key, Date.now() + STREAM_HOLD_MS);
+    m.socket?.emit('share:stopped', { by: m.name });
+    if (user.sharing) {
+      user.sharing = false;
+      user.since = null;
+      remoteControl.revokeStream(user.id);
+      toRoom(user.room).emit('user:updated', publicUser(user));
+    }
+    if (own.length) { obsPublishers.detach(user.id, true); for (const s of own) void obs.kickPath(s.stream); }
+    roomsChanged();
+    logEvent(`${m.who} parou a transmissão de ${user.name}.`);
+    return { ok: true };
+  },
+  // minutes: 0 só desconecta (dá para voltar na hora).
+  kick(by, id, minutes = 0) {
+    const m = moderated(by, id);
+    if (m.error) return m;
+    const time = Number(minutes) || 0;
+    const ban = time ? moderation.ban(keysFor(m.user), { name: m.user.name, minutes: time, by: m.who }) : null;
+    if (time && !ban) return { error: __('Escolha por quanto tempo.') };
+    logEvent(ban ? `${m.who} expulsou ${m.user.name} por ${formatDuration(time * 60000)}.` : `${m.who} desconectou ${m.user.name} da sala.`);
+    if (m.socket) {
+      removeUser(m.socket);
+      m.socket.emit('room:kicked', { by: m.name || lang.say(m.socket, 'administração'), ...(ban ? { until: ban.until } : {}) });
+    }
+    return { ok: true };
+  },
+  // Desfazer uma expulsão ou liberar um microfone pelo painel (a pessoa pode estar fora).
+  lift(by, id) {
+    const found = moderation.lift(id);
+    if (!found) return { error: __('Isso já foi desfeito.') };
+    for (const u of users.values()) if (u.silenced && !moderation.muted(keysFor(u))) setSilenced(u, false);
+    logEvent(`${by ? by.nick : 'Administração'} liberou ${found.name}.`);
+    return { ok: true };
+  },
+};
+function setSilenced(user, on) {
+  if (on) user.silenced = true; else delete user.silenced;
+  if (on && user.voice) user.voice = { ...user.voice, muted: true };
+  toRoom(user.room).emit('user:updated', publicUser(user));
+  io.to(user.id).emit('voice:silenced', { on });
+  roomsChanged();
+}
+function moderationEvents(socket) {
+  const on = (event, run) => socket.on(event, (raw, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const user = users.get(socket.id);
+    const by = user?.admin && user.account ? accounts.get(user.account) : null;
+    if (!by || !by.admin) return reply({ error: __('Só contas com administração.') });
+    if (!allow(socket, 'moderate', 20, 10000)) return reply({ error: __('Aguarde um instante.') });
+    reply(run(by, raw && typeof raw === 'object' ? raw : {}));
+  });
+  on('mod:silence', (by, raw) => moderate.silence(by, raw.id, raw.on === true));
+  on('mod:stop', (by, raw) => moderate.stop(by, raw.id));
+  on('mod:kick', (by, raw) => moderate.kick(by, raw.id, raw.minutes));
+}
+
 // O painel mudou alguma coisa: a sala fica sabendo na hora.
 function applySettings(changed) {
   if (changed.sharing === 'admins' && accounts) {
@@ -1047,7 +1202,7 @@ function applySettings(changed) {
     youtube.recheck();
   }
   if (changed.chatHistory !== undefined) {
-    for (const [room, list] of chats) if (!rooms.isText(room) && list.length > changed.chatHistory) list.splice(0, list.length - changed.chatHistory);
+    for (const [room, list] of chats) if (!keepsAll(room) && list.length > changed.chatHistory) list.splice(0, list.length - changed.chatHistory);
     chatStore.changed();
   }
   if (changed.control === false) for (const user of users.values()) remoteControl.revoke(user);
@@ -1067,9 +1222,11 @@ async function checkServices() {
   return {room:__k('Respondendo'),turn:turn===null?__k('TURN externo configurado · sem teste TCP local'):turn?__k('Porta TCP local respondendo'):__k('Porta TCP local sem resposta'),
     obs:!obs?__k('Não configurado'):!obsOn()?__k('Desativado'):media?__k('API do MediaMTX respondendo'):__k('API do MediaMTX sem resposta')};
 }
-const accountAuth = accounts ? createAccountAuth({ io, accounts, users, removeUser, logEvent, allow, clientAddress, onRemoved: (id) => profiles?.remove(id) }) : null;
+const accountAuth = accounts ? createAccountAuth({ io, accounts, users, removeUser, logEvent, allow, clientAddress, onRemoved: (id) => profiles?.remove(id),
+  // Conta nova, com outro nick ou apagada: as listas de conversas diretas abertas se atualizam.
+  onChanged: () => { if (direct) for (const u of users.values()) if (u.account) io.to(u.id).emit('direct:list', directList(u)); } }) : null;
 createAdmin({ guided,checkServices,router: adminRouter, password: process.env.ADMIN_PASSWORD, io, users, config: roomConfig, diagnostics,
-  removeUser, clearChat, onSettings: applySettings, logEvent, version: VERSION, obsAvailable: Boolean(obs), accounts, accountAuth,
+  moderate, moderation: () => moderation.list(), clearChat, onSettings: applySettings, logEvent, version: VERSION, obsAvailable: Boolean(obs), accounts, accountAuth,
   bots, botControl: { online: (id) => Boolean(botUser(id)), kick: kickBot, refresh: refreshBot, imageType: avatarType,
     room(id, room) {
       const user = botUser(id), socket = user && io.sockets.sockets.get(user.id);
@@ -1123,6 +1280,8 @@ const youtube = require('./youtube').createYouTube({
 });
 app.get('/scene-asset/:file', scenes.serveAsset);
 app.get('/chat-image/:file', chatImages.serve);
+app.post('/chat-file-upload', chatFiles.upload);
+app.get('/chat-file/:id/:name', chatFiles.serve);
 // Galeria: o servidor repassa o que vem do app de quem salvou (server/gallery.js).
 const galleryRelay = require('./gallery').createGalleryRelay({ io, users, log: (text) => logEvent(text) });
 // Teste de conexão (Configurações › Conexão): latência, download, upload e o resumo do
@@ -1153,8 +1312,9 @@ const diag = require('./diag').createDiag({
 });
 diag.routes(app);
 app.get('/gallery/:token/:id/:part', (req, res) => { galleryRelay.serve(req, res).catch(() => { if (!res.headersSent) res.status(500).end(); else res.destroy(); }); });
-setTimeout(() => chatImages.collect(), 60000).unref();
-setInterval(() => chatImages.collect(), 10 * 60000).unref();
+const collectUploads = () => { chatImages.collect(); chatFiles.collect(); };
+setTimeout(collectUploads, 60000).unref();
+setInterval(collectUploads, 10 * 60000).unref();
 
 // chat:send: o texto, ou { text, replyTo } (replyTo: o id da mensagem respondida).
 async function sendChat(socket, raw, ack) {
@@ -1173,15 +1333,21 @@ async function sendChat(socket, raw, ack) {
   // Um clipe ou print da Galeria: o cartão (quem salvou, o id, o jogo e a miniatura).
   const share = raw && typeof raw === 'object' && raw.share !== undefined ? cleanShare(raw.share) : null;
   if (raw && typeof raw === 'object' && raw.share !== undefined && !share) return reply({ error: __('Não foi possível compartilhar esse item.') });
-  if (!text && !image && !images && !share) return reply({ error: __('Mensagem vazia.') });
+  // Outros arquivos já enviados (chat:file-permit): { files: [{ url }] }.
+  const rawFiles = raw && typeof raw === 'object' && raw.files !== undefined ? raw.files : null;
+  const files = Array.isArray(rawFiles) && rawFiles.length >= 1 && rawFiles.length <= CHAT_FILES_MAX ? rawFiles.map((f) => chatFiles.clean(f)) : null;
+  if (rawFiles !== null && (!files || files.some((f) => !f))) return reply({ error: __('Os arquivos não chegaram ao servidor. Mande de novo.') });
+  if (!text && !image && !images && !share && !files) return reply({ error: __('Mensagem vazia.') });
+  if (files && share) return reply({ error: __('Mande os arquivos e o item da Galeria separados.') });
   if (images && share) return reply({ error: __('Mande as imagens e o item da Galeria separados.') });
   const room = chatRoomFor(user, raw);
   if (!room) return reply({ error: __('Essa sala não existe mais.') });
+  if (isDirect(room) && !accounts.get(direct.otherOf(room, user.account))) return reply({ error: __('Essa conta não existe mais.') });
   // A mensagem respondida: nas últimas ou, num canal de texto, no histórico em arquivo.
   const replyId = raw && typeof raw === 'object' ? raw.replyTo : undefined;
   const original = findChat(room, replyId) || (raw && typeof raw === 'object' && raw.private !== true ? await findArchived(room, replyId) : null);
   // /comando de um bot da sala: confere as opções antes de mandar (bots não chamam comandos).
-  const call = !user.bot && text && !image && !images && !share && text.startsWith('/')
+  const call = !user.bot && !isDirect(room) && text && !image && !images && !share && !files && text.startsWith('/')
     ? botCommands.parseCommand(text, commandCatalog(room), { prefer: raw && typeof raw === 'object' && raw.command ? raw.command.to : null, findUser: (name) => personIn(room, name) })
     : null;
   if (call && call.error) return reply({ error: call.error });
@@ -1212,6 +1378,7 @@ async function sendChat(socket, raw, ack) {
   if (call) message.command = { name: call.command.name, bot: call.entry.bot, to: call.entry.to };
   if (image) message.image = image;
   if (share) message.share = share;
+  if (files) message.files = files;
   if (Number.isInteger(user.hue)) message.hue = user.hue; // a cor fica no histórico
   if (user.color) message.color = user.color;
   if (user.bot) message.bot = true;
@@ -1219,6 +1386,8 @@ async function sendChat(socket, raw, ack) {
   chatAuthors.set(message, authorOf(user));
   keepChat(room, message);
   chatChanged(room);
+  // Conversa direta: quem recebe fica sabendo dela (o nome, a foto, as não lidas) antes da mensagem.
+  if (isDirect(room)) { direct.touch(room, message.id, user.account); tellDirect(room); }
   emitChat(room, 'chat:message', message);
   if (call) {
     commandCalls.set(message.id, { botId: users.get(call.entry.to)?.botId, author: authorOf(user), room, at: message.at,
@@ -1277,12 +1446,16 @@ const chatChanged = (room) => { if (!room.startsWith('t_')) chatStore.changed();
 const CHAT_WATCHERS = 'chat-watchers';
 function emitChat(room, event, data) {
   const payload = { ...data, room };
+  // Conversa direta: só as duas pessoas.
+  if (isDirect(room)) { for (const u of directUsers(room)) io.to(u.id).emit(event, payload); return; }
   io.to(CHAT_WATCHERS).emit(event, payload);
   io.to(roomKey(room)).except(CHAT_WATCHERS).emit(event, payload);
 }
-// A sala do chat pedido: a de { room } (gente; o bot fica na dele) ou a sua.
+// A sala do chat pedido: a de { room } (gente; o bot fica na dele) ou a sua. Uma conversa
+// direta só abre para quem é dela.
 function chatRoomFor(user, raw) {
   if (user.bot || !raw || typeof raw !== 'object' || raw.room === undefined || raw.room === user.room) return user.room;
+  if (isDirect(raw.room)) return direct && user.account && direct.includes(raw.room, user.account) ? raw.room : null;
   return typeof raw.room === 'string' && rooms.has(raw.room) ? raw.room : null;
 }
 
@@ -1293,12 +1466,12 @@ async function editChat(socket, raw, ack) {
   if (!user) return reply({ error: __('Você não está na sala.') });
   const room = chatRoomFor(user, raw);
   const message = room ? findChat(room, raw && raw.id) : null;
-  if (!message && room && rooms.isText(room)) return editArchived(socket, user, room, raw, reply);
+  if (!message && room && keepsAll(room)) return editArchived(socket, user, room, raw, reply);
   if (!message) return reply({ error: __('Essa mensagem não está mais no chat.') });
   if (chatAuthors.get(message) !== authorOf(user)) return reply({ error: __('Você só pode editar as suas mensagens.') });
   if (message.command) return reply({ error: __('Não é possível editar um comando.') });
   const text = cleanChatText(raw.text);
-  if (!text && !message.image && !message.share) return reply({ error: __('Mensagem vazia.') });
+  if (!text && !message.image && !message.share && !message.files) return reply({ error: __('Mensagem vazia.') });
   if (text === message.text) return reply({ ok: true });
   if (!allow(socket, 'chat-edit', 5, 5000)) return reply({ error: __('Aguarde um instante para editar de novo.') });
   message.text = text;
@@ -1315,7 +1488,7 @@ async function editArchived(socket, user, room, raw, reply) {
   if (!found) return reply({ error: __('Essa mensagem não está mais no chat.') });
   if (found.author !== authorOf(user)) return reply({ error: __('Você só pode editar as suas mensagens.') });
   if (found.command) return reply({ error: __('Não é possível editar um comando.') });
-  if (!text && !found.image && !found.share) return reply({ error: __('Mensagem vazia.') });
+  if (!text && !found.image && !found.share && !found.files) return reply({ error: __('Mensagem vazia.') });
   if (text === found.text) return reply({ ok: true });
   if (!allow(socket, 'chat-edit', 5, 5000)) return reply({ error: __('Aguarde um instante para editar de novo.') });
   const edited = Date.now();
@@ -1323,6 +1496,126 @@ async function editArchived(socket, user, room, raw, reply) {
   if (!saved) return reply({ error: __('Essa mensagem não está mais no chat.') });
   emitChat(room, 'chat:edited', { id: found.id, text, edited });
   reply({ ok: true });
+}
+
+// Apagar: { id }. Cada um apaga as suas; quem tem administração, qualquer uma das salas (as
+// conversas diretas, só quem escreveu). A resposta a ela fica, sem o trecho. A sala recebe
+// chat:deleted { id, name } (name: de quem era).
+const scrubReply = (reply) => { reply.text = ''; delete reply.media; reply.deleted = true; };
+async function deleteChat(socket, raw, ack) {
+  const reply = typeof ack === 'function' ? ack : () => {};
+  const user = users.get(socket.id);
+  if (!user) return reply({ error: __('Você não está na sala.') });
+  const room = chatRoomFor(user, raw);
+  const id = raw && raw.id;
+  const message = room ? findChat(room, id) : null;
+  const found = message ? withAuthor(message) : room ? await findArchived(room, id) : null;
+  if (!found) return reply({ error: __('Essa mensagem não está mais no chat.') });
+  const own = found.author === authorOf(user);
+  if (!own && !(user.admin && !isDirect(room))) return reply({ error: __('Você só pode apagar as suas mensagens.') });
+  if (!allow(socket, 'chat-delete', 10, 10000)) return reply({ error: __('Aguarde um instante para apagar de novo.') });
+  // Pode ter ido para o histórico em arquivo enquanto procurava: confere de novo.
+  const history = chatOf(room);
+  const at = history.findIndex((m) => m.id === id);
+  if (at >= 0) history.splice(at, 1);
+  else if (!await chatArchive.remove(room, id, scrubReply)) return reply({ error: __('Essa mensagem não está mais no chat.') });
+  for (const m of chatOf(room)) if (m.replyTo && m.replyTo.id === id) scrubReply(m.replyTo);
+  chatChanged(room);
+  if (!own) logEvent(`${user.name} apagou uma mensagem de ${found.name} (${rooms.get(room)?.name || room}).`);
+  emitChat(room, 'chat:deleted', { id, name: found.name });
+  reply({ ok: true });
+}
+
+// "Fulano está digitando": { on } na sala do chat aberto. Não fica guardado.
+function typingChat(socket, raw) {
+  const user = users.get(socket.id);
+  if (!user || !allow(socket, 'chat-typing', 12, 10000)) return;
+  const room = chatRoomFor(user, raw);
+  if (!room) return;
+  const payload = { room, id: user.id, name: user.name, on: !(raw && raw.on === false) };
+  if (isDirect(room)) { for (const u of directUsers(room)) if (u.id !== user.id) io.to(u.id).emit('chat:typing', payload); }
+  else socket.to(CHAT_WATCHERS).emit('chat:typing', payload);
+}
+
+// Buscar: { room, q, before } -> { results, more }, da mais nova para a mais antiga. As palavras
+// podem vir em qualquer ordem, sem acento nem maiúscula; @nick acha também o que a pessoa
+// escreveu. Vale para o texto e o nome dos arquivos.
+const foldText = (text) => String(text || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const SEARCH_LIMIT = 40;
+async function searchChat(socket, raw, ack) {
+  if (typeof ack !== 'function') return;
+  const user = users.get(socket.id);
+  if (!user || user.bot) return ack({ error: __('Você não está na sala.') });
+  const room = chatRoomFor(user, raw);
+  if (!room) return ack({ error: __('Essa sala não existe mais.') });
+  const words = foldText(typeof raw?.q === 'string' ? raw.q.slice(0, 100) : '').split(/\s+/).filter(Boolean).slice(0, 8);
+  if (!words.length) return ack({ results: [], more: false });
+  if (!allow(socket, 'chat-search', 15, 10000)) return ack({ error: __('Aguarde um instante para buscar de novo.') });
+  const before = Number.isFinite(raw.before) ? raw.before : Infinity;
+  const test = (m) => {
+    const text = foldText([m.text, ...(m.files || []).map((f) => f.name)].join(' ')), author = foldText(m.name);
+    return words.every((w) => text.includes(w) || (w.startsWith('@') && w.length > 1 && author.startsWith(w.slice(1))));
+  };
+  const recent = chatOf(room).filter((m) => m.id < before && test(m)).reverse();
+  const results = recent.slice(0, SEARCH_LIMIT);
+  let more = recent.length > results.length;
+  if (!more && keepsAll(room)) {
+    const older = await chatArchive.search(room, test, { before, limit: SEARCH_LIMIT - results.length });
+    results.push(...older.messages.map(forClient));
+    more = older.more;
+  }
+  ack({ results, more });
+}
+
+// ---------- mensagens diretas (server/direct.js) ----------
+const accountOnline = (id) => [...users.values()].find((u) => u.account === id) || null;
+const directUsers = (room) => [...users.values()].filter((u) => u.account && direct.includes(room, u.account));
+// A foto de uma conta que está fora: a salva no perfil, por um endereço que muda com ela.
+function accountFace(id) {
+  const user = accountOnline(id);
+  if (user) return { ...(user.avatar ? { avatar: `/avatar/${user.avatar}` } : {}), ...(user.color ? { color: user.color } : {}), ...(Number.isInteger(user.hue) ? { hue: user.hue } : {}) };
+  const saved = profiles.get(id);
+  if (!saved) return {};
+  const color = cleanColor(saved.color), hue = cleanHue(saved.hue), avatar = savedAvatar(id);
+  return { ...(avatar ? { avatar: `/avatar/${avatar}` } : {}), ...(color ? { color } : {}), ...(hue !== null ? { hue } : {}) };
+}
+// { id (da conversa), name, online, unread, last, avatar, color } do ponto de vista de uma conta.
+function directView(room, account) {
+  const other = direct.otherOf(room, account), seen = direct.seenBy(room, account);
+  const exists = Boolean(accounts.get(other));
+  return { id: room, name: direct.nameFor(room, account), online: Boolean(accountOnline(other)), last: direct.last(room), ...(exists ? {} : { gone: true }),
+    unread: chatOf(room).filter((m) => m.id > seen && chatAuthors.get(m) !== `a:${account}`).length, ...accountFace(other) };
+}
+function tellDirect(room) { for (const u of directUsers(room)) io.to(u.id).emit('direct:update', directView(room, u.account)); }
+// Entrou, saiu, mudou de nick ou de foto: quem tem conversa com a pessoa vê na hora.
+function directChanged(account) { if (direct && account) for (const room of direct.listFor(account)) tellDirect(room); }
+const directList = (user) => (direct && user.account ? direct.listFor(user.account).map((room) => directView(room, user.account)) : undefined);
+function directEvents(socket) {
+  if (!direct) return;
+  // Com quem dá para conversar: as contas do servidor, menos a sua e a do dono.
+  socket.on('direct:people', (_raw, ack) => {
+    const user = users.get(socket.id);
+    if (typeof ack !== 'function') return;
+    if (!user?.account || !allow(socket, 'direct-people', 10, 10000)) return ack({ people: [] });
+    ack({ people: accounts.list().filter((a) => !a.root && a.id !== user.account).map((a) => ({ name: a.nick, online: Boolean(accountOnline(a.id)), ...accountFace(a.id) }))
+      .sort((a, b) => b.online - a.online || a.name.localeCompare(b.name)) });
+  });
+  // Abrir a conversa com alguém, pelo nick: -> { talk }.
+  socket.on('direct:open', (raw, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const user = users.get(socket.id);
+    if (!user?.account) return reply({ error: __('Você não está na sala.') });
+    if (!allow(socket, 'direct-open', 20, 10000)) return reply({ error: __('Aguarde um instante.') });
+    const other = typeof raw?.name === 'string' ? accounts.byNick(raw.name.slice(0, 100)) : null;
+    if (!other || other.root) return reply({ error: __('Essa conta não existe mais.') });
+    if (other.id === user.account) return reply({ error: __('Escolha outra pessoa.') });
+    const room = direct.open(user.account, other.id);
+    reply({ ok: true, talk: directView(room, user.account) });
+  });
+  socket.on('direct:seen', (raw) => {
+    const user = users.get(socket.id);
+    if (user?.account && raw && direct.includes(raw.room, user.account) && allow(socket, 'direct-seen', 60, 10000)) direct.seen(raw.room, user.account, raw.id);
+  });
 }
 
 // Reagir: { id, emoji } liga ou desliga a sua reação ({ on } força um dos dois). A sala
@@ -1337,7 +1630,7 @@ async function reactChat(socket, raw, ack) {
   const message = room ? findChat(room, raw.id) : null;
   let result;
   if (message) result = applyReaction(socket, message, emoji, user.name, raw.on);
-  else if (room && rooms.isText(room) && Number.isFinite(raw.id)) {
+  else if (room && keepsAll(room) && Number.isFinite(raw.id)) {
     // Mensagem antiga de canal de texto: muda direto no histórico em arquivo.
     const saved = await chatArchive.update(room, raw.id, (m) => { result = applyReaction(socket, m, emoji, user.name, raw.on); return Boolean(result.changed); });
     if (!saved) result = null;
@@ -1375,6 +1668,17 @@ function chatEvents(socket) {
   socket.on('chat:send', (raw, ack) => sendChat(socket, raw, ack));
   socket.on('chat:edit', (raw, ack) => editChat(socket, raw, ack));
   socket.on('chat:react', (raw, ack) => reactChat(socket, raw, ack));
+  socket.on('chat:delete', (raw, ack) => deleteChat(socket, raw, ack));
+  socket.on('chat:typing', (raw) => typingChat(socket, raw));
+  socket.on('chat:search', (raw, ack) => searchChat(socket, raw, ack));
+  // Mandar um arquivo: { name, size } -> { ok, url, token }; os bytes vão por HTTP
+  // (server/chat-files.js) e a resposta traz o { file } para o chat:send.
+  socket.on('chat:file-permit', (raw, ack) => {
+    if (typeof ack !== 'function') return;
+    if (!users.has(socket.id)) return ack({ error: __('Entre na sala primeiro.') });
+    if (!allow(socket, 'chat-file', 20, 60000)) return ack({ error: __('Aguarde um instante para mandar outro arquivo.') });
+    ack(chatFiles.permit(socket, raw));
+  });
   // Os comandos dos bots de uma sala, para completar o /: { room } -> { room, commands }.
   socket.on('chat:commands', (raw, ack) => {
     if (typeof ack !== 'function') return;
@@ -1396,18 +1700,19 @@ function chatEvents(socket) {
     if (!allow(socket, 'chat-images', 6, 10000)) return ack({ error: __('Aguarde um instante.') });
     const MAX = 300;
     const out = [];
-    const only = typeof raw?.room === 'string' && rooms.get(raw.room) ? raw.room : null;
+    const only = typeof raw?.room === 'string' && (rooms.has(raw.room) || isDirect(raw.room)) ? chatRoomFor(user, raw) : null;
+    if (!only && isDirect(raw?.room)) return ack({ images: [] });
     const add = (room, m) => {
       if (!m.image) return;
       for (const img of m.images?.length > 1 ? m.images : [m.image]) out.push({ id: m.id, url: img.url, width: img.width, height: img.height, name: m.name, at: m.at, room, roomName: rooms.get(room)?.name || '' });
     };
-    for (const r of rooms.list()) if (!only || r.id === only) for (const m of chats.get(r.id) || []) add(r.id, m);
-    for (const r of rooms.fixed()) {
-      if (r.kind !== 'text' || (only && r.id !== only)) continue;
-      let before = chats.get(r.id)?.[0]?.id ?? Infinity;
+    const from = only ? [only] : rooms.list().map((r) => r.id);
+    for (const id of from) for (const m of chats.get(id) || []) add(id, m);
+    for (const id of from.filter(keepsAll)) {
+      let before = chats.get(id)?.[0]?.id ?? Infinity;
       for (let i = 0; i < 40 && out.length < MAX * 2; i += 1) {
-        const page = await chatArchive.page(r.id, before, 200);
-        for (const m of page.messages) add(r.id, m);
+        const page = await chatArchive.page(id, before, 200);
+        for (const m of page.messages) add(id, m);
         if (!page.more || !page.messages.length) break;
         before = page.messages[0].id;
       }
@@ -1416,16 +1721,20 @@ function chatEvents(socket) {
     ack({ images: out.slice(0, MAX) });
   });
   // O histórico do chat de outra sala (gente; o bot só tem a dele): { room } -> { room, chat }.
-  // Canal de texto: as últimas, ou as de antes de { before } ("carregar mais"), e { more }.
+  // Canal de texto e conversa direta: as últimas, ou as de antes de { before } ("carregar mais"),
+  // e { more }. Em qualquer uma, { around: id } traz as que estão em volta de uma mensagem (um
+  // resultado da busca), com { newer } se há mais novas, e { after } anda para a frente.
   socket.on('chat:history', async (raw, ack) => {
     if (typeof ack !== 'function') return;
     const user = users.get(socket.id);
     if (!user || user.bot) return ack({ error: __('Você não está na sala.') });
-    const room = raw && typeof raw.room === 'string' && rooms.has(raw.room) ? raw.room : null;
+    const room = raw && typeof raw.room === 'string' ? chatRoomFor(user, raw) : null;
     if (!room) return ack({ error: __('Essa sala não existe mais.') });
-    if (!rooms.isText(room)) return ack({ room, chat: chatOf(room) });
-    const before = Number.isFinite(raw.before) ? raw.before : null;
-    if (before !== null && !allow(socket, 'chat-page', 20, 10000)) return ack({ error: __('Aguarde um instante.') });
+    const [before, after, around] = ['before', 'after', 'around'].map((key) => (Number.isFinite(raw[key]) ? raw[key] : null));
+    if ((before ?? after ?? around) !== null && !allow(socket, 'chat-page', 20, 10000)) return ack({ error: __('Aguarde um instante.') });
+    if (around !== null) { const page = await pageAround(room, around); return ack({ room, chat: page.messages, more: page.more, newer: page.newer, around }); }
+    if (after !== null) { const page = await newerPage(room, after); return ack({ room, chat: page.messages, newer: page.more, after }); }
+    if (before === null && !keepsAll(room)) return ack({ room, chat: chatOf(room) });
     const page = await textPage(room, before);
     ack({ room, chat: page.messages, more: page.more, ...(before !== null ? { before } : {}) });
   });
@@ -1529,6 +1838,7 @@ function connectBot(socket) {
   const user = { id: socket.id, name: uniqueName(bot.name), sharing: false, bot: true, botId: bot.id, joinedAt: Date.now(), room };
   if (botVoices.has(bot.id)) user.voice = botVoiceState(bot.id);
   applyBotLook(user);
+  if (moderation.muted(keysFor(user))) user.silenced = true;
   users.set(socket.id, user);
   socket.join(roomKey(room));
   socket.join(MEMBERS);
@@ -1599,6 +1909,7 @@ function removeUser(socket, revokePublication = true) {
   // Caiu a conexão (revokePublication falso): a temporária espera um pouco a volta.
   rooms.vacated(user.room, { grace: !revokePublication });
   if (obs && user && user.account) obs.refreshOwners();
+  directChanged(user.account);
   roomsChanged();
 }
 
@@ -1645,6 +1956,11 @@ io.on('connection', (socket) => {
     }
     const name = account ? account.nick : cleanName(payload && payload.name);
     if (!name) return ack({ error: __('Escolha um nick.') });
+    const clientId = typeof payload.clientId === 'string' ? payload.clientId.slice(0, 64) : '';
+    // Expulso por um tempo: volta quando acabar (a página mostra a hora, no relógio de quem lê).
+    const keys = keysOf({ account: account?.id, clientId, name });
+    const banned = moderation.banned(keys);
+    if (banned) return ack({ error: __('Você foi expulso da sala. Tente de novo mais tarde.'), banned: { until: banned.until, by: banned.by } });
     const { maxUsers } = roomConfig.get();
     if (maxUsers && users.size >= maxUsers && !(account && account.admin)) return ack({ error: __('A sala está cheia (até {maxUsers} pessoas).', { maxUsers }) });
 
@@ -1653,7 +1969,6 @@ io.on('connection', (socket) => {
     // continua "vivo" aqui até o timeout de ping) e a mesma conta abrindo em outro lugar:
     // a pessoa não aparece duplicada nem com o nick trocado para "Nome (2)". A antiga recebe
     // o aviso e não tenta reconectar sozinha.
-    const clientId = typeof payload.clientId === 'string' ? payload.clientId.slice(0, 64) : '';
     for (const u of [...users.values()]) {
       if (!(account ? u.account === account.id : clientId && u.clientId === clientId && u.wanted === name)) continue;
       const old = io.sockets.sockets.get(u.id);
@@ -1670,6 +1985,7 @@ io.on('connection', (socket) => {
       user.account = account.id;
       user.admin = Boolean(account.admin);
     }
+    if (moderation.muted(keys)) user.silenced = true;
     const hue = cleanHue(payload.hue);
     if (hue !== null) user.hue = hue;
     const color = cleanColor(payload.color);
@@ -1696,7 +2012,8 @@ io.on('connection', (socket) => {
     roomsChanged();
     ack({ me: { ...publicUser(user), admin: Boolean(user.admin) }, users: everyoneIn(room).map(publicUser), chat: chatOf(room), now: Date.now(), version: VERSION,
       settings: { ...publicSettings(), obs: obsOn() }, assetUpload: 1, obsPublication: obs ? 1 : 0, scenes: 1, room: rooms.get(room), rooms: roomsSummary(),
-      profile: profileRestored ? 1 : 0 });
+      profile: profileRestored ? 1 : 0, ...(direct && user.account ? { direct: directList(user) } : {}) });
+    directChanged(user.account);
     scenes.onEnter(socket, user);
     youtube.onEnter(socket, user);
   });
@@ -1909,6 +2226,8 @@ io.on('connection', (socket) => {
   });
 
   chatEvents(socket);
+  directEvents(socket);
+  moderationEvents(socket);
   scenes.attach(socket);
   youtube.attach(socket);
 
@@ -1935,7 +2254,7 @@ io.on('connection', (socket) => {
     const user = users.get(socket.id);
     if (!user || !allow(socket, 'voice', 20, 10000)) return;
     const first = !user.voice;
-    user.voice = voiceState(state);
+    user.voice = voiceOf(user, state);
     if (first) logEvent(`${user.name} entrou na voz`);
     socket.to(roomKey(user.room)).emit('user:updated', publicUser(user));
     roomsChanged();
@@ -1944,7 +2263,7 @@ io.on('connection', (socket) => {
   socket.on('voice:state', (state) => {
     const user = users.get(socket.id);
     if (!user || !user.voice || !allow(socket, 'voice', 20, 10000)) return;
-    user.voice = voiceState(state);
+    user.voice = voiceOf(user, state);
     socket.to(roomKey(user.room)).emit('user:updated', publicUser(user));
     roomsChanged();
   });

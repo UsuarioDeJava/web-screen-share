@@ -4,7 +4,7 @@
 // do servidor, o navegador ou o PC não perde nada. Sem contas, o perfil fica no navegador/app.
 //
 //   createProfiles({ dir, log }) -> { get(id), save(id, fields), saveImage(id, kind, buf, type),
-//     removeImage(id, kind), readImage(id, kind), remove(id) }
+//     removeImage(id, kind), readImage(id, kind), imageTime(id, kind), remove(id) }
 //   fields: { hue, color, style, look } (null apaga); kind: 'avatar' | 'cursor' | 'ping' | 'frame'
 const fs = require('fs');
 const path = require('path');
@@ -78,13 +78,18 @@ function createProfiles({ dir, log = () => {} }) {
     if (!type) return null;
     try { return { buf: fs.readFileSync(imageOf(id, kind)), type }; } catch { return null; }
   }
+  // Quando a imagem mudou (ms), ou 0: para saber se a que está na memória ainda vale.
+  function imageTime(id, kind) {
+    if (!valid(id) || !KINDS.includes(kind)) return 0;
+    try { return fs.statSync(imageOf(id, kind)).mtimeMs; } catch { return 0; }
+  }
   function remove(id) {
     if (!valid(id)) return;
     for (const file of [jsonOf(id), ...KINDS.map((kind) => imageOf(id, kind))]) {
       try { fs.rmSync(file, { force: true }); } catch {}
     }
   }
-  return { get, save, saveImage, removeImage, readImage, remove };
+  return { get, save, saveImage, removeImage, readImage, imageTime, remove };
 }
 
 module.exports = { createProfiles, PROFILE_IMAGE_KINDS: KINDS };

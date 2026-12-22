@@ -266,6 +266,12 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     }
     tidy(user.room);
   }
+  // A administração parou o de alguém: acaba na hora. Devolve se tinha um.
+  function endFor(user) {
+    const mine = [...sessions.values()].find((s) => s.owner.id === user.id && !s.away);
+    if (mine) end(mine, 'a administração parou' /* log, i18n-ok */);
+    return Boolean(mine);
+  }
   function onMove(socket, user, from) {
     const mine = [...sessions.values()].find((s) => s.owner.id === user.id && s.room === from);
     if (mine) end(mine, 'trocou de sala' /* log, i18n-ok */);
@@ -286,7 +292,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     }
   }
 
-  return { attach, onEnter, onLeave, onMove, recheck, listFor, sessions, position, parseVideo };
+  return { attach, onEnter, onLeave, onMove, endFor, recheck, listFor, sessions, position, parseVideo };
 }
 
 module.exports = { createYouTube, parseVideo, parseTime };

@@ -1,11 +1,11 @@
-const { say } = require('./lang');
+require('./lang'); // __ na língua de quem pediu
 const express = require('express');
 const path = require('node:path');
 const { createAdminSessions } = require('./admin-sessions');
 
 // accounts/accountAuth (só com ACCOUNTS=on): o painel abre com o nick e a senha de uma conta
 // com administração (no lugar do ADMIN_PASSWORD) e ganha as contas.
-function createAdmin({ router, password, io, users, config, diagnostics, removeUser, clearChat, onSettings, logEvent, version, obsAvailable, checkServices, guided,
+function createAdmin({ router, password, io, users, config, diagnostics, moderate, moderation = () => ({ bans: [], mutes: [] }), clearChat, onSettings, logEvent, version, obsAvailable, checkServices, guided,
   accounts = null, accountAuth = null, bots = null, botControl = null, rooms = null }) {
   let services=null, pendingCheck=null;
   const startedAt = Date.now();
@@ -97,9 +97,10 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
   router.get('/api/state', (req, res) => res.json({
     settings: config.get(), changes:config.history?.(), services, guided:guided?.state(),
     diagnostics: diagnostics?.state(),
-    online: [...users.values()].map(({ id, name, sharing, voice, joinedAt, admin, room, bot }) => ({ id, name, sharing, voice: Boolean(voice), since: joinedAt,
+    online: [...users.values()].map(({ id, name, sharing, voice, joinedAt, admin, room, bot, silenced }) => ({ id, name, sharing, voice: Boolean(voice), since: joinedAt, silenced: Boolean(silenced),
       admin: Boolean(admin), room: room || null, bot: Boolean(bot) })),
     ...(rooms ? { rooms: rooms.list() } : {}),
+    moderation: moderation(),
     server: { startedAt, version, obs: obsAvailable },
     ...(bots ? { bots: bots.list().map((b) => ({ ...b, online: botControl.online(b.id) })) } : {}),
     ...(accounts ? { accounts: accountAuth.list(), me: { id: req.by.id, nick: req.by.nick, root: Boolean(req.by.root),
@@ -132,14 +133,15 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     }
     res.json({ ok: true });
   });
-  router.post('/api/kick', (req, res) => {
-    const target = io.sockets.sockets.get(req.body?.id);
-    if (!target || !users.has(target.id)) return res.status(404).json({ error: __('Essa pessoa já saiu.') });
-    logEvent(`${who(req)} desconectou ${users.get(target.id).name} da sala.`);
-    removeUser(target);
-    target.emit('room:kicked', { by: req.by ? req.by.nick : say(target, 'administração') });
-    res.json({ ok: true });
+  // Moderação: as mesmas ações de quem tem administração na sala (index.js, moderate).
+  const modRoute = (name, run) => router.post(`/api/${name}`, (req, res) => {
+    const result = run(req.by || null, req.body || {});
+    res.status(result.error ? 400 : 200).json(result);
   });
+  modRoute('kick', (by, body) => moderate.kick(by, body.id, body.minutes));
+  modRoute('silence', (by, body) => moderate.silence(by, body.id, body.on === true));
+  modRoute('stop-share', (by, body) => moderate.stop(by, body.id));
+  modRoute('lift', (by, body) => moderate.lift(by, String(body.id || '')));
   router.post('/api/chat-clear', (req, res) => {
     const room = typeof req.body?.room === 'string' ? req.body.room : null;
     if (room && !(rooms && rooms.name(room))) return res.status(404).json({ error: __('Essa sala não existe mais.') });

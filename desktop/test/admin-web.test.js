@@ -8,11 +8,10 @@ async function panel(t, password) {
   const app = express();
   const router = express.Router();
   const users = new Map([['guest', { id: 'guest', name: 'Admin' }]]);
-  const target = { id: 'guest', emit() {} };
   const changes = [];
   createAdmin({ router, password, config: createRoomConfig(), users,
-    io: { sockets: { sockets: new Map([['guest', target]]) } },
-    removeUser: socket => users.delete(socket.id), clearChat: () => changes.push('chat'),
+    io: { sockets: { sockets: new Map() } },
+    moderate: { kick: (_by, id) => (users.delete(id) ? { ok: true } : { error: 'saiu' }) }, clearChat: () => changes.push('chat'),
     onSettings: patch => changes.push(patch), logEvent() {}, version: 'test', obsAvailable: false });
   app.use('/admin', router);
   const server = await new Promise(resolve => {
