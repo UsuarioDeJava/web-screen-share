@@ -34,6 +34,14 @@
     readRoom: async (section) => copy(await roomApi().read(section)),
     roomAction: async (value) => copy(await roomApi().action(copy(value))),
     close: async () => { if (room && room.WssSettings) room.WssSettings.close(); },
+    // Idioma: neste navegador; a sala (e esta página) recarregam na língua nova.
+    language: async () => ({ choice: window.WssI18n.choice(), lang: window.WssI18n.lang() }),
+    setLanguage: async (value) => {
+      if (!window.WssI18n.save(value)) return { ok: false, error: __('Não foi possível salvar.') };
+      const next = value === 'auto' ? window.WssI18n.system() : value;
+      if (next !== window.WssI18n.lang()) (room || window).location.reload();
+      return { ok: true, choice: value, lang: next };
+    },
     copyText: (text) => navigator.clipboard.writeText(String(text ?? '')),
     onSection: (callback) => {
       sectionHandler = callback;

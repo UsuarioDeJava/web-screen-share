@@ -1,6 +1,8 @@
 // Ponte entre a página aberta na janela principal e o app. Na sala (página do
 // servidor): `window.wssDesktop`. Na tela de configurar o servidor: `window.setupBridge`.
 const { contextBridge, ipcRenderer } = require('electron');
+// A língua do app (Configurações › Aparência), para a tradução da página (shared/i18n.js).
+try { contextBridge.exposeInMainWorld('wssLang', ipcRenderer.sendSync('i18n:lang')); } catch { /* sem a língua: a página escolhe */ }
 const nativeCommands = createNativeCommandQueue(ipcRenderer);
 const receiverPage = process.argv.includes('--wss-control-receiver');
 ipcRenderer.on('desktop:visual-mode', (_event, mode) => {

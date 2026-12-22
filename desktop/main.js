@@ -67,7 +67,39 @@ if (process.env.WSS_USER_DATA) app.setPath('userData', process.env.WSS_USER_DATA
 
 let config = { server: null, trusted: {}, bounds: null, maximized: false, obsDisplay: null, desktop: normalizePreferences() };
 const startupWarnings = [];
+let configExisted = false; // já tinha config.json (o app já era usado)
 loadConfig();
+
+// ---------- idioma (Configurações › Aparência) ----------
+// config.language: 'auto' (a do sistema) ou uma língua. Quem já usava o app antes dos idiomas
+// fica em português; quem instala agora segue o sistema. As janelas pegam a língua pela
+// preload (window.wssLang); trocar recarrega as janelas.
+const i18n = require('./shared/i18n');
+function systemLanguage() {
+  let tags = [];
+  try { tags = [...(app.getPreferredSystemLanguages ? app.getPreferredSystemLanguages() : []), app.getLocale()]; } catch { /* antes do ready */ }
+  return i18n.system(tags);
+}
+function languageChoice() { return config.language === 'auto' || i18n.match(config.language) === config.language ? config.language : 'auto'; }
+function pickLanguage() {
+  if (config.language === undefined) { config.language = configExisted ? 'pt-BR' : 'auto'; saveConfig(); }
+  const choice = languageChoice();
+  return choice === 'auto' ? systemLanguage() : choice;
+}
+app.whenReady().then(() => { i18n.use(pickLanguage()); tray.refresh(); });
+ipcMain.on('i18n:lang', (event) => { event.returnValue = i18n.lang(); });
+function setLanguage(value) {
+  if (value !== 'auto' && i18n.match(value) !== value) return { ok: false, error: __('Idioma inválido.') };
+  const previous = config.language;
+  config.language = value;
+  if (!saveConfig()) { config.language = previous; return { ok: false, error: __('Não foi possível salvar.') }; }
+  const next = pickLanguage();
+  const changed = next !== i18n.lang();
+  i18n.use(next);
+  tray.refresh();
+  if (changed) for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.reload();
+  return { ok: true, choice: languageChoice(), lang: next };
+}
 const activePreferences = startupPreferences(config.desktop);
 if (!activePreferences.hardwareAcceleration) app.disableHardwareAcceleration();
 const activity = createActivityLog({ enabled: activePreferences.logging, limit: activePreferences.logLimit,
@@ -330,7 +362,9 @@ let roomSettings;
 function configFile() { return path.join(app.getPath('userData'), 'config.json'); }
 
 function loadConfig() {
-  config = { ...config, ...readConfig(configFile(), (message) => startupWarnings.push(message)) };
+  const saved = readConfig(configFile(), (message) => startupWarnings.push(message));
+  configExisted = Object.keys(saved).length > 0;
+  config = { ...config, ...saved };
   if (!config.trusted || typeof config.trusted !== 'object') config.trusted = {};
   config.desktop = normalizePreferences(config.desktop);
   if (config.pendingServer) { config.server = config.pendingServer; delete config.pendingServer; }
@@ -3352,6 +3386,8 @@ if (!gotLock) {
       setAutoUpdate,
       setCloseToTray,
       setAppOption,
+      language: () => ({ choice: languageChoice(), lang: i18n.lang() }),
+      setLanguage,
       captureDirAction,
       imageDirAction,
       gamesAction,

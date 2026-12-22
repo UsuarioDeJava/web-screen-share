@@ -1,4 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
+// A língua do app (Configurações › Aparência), para a tradução da página (shared/i18n.js).
+try { contextBridge.exposeInMainWorld('wssLang', ipcRenderer.sendSync('i18n:lang')); } catch { /* sem a língua: a página escolhe */ }
 ipcRenderer.on('desktop:visual-mode', (_event, mode) => {
   const value = ['normal', 'economy', 'auto'].includes(mode) ? mode : 'normal';
   const root = document.documentElement;
@@ -36,6 +38,8 @@ contextBridge.exposeInMainWorld('desktopSettings', {
   setAutoUpdate: (value) => ipcRenderer.invoke('settings:auto-update', value === true),
   setCloseToTray: (value) => ipcRenderer.invoke('settings:close-to-tray', value === true),
   appOption: (value) => ipcRenderer.invoke('settings:app-option', value),
+  language: () => ipcRenderer.invoke('settings:language'),
+  setLanguage: (value) => ipcRenderer.invoke('settings:language-set', value),
   captureDir: (value) => ipcRenderer.invoke('settings:capture-dir', value),
   imageDir: (value) => ipcRenderer.invoke('settings:image-dir', value),
   gamesAction: (value) => ipcRenderer.invoke('settings:games', value),

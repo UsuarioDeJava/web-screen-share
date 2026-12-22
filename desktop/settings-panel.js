@@ -8,7 +8,7 @@ const { pathToFileURL } = require('node:url');
 // desenha o fundo escurecido e o cartão). Fecha no X, no Esc, clicando fora ou no Ctrl+,;
 // minimiza, muda de tamanho e fecha junto com a janela. `getInset` é a altura da barra de
 // título própria (janela sem bordas), que continua de fora pra minimizar e fechar.
-function createSettingsPanel({ getParent, getInset = () => 0, getState, readGamepadProfiles, saveGamepadProfile, drivers = async () => ({}), driverAction = async () => { throw new Error('Indisponível.'); }, save, restart, checkUpdate, setAutoUpdate, setCloseToTray = () => ({ on: false }), setAppOption = () => { throw new Error('Indisponível.'); }, captureDirAction = async () => { throw new Error('Indisponível.'); }, imageDirAction = async () => { throw new Error('Indisponível.'); }, gamesAction = () => { throw new Error('Indisponível.'); }, wallpaperStore = () => { throw new Error('Indisponível.'); }, mobile = null, openChangelog = () => ({ ok: false }), room, activity, getShortcuts, shortcutAction }) {
+function createSettingsPanel({ getParent, getInset = () => 0, getState, readGamepadProfiles, saveGamepadProfile, drivers = async () => ({}), driverAction = async () => { throw new Error('Indisponível.'); }, save, restart, checkUpdate, setAutoUpdate, setCloseToTray = () => ({ on: false }), setAppOption = () => { throw new Error('Indisponível.'); }, language = () => ({ choice: 'auto' }), setLanguage = () => ({ ok: false }), captureDirAction = async () => { throw new Error('Indisponível.'); }, imageDirAction = async () => { throw new Error('Indisponível.'); }, gamesAction = () => { throw new Error('Indisponível.'); }, wallpaperStore = () => { throw new Error('Indisponível.'); }, mobile = null, openChangelog = () => ({ ok: false }), room, activity, getShortcuts, shortcutAction }) {
   let view = null;
   let parent = null;
   let timer = null;
@@ -91,6 +91,8 @@ function createSettingsPanel({ getParent, getInset = () => 0, getState, readGame
     'settings:auto-update': (value) => setAutoUpdate(value === true),
     'settings:close-to-tray': (value) => setCloseToTray(value === true),
     'settings:app-option': (value) => setAppOption(value),
+    'settings:language': () => language(),
+    'settings:language-set': (value) => setLanguage(value),
     'settings:capture-dir': (value) => captureDirAction(value),
     'settings:image-dir': (value) => imageDirAction(value),
     'settings:games': (value) => gamesAction(value),

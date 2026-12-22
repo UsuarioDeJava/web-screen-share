@@ -532,6 +532,26 @@ async function appOption(key, value) {
   catch (error) { $('startup-status').textContent = cleanError(error); if (runtime?.app) renderAppOptions(runtime.app); }
 }
 $('ui-zoom').addEventListener('change', () => appOption('zoom', Number($('ui-zoom').value)));
+
+// Idioma do app (e da sala): Automático segue o sistema (no navegador, a língua dele).
+// Trocar recarrega as janelas na língua nova.
+(function languageCard() {
+  const select = $('language');
+  if (!select || !api.language) { $('language-card').hidden = true; return; }
+  select.replaceChildren(new Option(__('Automático'), 'auto'), ...window.WssI18n.languages().map((l) => {
+    const option = new Option(l.name, l.id);
+    option.lang = l.id;
+    return option;
+  }));
+  api.language().then((value) => { select.value = value && value.choice ? value.choice : 'auto'; }).catch(() => {});
+  select.addEventListener('change', async () => {
+    $('language-status').textContent = '';
+    try {
+      const res = await api.setLanguage(select.value);
+      if (!res || !res.ok) $('language-status').textContent = (res && res.error) || __('Não foi possível salvar.');
+    } catch (error) { $('language-status').textContent = error.message; }
+  });
+})();
 $('open-at-login').addEventListener('change', () => appOption('openAtLogin', $('open-at-login').checked));
 $('start-hidden').addEventListener('change', () => appOption('startHidden', $('start-hidden').checked));
 let roomReadGeneration = 0;

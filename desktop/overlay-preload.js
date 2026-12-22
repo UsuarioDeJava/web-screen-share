@@ -1,5 +1,7 @@
 // Ponte da camada de marcações por cima da tela.
 const { contextBridge, ipcRenderer } = require('electron');
+// A língua do app (Configurações › Aparência), para a tradução da página (shared/i18n.js).
+try { contextBridge.exposeInMainWorld('wssLang', ipcRenderer.sendSync('i18n:lang')); } catch { /* sem a língua: a página escolhe */ }
 ipcRenderer.on('desktop:visual-mode', (_event, mode) => {
   const value = ['normal', 'economy', 'auto'].includes(mode) ? mode : 'normal';
   const root = document.documentElement;
