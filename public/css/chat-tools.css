@@ -110,9 +110,8 @@ a.chat-file-main:hover .chat-file-name { text-decoration: underline; text-underl
 .person-menu-btn .icon svg { width: 15px; height: 15px; }
 /* No computador, o ⋯ aparece com o mouse na linha (o botão direito faz o mesmo). */
 @media (hover: hover) {
-  .user .person-menu-btn { position: absolute; right: 4px; top: 50%; margin-top: -13px; background: rgb(var(--surface-rgb) / 0.96); opacity: 0; pointer-events: none; transition: opacity 0.12s; }
-  .user { position: relative; }
-  .user:hover .person-menu-btn, .person-menu-btn:focus-visible, .person-menu-btn[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
+  .user .person-menu-btn { flex: none; min-width: 0; width: 0; margin: 0 -10px 0 0; overflow: hidden; opacity: 0; transition: opacity 0.12s; }
+  .user:hover .person-menu-btn, .user .person-menu-btn:focus-visible, .user .person-menu-btn[aria-expanded="true"] { width: 26px; margin: 0 -4px 0 -4px; opacity: 1; }
 }
 /* Na faixa do celular, a conexão fica só no ponto (o texto aparece quando ela cai). */
 @media (max-width: 760px) { #conn-text.is-ok { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .me-info { flex: none; margin-right: 2px; } }

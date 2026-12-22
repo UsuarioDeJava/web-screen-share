@@ -1618,7 +1618,7 @@
         const person = { ...u, live: entry.live || Boolean(yt) };
         const more = peopleMenu?.button(person);
         if (more) {
-          li.append(more);
+          label.after(more); // antes da voz e da galeria: aparece sem empurrar nem cobrir os botões
           li.addEventListener('contextmenu', (e) => peopleMenu.open(e, person));
           // Na faixa do celular, o toque na pessoa abre o menu (com transmissões, o toque assiste).
           if (!tiles.length && !selfHidden) li.addEventListener('click', (e) => { if (!desktopLayout.matches) peopleMenu.open(e, person, li); });
