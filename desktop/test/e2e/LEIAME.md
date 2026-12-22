@@ -291,6 +291,13 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   padrão /home/user/usuariodejava/we-wallpapers) ou de wallpapers gerados: a lista sem a
   pasta dev/, as prévias, baixar já pondo para rodar (o Lyric Stage de verdade carrega), os
   arquivos na pasta do app, link inválido, fonte que não existe e remover.
+- `i18n-test.js` (servidor próprio, na porta I18N_PORT; LANGS=de,ru para só algumas): a sala, as
+  janelas dela, as Configurações e a administração em cada língua. Procura texto que ficou em
+  português e texto cortado que em português cabia. Com SHOTS=pasta, tira os prints.
+- `i18n-app-test.js`: o mesmo no app do PC, com as novidades, o seletor e a tela do servidor, e
+  trocar o idioma com as Configurações abertas. As duas usam `i18n-scan.js`.
+- `panel-zoom-test.js`: o tamanho das Configurações e do seletor pela tela, o ajuste na Aparência
+  e Ctrl +, Ctrl - e Ctrl 0. Num Xvfb de 2560x1440, confere que abrem maiores.
 - No Windows de verdade, a atualização pelo Velopack é testada no CI (velopack-check.yml):
   instalar pelo Setup, atualizar pela janela de início e ao fechar, e a passagem do
   instalador antigo para o Velopack.

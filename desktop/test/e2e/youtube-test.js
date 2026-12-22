@@ -93,6 +93,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // Avançar: só o dono e quem ele escolhe.
   check(!(await bia.evaluate(() => document.querySelector(`${T} .yt-progress`).classList.contains('is-seekable'))), 'a Bia ainda não avança');
   await ana.click(`${T} .more-btn`);
+  await sleep(350);
+  const place = await ana.evaluate(() => { const b = document.querySelector(`${window.T} .more-btn`).getBoundingClientRect(), m = document.querySelector('.img-menu').getBoundingClientRect();
+    return { apart: m.bottom <= b.top || m.top >= b.bottom, inside: m.left >= 0 && m.top >= 0 && m.right <= innerWidth && m.bottom <= innerHeight, right: Math.abs(m.right - b.right) < 2 || m.right >= innerWidth - 10 }; });
+  check(place.apart && place.inside && place.right, `o menu ⋯ abre encostado no botão, sem cobrir (${JSON.stringify(place)})`);
+  if (SHOTS) await ana.screenshot({ path: path.join(SHOTS, 'youtube-menu.png') });
   await ana.locator('.img-menu-item', { hasText: 'Quem controla' }).click();
   await ana.locator('.img-menu-item', { hasText: `Bia${tag}` }).click();
   check(Boolean(await until(() => bia.evaluate(() => document.querySelector(`${T} .yt-progress`).classList.contains('is-seekable')))), 'a Ana escolheu a Bia para controlar');

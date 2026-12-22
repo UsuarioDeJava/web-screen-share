@@ -1,4 +1,23 @@
 // Playwright: o do projeto, se tiver; senão o instalado no sistema (as sessões na nuvem já têm
 // um em /opt/node22). Nunca rodar "playwright install": outra versão não acha o navegador.
-try { module.exports = require('playwright'); }
-catch { module.exports = require(process.env.WSS_PLAYWRIGHT || '/opt/node22/lib/node_modules/playwright'); }
+let pw;
+try { pw = require('playwright'); }
+catch { pw = require(process.env.WSS_PLAYWRIGHT || '/opt/node22/lib/node_modules/playwright'); }
+// Os testes conferem os textos em português: os navegadores abrem em pt-BR, a não ser que o
+// teste peça outra língua (locale no newContext/newPage).
+const ptBrowser = (browser) => {
+  const newContext = browser.newContext.bind(browser);
+  const newPage = browser.newPage.bind(browser);
+  browser.newContext = (options = {}) => newContext({ locale: 'pt-BR', ...options });
+  browser.newPage = (options = {}) => newPage({ locale: 'pt-BR', ...options });
+  return browser;
+};
+const chromium = new Proxy(pw.chromium, {
+  get(target, prop) {
+    if (prop === 'launch') return async (...args) => ptBrowser(await target.launch(...args));
+    if (prop === 'launchPersistentContext') return (dir, options = {}) => target.launchPersistentContext(dir, { locale: 'pt-BR', ...options });
+    const value = target[prop];
+    return typeof value === 'function' ? value.bind(target) : value;
+  },
+});
+module.exports = { ...pw, chromium, _electron: pw._electron };
