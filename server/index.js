@@ -959,6 +959,7 @@ function moveUser(socket, to, how = 'switch') {
   socket.emit('room:moved', { ...snapshotOf(to), how });
   if (user.commands) { commandsChanged(from); commandsChanged(to); }
   scenes.onMove(socket, user, from);
+  youtube.onMove(socket, user, from);
   if (obs) for (const stream of obs.list()) if (stream.ownerId === user.id) placeStream(stream);
   rooms.vacated(from);
   logEvent(`${user.name} foi para a sala ${room.name}`);
@@ -1036,6 +1037,7 @@ function applySettings(changed) {
     for (const user of users.values()) {
       if (user.sharing && !user.admin) io.to(user.id).emit('share:refused', { reason: 'Agora nesta sala só contas com administração transmitem.' });
     }
+    youtube.recheck();
   }
   if (changed.chatHistory !== undefined) {
     for (const [room, list] of chats) if (!rooms.isText(room) && list.length > changed.chatHistory) list.splice(0, list.length - changed.chatHistory);
@@ -1097,6 +1099,20 @@ const scenes = require('./scenes').createScenes({
     const size = type && imageSize(buf, type);
     return size ? { ext: { 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'image/jpeg': 'jpg' }[type], width: size[0], height: size[1] } : null;
   },
+});
+// Assistir YouTube juntos: uma atividade por pessoa, como uma transmissão (youtube.js).
+// O título vem do oEmbed do YouTube (sem chave); sem internet, do player de quem assiste.
+async function youtubeTitle(id) {
+  const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`,
+    { signal: AbortSignal.timeout(4000) });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return typeof data?.title === 'string' ? data.title : null;
+}
+const youtube = require('./youtube').createYouTube({
+  io, users, roomKey, allow, logEvent,
+  canStart: (user) => (sharingRefused(user) ? 'Nesta sala só contas com administração transmitem.' : null),
+  fetchTitle: youtubeTitle,
 });
 app.get('/scene-asset/:file', scenes.serveAsset);
 app.get('/chat-image/:file', chatImages.serve);
@@ -1572,6 +1588,7 @@ function removeUser(socket, revokePublication = true) {
   toRoom(user.room).emit('user:left', { id: socket.id });
   if (user.commands) commandsChanged(user.room);
   scenes.onLeave(user);
+  youtube.onLeave(user, { dropped: !revokePublication });
   // Caiu a conexão (revokePublication falso): a temporária espera um pouco a volta.
   rooms.vacated(user.room, { grace: !revokePublication });
   if (obs && user && user.account) obs.refreshOwners();
@@ -1674,6 +1691,7 @@ io.on('connection', (socket) => {
       settings: { ...publicSettings(), obs: obsOn() }, assetUpload: 1, obsPublication: obs ? 1 : 0, scenes: 1, room: rooms.get(room), rooms: roomsSummary(),
       profile: profileRestored ? 1 : 0 });
     scenes.onEnter(socket, user);
+    youtube.onEnter(socket, user);
   });
 
   // Trocar de sala (ou criar uma temporária e já ir pra ela).
@@ -1885,6 +1903,7 @@ io.on('connection', (socket) => {
 
   chatEvents(socket);
   scenes.attach(socket);
+  youtube.attach(socket);
 
   // Uma transmissão no ar na sala de quem mandou.
   const isLive = (id) => {
