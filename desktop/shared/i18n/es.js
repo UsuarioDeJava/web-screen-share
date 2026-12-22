@@ -2697,6 +2697,8 @@
   'Tailscale indisponível, sem permissão ou sem resposta. A rota da VPN não foi verificada.': 'Tailscale no disponible, sin permiso o sin respuesta. No se comprobó la ruta de la VPN.',
   'Tailscale pelo DERP.': 'Tailscale por el DERP.',
   'Tamanho': 'Tamaño',
+  'Tamanho da sala': 'Tamaño de la sala',
+  'Tamanho das Configurações': 'Tamaño de los Ajustes',
   'Tamanho do texto': 'Tamaño del texto',
   'Tamanho inválido.': 'Tamaño no válido.',
   'Tamanho original': 'Tamaño original',

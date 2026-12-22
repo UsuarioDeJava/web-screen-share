@@ -87,7 +87,7 @@ th { position: sticky; top: 0; background: var(--panel); text-align: left; color
 th, td { padding: 10px 12px; vertical-align: top; border-bottom: 1px solid var(--border); }
 td:last-child { min-width: 230px; overflow-wrap: anywhere; white-space: pre-wrap; }
 td:first-child { white-space: nowrap; color: var(--muted); } tr[data-level="warn"] { color: var(--warn-text); } tr[data-level="error"] { color: var(--live-text); }
-.empty { text-align: center; color: var(--faint); margin: 45px 12px; } #status { color: var(--accent-text); min-height: 22px; } #status.error { color: var(--live-text); }
+.empty { text-align: center; color: var(--faint); margin: 45px 12px; } #status { margin: 0; color: var(--accent-text); } #status.error { color: var(--live-text); }
 @media (max-width: 760px) { header, main, .sheet-foot { padding-left: 16px; padding-right: 16px; } .toolbar { grid-template-columns: 1fr 1fr; } h1 { font-size: 20px; } }
 .user-preview { display: flex; align-items: center; gap: 18px; }
 /* Conta: nick e senha (com contas no servidor). */

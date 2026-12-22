@@ -58,6 +58,7 @@ const { normalizePreferences, startupPreferences } = require('./preferences');
 const { createActivityLog } = require('./activity-log');
 const { createHealthLog } = require('./health-log');
 const { createSettingsPanel } = require('./settings-panel');
+const panelZoom = require('./panel-zoom');
 const { createShortcuts } = require('./shortcuts');
 const { keyState } = require('./key-state');
 const { createRoomSettings } = require('./room-settings');
@@ -244,6 +245,17 @@ function setCloseToTray(value) {
 // Tamanho da interface (Configurações › Aparência; Ctrl + e Ctrl - também mudam e guardam).
 function interfaceZoom() { const z = Number(config.zoom); return Number.isFinite(z) && z >= 0.5 && z <= 2.5 ? z : 1; }
 function applyZoom() { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.setZoomFactor(interfaceZoom()); }
+// O tamanho das Configurações e dos outros popups do app: automático (cresce com a tela) ou um fixo.
+function panelZoomChoice() { return panelZoom.validChoice(config.panelZoom) ? config.panelZoom : 'auto'; }
+function panelZoomNow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return 1;
+  return panelZoom.panelZoom({ choice: panelZoomChoice(), room: interfaceZoom(), window: mainWindow.getContentSize(), display: screen.getDisplayMatching(mainWindow.getBounds()).size });
+}
+// Ctrl +, Ctrl - e Ctrl 0 com as Configurações abertas.
+function stepPanelZoom(direction) {
+  setAppOption({ key: 'panelZoom', value: direction ? panelZoom.stepZoom(panelZoomNow(), direction) : 'auto' });
+  settingsPanel?.appOptionsChanged(appOptionsState());
+}
 // Abrir com o Windows e começar na bandeja (Configurações › Aplicativo). O Windows abre o app
 // com --hidden quando "começar na bandeja" está ligado.
 const LOGIN_SUPPORTED = process.platform === 'win32' || process.platform === 'darwin';
@@ -253,7 +265,7 @@ function openAtLoginOn() {
   try { return app.getLoginItemSettings({ path: process.execPath, args: loginArgs() }).openAtLogin; } catch { return false; }
 }
 function appOptionsState() {
-  return { zoom: interfaceZoom(), login: LOGIN_SUPPORTED ? { on: openAtLoginOn(), hidden: config.startHidden === true } : null };
+  return { zoom: interfaceZoom(), panelZoom: panelZoomChoice(), login: LOGIN_SUPPORTED ? { on: openAtLoginOn(), hidden: config.startHidden === true } : null };
 }
 function setAppOption(value) {
   const key = value?.key;
@@ -263,13 +275,17 @@ function setAppOption(value) {
     const zoom = Number(value.value);
     if (!Number.isFinite(zoom) || zoom < 0.5 || zoom > 2.5) throw new Error(__('Tamanho inválido.'));
     config.zoom = Math.round(zoom * 100) / 100;
+  } else if (key === 'panelZoom') {
+    if (!panelZoom.validChoice(value.value)) throw new Error(__('Tamanho inválido.'));
+    config.panelZoom = value.value;
   } else if (key === 'startHidden' && typeof value.value === 'boolean') {
     config.startHidden = value.value;
   } else if (key === 'openAtLogin' && typeof value.value === 'boolean') {
     if (!LOGIN_SUPPORTED) throw new Error(__('Disponível no Windows.'));
   } else throw new Error(__('Opção inválida.'));
   if (!saveConfig()) { config = previous; throw new Error(__('Não foi possível salvar.')); }
-  if (key === 'zoom') { applyZoom(); if (settingsPanel?.isOpen()) settingsPanel.layout(); }
+  if (key === 'zoom') applyZoom();
+  if ((key === 'zoom' || key === 'panelZoom') && settingsPanel?.isOpen()) settingsPanel.layout();
   if (key === 'openAtLogin' || key === 'startHidden') {
     // A entrada antiga (com ou sem --hidden) sai antes de a nova entrar.
     const on = key === 'openAtLogin' ? value.value : loginBefore;
@@ -1251,7 +1267,9 @@ function pickSource(options = {}) {
       webPreferences: { preload: path.join(__dirname, 'picker-preload.js'), contextIsolation: true, sandbox: true },
     });
     // A sala mudou de tamanho ou de lugar (maximizar, Win+setas): o popup vai junto.
-    const follow = () => { if (!win.isDestroyed() && mainWindow && !mainWindow.isDestroyed()) win.setBounds(mainWindow.getContentBounds()); };
+    const size = () => { if (!win.isDestroyed()) win.webContents.setZoomFactor(panelZoomNow()); };
+    win.webContents.on('did-navigate', size);
+    const follow = () => { if (!win.isDestroyed() && mainWindow && !mainWindow.isDestroyed()) { win.setBounds(mainWindow.getContentBounds()); size(); } };
     if (bounds) for (const name of ['resize', 'move', 'maximize', 'unmaximize']) mainWindow.on(name, follow);
     win.on('closed', () => { if (mainWindow && !mainWindow.isDestroyed()) for (const name of ['resize', 'move', 'maximize', 'unmaximize']) mainWindow.removeListener(name, follow); });
     let done = false;
@@ -3351,6 +3369,7 @@ if (!gotLock) {
     changelogPanel = require('./changelog-panel').createChangelogPanel({
       getParent: () => mainWindow,
       getInset: () => (BORDERLESS_FULLSCREEN && mainWindow && !borderlessFullscreen?.active ? 32 * mainWindow.webContents.getZoomFactor() : 0),
+      getZoom: panelZoomNow,
       getData: changelogData,
       // O tema da sala, para as novidades seguirem ele também.
       theme: async () => ({ css: await roomThemeCss(), base: roomThemeBase() }),
@@ -3370,6 +3389,7 @@ if (!gotLock) {
       // A barra de título própria (janela sem bordas) fica de fora do popup.
       getInset: () => (BORDERLESS_FULLSCREEN && mainWindow && !borderlessFullscreen?.active
         ? 32 * mainWindow.webContents.getZoomFactor() : 0),
+      getZoom: panelZoomNow, stepZoom: stepPanelZoom,
       // Trocou o tema nas Configurações: guarda para a janela de início.
       room: { ...roomSettings, action: (value) => roomSettings.action(value).finally(() => {
         if (/^theme-/.test(String(value?.type))) rememberTheme().catch(() => {});

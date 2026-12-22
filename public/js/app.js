@@ -10519,15 +10519,7 @@
   }
   function openTileMenu(s, event, { owner = null, at = null, paused = false, onClose = null } = {}) {
     if (!imageTools) return null;
-    if (owner) {
-      const r = owner.getBoundingClientRect();
-      const box = imageTools.popup(event, tileMenuItems(s, { paused }), { owner, onClose, at: { x: r.right, y: r.top } });
-      // Em cima do botão, alinhado pela direita (a barra fica embaixo).
-      box.style.top = `${Math.max(8, r.top - box.offsetHeight - 6)}px`;
-      box.style.left = `${Math.max(8, Math.min(r.right - box.offsetWidth, innerWidth - 8 - box.offsetWidth))}px`;
-      window.WssMotion?.originFrom(box, r);
-      return box;
-    }
+    if (owner) return imageTools.popup(event, tileMenuItems(s, { paused }), { owner, onClose, anchor: owner });
     return imageTools.popup(event, tileMenuItems(s, { paused }), { onClose, at });
   }
   // O menu rápido: o menu do quadro no meio dele. Controlando, o controle fica em pausa

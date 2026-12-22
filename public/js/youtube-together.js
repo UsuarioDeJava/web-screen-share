@@ -598,7 +598,7 @@
       else items.push({ label: __('Parar de assistir'), iconEl: icon('eyeOff'), run: () => hide(v.id) });
       if (owner) {
         owner.setAttribute('aria-expanded', 'true');
-        popup(e, items, { owner, onClose: () => owner.setAttribute('aria-expanded', 'false') });
+        popup(e, items, { owner, anchor: owner, onClose: () => owner.setAttribute('aria-expanded', 'false') });
       } else popup(e, items);
     }
 

@@ -9,7 +9,7 @@ const { pathToFileURL } = require('node:url');
 // desenha o fundo escurecido e o cartão). Fecha no X, no Esc, clicando fora ou no Ctrl+,;
 // minimiza, muda de tamanho e fecha junto com a janela. `getInset` é a altura da barra de
 // título própria (janela sem bordas), que continua de fora pra minimizar e fechar.
-function createSettingsPanel({ getParent, getInset = () => 0, getState, readGamepadProfiles, saveGamepadProfile, drivers = async () => ({}), driverAction = async () => { throw new Error(__('Indisponível.')); }, save, restart, checkUpdate, setAutoUpdate, setCloseToTray = () => ({ on: false }), setAppOption = () => { throw new Error(__('Indisponível.')); }, language = () => ({ choice: 'auto' }), setLanguage = () => ({ ok: false }), captureDirAction = async () => { throw new Error(__('Indisponível.')); }, imageDirAction = async () => { throw new Error(__('Indisponível.')); }, gamesAction = () => { throw new Error(__('Indisponível.')); }, wallpaperStore = () => { throw new Error(__('Indisponível.')); }, mobile = null, openChangelog = () => ({ ok: false }), room, activity, getShortcuts, shortcutAction }) {
+function createSettingsPanel({ getParent, getInset = () => 0, getZoom = () => 1, stepZoom = () => {}, getState, readGamepadProfiles, saveGamepadProfile, drivers = async () => ({}), driverAction = async () => { throw new Error(__('Indisponível.')); }, save, restart, checkUpdate, setAutoUpdate, setCloseToTray = () => ({ on: false }), setAppOption = () => { throw new Error(__('Indisponível.')); }, language = () => ({ choice: 'auto' }), setLanguage = () => ({ ok: false }), captureDirAction = async () => { throw new Error(__('Indisponível.')); }, imageDirAction = async () => { throw new Error(__('Indisponível.')); }, gamesAction = () => { throw new Error(__('Indisponível.')); }, wallpaperStore = () => { throw new Error(__('Indisponível.')); }, mobile = null, openChangelog = () => ({ ok: false }), room, activity, getShortcuts, shortcutAction }) {
   let view = null;
   let parent = null;
   let timer = null;
@@ -35,11 +35,17 @@ function createSettingsPanel({ getParent, getInset = () => 0, getState, readGame
     }, 250);
   }
   activity.subscribe(queue);
+  // O tamanho do popup (automático pela tela, ou o escolhido): vale assim que a página entra.
+  function resize() {
+    const wc = contents();
+    if (wc && wc.getURL() === url && wc.getZoomFactor() !== getZoom()) wc.setZoomFactor(getZoom());
+  }
   function layout() {
     if (!view || !parentAlive()) return;
     const [width, height] = parent.getContentSize();
     const top = Math.max(0, Math.min(Math.round(getInset() || 0), height));
     view.setBounds({ x: 0, y: top, width, height: height - top });
+    resize();
   }
   const parentEvents = { resize: layout, 'enter-full-screen': layout, 'leave-full-screen': layout, restore: queue, show: queue };
 
@@ -64,6 +70,7 @@ function createSettingsPanel({ getParent, getInset = () => 0, getState, readGame
     const key = input.key.toLowerCase();
     const ctrl = input.control || input.meta;
     if (ctrl && (key === ',' || input.code === 'Comma')) close();
+    else if (ctrl && ['=', '+', '-', '0'].includes(key)) stepZoom(key === '0' ? 0 : key === '-' ? -1 : 1);
     else if (key === 'f12' || (ctrl && input.shift && key === 'i')) contents()?.toggleDevTools();
     else return;
     event.preventDefault();
@@ -158,6 +165,7 @@ function createSettingsPanel({ getParent, getInset = () => 0, getState, readGame
       wc.setWindowOpenHandler(() => ({ action: 'deny' }));
       wc.on('will-navigate', (event) => event.preventDefault());
       wc.on('before-input-event', shortcut);
+      wc.on('did-navigate', resize);
       wc.on('render-process-gone', () => { if (contents() === wc) close(); });
       wc.once('destroyed', () => { if (view && view.webContents === wc) close(); });
       wc.once('did-finish-load', () => {
@@ -181,6 +189,7 @@ function createSettingsPanel({ getParent, getInset = () => 0, getState, readGame
     // Celular pareado, removido, conectado ou desconectado: o card "Conectar celular" atualiza.
     mobileChanged() { if (contents()) contents().send('settings:mobile-changed'); },
     visualModeChanged(value) { if (contents()) contents().send('desktop:visual-mode', value); },
+    appOptionsChanged(value) { if (contents()) contents().send('settings:app-options', value); },
     shortcutsChanged(value) { if (contents()) contents().send('settings:shortcuts', value); },
     gamesChanged(value) { if (contents()) contents().send('settings:games', value); },
   };

@@ -9,7 +9,7 @@ const changelog = require('./changelog');
 // atualizar, e pelo "Ver novidades" das Configurações. Também leva a sugestão de ideia pro
 // GitHub (abre a issue preenchida no navegador; a pessoa confirma com a conta dela).
 // getData(mode): { mode, current, from, versions, total }; onClose(mode): ao fechar.
-function createChangelogPanel({ getParent, getInset = () => 0, getData, theme = null, onClose = () => {}, visualMode = () => 'normal' }) {
+function createChangelogPanel({ getParent, getInset = () => 0, getZoom = () => 1, getData, theme = null, onClose = () => {}, visualMode = () => 'normal' }) {
   let view = null;
   let parent = null;
   let mode = 'update';
@@ -20,11 +20,17 @@ function createChangelogPanel({ getParent, getInset = () => 0, getData, theme = 
     const wc = contents();
     return Boolean(wc) && event.sender === wc && event.senderFrame === wc.mainFrame && event.senderFrame.url === url;
   };
+  // O tamanho do popup (automático pela tela, ou o escolhido): vale assim que a página entra.
+  function resize() {
+    const wc = contents();
+    if (wc && wc.getURL() === url && wc.getZoomFactor() !== getZoom()) wc.setZoomFactor(getZoom());
+  }
   function layout() {
     if (!view || !parentAlive()) return;
     const [width, height] = parent.getContentSize();
     const top = Math.max(0, Math.min(Math.round(getInset() || 0), height));
     view.setBounds({ x: 0, y: top, width, height: height - top });
+    resize();
   }
   const parentEvents = { resize: layout, 'enter-full-screen': layout, 'leave-full-screen': layout };
 
@@ -84,6 +90,7 @@ function createChangelogPanel({ getParent, getInset = () => 0, getData, theme = 
       wc.on('before-input-event', (event, input) => {
         if (input.type === 'keyDown' && (input.key === 'F12' || ((input.control || input.meta) && input.shift && input.key.toLowerCase() === 'i'))) { wc.toggleDevTools(); event.preventDefault(); }
       });
+      wc.on('did-navigate', resize);
       wc.on('render-process-gone', () => { if (contents() === wc) close(); });
       wc.once('destroyed', () => { if (view && view.webContents === wc) close(); });
       wc.once('did-finish-load', () => {

@@ -519,17 +519,21 @@ $('close-to-tray').addEventListener('change', async () => {
   catch (error) { $('tray-status').textContent = error.message; input.checked = !input.checked; }
   finally { input.disabled = false; }
 });
+// Um tamanho fora da lista (Ctrl + e Ctrl - na sala) entra nela enquanto vale.
+function renderSize(select, size) {
+  const value = String(size);
+  if (![...select.options].some((o) => o.value === value)) {
+    for (const extra of select.querySelectorAll('[data-extra]')) extra.remove();
+    const option = new Option(`${Math.round(size * 100)}%`, value); option.dataset.extra = '';
+    const after = [...select.options].find((o) => Number(o.value) > size);
+    select.insertBefore(option, after || null);
+  }
+  select.value = value;
+}
 function renderAppOptions(state) {
   runtime = { ...runtime, app: state };
-  const zoom = $('ui-zoom');
-  const value = String(state.zoom);
-  if (![...zoom.options].some((o) => o.value === value)) {
-    for (const extra of zoom.querySelectorAll('[data-extra]')) extra.remove();
-    const option = new Option(`${Math.round(state.zoom * 100)}%`, value); option.dataset.extra = '';
-    zoom.append(option);
-    [...zoom.options].sort((a, b) => Number(a.value) - Number(b.value)).forEach((o) => zoom.append(o));
-  }
-  zoom.value = value;
+  renderSize($('ui-zoom'), state.zoom);
+  renderSize($('panel-zoom'), state.panelZoom);
   $('login-options').hidden = !state.login;
   if (state.login) {
     $('open-at-login').checked = state.login.on;
@@ -543,6 +547,8 @@ async function appOption(key, value) {
   catch (error) { $('startup-status').textContent = cleanError(error); if (runtime?.app) renderAppOptions(runtime.app); }
 }
 $('ui-zoom').addEventListener('change', () => appOption('zoom', Number($('ui-zoom').value)));
+$('panel-zoom').addEventListener('change', () => { const { value } = $('panel-zoom'); appOption('panelZoom', value === 'auto' ? value : Number(value)); });
+api.onAppOptions?.(renderAppOptions);
 
 // Idioma do app (e da sala): Automático segue o sistema (no navegador, a língua dele).
 // Trocar recarrega as janelas na língua nova.

@@ -2697,6 +2697,8 @@
   'Tailscale indisponível, sem permissão ou sem resposta. A rota da VPN não foi verificada.': 'Tailscale 不可用、无权限或无响应。未检查 VPN 路由。',
   'Tailscale pelo DERP.': 'Tailscale 经由 DERP。',
   'Tamanho': '大小',
+  'Tamanho da sala': '房间界面大小',
+  'Tamanho das Configurações': '设置界面大小',
   'Tamanho do texto': '文字大小',
   'Tamanho inválido.': '大小无效。',
   'Tamanho original': '原始大小',

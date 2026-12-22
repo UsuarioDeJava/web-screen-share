@@ -42,6 +42,7 @@
       "hang-watch.js",
       "health-log.js",
       "settings-panel.js",
+      "panel-zoom.js",
       "settings-preload.js",
       "scene-window-preload.js",
       "room-settings.js",

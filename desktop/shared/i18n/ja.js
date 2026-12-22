@@ -2697,6 +2697,8 @@
   'Tailscale indisponível, sem permissão ou sem resposta. A rota da VPN não foi verificada.': 'Tailscaleを利用できないか、権限または応答がありません。VPNの経路は確認していません。',
   'Tailscale pelo DERP.': 'TailscaleはDERP経由。',
   'Tamanho': 'サイズ',
+  'Tamanho da sala': 'ルームの表示サイズ',
+  'Tamanho das Configurações': '設定の表示サイズ',
   'Tamanho do texto': '文字サイズ',
   'Tamanho inválido.': '無効なサイズです。',
   'Tamanho original': '元のサイズ',

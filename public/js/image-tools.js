@@ -206,7 +206,9 @@
     //   checked: ligado (✓ à direita); hint: o atalho, à direita; badge: um número num selinho;
     //   danger: na cor de apagar/encerrar.
     // onClose: quando este menu fecha (por escolha, Esc ou clique fora). up: abre para cima de y.
-    function openMenu(items, { x, y, owner = null, level = 0, focus = false, onClose = null, up = false } = {}) {
+    // anchor: um botão; o menu abre em cima dele, alinhado pela direita (embaixo, se não couber),
+    // sem nunca cobrir o botão.
+    function openMenu(items, { x, y, owner = null, level = 0, focus = false, onClose = null, up = false, anchor = null } = {}) {
       closeMenus(level);
       const box = el('div', 'img-menu motion-pop');
       box.setAttribute('role', 'menu');
@@ -263,10 +265,18 @@
         const fitsLeft = ownerLeft - w + 4 >= 8;
         if ((menus[level - 1]?.dir === 'left' && fitsLeft) || (left + w > vw - 8 && fitsLeft)) { left = ownerLeft - w + 4; dir = 'left'; }
       } else if (left + w > vw - 8) left = vw - 8 - w;
+      let top = Math.min(up && level === 0 ? y - h : y, vh - 8 - h);
+      const from = anchor?.getBoundingClientRect();
+      if (from) {
+        left = Math.min(from.right - w, vw - 8 - w);
+        const above = from.top - h - 6, below = from.bottom + 6;
+        // Sem lugar em nenhum dos dois: do lado com mais espaço, encostado na borda.
+        top = above >= 8 || from.top >= vh - from.bottom ? above : Math.min(below, vh - 8 - h);
+      }
       box.style.left = `${Math.max(8, left)}px`;
-      box.style.top = `${Math.max(8, Math.min(up && level === 0 ? y - h : y, vh - 8 - h))}px`;
+      box.style.top = `${Math.max(8, top)}px`;
       // Cresce de onde veio: do item (submenu), do botão (menu de botão) ou do clique.
-      motion()?.originFrom(box, owner ? owner.getBoundingClientRect() : { x, y });
+      motion()?.originFrom(box, from || (owner ? owner.getBoundingClientRect() : { x, y }));
       menus.push({ el: box, owner, dir, onClose: level === 0 ? onClose : null });
       attach();
       if (focus) box.querySelector('.img-menu-item')?.focus();
@@ -532,12 +542,8 @@
       q('.iv-save').addEventListener('click', (e) => { if (desktop?.saveImage) menuSave(e); else save(current()); });
       q('.iv-close').addEventListener('click', () => shut());
       async function menuSave(e) {
-        const r = e.currentTarget.getBoundingClientRect();
-        const items = await saveItems(current());
-        const box = openMenu(items, { x: r.left, y: r.top, focus: e.detail === 0 });
-        // Em cima do botão (a barra fica embaixo).
-        box.style.top = `${Math.max(8, r.top - box.offsetHeight - 6)}px`;
-        box.style.left = `${Math.max(8, Math.min(r.right - box.offsetWidth, win.innerWidth - 8 - box.offsetWidth))}px`;
+        const anchor = e.currentTarget;
+        openMenu(await saveItems(current()), { anchor, focus: e.detail === 0 });
       }
       img.addEventListener('contextmenu', (e) => { const it = current(); if (it) menu(e, it); });
       dialog.addEventListener('keydown', (e) => {
@@ -599,10 +605,11 @@
 
     // Um menu qualquer no lugar do clique (ex.: o do botão de print).
     // at: { x, y } no lugar do clique (ex.: o menu rápido, no meio de um quadro).
-    const popup = (event, items, { owner = null, onClose = null, at = null, up = false } = {}) => {
+    // anchor: um botão, para abrir encostado nele.
+    const popup = (event, items, { owner = null, onClose = null, at = null, up = false, anchor = null } = {}) => {
       event?.preventDefault?.();
-      const p = at || { x: event.clientX, y: event.clientY };
-      return openMenu(items, { x: p.x, y: p.y, owner, onClose, up, focus: !event || event.detail === 0 });
+      const p = at || { x: event?.clientX, y: event?.clientY };
+      return openMenu(items, { x: p.x, y: p.y, owner, onClose, up, anchor, focus: !event || event.detail === 0 });
     };
     return { menu, popup, viewer, copy, save, canCopy, closeMenus };
   }
