@@ -163,6 +163,13 @@ const fakes = () => {
     await bia.evaluate(() => document.getElementById('btn-voice').click());
     await until(() => chefe.evaluate(() => [...document.querySelectorAll('.user')].find((n) => n.textContent.includes('Bia'))?.querySelector('.user-voice')));
     const person = async (name, item) => { const li = chefe.locator('.user', { hasText: name }); await li.hover(); await li.locator('.person-menu-btn').click(); if (item) await chefe.locator('.img-menu-item', { hasText: item }).click(); };
+    // O ⋯ aparece com o mouse na linha, sem empurrar nem cobrir o que já estava nela.
+    const voiceAt = () => chefe.evaluate(() => { const v = [...document.querySelectorAll('.user')].find((n) => n.textContent.includes('Bia')).querySelector('.user-voice'), r = v.getBoundingClientRect(); return { x: Math.round(r.x), top: v.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }; });
+    await chefe.mouse.move(700, 400); await sleep(200);
+    const still = await voiceAt(); await chefe.locator('.user', { hasText: 'Bia' }).hover(); await sleep(250);
+    const over = await voiceAt(), dots = await chefe.locator('.user', { hasText: 'Bia' }).locator('.person-menu-btn').boundingBox();
+    check(over.x === still.x && over.top && dots.width === 26 && dots.x + dots.width <= over.x + 1, `o ⋯ da linha não empurra nem cobre a voz (${JSON.stringify([still, over, dots])})`);
+    await shot(chefe, 'linha');
     await person('Bia', 'Silenciar o microfone');
     check(await until(() => ana.evaluate(() => Boolean([...document.querySelectorAll('.user')].find((n) => n.textContent.includes('Bia'))?.querySelector('.user-voice.is-silenced')))), 'silenciada: a sala vê na lista');
     check(await until(() => bia.evaluate(() => document.body.innerText.includes('A administração silenciou o seu microfone.'))), 'a Bia fica sabendo');
