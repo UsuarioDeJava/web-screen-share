@@ -7,6 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { _electron: electron, chromium } = require('./playwright.cjs');
+const { shareMenu } = require('./share-helper.js');
 const { webSettings, appSettings } = require('./settings-helper.js');
 const ROOT = path.resolve(__dirname, '../..');
 const BASE = `http://localhost:${process.env.WSS_PORT || '3002'}`;
@@ -167,7 +168,7 @@ const tokens = (target) => target.evaluate(() => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/theme-light-room.png` });
 
   // O editor de cenas, na janela própria, com o tema.
-  const [ed] = await Promise.all([page.waitForEvent('popup'), page.click('#btn-scene')]);
+  const [ed] = await Promise.all([page.waitForEvent('popup'), shareMenu(page, 'Cena')]);
   ed.on('pageerror', (e) => errors.push(`editor: ${e.message}`));
   await ed.waitForSelector('.sce-win .sce-layers', { timeout: 10000 });
   await ed.locator('.sce-tool', { hasText: 'Texto' }).click();

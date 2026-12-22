@@ -10,6 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { _electron: electron, chromium } = require('./playwright.cjs');
+const { shareMenu, shareMenuLabels } = require('./share-helper.js');
 const ROOT = path.resolve(__dirname, '../..');
 const fakeCapture = require('./fake-capture.js');
 const SHOTS = process.env.SHOTS || '';
@@ -62,10 +63,10 @@ const tileOf = (page, nick) => page.locator('.tile', { has: page.locator('.tile-
   await ana.click('#btn-share');
   await ana.waitForSelector('.tile-self', { timeout: 10000 });
   await caio.waitForFunction((nick) => { const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tile-name')?.textContent.includes(nick)); const v = t && t.querySelector('video'); return v && v.videoWidth > 0; }, ANA, { timeout: 20000 });
-  check(await ana.locator('#btn-scene').isVisible(), 'o botão Cena aparece');
+  check((await shareMenuLabels(ana)).includes('Cena'), 'a Cena aparece no menu da setinha');
   check(!(await tileMenuLabels(bruno, ANA)).includes('Editar a cena'), 'quem não é moderador não tem Editar a cena na transmissão');
   // O editor, na janela própria.
-  const anaEd = await openEditor(ana, () => ana.click('#btn-scene'));
+  const anaEd = await openEditor(ana, () => shareMenu(ana, 'Cena'));
   anaEd.on('pageerror', (e) => errors.push(`ana (editor): ${e.message}`));
   await sleep(600);
   check(!(await ana.locator('.sce').count()), 'o editor não abre por cima da sala');
@@ -241,7 +242,7 @@ const tileOf = (page, nick) => page.locator('.tile', { has: page.locator('.tile-
   const anaClosed = anaEd.waitForEvent('close');
   await anaEd.evaluate(() => window.close());
   await anaClosed;
-  const anaEd2 = await openEditor(ana, () => ana.click('#btn-scene'));
+  const anaEd2 = await openEditor(ana, () => shareMenu(ana, 'Cena'));
   check(await anaEd2.locator('.sce-layer').count() === 6, 'fechar e abrir a janela de novo traz a cena');
   // A sala sai (recarrega): a janela do editor fecha junto.
   const ed2Closed = anaEd2.waitForEvent('close', { timeout: 8000 }).then(() => true, () => false);
@@ -252,7 +253,7 @@ const tileOf = (page, nick) => page.locator('.tile', { has: page.locator('.tile-
   await ana.waitForSelector('#app:not([hidden])');
   // Sem pop-up (bloqueado): o editor abre por cima da sala.
   await caio.evaluate(() => { window.open = () => null; });
-  await caio.click('#btn-scene');
+  await shareMenu(caio, 'Cena');
   await caio.waitForSelector('.sce[open] .sce-layers', { timeout: 8000 });
   check(true, 'sem pop-up, o editor abre por cima da sala');
   await caio.locator('.sce-x').last().click();
@@ -273,7 +274,7 @@ const tileOf = (page, nick) => page.locator('.tile', { has: page.locator('.tile-
   await win.waitForSelector('#login-form', { timeout: 20000 });
   await win.fill('#nick', `Dani${tag}`); await win.click('#login-btn');
   await win.waitForSelector('#app:not([hidden])'); await sleep(1000);
-  const [edWin] = await Promise.all([app.waitForEvent('window'), win.click('#btn-scene')]);
+  const [edWin] = await Promise.all([app.waitForEvent('window'), shareMenu(win, 'Cena')]);
   edWin.on('pageerror', (e) => errors.push(`app (editor): ${e.message}`));
   await edWin.waitForSelector('.sce-win .sce-layers', { timeout: 10000 });
   check(await edWin.evaluate(() => typeof window.wssDesktop === 'undefined'), 'app: a janela do editor não recebe a ponte da sala');

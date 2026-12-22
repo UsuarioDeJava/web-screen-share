@@ -5,6 +5,7 @@
 // vídeo. Precisa do servidor (sh obs-env.sh).
 const path = require('path');
 const { chromium } = require('./playwright.cjs');
+const { shareMenu } = require('./share-helper.js');
 const fakeCapture = require('./fake-capture.js');
 let failures = 0;
 const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); if (!ok) failures += 1; };
@@ -79,7 +80,7 @@ const tileOf = (page, nick) => page.locator('.tile', { has: page.locator('.tile-
     check(!near(plain.center, [0, 255, 0]) && !near(plain.side, [0x5b, 0x6c, 0xff]), `sem cena: só o vídeo (${plain.center} · ${plain.side})`);
 
     // A cena: forma e, por cima, a imagem; no ar.
-    const [editor] = await Promise.all([ana.waitForEvent('popup'), ana.click('#btn-scene')]);
+    const [editor] = await Promise.all([ana.waitForEvent('popup'), shareMenu(ana, 'Cena')]);
     editor.on('pageerror', (e) => errors.push(`editor: ${e.message}`));
     await editor.waitForSelector('.sce-win .sce-layers', { timeout: 10000 });
     await editor.locator('.sce-tool', { hasText: 'Forma' }).click(); await sleep(400);

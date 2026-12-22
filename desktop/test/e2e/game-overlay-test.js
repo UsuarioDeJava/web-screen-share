@@ -6,6 +6,7 @@
 // 2. O monitor do OBS guardado com outro id (o Windows renumera as telas entre aberturas) é
 //    achado pelo nome e pelo lugar, e a configuração fica com o id novo.
 const { _electron: electron, chromium } = require('./playwright.cjs');
+const { stopShare, shareMenu } = require('./share-helper.js');
 const fs = require('fs'); const os = require('os'); const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const H264 = path.join(__dirname, 'game/test.h264');
@@ -81,7 +82,7 @@ async function launch(userData, login = true) {
   await sleep(500);
   check((await bounds())?.visible === true, 'a janela de volta: a camada também');
   check(JSON.parse(fs.readFileSync(configFile, 'utf8')).obsDisplay === 'off', 'o monitor do OBS continua Desligado');
-  await win.click('#btn-share').catch(() => {});
+  await stopShare(win).catch(() => {});
   await app.close();
 
   // O id guardado mudou (o Windows renumerou as telas): o mesmo monitor pelo nome e pelo lugar.

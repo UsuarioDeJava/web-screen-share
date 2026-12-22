@@ -4,6 +4,7 @@
 // worker. Plano B: o worker não liga -> captura do navegador. Experimental "captura do
 // navegador" ligado -> nem tenta. A camada de marcações abre na tela capturada.
 const { _electron: electron, chromium } = require('./playwright.cjs');
+const { stopShare, shareMenu } = require('./share-helper.js');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -82,7 +83,7 @@ async function workerArgs(userData, kind) {
 }
 
 async function stop(win) {
-  await win.click('#btn-share');
+  await stopShare(win);
   await win.waitForFunction(() => document.getElementById('btn-share').textContent.includes('Compartilhar'), null, { timeout: 8000 }).catch(() => {});
 }
 

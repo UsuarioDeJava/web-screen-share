@@ -42,11 +42,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   };
   const until = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(150); } return v; };
 
-  // A setinha do Transmitir: sempre ali, com "Assistir YouTube".
+  // A setinha do Compartilhar tela: sempre ali, com "Assistir YouTube".
   check(await ana.isVisible('#btn-share-more'), 'a setinha aparece sem transmitir');
   await ana.click('#btn-share-more');
   const menu = await ana.evaluate(() => [...document.querySelectorAll('.img-menu-item')].map((b) => b.textContent.trim()));
-  check(menu.join('|') === 'Assistir YouTube', `o menu tem só "Assistir YouTube" (${menu})`);
+  check(menu.includes('Assistir YouTube') && !menu.includes('Encerrar o YouTube'), `o menu tem "Assistir YouTube" (${menu})`);
   await ana.locator('.img-menu-item', { hasText: 'Assistir YouTube' }).click();
   await ana.waitForSelector(`${T} .yt-empty input`, { timeout: 5000 }).catch(() => {});
   await until(() => ana.evaluate(() => document.activeElement?.matches(`${T} .yt-empty input`)), 2000);
@@ -57,7 +57,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const waitText = await bia.evaluate(() => document.querySelector(`${T} .yt-empty`)?.textContent || '');
   check(waitText === `Esperando Ana${tag} escolher um vídeo` && !(await bia.$(`${T} .yt-empty input`)), `os outros esperam o dono escolher (${waitText})`);
   const menu2 = await ana.evaluate(() => { document.getElementById('btn-share-more').click(); return [...document.querySelectorAll('.img-menu-item')].map((b) => b.textContent.trim()); });
-  check(menu2.join('|') === 'Encerrar o YouTube', `com o YouTube aberto, a setinha encerra (${menu2})`);
+  check(menu2.includes('Encerrar o YouTube') && !menu2.includes('Assistir YouTube'), `com o YouTube aberto, a setinha encerra (${menu2})`);
   await ana.keyboard.press('Escape');
 
   // O dono cola um link: todo mundo toca o mesmo vídeo, do mesmo ponto.

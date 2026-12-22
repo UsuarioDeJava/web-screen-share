@@ -5,6 +5,7 @@
 // (Intel antiga), o monitor virtual vai pela captura do navegador, também com a prévia fixa, e
 // continua no seletor.
 const { _electron: electron, chromium } = require('./playwright.cjs');
+const { stopShare, shareMenu } = require('./share-helper.js');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -59,7 +60,7 @@ async function pickSpecial(app, win, id, mode) {
   return { cards, row, hint };
 }
 async function stop(win) {
-  await win.click('#btn-share');
+  await stopShare(win);
   await win.waitForFunction(() => document.getElementById('btn-share').textContent.includes('Compartilhar'), null, { timeout: 8000 }).catch(() => {});
 }
 

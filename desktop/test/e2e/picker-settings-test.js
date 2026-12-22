@@ -1,5 +1,6 @@
 // Engrenagem do seletor: abre o perfil e a qualidade da sala, o seletor some e volta.
 const { _electron: electron } = require('./playwright.cjs');
+const { shareMenuLabels } = require('./share-helper.js');
 const fs = require('fs'); const os = require('os'); const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 let failures = 0;
@@ -13,7 +14,7 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
   await win.waitForSelector('#login-form', { timeout: 20000 });
   await win.fill('#nick', 'Ana'); await win.click('#login-btn');
   await win.waitForSelector('#app:not([hidden])'); await win.waitForTimeout(1200);
-  check(!(await win.isVisible('#btn-capture-settings')), 'no app, sem o botão Transmissão em cima');
+  check(!(await shareMenuLabels(win)).includes('Qualidade'), 'no app, a Qualidade fica no seletor, fora do menu da setinha');
   check(await win.evaluate(() => Boolean(document.querySelector('#rooms .room.is-current .room-chat')) && document.getElementById('btn-chat').hidden), 'o chat de cada sala na lista, sem o botão único');
   const pickerP = app.waitForEvent('window');
   await win.click('#btn-share');

@@ -1,8 +1,9 @@
-// Trocar transmissão sem encerrar (menu grudado no Parar transmissão). A Ana transmite a tela
+// Trocar transmissão sem encerrar (menu do Ao vivo). A Ana transmite a tela
 // pela captura nativa e troca para uma janela: a publicação continua a mesma (o Bruno não perde
 // o quadro) e o nome escondido muda. Uma fonte que não liga não derruba a atual. Pela captura
 // do navegador, a troca é na mesma conexão com quem assiste (replaceTrack).
 const { _electron: electron, chromium } = require('./playwright.cjs');
+const { stopShare, shareMenu } = require('./share-helper.js');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -47,7 +48,7 @@ async function pick(app, win, group, text) {
   await choose(await pickerP, group, text);
 }
 
-// O menu do Parar transmissão > Trocar transmissão: o seletor no modo troca.
+// O menu do Ao vivo > Trocar transmissão: o seletor no modo troca.
 async function openSwitch(app, win) {
   await win.click('#btn-share-more');
   const menu = await win.waitForSelector('.img-menu', { timeout: 3000 }).then(() => win.evaluate(() =>
@@ -116,16 +117,17 @@ const directTile = (page) => page.evaluate(() => {
     const a = share.getBoundingClientRect(), b = more.getBoundingClientRect();
     return { hidden: more.hidden, glued: Math.abs(b.left - a.right) <= 2 && Math.abs(b.top - a.top) <= 1, label: share.textContent };
   });
-  check(!split.hidden && split.glued && /Parar transmissão/.test(split.label), `transmitindo, o menu fica grudado no Parar transmissão ${JSON.stringify(split)}`);
+  check(!split.hidden && split.glued && /Ao vivo/.test(split.label), `transmitindo, a setinha fica grudada no Ao vivo ${JSON.stringify(split)}`);
   check(JSON.stringify(relayInfo()) === '[{"source":"app","title":"Tela-1"}]', `começa como "Tela-1" ${JSON.stringify(relayInfo())}`);
   const joinsBefore = relayJoins, leftsBefore = relayLefts;
   const before = await relayTile(bruno);
 
   const { menu, picker, labels } = await openSwitch(app, win);
-  check(JSON.stringify(menu) === '["Trocar transmissão","Assistir YouTube"]', `o menu tem "Trocar transmissão" e "Assistir YouTube" ${JSON.stringify(menu)}`);
+  check(menu && menu[0] === 'Trocar transmissão' && menu.includes('Controle') && menu.includes('Assistir YouTube') && menu.at(-1) === 'Parar transmissão'
+    && !menu.includes('Qualidade') && !menu.includes('Transmitir pelo OBS'), `o menu tem Trocar, Controle, YouTube e Parar; no app, Qualidade e OBS ficam no seletor e nas Configurações ${JSON.stringify(menu)}`);
   check(labels.title === 'Trocar transmissão' && labels.button === 'Trocar', `o seletor abre no modo troca ${JSON.stringify(labels)}`);
   await choose(picker, 'window', 'Janela comum');
-  const switched = await win.waitForFunction(() => document.querySelector('#btn-share')?.textContent.includes('Parar'), null, { timeout: 5000 }).then(() => true, () => false);
+  const switched = await win.waitForFunction(() => document.querySelector('#btn-share')?.dataset.state === 'on', null, { timeout: 5000 }).then(() => true, () => false);
   let titled = false;
   for (let i = 0; i < 40 && !titled; i++) { titled = /^Janela comum/.test(relayInfo()[0]?.title || ''); if (!titled) await sleep(250); }
   check(switched && titled, `trocou para a janela: o nome escondido muda ${JSON.stringify(relayInfo())}`);
@@ -141,7 +143,7 @@ const directTile = (page) => page.evaluate(() => {
   ({ app, win, toasts } = await openApp({}, { WSS_FAKE_GAME_FAIL_SOURCE: '^window:' }));
   win.on('pageerror', (e) => errors.push(`app2: ${e.message}`));
   await pick(app, win, 'screen');
-  await win.waitForFunction(() => document.querySelector('#btn-share')?.textContent.includes('Parar'), null, { timeout: 10000 });
+  await win.waitForFunction(() => document.querySelector('#btn-share')?.dataset.state === 'on', null, { timeout: 10000 });
   for (let i = 0; i < 60 && relayInfo()[0]?.title !== 'Tela-1'; i++) await sleep(250);
   const joins2 = relayJoins, lefts2 = relayLefts;
   const second = await openSwitch(app, win);
@@ -150,8 +152,8 @@ const directTile = (page) => page.evaluate(() => {
   for (let i = 0; i < 30 && !warned; i++) { warned = toasts.some((t) => t === 'Não foi possível trocar a transmissão; a anterior continua no ar.'); if (!warned) await sleep(200); }
   check(warned, `não ligou: avisa e a anterior continua ${JSON.stringify([...new Set(toasts)])}`);
   const still = await win.evaluate(() => document.querySelector('#btn-share').textContent);
-  check(/Parar/.test(still) && relayLefts === lefts2 && relayJoins === joins2 && relayInfo()[0]?.title === 'Tela-1', `ainda no ar, com a tela ${JSON.stringify({ relays: relayInfo(), joins: relayJoins - joins2, lefts: relayLefts - lefts2 })}`);
-  await win.click('#btn-share');
+  check(/Ao vivo/.test(still) && relayLefts === lefts2 && relayJoins === joins2 && relayInfo()[0]?.title === 'Tela-1', `ainda no ar, com a tela ${JSON.stringify({ relays: relayInfo(), joins: relayJoins - joins2, lefts: relayLefts - lefts2 })}`);
+  await stopShare(win);
   await app.close();
 
   // ---- 3) captura do navegador: tela -> janela na mesma conexão com o Bruno
@@ -178,14 +180,14 @@ const directTile = (page) => page.evaluate(() => {
   check(windowSize && screenSize && windowSize.playing && (windowSize.width !== screenSize.width || windowSize.height !== screenSize.height),
     `a imagem do Bruno vira a janela ${JSON.stringify({ screenSize, windowSize })}`);
   const sharing = await win.evaluate(() => document.querySelector('#btn-share').textContent);
-  check(/Parar/.test(sharing), 'e a transmissão continua');
+  check(/Ao vivo/.test(sharing), 'e a transmissão continua');
   const sameConnection = await bruno.evaluate(() => {
     const t = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route !== 'relay' && x.querySelector('.tile-name')?.textContent.includes('Ana'));
     return t ? !/conectando|reconectando/i.test(t.textContent) : false;
   });
   check(sameConnection, 'sem reconectar');
   if (pcsBefore !== null) console.log('conexões antes:', pcsBefore);
-  await win.click('#btn-share');
+  await stopShare(win);
   await app.close();
 
   cris.close();

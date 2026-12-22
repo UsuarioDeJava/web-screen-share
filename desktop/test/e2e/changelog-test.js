@@ -42,7 +42,8 @@ const news = async (app) => { for (let i = 0; i < 40; i++) { const w = app.windo
     return wc ? wc.executeJavaScript(expr) : null;
   }, expr);
   let shown = null;
-  for (let i = 0; i < 30 && !shown; i++) { shown = await read('document.getElementById("title")?.textContent'); await sleep(300); }
+  // O título começa como "Novidades" e vira o da versão quando os dados chegam.
+  for (let i = 0; i < 30 && !/^Novidades da versão/.test(shown || ''); i++) { shown = await read('document.getElementById("title")?.textContent'); await sleep(300); }
   check(shown === 'Novidades da versão 5.1.0', `entrou na sala: a tela abriu (${shown})`);
   await sleep(900);
   const info = await read(`({ sub: document.getElementById('subtitle').textContent, stats: document.getElementById('stats').textContent,

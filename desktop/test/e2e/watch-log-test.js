@@ -2,6 +2,7 @@
 // OBS), o Bruno assiste pelo app. O log do Bruno diz o decodificador. O app do Bruno é
 // derrubado à força; reaberto, avisa e a exportação leva a sessão anterior.
 const { _electron: electron, chromium } = require('./playwright.cjs');
+const { stopShare, shareMenu } = require('./share-helper.js');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -108,7 +109,7 @@ const readLog = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir
   const third = readLog(brunoData);
   check(third && third.closed === true, 'fechado normalmente: marcado como fechado');
 
-  await ana.win.click('#btn-share');
+  await stopShare(ana.win).catch(() => {});
   await ana.app.close();
   check(errors.length === 0, `sem erros nas páginas ${JSON.stringify(errors)}`);
   await other.close();

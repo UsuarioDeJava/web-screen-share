@@ -7,6 +7,7 @@
 // › Clipes (duração, qualidade e as pastas), a própria tela gravando com a prévia fechada, os
 // atalhos globais (salvar tudo, salvar a minha tela) e o print na pasta escolhida.
 const { _electron: electron, chromium } = require('./playwright.cjs');
+const { stopShare, shareMenu } = require('./share-helper.js');
 const fs = require('fs'); const os = require('os'); const path = require('path');
 const { appSettings } = require('./settings-helper.js');
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -264,7 +265,7 @@ async function playable(page, bytes) {
   const saved = await bia.evaluate(() => JSON.parse(localStorage.getItem('wss-replay')));
   check(saved.on === true && saved.own === false && saved.streams.length === 1 && saved.streams[0] === `obs:${saved.streams[0].slice(4)}`, `fica salvo (${JSON.stringify(saved)})`);
   // A transmissão cai e volta: grava de novo sozinho.
-  await win.click('#btn-share');
+  await stopShare(win);
   await bia.waitForFunction(() => ![...document.querySelectorAll('.tile')].some((x) => x.querySelector('.tag-obs') && !x.hidden), null, { timeout: 10000 }).catch(() => {});
   check(!(await state()).recording, 'a transmissão acabou: para de gravar');
   // E o MediaMTX não guarda um caminho vazio da transmissão que acabou.

@@ -2,6 +2,7 @@
 // esconde a prévia pelo ×, o Bruno continua vendo, o "Assistir" na linha dela traz de volta,
 // e na próxima transmissão a prévia já começa escondida.
 const { chromium } = require('./playwright.cjs');
+const { stopShare, shareMenu } = require('./share-helper.js');
 const fs = require('fs');
 let failures = 0;
 const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); if (!ok) failures += 1; };
@@ -60,7 +61,7 @@ const selfState = (ana) => ana.evaluate(() => {
   // Esconde de novo, para e transmite de novo: começa escondida (lembrado).
   await ana.hover('.tile-self');
   await ana.click('.tile-self .close-btn');
-  await ana.click('#btn-share');
+  await stopShare(ana);
   await ana.waitForFunction(() => !document.querySelector('.tile-self'), null, { timeout: 8000 });
   await ana.waitForTimeout(500);
   await ana.click('#btn-share');
@@ -68,7 +69,7 @@ const selfState = (ana) => ana.evaluate(() => {
   st = await selfState(ana);
   check(st.hidden && !st.playing && st.watchBtn, `transmitindo de novo, a prévia já começa escondida ${JSON.stringify(st)}`);
   check(await brunoSees(bruno), 'e o Bruno vê a Ana de novo');
-  await ana.click('#btn-share');
+  await stopShare(ana);
 
   check(errors.length === 0, `sem erros nas páginas ${JSON.stringify(errors)}`);
   await browser.close();

@@ -2,6 +2,7 @@
 // manda H.264 de um arquivo; o app publica pelo repasse do OBS com o som da janela (tom de 440 Hz).
 // O Bruno assiste. Depois: o gancho "não pega" e o app vai pela captura normal da mesma janela.
 const { _electron: electron, chromium } = require('./playwright.cjs');
+const { stopShare, shareMenu } = require('./share-helper.js');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -118,8 +119,8 @@ async function measure(page, selector) {
   check(picked.layout.games.some((n) => n.includes('Jogo de teste')) && picked.layout.windows.some((n) => n.includes('Janela comum')) && !picked.layout.windows.some((n) => n.includes('Jogo de teste')), 'o jogo aparece em Jogos e a janela comum em Janelas');
   check(picked.soundLabel === 'Compartilhar o som do jogo' && /^Compartilhar o som do PC/.test(picked.soundOff), `o som diz "do jogo" num jogo e "do PC" numa janela ${JSON.stringify([picked.soundLabel, picked.soundOff])}`);
   check(picked.windowAudioHidden && picked.windowAudioOnWindow, 'num jogo some o "só o som deste programa" (vai o som do jogo); numa janela aparece');
-  await win.waitForFunction(() => document.getElementById('btn-share').textContent.includes('Parar'), null, { timeout: 5000 }).catch(() => {});
-  check(await win.evaluate(() => document.getElementById('btn-share').textContent.includes('Parar')), 'o botão vira "Parar transmissão"');
+  await win.waitForFunction(() => document.getElementById('btn-share').dataset.state === 'on', null, { timeout: 5000 }).catch(() => {});
+  check(await win.evaluate(() => document.getElementById('btn-share').textContent.includes('Ao vivo')), 'o botão vira "Ao vivo"');
   const playing = await bruno.waitForFunction(() => {
     const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tag-obs'));
     const v = t && t.querySelector('video');
@@ -158,7 +159,7 @@ async function measure(page, selector) {
   check(lateOk && Date.now() - t0 < 6000, `a Carla entra depois e vê a imagem em ${Date.now() - t0} ms`);
   await late.close();
   // Parar
-  await win.click('#btn-share');
+  await stopShare(win);
   const gone = await bruno.waitForFunction(() => ![...document.querySelectorAll('.tile')].some((x) => x.querySelector('.tag-obs') && !x.hidden), null, { timeout: 15000 }).then(() => true, () => false);
   check(gone, 'Parar: a transmissão some pro Bruno');
   check(await win.evaluate(() => document.getElementById('btn-share').textContent.includes('Compartilhar')), 'e o botão volta pra "Compartilhar tela"');
@@ -220,12 +221,12 @@ async function measure(page, selector) {
   if (recConf) await fetch(`http://127.0.0.1:9997/v3/config/paths/add/${recConf}`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: '{"record":true}' });
   await bruno.waitForTimeout(4000); // passa por um recomeço
   const after = await measure(bruno, 'video');
-  check(after && after.advanced > 0.7 && await win.evaluate(() => document.getElementById('btn-share').textContent.includes('Parar')), `o jogo mudou de tamanho: o app liga de novo e a imagem continua ${JSON.stringify(after)}`);
+  check(after && after.advanced > 0.7 && await win.evaluate(() => document.getElementById('btn-share').dataset.state === 'on'), `o jogo mudou de tamanho: o app liga de novo e a imagem continua ${JSON.stringify(after)}`);
   check(after && after.rms > 0.05 && Math.abs(after.peakHz - 440) < 15, `e quem assiste continua ouvindo o som (${after && after.peakHz} Hz)`);
   const tooLate = fs.readFileSync(mtxLog).subarray(logFrom).toString().split('\n').filter((l) => /too late|resetting/.test(l));
   check(Boolean(recConf) && tooLate.length === 0, `gravando, o recomeço não atrasa o vídeo no servidor (${pub}: ${tooLate.length} avisos ${tooLate[0] || ''})`);
   if (recConf) await fetch(`http://127.0.0.1:9997/v3/config/paths/delete/${recConf}`, { method: 'DELETE', headers: auth });
-  await win.click('#btn-share');
+  await stopShare(win).catch(() => {});
   await app.close();
 
   console.log('toasts:', JSON.stringify(toasts));

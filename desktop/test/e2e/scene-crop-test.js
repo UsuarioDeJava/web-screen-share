@@ -3,6 +3,7 @@
 // aceita só https, fica isolada e sem receber o mouse, e chega para quem assiste. Com pouco
 // espaço, as ferramentas ficam só com o ícone e o balão.
 const { chromium } = require('./playwright.cjs');
+const { shareMenu } = require('./share-helper.js');
 const fakeCapture = require('./fake-capture.js');
 let failures = 0;
 const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); if (!ok) failures += 1; };
@@ -30,7 +31,7 @@ const tag = String(Date.now() % 100000);
     const bruno = await join(`Bruno${tag}`, false);
     await ana.click('#btn-share'); await ana.waitForSelector('.tile-self', { timeout: 10000 });
     await sleep(800);
-    const [ed] = await Promise.all([ana.waitForEvent('popup'), ana.click('#btn-scene')]);
+    const [ed] = await Promise.all([ana.waitForEvent('popup'), shareMenu(ana, 'Cena')]);
     ed.on('pageerror', (e) => errors.push(`editor: ${e.message}`));
     await ed.waitForSelector('.sce-win .sce-layers', { timeout: 10000 });
     await ed.setViewportSize({ width: 1400, height: 860 });

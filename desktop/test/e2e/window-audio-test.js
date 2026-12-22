@@ -1,6 +1,7 @@
 // "Só o som deste programa": transmitindo uma janela pelo app, o som vem do processo
 // separado (aqui, com WSS_FAKE_WINDOW_AUDIO=1, um tom de 440 Hz) e chega em quem assiste.
 const { _electron: electron, chromium } = require('./playwright.cjs');
+const { stopShare, shareMenu } = require('./share-helper.js');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -76,7 +77,7 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
   check((await utility()).length === 1, `o som vem de um processo separado ${JSON.stringify(await utility())}`);
 
   // Parou de transmitir: o processo do som para junto.
-  await win.click('#btn-share');
+  await stopShare(win);
   await win.waitForTimeout(2000);
   check(!(await utility()).length, `parou de transmitir: o processo do som também para ${JSON.stringify(await utility())}`);
 
