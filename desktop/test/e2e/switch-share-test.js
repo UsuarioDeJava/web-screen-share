@@ -103,7 +103,7 @@ const directTile = (page) => page.evaluate(() => {
   let { app, win, toasts } = await openApp();
   win.on('pageerror', (e) => errors.push(`app: ${e.message}`));
   const hiddenBefore = await win.evaluate(() => document.getElementById('btn-share-more').hidden);
-  check(hiddenBefore, 'sem transmitir, o botão do menu não aparece');
+  check(!hiddenBefore, 'sem transmitir, a setinha aparece (Assistir YouTube)');
   await pick(app, win, 'screen');
   const live = await bruno.waitForFunction(() => {
     const t = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay' && !x.hidden);
@@ -122,7 +122,7 @@ const directTile = (page) => page.evaluate(() => {
   const before = await relayTile(bruno);
 
   const { menu, picker, labels } = await openSwitch(app, win);
-  check(JSON.stringify(menu) === '["Trocar transmissão"]', `o menu tem "Trocar transmissão" ${JSON.stringify(menu)}`);
+  check(JSON.stringify(menu) === '["Trocar transmissão","Assistir YouTube"]', `o menu tem "Trocar transmissão" e "Assistir YouTube" ${JSON.stringify(menu)}`);
   check(labels.title === 'Trocar transmissão' && labels.button === 'Trocar', `o seletor abre no modo troca ${JSON.stringify(labels)}`);
   await choose(picker, 'window', 'Janela comum');
   const switched = await win.waitForFunction(() => document.querySelector('#btn-share')?.textContent.includes('Parar'), null, { timeout: 5000 }).then(() => true, () => false);
