@@ -73,3 +73,20 @@ test('o CHANGELOG.md de verdade: toda versão tem conteúdo e a do app está lá
   const template = fs.readFileSync(path.join(root, '.github', 'ISSUE_TEMPLATE', 'ideia.yml'), 'utf8');
   for (const id of ['ideia', 'credito', 'versao']) assert.match(template, new RegExp(`id: ${id}\\b`), `o formulário tem o campo ${id}`);
 });
+
+test('novidades em cada língua: as versões desde a 5.2.0, com os mesmos itens e o assunto em português', () => {
+  const list = c.read({ packaged: false });
+  const items = (v) => v.blocks.filter((b) => b.type === 'ul').flatMap((b) => b.items);
+  assert.equal(c.translated(list, 'pt-BR'), list);
+  const wanted = list.filter((v) => c.compare(v.version, '5.2.0') >= 0);
+  assert.ok(wanted.length);
+  for (const { id } of require('../shared/i18n').languages().filter((l) => l.id !== 'pt-BR')) {
+    const other = c.translated(list, id);
+    assert.deepEqual(other.map((v) => v.version), wanted.map((v) => v.version), `shared/changelog/${id}.md sem alguma versão`);
+    other.forEach((v, i) => {
+      assert.equal(v.date, wanted[i].date);
+      assert.equal(items(v).length, items(wanted[i]).length, `${id} ${v.version}: número de itens`);
+      for (const entry of items(v)) { assert.ok(entry.source, `${id}: item sem o original`); assert.ok(entry.inline[0].bold, `${id}: item sem título`); }
+    });
+  }
+});

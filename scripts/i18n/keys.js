@@ -103,8 +103,9 @@ function htmlKeys(src, file, add) {
       const attrs = {};
       for (const a of (m[3] || '').matchAll(/([^\s=>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) attrs[a[1].toLowerCase()] = decode(a[2] ?? a[3] ?? a[4] ?? '');
       const parentNo = stack.some((s) => s.no || s.html !== null);
-      const no = parentNo || attrs.translate === 'no' || ['code', 'pre', 'textarea'].includes(tag);
-      if (!no) for (const a of ATTRS) if (attrs[a] && norm(attrs[a]) && /\p{L}/u.test(attrs[a])) add(norm(attrs[a]), { where: where(m.index), attr: a });
+      const own = parentNo || attrs.translate === 'no' || ['code', 'pre'].includes(tag);
+      const no = own || tag === 'textarea'; // o texto dele é de quem escreve; os atributos (placeholder), não
+      if (!own) for (const a of ATTRS) if (attrs[a] && norm(attrs[a]) && /\p{L}/u.test(attrs[a])) add(norm(attrs[a]), { where: where(m.index), attr: a });
       if (!VOID.has(tag) && !tok.endsWith('/>')) stack.push({ tag, no, html: !no && 'data-i18n-html' in attrs ? m.index + tok.length : null });
       continue;
     }

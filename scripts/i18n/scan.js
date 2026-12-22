@@ -214,8 +214,17 @@ function analyze(src, file) {
     const line = lineOf(tok.start);
     const [decision, reason] = allow.has(tok.value) ? ['skip', 'permitido'] : classify(tok, ctx, lines[line - 1] || '');
     out.push({ tok, idx, line, decision, reason, ctx });
+    if (!allow.has(tok.value) && !/i18n-ok/.test(lines[line - 1] || '')) for (const text of htmlTexts(tok)) out.push({ tok: { ...tok, value: text }, idx, line, decision: 'html', reason: 'texto dentro de HTML', ctx });
   });
   return { tokens, out };
+}
+
+// O texto escrito dentro de um HTML montado no código: aria-label="Fechar", <b>Fechar</b>.
+function htmlTexts(tok) {
+  const s = tok.type === 'str' ? tok.value : tok.quasis.map((q) => q.cooked).join('\u0001');
+  if (!/<\w/.test(s)) return [];
+  const found = [...s.matchAll(/(?<![-\w])(?:aria-label|title|placeholder|data-tip|alt)="([^"\u0001]+)"/g), ...s.matchAll(/>([^<>\u0001]+)</g)].map((m) => m[1].replace(/\s+/g, ' ').trim());
+  return found.filter((x) => /\p{L}{2}/u.test(x) && !/^\p{Lu}+$/u.test(x) && !NON_UI.has(x));
 }
 
 // O nome do {marcador} a partir da expressão: u.name → name, fmt(x) → fmt; repetidos ganham número.

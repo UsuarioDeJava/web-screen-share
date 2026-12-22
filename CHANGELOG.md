@@ -5,6 +5,13 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.2.0 — 2026-12-22
+
+- **Idiomas:** o app e a sala agora falam inglês, espanhol, francês, alemão, italiano, russo, japonês e chinês, além do português. Troque em Configurações › Aparência › Idioma. Numa mesma sala, cada pessoa usa a sua língua.
+- **Idiomas:** no navegador, a sala abre na língua dele. A administração, as notificações do Windows e a janela da instalação também foram traduzidas.
+- **Configurações:** em telas 2K e 4K, elas abrem maiores, na proporção da tela. Para fixar um tamanho, use Aparência › Tamanho das Configurações, ou Ctrl +, Ctrl − e Ctrl 0 com elas abertas.
+- **YouTube juntos:** o menu ⋯ abre em cima do botão, sem cobrir.
+
 ## 5.1.0 — 2026-12-22
 
 - **YouTube juntos:** na setinha ao lado de Compartilhar tela, Assistir YouTube abre um quadro na sala como uma transmissão sua. Cole um link e todo mundo assiste no mesmo ponto.

@@ -85,11 +85,13 @@
     "print"
   ],
   "desktop/shared/keys.js": [
+    "Botão do meio",
     "Capslock",
     "Ctrl",
     "Del",
     "Digit${}",
     "Down",
+    "Espaço",
     "Key${}",
     "Left",
     "Mouse 4",

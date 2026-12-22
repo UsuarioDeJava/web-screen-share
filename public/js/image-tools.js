@@ -225,7 +225,7 @@
         if (it.iconEl) i.append(it.iconEl);
         else i.innerHTML = it.icon ? svg(it.icon) : '';
         b.append(i, el('span', 'img-menu-label', it.label));
-        if (it.hint) b.append(el('span', 'img-menu-hint', it.hint));
+        if (it.hint) b.append(el('span', 'img-menu-hint', WssI18n.keys(it.hint)));
         if (it.badge) b.append(el('span', 'img-menu-badge', String(it.badge)));
         if (it.checked) { const c = el('span', 'img-menu-check'); c.innerHTML = svg('check'); b.append(c); }
         if (it.sub) {
@@ -301,19 +301,19 @@
       dialog.classList.add('image-view');
       dialog.innerHTML = `
         <div class="iv-stage"><img id="image-view-img" class="iv-img" alt="" draggable="false"></div>
-        <button type="button" class="icon-btn iv-nav iv-prev" aria-label="Anterior" data-tip="Anterior" data-tip-sub="←">${svg('left')}</button>
-        <button type="button" class="icon-btn iv-nav iv-next" aria-label="Próxima" data-tip="Próxima" data-tip-sub="→">${svg('right')}</button>
+        <button type="button" class="icon-btn iv-nav iv-prev" aria-label="${__('Anterior')}" data-tip="${__('Anterior')}" data-tip-sub="←">${svg('left')}</button>
+        <button type="button" class="icon-btn iv-nav iv-next" aria-label="${__('Próxima')}" data-tip="${__('Próxima')}" data-tip-sub="→">${svg('right')}</button>
         <div class="iv-bar">
           <div class="iv-info"><b class="iv-title"></b><span class="iv-meta"></span></div>
           <div class="iv-actions">
             <span class="iv-extra"></span>
-            <button type="button" class="icon-btn iv-zoom-out" aria-label="Diminuir o zoom" data-tip="Diminuir o zoom" data-tip-sub="−">${svg('zoomOut')}</button>
+            <button type="button" class="icon-btn iv-zoom-out" aria-label="${__('Diminuir o zoom')}" data-tip="${__('Diminuir o zoom')}" data-tip-sub="−">${svg('zoomOut')}</button>
             <span class="iv-zoom" aria-live="polite"></span>
-            <button type="button" class="icon-btn iv-zoom-in" aria-label="Aumentar o zoom" data-tip="Aumentar o zoom" data-tip-sub="+">${svg('zoomIn')}</button>
+            <button type="button" class="icon-btn iv-zoom-in" aria-label="${__('Aumentar o zoom')}" data-tip="${__('Aumentar o zoom')}" data-tip-sub="+">${svg('zoomIn')}</button>
             <button type="button" class="icon-btn iv-size"></button>
-            <button type="button" class="icon-btn iv-copy" aria-label="Copiar imagem" data-tip="Copiar imagem" data-tip-sub="Ctrl+C">${svg('copy')}</button>
-            <button type="button" class="icon-btn iv-save" aria-label="Salvar imagem" data-tip="Salvar imagem" data-tip-sub="Ctrl+S">${svg('save')}</button>
-            <button type="button" class="icon-btn iv-close" aria-label="Fechar" data-tip="Fechar" data-tip-sub="Esc">${svg('close')}</button>
+            <button type="button" class="icon-btn iv-copy" aria-label="${__('Copiar imagem')}" data-tip="${__('Copiar imagem')}" data-tip-sub="Ctrl+C">${svg('copy')}</button>
+            <button type="button" class="icon-btn iv-save" aria-label="${__('Salvar imagem')}" data-tip="${__('Salvar imagem')}" data-tip-sub="Ctrl+S">${svg('save')}</button>
+            <button type="button" class="icon-btn iv-close" aria-label="${__('Fechar')}" data-tip="${__('Fechar')}" data-tip-sub="Esc">${svg('close')}</button>
           </div>
         </div>`;
       const q = (sel) => dialog.querySelector(sel);

@@ -7,6 +7,8 @@
     if (text != null) node.textContent = text;
     return node;
   }
+  // A primeira sala vem pronta com o nome em português; com outro nome, vale o que deram a ela.
+  const roomLabel = (r) => (r.id === 'sala' && r.name === 'Geral' ? __('Geral') : r.name); // i18n-ok
   function button(text, className = 'btn', onClick = null) {
     const b = el('button', className, text);
     b.type = 'button';
@@ -297,7 +299,7 @@
         if (b.online) badges.append(el('span', 'admin-badge is-online', __('Online')));
         const voiceRooms = (state.rooms || []).filter((r) => r.kind !== 'text');
         const home = voiceRooms.find((r) => r.id === b.room) || voiceRooms[0];
-        if (home && voiceRooms.filter((r) => !r.temp).length > 1) badges.append(el('span', 'admin-badge', home.name));
+        if (home && voiceRooms.filter((r) => !r.temp).length > 1) badges.append(el('span', 'admin-badge', roomLabel(home)));
         else if (b.seenAt) badges.append(el('span', 'admin-badge', __('Visto em {when}', { when: when(b.seenAt) })));
         info.append(badges);
         who.append(info);
@@ -380,7 +382,7 @@
       const roomPick = el('select', 'admin-input');
       roomPick.setAttribute('aria-label', __('Sala do {name}', { name: b.name }));
       fixedRooms.forEach((r, i) => {
-        const o = el('option', null, i === 0 ? __('{name} (a de entrada)', { name: r.name }) : r.name);
+        const o = el('option', null, i === 0 ? __('{name} (a de entrada)', { name: roomLabel(r) }) : roomLabel(r));
         o.value = i === 0 ? '' : r.id;
         o.selected = b.room ? b.room === r.id : i === 0;
         roomPick.append(o);
@@ -469,7 +471,7 @@
           const where = el('select', 'admin-input admin-input-small');
           where.setAttribute('aria-label', __('Sala de {name}', { name: u.name }));
           for (const r of roomList) {
-            const o = el('option', null, r.temp ? __('{name} (temporária)', { name: r.name }) : r.name);
+            const o = el('option', null, r.temp ? __('{name} (temporária)', { name: roomLabel(r) }) : roomLabel(r));
             o.value = r.id;
             o.selected = r.id === u.room;
             where.append(o);
@@ -480,7 +482,7 @@
             view.refresh();
           });
           tools.append(where);
-        } else if (roomList[0]) badges.append(el('span', 'admin-badge', roomList[0].name));
+        } else if (roomList[0]) badges.append(el('span', 'admin-badge', roomLabel(roomList[0])));
         tools.append(holdButton(__('Desconectar'), 'btn btn-small btn-danger-soft', __('Segure para desconectar'), __('Desconectar {name} da sala?', { name: u.name }), async () => {
           const res = await ask('kick', { id: u.id });
           message(msg, res.error || __('{name} foi desconectado.', { name: u.name }), !res.error);
@@ -551,7 +553,7 @@
         li.dataset.room = r.id;
         const who = el('div', 'admin-who');
         const info = el('div', 'admin-name');
-        const title = el('b', null, r.kind === 'text' ? `# ${r.name}` : r.name);
+        const title = el('b', null, r.kind === 'text' ? `# ${r.name}` : roomLabel(r));
         info.append(title);
         const badges = el('span', 'admin-badges');
         if (r.id === voice[0]?.id) badges.append(el('span', 'admin-badge is-online', __('Entrada')));
@@ -565,7 +567,7 @@
         const tools = el('div', 'admin-tools');
         if (renaming === r.id) {
           const field = input({ value: r.name, maxLength: 32, autocomplete: 'off' });
-          field.setAttribute('aria-label', __('Nome novo da sala {name}', { name: r.name }));
+          field.setAttribute('aria-label', __('Nome novo da sala {name}', { name: roomLabel(r) }));
           const save = button(__('Salvar'), 'btn btn-primary btn-small', async () => {
             const res = await ask('room-rename', { id: r.id, name: field.value });
             if (res.error) { message(listMsg, res.error); return; }
@@ -583,20 +585,20 @@
           if (!r.temp) {
             const i = fixed.indexOf(r);
             const up = button('↑', 'btn btn-small', async () => { const res = await ask('room-move', { id: r.id, dir: -1 }); if (res.error) message(listMsg, res.error); view.refresh(); });
-            up.title = __('Subir'); up.setAttribute('aria-label', __('Subir {name}', { name: r.name })); up.disabled = i === 0;
+            up.title = __('Subir'); up.setAttribute('aria-label', __('Subir {name}', { name: roomLabel(r) })); up.disabled = i === 0;
             const down = button('↓', 'btn btn-small', async () => { const res = await ask('room-move', { id: r.id, dir: 1 }); if (res.error) message(listMsg, res.error); view.refresh(); });
-            down.title = __('Descer'); down.setAttribute('aria-label', __('Descer {name}', { name: r.name })); down.disabled = i === fixed.length - 1;
+            down.title = __('Descer'); down.setAttribute('aria-label', __('Descer {name}', { name: roomLabel(r) })); down.disabled = i === fixed.length - 1;
             tools.append(up, down);
           }
-          tools.append(holdButton(__('Apagar o chat'), 'btn btn-small', __('Segure para apagar'), __('Apagar as mensagens do chat da sala {name}?', { name: r.name }), async () => {
+          tools.append(holdButton(__('Apagar o chat'), 'btn btn-small', __('Segure para apagar'), __('Apagar as mensagens do chat da sala {name}?', { name: roomLabel(r) }), async () => {
             const res = await ask('chat-clear', { room: r.id });
-            message(listMsg, res.error || __('Chat da sala {name} apagado.', { name: r.name }), !res.error);
+            message(listMsg, res.error || __('Chat da sala {name} apagado.', { name: roomLabel(r) }), !res.error);
           }));
           const extra = people || r.bots ? ` ${__('Quem está nela vai para {name}.', { name: r.id === voice[0]?.id ? voice[1]?.name : voice[0]?.name })}` : '';
-          const question = r.kind === 'text' ? __('Apagar o canal {name} e todas as mensagens dele?', { name: r.name }) : __('Apagar a sala {name}?', { name: r.name });
+          const question = r.kind === 'text' ? __('Apagar o canal {name} e todas as mensagens dele?', { name: roomLabel(r) }) : __('Apagar a sala {name}?', { name: roomLabel(r) });
           const del = holdButton(__('Apagar'), 'btn btn-small btn-danger-soft', __('Segure para apagar'), `${question}${extra}`, async () => {
             const res = await ask('room-delete', { id: r.id });
-            message(listMsg, res.error || (r.kind === 'text' ? __('Canal {name} apagado.', { name: r.name }) : __('Sala {name} apagada.', { name: r.name })), !res.error);
+            message(listMsg, res.error || (r.kind === 'text' ? __('Canal {name} apagado.', { name: roomLabel(r) }) : __('Sala {name} apagada.', { name: roomLabel(r) })), !res.error);
             view.refresh();
           });
           del.disabled = !r.temp && (fixed.length < 2 || (r.kind !== 'text' && voice.length < 2));

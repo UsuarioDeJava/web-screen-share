@@ -115,6 +115,9 @@
     return out;
   }
 
+  // Nomes de teclas num atalho ("Ctrl+Shift+S" → "Strg+Umschalt+S"). Chamar duas vezes não muda nada.
+  const keys = (text) => String(text ?? '').replace(/\b(?:Ctrl|Shift|Delete|Del|Esc)\b|Espaço|Botão do meio/g, (w) => t(w === 'Delete' ? 'Del' : w));
+
   // A localidade para datas e números (Intl).
   const locale = (lang = now()) => (valid(lang) ? lang : SOURCE);
   const date = (value, options, lang) => { try { return new Date(value).toLocaleString(locale(lang), options); } catch { return String(value); } };
@@ -205,7 +208,7 @@
 
   return {
     SOURCE,
-    t, tn, tr, trn, add, use, context, match, locale, date, number, nodes, translateDom,
+    t, tn, tr, trn, add, use, context, match, locale, date, number, nodes, keys, translateDom,
     lang: () => current,
     languages: () => LANGUAGES.map((l) => ({ ...l })),
     system,

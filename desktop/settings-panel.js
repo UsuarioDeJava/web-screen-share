@@ -185,6 +185,13 @@ function createSettingsPanel({ getParent, getInset = () => 0, getZoom = () => 1,
     close,
     layout,
     isOpen: () => Boolean(contents()),
+    // A língua do app mudou: a página carrega de novo, na mesma aba.
+    reload(section) {
+      const wc = contents();
+      if (!wc) return;
+      wc.once('did-finish-load', () => { if (contents() === wc) { wc.send('settings:section', section); wc.send('desktop:visual-mode', getState().preferences.visualMode); } });
+      wc.reload();
+    },
     gamepadProfilesChanged(value) { if (contents()) contents().send('desktop:gamepad-profiles', value); },
     // Celular pareado, removido, conectado ou desconectado: o card "Conectar celular" atualiza.
     mobileChanged() { if (contents()) contents().send('settings:mobile-changed'); },

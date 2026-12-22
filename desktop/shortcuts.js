@@ -1,8 +1,9 @@
 // Registra somente os atalhos do contexto ativo e libera somente os que obteve.
 function createShortcuts({ api, definitions, onChange = () => {} }) {
-  const entries = new Map(definitions.map(definition => [definition.id, { ...definition, active: false, owned: false, failure: null }]));
+  const entries = new Map(definitions.map(definition => [definition.id, { ...definition, definition, active: false, owned: false, failure: null }]));
   // binding/def/editable: os que dá para trocar (accelerator null: sem tecla, desligado).
-  const snapshot = () => [...entries.values()].map(({ id, keys, label, context, active, owned, failure, binding, def, editable, accelerator }) => ({
+  // O nome sai da definição na hora (label pode ser um getter: a língua do app muda).
+  const snapshot = () => [...entries.values()].map(({ id, keys, definition: { label }, context, active, owned, failure, binding, def, editable, accelerator }) => ({
     id, keys, label, context, active, registered: owned && active && !failure, binding: binding ?? null, def: def ?? null, editable: Boolean(editable),
     status: !accelerator ? 'off' : failure === 'release' ? 'release-failed' : !active ? 'inactive' : owned && !failure ? 'registered' : 'unavailable',
   }));

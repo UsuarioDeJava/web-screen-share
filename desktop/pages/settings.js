@@ -304,7 +304,7 @@ function renderShortcuts(value, force = false) {
       : entry.status === 'release-failed' ? __('Não foi possível liberar. Tente registrar novamente.')
         : entry.context === 'share' && !value.overlaySupported ? __('Marcações indisponíveis nesta plataforma')
           : GLOBAL_NOTES[entry.context] || '';
-    rows.push(keyRow({ id: entry.id, label: entry.label, binding: entry.editable ? entry.binding : null, text: entry.editable ? '' : entry.keys,
+    rows.push(keyRow({ id: entry.id, label: entry.label, binding: entry.editable ? entry.binding : null, text: entry.editable ? '' : WssI18n.keys(entry.keys),
       editable: entry.editable, note, error: problem,
       onSet: async (binding) => {
         try { renderShortcuts(await api.shortcutAction({ type: 'set', id: entry.id, binding }), true); status(''); }
@@ -616,7 +616,7 @@ async function refreshRoom() {
   renderColor();
   const keys = document.createDocumentFragment();
   for (const shortcut of roomState.shortcuts || []) {
-    const dt = document.createElement('dt'); dt.textContent = shortcut.keys;
+    const dt = document.createElement('dt'); dt.textContent = WssI18n.keys(shortcut.keys);
     const dd = document.createElement('dd'); dd.textContent = shortcut.action;
     keys.append(dt, dd);
   }

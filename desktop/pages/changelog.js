@@ -29,6 +29,8 @@ function svg(paths) {
 
 // O ícone e a cor de cada novidade, pelo assunto (a primeira regra que bate).
 const TOPICS = [
+  [/^idiomas?\b|^línguas?\b/i, '107 200 255', ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M2 12h20', 'M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z']],
+  [/^configurações\b/i, '170 180 220', ['M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3', 'M1 14h6M9 8h6M17 16h6']],
   [/corrigid|corrige|consertad|não .*mais|travava|travamento|falha|erro\b|bug/i, '52 217 135', ['M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z']],
   [/(^|[^a-zà-ÿ])salas?(?![a-zà-ÿ])/i, '90 214 190', ['M13 4h3a2 2 0 0 1 2 2v14', 'M2 20h3M13 20h9M10 12v.01', 'M13 4.56v16.16a1 1 0 0 1-1.24.97L5 20V5.56a2 2 0 0 1 1.52-1.94l4-1A2 2 0 0 1 13 4.56z']],
   [/câmera|camera/i, '255 120 170', ['M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z', 'M12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z']],
@@ -81,9 +83,10 @@ function item(entry, index) {
   li.style.setProperty('--i', String(index));
   const all = plain(entry.inline) + ' ' + (entry.items || []).map((x) => plain(x.inline)).join(' ');
   const lead = entry.inline[0] && entry.inline[0].bold ? entry.inline[0].text : '';
-  const topic = topicOf(lead, all);
+  // Traduzido: o assunto sai do texto em português (entry.source).
+  const topic = entry.source ? topicOf(entry.source.split(':')[0], entry.source) : topicOf(lead, all);
   li.style.setProperty('--c', topic.color);
-  if (/^\s*corrigid/i.test(plain(entry.inline))) li.classList.add('is-fix');
+  if (/^\s*corrigid/i.test(entry.source || plain(entry.inline))) li.classList.add('is-fix');
   const icon = el('span', 'icon');
   icon.append(svg(topic.paths));
   const body = el('div', 'item-body');

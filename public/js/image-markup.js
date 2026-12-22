@@ -75,12 +75,12 @@
       dialog.setAttribute('aria-label', __('Marcar a imagem'));
       dialog.innerHTML = `
         <div class="mk-bar">
-          <div class="mk-group" role="toolbar" aria-label="Ferramentas">${TOOLS.map(([id, label, key]) => `<button type="button" class="icon-btn mk-tool" data-tool="${id}" aria-pressed="false" aria-label="${label}" data-tip="${label}" data-tip-sub="${key}">${svg(id)}</button>`).join('')}</div>
-          <div class="mk-group" role="radiogroup" aria-label="Cor">${COLORS.map(([c, name]) => `<button type="button" class="mk-color" role="radio" aria-checked="false" data-color="${c}" style="--c:${c}" aria-label="${name}" data-tip="${name}"></button>`).join('')}</div>
-          <div class="mk-group"><button type="button" class="icon-btn mk-undo" aria-label="Desfazer" data-tip="Desfazer" data-tip-sub="Ctrl+Z">${svg('undo')}</button><button type="button" class="icon-btn mk-redo" aria-label="Refazer" data-tip="Refazer" data-tip-sub="Ctrl+Y">${svg('redo')}</button></div>
-          <div class="mk-end"><button type="button" class="btn mk-cancel">Cancelar</button><button type="button" class="btn btn-primary mk-done">Pronto</button></div>
+          <div class="mk-group" role="toolbar" aria-label="${__('Ferramentas')}">${TOOLS.map(([id, label, key]) => `<button type="button" class="icon-btn mk-tool" data-tool="${id}" aria-pressed="false" aria-label="${label}" data-tip="${label}" data-tip-sub="${key}">${svg(id)}</button>`).join('')}</div>
+          <div class="mk-group" role="radiogroup" aria-label="${__('Cor')}">${COLORS.map(([c, name]) => `<button type="button" class="mk-color" role="radio" aria-checked="false" data-color="${c}" style="--c:${c}" aria-label="${name}" data-tip="${name}"></button>`).join('')}</div>
+          <div class="mk-group"><button type="button" class="icon-btn mk-undo" aria-label="${__('Desfazer')}" data-tip="${__('Desfazer')}" data-tip-sub="Ctrl+Z">${svg('undo')}</button><button type="button" class="icon-btn mk-redo" aria-label="${__('Refazer')}" data-tip="${__('Refazer')}" data-tip-sub="Ctrl+Y">${svg('redo')}</button></div>
+          <div class="mk-end"><button type="button" class="btn mk-cancel">${__('Cancelar')}</button><button type="button" class="btn btn-primary mk-done">${__('Pronto')}</button></div>
         </div>
-        <div class="mk-stage"><canvas class="mk-canvas"></canvas><textarea class="mk-text" rows="1" hidden aria-label="Texto"></textarea></div>`;
+        <div class="mk-stage"><canvas class="mk-canvas"></canvas><textarea class="mk-text" rows="1" hidden aria-label="${__('Texto')}"></textarea></div>`;
       doc.body.append(dialog);
       const q = (sel) => dialog.querySelector(sel);
       const canvas = q('.mk-canvas');

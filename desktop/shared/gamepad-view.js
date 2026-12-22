@@ -102,7 +102,7 @@ window.WssGamepadView = {
     }
     const note = make('p', 'gpad-note', __('Saída configurada: os valores e o desenho mostram o que será enviado ao jogo.'));
     const figure = make('div', 'gpad-figure');
-    figure.innerHTML = `<svg viewBox="0 0 520 360" role="img" aria-label="Controle Xbox: botões e analógicos acendem ao pressionar">
+    figure.innerHTML = `<svg viewBox="0 0 520 360" role="img" aria-label="${__('Controle Xbox: botões e analógicos acendem ao pressionar')}">
       <path class="gpad-shadow" d="M149 79C115 79 99 94 88 127L49 252c-18 65 10 106 48 78l58-43h210l58 43c38 28 66-13 48-78l-39-125c-11-33-27-48-61-48Z"/>
       <path class="gpad-body" d="M149 69C115 69 99 84 88 117L49 242c-18 65 10 106 48 78l58-43h210l58 43c38 28 66-13 48-78l-39-125c-11-33-27-48-61-48Z"/>
       <path class="gpad-grid" d="m75 185 80 92m290-92-80 92"/>

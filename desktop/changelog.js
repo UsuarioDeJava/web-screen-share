@@ -99,6 +99,24 @@ function read({ packaged, resourcesPath }) {
   try { return versions(fs.readFileSync(file, 'utf8')); } catch { return []; }
 }
 
+// As novidades numa língua: shared/changelog/<língua>.md, com as mesmas versões e itens do
+// CHANGELOG.md, na mesma ordem. Cada item leva o texto em português em `source` (o assunto e o
+// ícone saem dele). Versões de antes dos idiomas (sem tradução) ficam de fora.
+const plain = (entry) => [entry.inline, ...(entry.items || []).map((x) => x.inline)].flat().map((p) => p.text).join(' ');
+function translated(list, lang, dir = path.join(__dirname, 'shared', 'changelog')) {
+  if (!lang || lang === 'pt-BR') return list;
+  let other = [];
+  try { other = versions(fs.readFileSync(path.join(dir, `${lang}.md`), 'utf8')); } catch { return list; }
+  const items = (v) => v.blocks.filter((b) => b.type === 'ul').flatMap((b) => b.items);
+  return other.flatMap((v) => {
+    const original = list.find((x) => x.version === v.version);
+    if (!original) return [];
+    const source = items(original);
+    items(v).forEach((entry, i) => { if (source[i]) entry.source = plain(source[i]); });
+    return [{ ...v, date: original.date }];
+  });
+}
+
 // Quantos itens (cada "novidade") tem um conjunto de versões.
 const count = (list) => list.reduce((n, v) => n + v.blocks.reduce((m, b) => m + (b.type === 'ul' ? b.items.length : 0), 0), 0);
 
@@ -113,4 +131,4 @@ function ideaUrl({ idea, credit, version }) {
   return `${REPO}/issues/new?${params}`;
 }
 
-module.exports = { versions, between, read, compare, count, ideaUrl, inline, REPO };
+module.exports = { versions, between, read, translated, compare, count, ideaUrl, inline, REPO };

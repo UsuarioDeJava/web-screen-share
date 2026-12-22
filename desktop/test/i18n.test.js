@@ -60,7 +60,22 @@ test('idiomas: nenhum texto do código fora da tradução', () => {
   for (const file of sources()) {
     if (!/\.c?js$/.test(file)) continue;
     const src = fs.readFileSync(file, 'utf8');
-    for (const f of analyze(src, rel(file)).out) if (f.decision === 'wrap' || f.decision === 'manual') bad.push(`${rel(file)}:${f.line} ${JSON.stringify(f.tok.value).slice(0, 100)}`);
+    for (const f of analyze(src, rel(file)).out) if (['wrap', 'manual', 'html'].includes(f.decision)) bad.push(`${rel(file)}:${f.line} ${JSON.stringify(f.tok.value).slice(0, 100)}`);
+  }
+  assert.equal(bad.length, 0, list(bad));
+});
+
+test('idiomas: nas páginas, o texto vem antes do script que traduz o HTML', () => {
+  const bad = [];
+  for (const file of sources()) {
+    if (!file.endsWith('.html')) continue;
+    const src = fs.readFileSync(file, 'utf8');
+    if (!/i18n\.js/.test(src)) { if (/<body/.test(src) && !/window-audio|game-audio|overlay/.test(file)) bad.push(`${rel(file)} não carrega a tradução`); continue; }
+    if (/<script defer src="[^"]*i18n-dom\.js"/.test(src)) continue; // roda com a página toda lida
+    const after = src.split(/<script src="[^"]*i18n-dom\.js"><\/script>/)[1];
+    if (after === undefined) { bad.push(`${rel(file)} sem i18n-dom.js`); continue; }
+    const text = after.replace(/<script[\s\S]*?<\/script>|<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, ' ').trim();
+    if (/\p{L}{2}/u.test(text)) bad.push(`${rel(file)}: ${text.slice(0, 80)}`);
   }
   assert.equal(bad.length, 0, list(bad));
 });

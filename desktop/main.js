@@ -103,6 +103,7 @@ function setLanguage(value) {
   const changed = next !== i18n.lang();
   applyLanguage(next);
   if (changed) for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.reload();
+  if (changed) setImmediate(() => settingsPanel?.reload('appearance')); // depois de responder à página
   return { ok: true, choice: languageChoice(), lang: next };
 }
 const activePreferences = startupPreferences(config.desktop);
@@ -150,7 +151,7 @@ function globalBinding(id) {
   const saved = config.shortcuts && Object.hasOwn(config.shortcuts, id) ? config.shortcuts[id] : GLOBAL_KEYS[id].def;
   return saved && Keys.globalSafe(saved) ? saved : null;
 }
-const globalKeyText = (binding) => (binding ? Keys.label(binding).replace(/^Ctrl\b/, process.platform === 'darwin' ? '⌘' : 'Ctrl') : '');
+const globalKeyText = (binding) => (binding ? Keys.text(binding).replace(/^Ctrl\b/, process.platform === 'darwin' ? '⌘' : 'Ctrl') : '');
 const globalShortcut_ = (id) => ({ binding: globalBinding(id), def: GLOBAL_KEYS[id].def, editable: true,
   accelerator: Keys.accelerator(globalBinding(id)), keys: globalKeyText(globalBinding(id)) });
 // pointerLock: o mouse por movimento do controle remoto prende o mouse na transmissão.
@@ -342,7 +343,7 @@ let changelogCache = null;
 const changelogVersions = () => (changelogCache ||= require('./changelog').read({ packaged: app.isPackaged, resourcesPath: process.resourcesPath }));
 function changelogData(mode) {
   const lib = require('./changelog');
-  const all = changelogVersions();
+  const all = lib.translated(changelogVersions(), i18n.lang());
   const current = app.getVersion();
   const versions = mode === 'all' ? all.filter((v) => lib.compare(v.version, current) <= 0) : lib.between(all, changelogFrom, current);
   return { mode, current, from: mode === 'all' ? null : changelogFrom, versions, total: lib.count(versions), allCount: all.filter((v) => lib.compare(v.version, current) <= 0).length };
@@ -1756,14 +1757,14 @@ const DRAW_KEYS = [
 const shortcutStatuses = new Map();
 let shortcutRevision = 0, shortcutSerialized = '', shortcutPublished = 0;
 const shortcuts = createShortcuts({ api: globalShortcut, definitions: [
-  { id: 'draw', ...globalShortcut_('draw'), label: GLOBAL_KEYS.draw.label, context: 'share', action: toggleDrawMode },
-  { id: 'revoke', ...globalShortcut_('revoke'), label: GLOBAL_KEYS.revoke.label, context: 'control', action: revokeByShortcut },
+  { id: 'draw', ...globalShortcut_('draw'), get label() { return GLOBAL_KEYS.draw.label; }, context: 'share', action: toggleDrawMode },
+  { id: 'revoke', ...globalShortcut_('revoke'), get label() { return GLOBAL_KEYS.revoke.label; }, context: 'control', action: revokeByShortcut },
   // Os da voz valem só com você na voz (a sala avisa: desktop:voice-keys).
-  { id: 'mic', ...globalShortcut_('mic'), label: GLOBAL_KEYS.mic.label, context: 'voice', action: () => toPage('desktop:voice-key', { type: 'mic' }) },
-  { id: 'deafen', ...globalShortcut_('deafen'), label: GLOBAL_KEYS.deafen.label, context: 'voice', action: () => toPage('desktop:voice-key', { type: 'deafen' }) },
+  { id: 'mic', ...globalShortcut_('mic'), get label() { return GLOBAL_KEYS.mic.label; }, context: 'voice', action: () => toPage('desktop:voice-key', { type: 'mic' }) },
+  { id: 'deafen', ...globalShortcut_('deafen'), get label() { return GLOBAL_KEYS.deafen.label; }, context: 'voice', action: () => toPage('desktop:voice-key', { type: 'deafen' }) },
   // Os dos clipes valem sempre (a sala salva o que estiver gravando).
-  { id: 'clipAll', ...globalShortcut_('clipAll'), label: GLOBAL_KEYS.clipAll.label, context: 'always', action: () => toPage('desktop:clip-key', { type: 'all' }) },
-  { id: 'clipOwn', ...globalShortcut_('clipOwn'), label: GLOBAL_KEYS.clipOwn.label, context: 'always', action: () => toPage('desktop:clip-key', { type: 'own' }) },
+  { id: 'clipAll', ...globalShortcut_('clipAll'), get label() { return GLOBAL_KEYS.clipAll.label; }, context: 'always', action: () => toPage('desktop:clip-key', { type: 'all' }) },
+  { id: 'clipOwn', ...globalShortcut_('clipOwn'), get label() { return GLOBAL_KEYS.clipOwn.label; }, context: 'always', action: () => toPage('desktop:clip-key', { type: 'own' }) },
   ...DRAW_KEYS,
 ], onChange(rows) {
   for (const row of rows) {

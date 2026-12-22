@@ -45,7 +45,7 @@
     tip.replaceChildren(main);
     if (node.dataset.tipSub) {
       const sub = document.createElement('span');
-      sub.textContent = node.dataset.tipSub;
+      sub.textContent = window.WssI18n?.keys ? window.WssI18n.keys(node.dataset.tipSub) : node.dataset.tipSub;
       tip.append(sub);
     }
     tip.hidden = false;

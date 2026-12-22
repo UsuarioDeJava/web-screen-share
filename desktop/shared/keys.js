@@ -20,7 +20,7 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.
   }
   for (let f = 1; f <= 24; f += 1) KEYS[`F${f}`] = [`F${f}`, `F${f}`, 0x6f + f];
   Object.assign(KEYS, {
-    Space: ['', 'Space', 0x20], Enter: ['Enter', 'Enter', 0x0d], Tab: ['Tab', 'Tab', 0x09],
+    Space: ['Espaço', 'Space', 0x20], Enter: ['Enter', 'Enter', 0x0d], Tab: ['Tab', 'Tab', 0x09],
     Backquote: ["'", '`', 0xc0], Minus: ['-', '-', 0xbd], Equal: ['=', '=', 0xbb],
     BracketLeft: ['´', '[', 0xdb], BracketRight: ['[', ']', 0xdd], Backslash: [']', '\\', 0xdc],
     Semicolon: ['Ç', ';', 0xba], Quote: ['~', "'", 0xde], Comma: [',', ',', 0xbc], Period: ['.', '.', 0xbe],
@@ -31,10 +31,10 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.
     CapsLock: ['Caps Lock', 'Capslock', 0x14], Pause: ['Pause', null, 0x13], ScrollLock: ['Scroll Lock', 'Scrolllock', 0x91],
     NumpadAdd: ['Num +', 'numadd', 0x6b], NumpadSubtract: ['Num -', 'numsub', 0x6d], NumpadMultiply: ['Num *', 'nummult', 0x6a],
     NumpadDivide: ['Num /', 'numdiv', 0x6f], NumpadDecimal: ['Num ,', 'numdec', 0x6e], NumpadEnter: ['Num Enter', null, 0x0d],
-    Mouse3: ['', null, 0x04], Mouse4: ['Mouse 4', null, 0x05], Mouse5: ['Mouse 5', null, 0x06],
+    Mouse3: ['Botão do meio', null, 0x04], Mouse4: ['Mouse 4', null, 0x05], Mouse5: ['Mouse 5', null, 0x06],
   });
-  // Os nomes que mudam com a língua (na hora de mostrar: ela pode trocar com o app aberto).
-  const SPOKEN = { Space: () => __('Espaço'), Mouse3: () => __('Botão do meio') };
+  // Os nomes que mudam com a língua (WssI18n.keys, na hora de mostrar).
+  void [__k('Espaço'), __k('Botão do meio'), __k('Ctrl'), __k('Shift'), __k('Del'), __k('Esc')];
   const MOD_VK = { Ctrl: 0x11, Alt: 0x12, Shift: 0x10 };
   const MOUSE = { 1: 'Mouse3', 3: 'Mouse4', 4: 'Mouse5' };
 
@@ -67,12 +67,14 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.
   }
   // layout: o mapa do teclado da pessoa (navigator.keyboard.getLayoutMap()), quando der: a
   // tecla aparece com o que está escrito nela (Ç, ´, ~ num ABNT2).
-  function label(binding, layout = null) {
+  // text: o nome sem traduzir (o app guarda assim; a página traduz ao mostrar).
+  const label = (binding, layout = null) => WssI18n.keys(text(binding, layout));
+  function text(binding, layout = null) {
     const key = parse(binding);
     if (!key) return '';
     const printed = !key.mouse && /^(Key|Digit|Backquote|Minus|Equal|Bracket|Backslash|Semicolon|Quote|Comma|Period|Slash|Intl)/.test(key.code)
       ? layout?.get?.(key.code) : null;
-    const name = printed && printed.trim() ? printed.toUpperCase() : SPOKEN[key.code] ? SPOKEN[key.code]() : KEYS[key.code][0];
+    const name = printed && printed.trim() ? printed.toUpperCase() : KEYS[key.code][0];
     return [key.ctrl && 'Ctrl', key.alt && 'Alt', key.shift && 'Shift', name].filter(Boolean).join('+');
   }
   // Atalho do Electron (globalShortcut). null: essa tecla não serve para atalho global.
@@ -97,5 +99,5 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.
   // modificadores, que podem estar apertados no jogo).
   const sameKey = (binding, code) => parse(binding)?.code === code;
 
-  return { parse, valid, fromEvent, fromMouse, label, accelerator, virtualKeys, globalSafe, sameKey };
+  return { parse, valid, fromEvent, fromMouse, label, text, accelerator, virtualKeys, globalSafe, sameKey };
 }));

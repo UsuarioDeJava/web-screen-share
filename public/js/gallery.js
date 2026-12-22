@@ -80,30 +80,30 @@
     dialog.innerHTML = `
       <div class="gallery-card">
         <div class="gallery-head">
-          <h3 id="gallery-title">Galeria</h3>
-          <select id="gallery-owner" class="gallery-owner" aria-label="De quem"></select>
-          <div class="gallery-tabs" role="tablist" aria-label="Tipo">
-            <button type="button" role="tab" data-kind="clip" aria-selected="true">Clipes <span class="gallery-count"></span></button>
-            <button type="button" role="tab" data-kind="print" aria-selected="false">Prints <span class="gallery-count"></span></button>
+          <h3 id="gallery-title">${__('Galeria')}</h3>
+          <select id="gallery-owner" class="gallery-owner" aria-label="${__('De quem')}"></select>
+          <div class="gallery-tabs" role="tablist" aria-label="${__('Tipo')}">
+            <button type="button" role="tab" data-kind="clip" aria-selected="true">${__('Clipes')} <span class="gallery-count"></span></button>
+            <button type="button" role="tab" data-kind="print" aria-selected="false">${__('Prints')} <span class="gallery-count"></span></button>
           </div>
-          <button type="button" class="btn gallery-close">Fechar</button>
+          <button type="button" class="btn gallery-close">${__('Fechar')}</button>
         </div>
         <div class="gallery-filters">
-          <select id="gallery-game" aria-label="Jogo"></select>
-          <select id="gallery-date" aria-label="Data"></select>
-          <select id="gallery-person" aria-label="Quem aparece"></select>
+          <select id="gallery-game" aria-label="${__('Jogo')}"></select>
+          <select id="gallery-date" aria-label="${__('Data')}"></select>
+          <select id="gallery-person" aria-label="${__('Quem aparece')}"></select>
         </div>
         <div class="gallery-body" tabindex="-1"></div>
         <div class="gallery-viewer" tabindex="-1" hidden>
           <div class="gallery-viewer-head">
             <div class="gallery-viewer-title"><b></b><span></span></div>
             <div class="gallery-viewer-actions"></div>
-            <button type="button" class="icon-btn gallery-viewer-close" aria-label="Voltar para a galeria" data-tip="Voltar">${svg('close')}</button>
+            <button type="button" class="icon-btn gallery-viewer-close" aria-label="${__('Voltar para a galeria')}" data-tip="${__('Voltar')}">${svg('close')}</button>
           </div>
           <div class="gallery-stage">
-            <button type="button" class="icon-btn gallery-prev" aria-label="Anterior" data-tip="Anterior" data-tip-sub="Shift+P">${svg('left')}</button>
+            <button type="button" class="icon-btn gallery-prev" aria-label="${__('Anterior')}" data-tip="${__('Anterior')}" data-tip-sub="Shift+P">${svg('left')}</button>
             <div class="gallery-media"></div>
-            <button type="button" class="icon-btn gallery-next" aria-label="Próximo" data-tip="Próximo" data-tip-sub="Shift+N">${svg('right')}</button>
+            <button type="button" class="icon-btn gallery-next" aria-label="${__('Próximo')}" data-tip="${__('Próximo')}" data-tip-sub="Shift+N">${svg('right')}</button>
           </div>
           <p class="gallery-viewer-status" role="status"></p>
         </div>

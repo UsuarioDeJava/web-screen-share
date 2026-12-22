@@ -3592,7 +3592,7 @@
     const mousePop = btnMouse ? el('div', 'mouse-pop motion-pop') : null;
     if (mousePop) {
       mousePop.hidden = true;
-      mousePop.innerHTML = '<label class="mouse-sens">Sensibilidade <input type="range" min="0.25" max="4" step="0.05" aria-label="Sensibilidade" /><output></output></label>';
+      mousePop.innerHTML = `<label class="mouse-sens">${__('Sensibilidade')} <input type="range" min="0.25" max="4" step="0.05" aria-label="${__('Sensibilidade')}" /><output></output></label>`;
       const range = mousePop.querySelector('input'), out = mousePop.querySelector('output');
       const showSens = () => { const sens = mouseFor(s).sens; range.value = String(sens); out.textContent = `${sens.toFixed(2)}×`; };
       range.addEventListener('input', () => { saveMouse(s, { sens: Number(range.value) }); showSens(); });
@@ -8497,7 +8497,7 @@
     if (typeof desktop.onLocalDraw === 'function') desktop.onLocalDraw(onLocalDraw);
     for (const node of document.querySelectorAll('.desktop-only')) node.hidden = false;
     // As teclas dos atalhos globais que a pessoa escolheu (sem tecla: some da lista).
-    const kbds = (text) => text.split('+').flatMap((part, i) => (i ? ['+', el('kbd', '', part)] : [el('kbd', '', part)]));
+    const kbds = (text) => WssI18n.keys(text).split('+').flatMap((part, i) => (i ? ['+', el('kbd', '', part)] : [el('kbd', '', part)]));
     desktop.onShortcutKeys?.((keys) => {
       for (const dt of document.querySelectorAll('#keys-dialog dt[data-key-global]')) {
         const text = keys?.[dt.dataset.keyGlobal] || '';
