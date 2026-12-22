@@ -98,12 +98,12 @@ async function stop(win) {
   const follow = await pickSpecial(app, win, 'follow');
   check(/Ativa/.test(follow.cards[0] || '') && /Monitor virtual/.test(follow.cards[1] || ''), `os cartões Ativa e Monitor virtual vêm primeiro nas Telas (${JSON.stringify(follow.cards.slice(0, 3))})`);
   check(/segue o mouse/.test(follow.hint), `a dica explica a Ativa (${follow.hint})`);
-  const args = await waitLog(userData, /Captura nativa, follow/);
-  check(Boolean(await waitLog(userData, /Captura Ativa: foi pra tela/)), 'o app recebe o aviso de troca de tela do worker');
+  const args = await waitLog(userData, /Captura nativa · follow/);
+  check(Boolean(await waitLog(userData, /Captura Ativa: foi para a tela/)), 'o app recebe o aviso de troca de tela do worker');
   check(await relayTile(bruno), 'o Bruno vê a captura Ativa');
   check(toasts.some((t) => /segue o mouse/.test(t)), `aviso na sala ${JSON.stringify([...new Set(toasts)])}`);
   await sleep(3500);
-  const switches = logLines(userData).filter((m) => /Captura Ativa: foi pra tela/.test(m)).length;
+  const switches = logLines(userData).filter((m) => /Captura Ativa: foi para a tela/.test(m)).length;
   check(switches >= 2, `as trocas de tela seguem chegando (${switches})`);
   const followPreview = await win.evaluate(async () => {
     const tile = [...document.querySelectorAll('.tile')].find((x) => x.dataset.route === 'relay');
@@ -152,7 +152,7 @@ async function stop(win) {
   let from = logLines(userData).length;
   const viaBrowser = await pickSpecial(app, win, 'virtual', { res: '1366x768', rate: '60' });
   check(/Monitor virtual/.test(viaBrowser.cards[1] || ''), 'o monitor virtual está no seletor');
-  check(Boolean(await waitLog(userData, /indo pela captura do navegador/, 15000, from)), 'a placa recusou: vai pela captura do navegador');
+  check(Boolean(await waitLog(userData, /não ligou .*Usando a captura do navegador/, 15000, from)), 'a placa recusou: vai pela captura do navegador');
   check(await ownPreview(win), 'a prévia (local) aparece sozinha');
   check(await ownClose(win) === true, `sem "Parar de assistir" na prévia (${await ownClose(win)})`);
   check(await browserTile(bruno), 'o Bruno vê o monitor virtual pela captura do navegador');

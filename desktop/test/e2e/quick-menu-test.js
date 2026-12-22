@@ -127,6 +127,16 @@ async function join(ctx, nick) {
     await sleep(500);
     check(await controlling() && await tile.locator('.tile-stats').isVisible(), 'escolheu as estatísticas: elas abrem e o controle volta');
 
+    // Ler códigos pelo menu: o controle espera a leitura fechar, e volta.
+    await bruno.keyboard.press('Control+Shift+KeyM');
+    await sleep(400);
+    await bruno.locator('.img-menu-item', { hasText: 'Ler códigos' }).click();
+    await sleep(600);
+    check(!(await controlling()) && await bruno.locator('.code-lens').isVisible(), 'lendo códigos, o controle continua em pausa');
+    await bruno.keyboard.press('Escape');
+    await sleep(400);
+    check(await controlling() && await bruno.locator('.code-lens').count() === 0, 'fechou a leitura: o controle volta');
+
     // "Parar de controlar": não volta.
     await bruno.keyboard.press('Control+Shift+KeyM');
     await sleep(400);

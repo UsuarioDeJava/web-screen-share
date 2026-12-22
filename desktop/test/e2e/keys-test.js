@@ -35,7 +35,7 @@ const speaking = (page) => page.evaluate(() => Boolean(document.querySelector('[
   await page.locator('#consent-no').click({ timeout: 2000 }).catch(() => {});
 
   let frame = await webSettings(page, 'shortcuts');
-  check(await frame.locator('#room-keys .key-row').count() === 9, 'Atalhos da sala: as linhas que dá para trocar');
+  check(await frame.locator('#room-keys .key-row').count() === 10, 'Atalhos da sala: as linhas que dá para trocar');
   check(await rowKey(frame, 'voice') === 'V' && await rowKey(frame, 'ptt') === 'Nenhuma', 'voz no V e apertar para falar sem tecla');
   check(!(await frame.locator('#room-shortcuts').textContent()).includes('Entrar na voz'), 'os fixos não repetem os que dá para trocar');
   await record(frame, page, '#room-keys .key-row[data-key-id="voice"] .key-bind', 'KeyB');

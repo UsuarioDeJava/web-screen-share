@@ -78,7 +78,7 @@ const readLog = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir
   check(Boolean(decoderLine), 'na voz, o log diz o decodificador');
   const startLog = (readLog(brunoData)?.rows || []).map((r) => r.message);
   console.log(startLog.filter((m) => /^Placa de vídeo|^App /.test(m)).join('\n'));
-  check(startLog.some((m) => /^Placa de vídeo: .* · decodificação de vídeo /.test(m)), 'e a placa de vídeo no início');
+  check(startLog.some((m) => /^Placa de vídeo: .* · decodificação /.test(m)), 'e a placa de vídeo no início');
 
   // Derruba o app do Bruno à força (como um travamento).
   const pid = bruno.app.process().pid;

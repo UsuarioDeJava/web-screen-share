@@ -20,4 +20,12 @@ const chromium = new Proxy(pw.chromium, {
     return typeof value === 'function' ? value.bind(target) : value;
   },
 });
-module.exports = { ...pw, chromium, _electron: pw._electron };
+// O app novo, sem configuração, segue a língua do sistema: nos testes, português.
+const _electron = new Proxy(pw._electron, {
+  get(target, prop) {
+    if (prop === 'launch') return (options = {}) => target.launch({ ...options, env: { ...(options.env || process.env), LANGUAGE: 'pt_BR', LANG: 'pt_BR.UTF-8' } });
+    const value = target[prop];
+    return typeof value === 'function' ? value.bind(target) : value;
+  },
+});
+module.exports = { ...pw, chromium, _electron };

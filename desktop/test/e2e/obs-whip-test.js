@@ -83,9 +83,9 @@ function frames(file) {
   const toast = await win.waitForFunction(() => [...document.querySelectorAll('#notices .notice')].some((t) => /zerolatency/.test(t.textContent)), null, { timeout: 10000 }).then(() => true, () => false);
   check(toast, 'a sala avisa: o x264 do OBS está atrasando a imagem, use Tune zerolatency');
   let x264 = null, lines = [];
-  for (let i = 0; i < 30 && !x264; i += 1) { await sleep(500); lines = (readLog(userData)?.rows || []).map((r) => r.message); x264 = lines.find((m) => /x264 segura uns \d+ quadros/.test(m)); }
+  for (let i = 0; i < 30 && !x264; i += 1) { await sleep(500); lines = (readLog(userData)?.rows || []).map((r) => r.message); x264 = lines.find((m) => /x264 segura cerca de \d+ quadros/.test(m)); }
   check(Boolean(x264), `e o log registra: ${x264 || JSON.stringify(lines.slice(-5))}`);
-  check(/uns 45 quadros/.test(x264 || ''), 'com a conta certa: rc_lookahead 40 e 5 threads de quadro a mais');
+  check(/cerca de 45 quadros/.test(x264 || ''), 'com a conta certa: rc_lookahead 40 e 5 threads de quadro a mais');
   // Perda e pausa entre o OBS e o app: vão pro log no resumo de 10 s.
   drop = 12; await sleep(3000);
   paused = true; await sleep(900); paused = false;

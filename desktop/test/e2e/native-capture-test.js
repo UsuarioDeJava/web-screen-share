@@ -73,7 +73,7 @@ async function workerArgs(userData, kind) {
   for (let i = 0; i < 30; i++) {
     try {
       const rows = JSON.parse(fs.readFileSync(path.join(userData, 'activity-log.json'), 'utf8')).rows;
-      const line = rows.map((r) => r.message).reverse().find((m) => m.startsWith(`Captura nativa, ${kind} (`));
+      const line = rows.map((r) => r.message).reverse().find((m) => m.startsWith(`Captura nativa · ${kind} (`));
       const json = line && line.slice(line.indexOf(': ') + 2);
       if (json) return JSON.parse(json).args;
     } catch {}

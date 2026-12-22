@@ -142,7 +142,7 @@ const biaPlaying = (bia, timeout) => bia.waitForFunction(() => [...document.quer
   check(await win.evaluate(() => document.getElementById('btn-camera').classList.contains('active')), 'a câmera continua ligada no app');
   check(await camTile(), 'e a Bia vê a câmera de novo');
   rows = readLog(userData);
-  check(rows.some((m) => /^Câmera: a conexão com o servidor caiu \(a sala renovou a publicação\)\. Reconectando\.$/.test(m)) && rows.some((m) => /^Câmera: reconectada em \d+ s\.$/.test(m)), 'o log registra a câmera voltando');
+  check(rows.some((m) => /^Câmera: a conexão com o servidor caiu \(a sala renovou a publicação\)\. Reconectando a transmissão\.$/.test(m)) && rows.some((m) => /^Câmera: reconectada em \d+ s\.$/.test(m)), 'o log registra a câmera voltando');
 
   clearInterval(timer);
   check(errors.length === 0, `sem erros na página ${JSON.stringify(errors)}`);
