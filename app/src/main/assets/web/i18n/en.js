@@ -35,6 +35,8 @@ WssI18n.add('en', {
   'Erro {code}': 'Error {code}',
   'Fechar': 'Close',
   'Imagem': 'Image',
+  '{name} · veja no PC': '{name} · view it on the PC',
+  'Mensagem apagada': 'Message deleted',
   'Imagem · veja no PC': 'Image · view it on the PC',
   'IP do PC': 'PC\'s IP',
   'IP do PC, ex.: 192.168.0.10': 'PC\'s IP, e.g. 192.168.0.10',

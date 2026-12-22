@@ -35,6 +35,8 @@ WssI18n.add('ja', {
   'Erro {code}': 'エラー {code}',
   'Fechar': '閉じる',
   'Imagem': '画像',
+  '{name} · veja no PC': '{name} · PCで表示',
+  'Mensagem apagada': '削除されたメッセージ',
   'Imagem · veja no PC': '画像 · PCで表示',
   'IP do PC': 'PCのIP',
   'IP do PC, ex.: 192.168.0.10': 'PCのIP(例: 192.168.0.10)',

@@ -362,7 +362,7 @@
     return [sh.kind === 'clip' ? __('Clipe de {name}', { name: sh.owner }) : __('Print de {name}', { name: sh.owner }), sh.game, span].filter(Boolean).join(' · ');
   }
   // O que a mensagem diz, numa linha (avisos e o chat por cima da transmissão).
-  const chatSummary = (msg) => msg.text || (msg.image ? __('Imagem') : msg.share ? shareLabel(msg.share) : '');
+  const chatSummary = (msg) => msg.text || (msg.image ? __('Imagem') : msg.share ? shareLabel(msg.share) : (msg.files || []).map((f) => f.name).join(', '));
 
   function renderMsgBody(body, msg) {
     body.replaceChildren();
@@ -374,6 +374,7 @@
     if (msg.text || msg.edited) body.append(text);
     if (msg.image) body.append(el('div', 'msg-card', __('Imagem · veja no PC')));
     if (msg.share) body.append(el('div', 'msg-card', shareLabel(msg.share)));
+    for (const f of msg.files || []) body.append(el('div', 'msg-card', __('{name} · veja no PC', { name: f.name })));
     const list = Array.isArray(msg.reactions) ? msg.reactions : [];
     if (list.length) {
       const row = el('div', 'msg-reactions');
@@ -400,7 +401,7 @@
       const quote = el('div', 'msg-quote');
       const qn = el('b', null, msg.replyTo.name);
       qn.style.color = colorOf(msg.replyTo.name);
-      quote.append(qn, el('span', null, msg.replyTo.text || ''));
+      quote.append(qn, el('span', null, msg.replyTo.deleted ? __('Mensagem apagada') : msg.replyTo.text || ''));
       main.append(quote);
     }
     if (!grouped) {

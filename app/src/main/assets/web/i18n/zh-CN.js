@@ -35,6 +35,8 @@ WssI18n.add('zh-CN', {
   'Erro {code}': '错误 {code}',
   'Fechar': '关闭',
   'Imagem': '图片',
+  '{name} · veja no PC': '{name} · 请在电脑上查看',
+  'Mensagem apagada': '消息已删除',
   'Imagem · veja no PC': '图片 · 请在电脑上查看',
   'IP do PC': '电脑 IP',
   'IP do PC, ex.: 192.168.0.10': '电脑 IP,例如 192.168.0.10',

@@ -35,6 +35,8 @@ WssI18n.add('ru', {
   'Erro {code}': 'Ошибка {code}',
   'Fechar': 'Закрыть',
   'Imagem': 'Изображение',
+  '{name} · veja no PC': '{name} · откройте на ПК',
+  'Mensagem apagada': 'Сообщение удалено',
   'Imagem · veja no PC': 'Изображение · смотрите на ПК',
   'IP do PC': 'IP ПК',
   'IP do PC, ex.: 192.168.0.10': 'IP, напр. 192.168.0.10',
