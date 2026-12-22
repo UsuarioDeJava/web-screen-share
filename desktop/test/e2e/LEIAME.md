@@ -25,6 +25,12 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
   automático e da passagem de monitor usa ainda uma tela larga para quem transmite (os dois
   monitores de mentira cabem nela): `Xvfb :97 -screen 0 3520x1080x24 &`.
 
+## No GitHub
+
+O `.github/workflows/room-tests.yml` do branch em trabalho copia esta pasta a cada envio e roda
+os testes de navegador da sala pelo `scripts/test-room.sh`. Mudou um texto ou uma tela que um
+teste confere? Atualize o teste aqui antes de enviar o outro branch.
+
 ## Rodar (desta pasta)
 
     sh obs-env.sh                                   # sobe MediaMTX + servidor (logs em /tmp/wss-e2e)
@@ -35,6 +41,7 @@ Foram usados antes de cada publicação das versões 3.2 a 3.4.2.
     node self-preview-test.js                       # só navegador
     node chat-test.js                               # só navegador
     node bot-commands-test.js                       # sobe um servidor próprio (não precisa do obs-env.sh)
+    node chat-tools-test.js                         # sobe um servidor próprio, com contas
     node room-chat-test.js                          # só navegador
     node own-cursor-fx-test.js                      # só navegador
     DISPLAY=:99 sh with-wm.sh node mic-settings-test.js
@@ -56,6 +63,10 @@ número de falhas. Antes de publicar uma mudança na captura, na sala ou na pré
 `native-capture-test.js`, `game-capture-test.js` e `self-preview-test.js`; mexendo no seletor,
 no celular (WSS Mobile), na câmera e no microfone ou nas novidades, também os quatro de baixo. Rode também os
 testes de unidade: `node --test desktop/test/*.test.js`, da raiz.
+
+- `chat-tools-test.js` (só navegador): o chat da 5.3: digitando, arquivos (bandeja, envio,
+  cancelar, baixar, limite do painel), apagar, buscar e abrir no histórico, conversas diretas e
+  a moderação pelo menu da pessoa.
 
 - `native-capture-test.js`: tela e janela pela captura nativa, som do PC sem a sala, qualidade
   chegando no worker, prévia direto da tela (o servidor só com quem assiste), × e

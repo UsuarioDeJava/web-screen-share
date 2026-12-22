@@ -111,10 +111,10 @@ const lastImage = (page) => page.evaluate(() => {
   check(room.over === 0 && room.right <= 0, `com o chat estreito, ainda sem rolagem para o lado (${JSON.stringify(room)})`);
   await bia.evaluate(() => { document.getElementById('chat').style.width = ''; });
 
-  // Não é imagem.
+  // Não é imagem: vai como arquivo (o envio de arquivos fica no chat-tools-test.js). Vazio dá erro.
   await trayGone(ana);
-  await ana.setInputFiles('#chat-image-file', { name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('oi') });
-  check(!(await tray(ana)).shown && (await ana.textContent('#chat-error')) === 'Use PNG, JPG, WebP ou GIF.', 'arquivo que não é imagem dá erro');
+  await ana.setInputFiles('#chat-image-file', { name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.alloc(0) });
+  check(!(await tray(ana)).shown && (await ana.textContent('#chat-error')) === 'O arquivo nota.txt está vazio.', 'arquivo vazio dá erro');
   // Tirar a imagem antes de mandar: o X no canto.
   await ana.setInputFiles('#chat-image-file', { name: 'icone.png', mimeType: 'image/png', buffer: ICON });
   await ana.click('#chat-tray .chat-tray-remove');
@@ -166,7 +166,7 @@ const lastImage = (page) => page.evaluate(() => {
   // Até 10 de uma vez: o resto fica de fora, com o aviso, e o + some.
   await ana.setInputFiles('#chat-image-file', Array.from({ length: 12 }, (_, i) => file(`n${i}.png`)));
   t = await tray(ana);
-  check(t.names.length === 10 && !t.add && /10 imagens por envio/.test(await ana.textContent('#chat-error')), `até 10 de uma vez (${t.names.length}, + ${t.add ? 'visível' : 'escondido'})`);
+  check(t.names.length === 10 && !t.add && /Até 10 anexos por mensagem/.test(await ana.textContent('#chat-error')), `até 10 de uma vez (${t.names.length}, + ${t.add ? 'visível' : 'escondido'})`);
   const scroll = await ana.evaluate(async () => {
     const form = document.getElementById('chat-form'), el = document.getElementById('chat-tray');
     form.style.width = '340px';
