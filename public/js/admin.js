@@ -1026,13 +1026,19 @@
     if (mode.accounts) useAccounts();
     if (typeof value?.version === 'string' && value.version) document.getElementById('admin-version').textContent = value.version === 'dev' ? __('versão de desenvolvimento') : __('versão {version}', { version: value.version });
     const state = await ask('state');
-    if (state.settings && !current) { open(state); return; }
-    let session = null, out = false;
-    try { session = localStorage.getItem('wss-session'); out = sessionStorage.getItem('wss-admin-out') === '1'; } catch {}
-    if (mode.accounts && session && !out) {
+    let session = null, out = false, nick = null;
+    try { session = localStorage.getItem('wss-session'); out = sessionStorage.getItem('wss-admin-out') === '1'; nick = localStorage.getItem('wss-nick'); } catch {}
+    // A conta Admin, entrando pela sala (#conta), ou outra conta na sala desde a última vez: vale
+    // a da sala. O painel aberto como Admin continua com ela.
+    const fromRoom = location.hash === '#conta';
+    if (fromRoom) history.replaceState(null, '', location.pathname + location.search);
+    const other = Boolean(mode.accounts && session && state.me && (fromRoom || (!state.me.root && nick && nick !== state.me.nick)));
+    if (state.settings && !current && !other) { open(state); return; }
+    if (mode.accounts && session && (!out || fromRoom)) {
       const result = await ask('login', { session });
       if (result.ok) { enter(); return; }
     }
+    if (state.settings && !current) { open(state); return; }
     if (state.error && !/^Entre com/.test(state.error)) error.textContent = state.error;
     (mode.accounts ? document.getElementById('nick') : document.getElementById('password')).focus();
   });

@@ -244,6 +244,7 @@
   'A confirmação do processo de entrada foi encerrada.': 'Подтверждение процесса ввода закрыто.',
   'A conta Admin não pode ser apagada.': 'Аккаунт Admin нельзя удалить.',
   'A conta Admin só abre a administração (/admin).': 'Аккаунт Admin открывает только администрирование (/admin).',
+  'A conta Admin só acessa a administração, que foi aberta em outra janela.': 'Аккаунт Admin открывает только администрирование; оно открыто в другом окне.',
   'A conta Admin só acessa a administração, que foi aberta no navegador.': 'Аккаунт Admin открывает только администрирование; оно открыто в браузере.',
   'A etapa parou com erro.': 'Этап прерван из-за ошибки.',
   'A fila de entrada excedeu o limite.': 'Очередь ввода превысила предел.',

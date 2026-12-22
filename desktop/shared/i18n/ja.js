@@ -244,6 +244,7 @@
   'A confirmação do processo de entrada foi encerrada.': '入力プロセスの確認が終了しました。',
   'A conta Admin não pode ser apagada.': 'Adminアカウントは削除できません。',
   'A conta Admin só abre a administração (/admin).': 'Adminアカウントで開けるのは管理(/admin)だけです。',
+  'A conta Admin só acessa a administração, que foi aberta em outra janela.': 'Adminアカウントで開けるのは管理画面だけです。別のウィンドウで開きました。',
   'A conta Admin só acessa a administração, que foi aberta no navegador.': 'Adminアカウントで開けるのは管理画面だけです。ブラウザで開きました。',
   'A etapa parou com erro.': 'この手順はエラーで停止しました。',
   'A fila de entrada excedeu o limite.': '入力キューが上限を超えました。',

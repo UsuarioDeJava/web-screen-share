@@ -244,6 +244,7 @@
   'A confirmação do processo de entrada foi encerrada.': '输入进程确认已关闭。',
   'A conta Admin não pode ser apagada.': 'Admin 账号无法删除。',
   'A conta Admin só abre a administração (/admin).': 'Admin 账号只能打开管理(/admin)。',
+  'A conta Admin só acessa a administração, que foi aberta em outra janela.': 'Admin 账号只能访问管理页面,已在另一个窗口中打开。',
   'A conta Admin só acessa a administração, que foi aberta no navegador.': 'Admin 账号只能访问管理页面,已在浏览器中打开。',
   'A etapa parou com erro.': '此步骤因错误停止。',
   'A fila de entrada excedeu o limite.': '输入队列超出限制。',

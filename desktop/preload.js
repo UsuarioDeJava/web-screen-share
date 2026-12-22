@@ -125,6 +125,8 @@ if (receiverPage) {
     // O perfil e a qualidade da transmissão abrem pela engrenagem do seletor de telas (a sala
     // esconde o botão "Transmissão" de cima).
     pickerSettings: true,
+    // A administração abre numa janela do app (antes, no navegador do sistema).
+    adminWindow: true,
     // Câmera (a do PC ou a do celular): a sala manda a oferta com a câmera; o app publica numa
     // publicação só dela (a tela continua na outra).
     camera: {

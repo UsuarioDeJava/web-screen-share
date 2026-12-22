@@ -878,7 +878,7 @@ $('account-pass-save').addEventListener('click', async () => {
   } catch (error) { accountMessage('account-pass-msg', error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); }
   $('account-pass-save').disabled = false;
 });
-// A administração é a página /admin (no app, abre no navegador).
+// A administração é a página /admin (no app, abre numa janela própria).
 $('account-admin').addEventListener('click', async () => {
   try {
     await api.roomAction({ type: 'admin-open' });

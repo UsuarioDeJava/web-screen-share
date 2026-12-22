@@ -635,9 +635,9 @@
   }
   const shareAllowed = () => roomSettings.sharing !== 'admins' || Boolean(me && me.admin);
 
-  // A administração é a página /admin. No navegador, abre numa aba nova e entra sozinha
-  // com a sessão desta conta; no app, abre no navegador do sistema (lá pede nick e senha).
-  const adminUrl = () => new URL('/admin', location.href).href;
+  // A administração é a página /admin: numa aba nova do navegador ou, no app, numa janela dele.
+  // Entra sozinha com a sessão desta conta. Nos apps antigos, abre no navegador do sistema.
+  const adminUrl = (part = '') => new URL(`/admin${part}`, location.href).href;
   function openAdmin() {
     if (!account || !account.admin) return;
     window.open(adminUrl(), '_blank', 'noopener');
@@ -655,12 +655,19 @@
     }
     if (account.root) {
       wantedName = null;
-      if (desktop) {
+      if (desktop?.adminWindow) {
+        // A janela entra com a sessão guardada, e é ela que a tira daqui (admin.js).
+        const token = session;
+        forgetAccount();
+        try { localStorage.setItem('wss-session', token); } catch {}
+        window.open(adminUrl('#conta'), '_blank', 'noopener');
+        showLogin(__('A conta Admin só acessa a administração, que foi aberta em outra janela.'));
+      } else if (desktop) {
         window.open(adminUrl(), '_blank', 'noopener');
         socket.emit('auth:logout');
         forgetAccount();
         showLogin(__('A conta Admin só acessa a administração, que foi aberta no navegador.'));
-      } else location.assign(adminUrl());
+      } else location.assign(adminUrl('#conta'));
       return;
     }
     if (enter || wantedName) {
@@ -1049,7 +1056,7 @@
   });
 
   function setConnection(ok) {
-    connDot.className = ok ? 'dot ok' : 'dot err';
+    connDot.className = `dot me-dot ${ok ? 'ok' : 'err'}`;
     connText.textContent = ok ? __('Conectado') : __('Reconectando…');
     connText.classList.toggle('is-ok', ok);
     // A lista de pessoas fica escondida no computador: o aviso aparece no topo também.

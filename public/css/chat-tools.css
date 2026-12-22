@@ -113,7 +113,12 @@ a.chat-file-main:hover .chat-file-name { text-decoration: underline; text-underl
   .user .person-menu-btn { flex: none; min-width: 0; width: 0; margin: 0 -10px 0 0; overflow: hidden; opacity: 0; transition: opacity 0.12s; }
   .user:hover .person-menu-btn, .user .person-menu-btn:focus-visible, .user .person-menu-btn[aria-expanded="true"] { width: 26px; margin: 0 -4px 0 -4px; opacity: 1; }
 }
-/* Na faixa do celular, a conexão fica só no ponto (o texto aparece quando ela cai). */
-@media (max-width: 760px) { #conn-text.is-ok { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .me-info { flex: none; margin-right: 2px; } }
+/* Na faixa do celular, sem a foto: só o ponto, e o texto quando a conexão cai. */
+@media (max-width: 760px) {
+  .me-face { margin: 0 4px 0 0; }
+  .me-dot { position: static; width: 8px; height: 8px; border: 0; }
+  .me-info { flex: none; margin-right: 2px; color: var(--muted); font-size: 12px; }
+  .me-conn:not(.is-ok) { position: static; width: auto; height: auto; clip-path: none; }
+}
 .user-voice.is-silenced { color: var(--live); }
 @media (prefers-reduced-motion: reduce) { .chat-typing, .chat-search { transition: none; animation: none; } .chat-typing-dots i { animation: none; opacity: 0.8; } }

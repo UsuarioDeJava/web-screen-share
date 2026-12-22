@@ -95,10 +95,11 @@
       </div>
       <div id="sidebar-resize" class="sidebar-resize" role="separator" aria-orientation="vertical" aria-label="Largura da lista" tabindex="-1"></div>
       <div class="me">
-        <span id="me-avatar" class="avatar"></span>
+        <!-- A conexão é a bolinha na foto; caindo, o aviso aparece no topo. -->
+        <span class="me-face"><span id="me-avatar" class="avatar"></span><span id="conn-dot" class="dot me-dot"></span></span>
         <div class="me-info">
           <div id="me-name" class="me-name"></div>
-          <div class="me-status"><span id="conn-dot" class="dot"></span><span id="conn-text"></span></div>
+          <span id="conn-text" class="me-conn" role="status"></span>
         </div>
         <button id="btn-admin" class="icon-btn" type="button" title="Administração" aria-label="Administração" hidden>
           <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>

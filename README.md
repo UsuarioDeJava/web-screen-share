@@ -556,8 +556,8 @@ administração.
    com maiúsculas diferentes).
 
 Quem tem administração abre o painel pelo botão do escudo, ao lado do seu nome na
-sala: no navegador, o `/admin` abre numa aba nova e já entra com a sua conta; no app,
-abre no navegador do sistema, que pede o nick e a senha.
+sala: o `/admin` abre numa aba nova do navegador ou, no app, numa janela dele, e já entra com
+a sua conta.
 
 Com contas, o painel tem ainda:
 

@@ -244,6 +244,7 @@
   'A confirmação do processo de entrada foi encerrada.': 'La confirmación del proceso de entrada se cerró.',
   'A conta Admin não pode ser apagada.': 'La cuenta Admin no se puede borrar.',
   'A conta Admin só abre a administração (/admin).': 'La cuenta Admin solo abre la administración (/admin).',
+  'A conta Admin só acessa a administração, que foi aberta em outra janela.': 'La cuenta Admin solo accede a la administración, que se abrió en otra ventana.',
   'A conta Admin só acessa a administração, que foi aberta no navegador.': 'La cuenta Admin solo accede a la administración, que se abrió en el navegador.',
   'A etapa parou com erro.': 'El paso se detuvo con un error.',
   'A fila de entrada excedeu o limite.': 'La cola de entrada superó el límite.',

@@ -244,6 +244,7 @@
   'A confirmação do processo de entrada foi encerrada.': 'The input process confirmation was closed.',
   'A conta Admin não pode ser apagada.': 'The Admin account can\'t be deleted.',
   'A conta Admin só abre a administração (/admin).': 'The Admin account only opens administration (/admin).',
+  'A conta Admin só acessa a administração, que foi aberta em outra janela.': 'The Admin account can only open the administration, which was opened in another window.',
   'A conta Admin só acessa a administração, que foi aberta no navegador.': 'The Admin account can only open the administration, which was opened in the browser.',
   'A etapa parou com erro.': 'This step stopped with an error.',
   'A fila de entrada excedeu o limite.': 'The input queue went over the limit.',

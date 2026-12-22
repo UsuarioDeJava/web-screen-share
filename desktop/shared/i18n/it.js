@@ -244,6 +244,7 @@
   'A confirmação do processo de entrada foi encerrada.': 'La conferma del processo di input è stata chiusa.',
   'A conta Admin não pode ser apagada.': 'L\'account Admin non può essere eliminato.',
   'A conta Admin só abre a administração (/admin).': 'L\'account Admin apre solo l\'amministrazione (/admin).',
+  'A conta Admin só acessa a administração, que foi aberta em outra janela.': 'L\'account Admin accede solo all\'amministrazione, che è stata aperta in un\'altra finestra.',
   'A conta Admin só acessa a administração, que foi aberta no navegador.': 'L\'account Admin accede solo all\'amministrazione, che è stata aperta nel browser.',
   'A etapa parou com erro.': 'Il passaggio si è interrotto con un errore.',
   'A fila de entrada excedeu o limite.': 'La coda di input ha superato il limite.',

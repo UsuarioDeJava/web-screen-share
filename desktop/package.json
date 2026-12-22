@@ -45,6 +45,7 @@
       "panel-zoom.js",
       "settings-preload.js",
       "scene-window-preload.js",
+      "admin-window-preload.js",
       "room-settings.js",
       "input.js",
       "system-cursor.js",

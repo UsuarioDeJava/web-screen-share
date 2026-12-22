@@ -244,6 +244,7 @@
   'A confirmação do processo de entrada foi encerrada.': 'Die Bestätigung des Eingabeprozesses wurde beendet.',
   'A conta Admin não pode ser apagada.': 'Das Admin-Konto kann nicht gelöscht werden.',
   'A conta Admin só abre a administração (/admin).': 'Das Admin-Konto öffnet nur die Verwaltung (/admin).',
+  'A conta Admin só acessa a administração, que foi aberta em outra janela.': 'Das Admin-Konto öffnet nur die Verwaltung; sie wurde in einem anderen Fenster geöffnet.',
   'A conta Admin só acessa a administração, que foi aberta no navegador.': 'Das Admin-Konto öffnet nur die Verwaltung; sie wurde im Browser geöffnet.',
   'A etapa parou com erro.': 'Dieser Schritt brach mit einem Fehler ab.',
   'A fila de entrada excedeu o limite.': 'Die Eingabewarteschlange hat das Limit überschritten.',

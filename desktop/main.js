@@ -461,24 +461,28 @@ async function rememberTheme() {
     else await fs.promises.rm(themeCacheFile(), { force: true });
   } catch { /* fica para a próxima */ }
 }
-// As páginas do servidor que a sala abre numa janela própria: o editor de cenas e a Galeria.
-const APP_WINDOWS = { '/scene-editor.html': 'scene', '/gallery.html': 'gallery' };
+// As páginas do servidor que a sala abre numa janela própria: o editor de cenas, a Galeria e a
+// administração.
+const APP_WINDOWS = { '/scene-editor.html': 'scene', '/gallery.html': 'gallery', '/admin': 'admin' };
+const APP_WINDOW_SIZES = { scene: [900, 560], gallery: [720, 480], admin: [560, 480] };
 function appWindowOf(url) {
   if (!isServerUrl(url)) return null;
   try { return APP_WINDOWS[new URL(url).pathname] || null; } catch { return null; }
 }
 function appWindowOptions(kind) {
-  const gallery = kind === 'gallery';
+  const [minWidth, minHeight] = APP_WINDOW_SIZES[kind];
   return {
-    title: gallery ? __('Galeria') : __('Cenas'),
+    title: kind === 'admin' ? __('Administração') : kind === 'gallery' ? __('Galeria') : __('Cenas'),
     icon: ICON,
-    minWidth: gallery ? 720 : 900,
-    minHeight: gallery ? 480 : 560,
+    minWidth,
+    minHeight,
+    ...(kind === 'admin' ? { width: 1180, height: 860 } : {}),
     backgroundColor: '#0f121c',
     autoHideMenuBar: true,
-    // Sem a ponte da sala: a página usa a da janela principal (window.opener).
+    // Sem a ponte da sala: a página usa a da janela principal (window.opener), e a administração
+    // não usa nenhuma.
     webPreferences: {
-      preload: path.join(__dirname, 'scene-window-preload.js'),
+      preload: path.join(__dirname, kind === 'admin' ? 'admin-window-preload.js' : 'scene-window-preload.js'),
       contextIsolation: true,
       sandbox: true,
       spellcheck: false,
@@ -638,11 +642,19 @@ function createMainWindow() {
     mainWindow.on('unmaximize', () => borderlessFullscreen.publish());
   }
   // Links (do chat, do README...) abrem no navegador; nada sai do servidor aqui dentro. As
-  // exceções são o editor de cenas e a Galeria, que abrem numa janela própria do app.
+  // exceções são o editor de cenas, a Galeria e a administração, que abrem numa janela própria.
   webContents.setWindowOpenHandler(({ url }) => {
     const kind = appWindowOf(url);
     // A Galeria pronta de antemão (?fundo=1): abre escondida e aparece na hora quando pedirem.
     const hidden = kind === 'gallery' && /[?&]fundo=1(?:&|$)/.test(url);
+    // A administração já aberta: vem para a frente.
+    const opened = kind === 'admin' && appWindows.get(kind);
+    if (opened && !opened.isDestroyed()) {
+      if (opened.isMinimized()) opened.restore();
+      opened.show();
+      opened.focus();
+      return { action: 'deny' };
+    }
     if (kind) return { action: 'allow', overrideBrowserWindowOptions: { ...appWindowOptions(kind), ...(hidden ? { show: false } : {}) } };
     if (/^https?:/i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -664,7 +676,7 @@ function createMainWindow() {
         win.webContents.executeJavaScript('window.wssGalleryHidden && window.wssGalleryHidden()').catch(() => {});
       });
     }
-    if (!visibleBounds(win.getBounds())) centerOnRoom(win);
+    if (kind === 'admin' || !visibleBounds(win.getBounds())) centerOnRoom(win);
     win.webContents.setWindowOpenHandler(({ url: link }) => {
       if (/^https?:/i.test(link) && !isServerUrl(link)) shell.openExternal(link);
       return { action: 'deny' };
@@ -683,6 +695,9 @@ function createMainWindow() {
     // A Galeria escondida é da página que está saindo.
     const galleryWin = appWindows.get('gallery');
     if (galleryWin && !galleryWin.isDestroyed()) galleryWin.destroy();
+    // Trocou de servidor: a administração aberta era do outro.
+    const adminWin = appWindows.get('admin');
+    if (adminWin && !adminWin.isDestroyed() && !isServerUrl(adminWin.webContents.getURL())) adminWin.destroy();
     lastInputBatch.delete(webContents);
     updates.pageGone();
     roomSettings?.cancel();
