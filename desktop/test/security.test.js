@@ -114,6 +114,16 @@ test('servidor: cabeçalhos de segurança, sem X-Powered-By', async () => {
   assert.equal((await fetch(`${base}/admin/`)).headers.get('x-frame-options'), 'DENY');
 });
 
+test('servidor: só o leitor de códigos pode rodar WebAssembly', async () => {
+  const policy = async (at) => (await fetch(`${base}${at}`)).headers.get('content-security-policy');
+  assert.match(await policy('/js/code-worker.js'), /(^|; )script-src 'self' 'wasm-unsafe-eval'(;|$)/);
+  for (const at of ['/', '/js/app.js', '/js/code-lens.js', '/admin/']) assert.doesNotMatch(await policy(at), /unsafe/, at);
+  const wasm = await fetch(`${base}/vendor/zxing/zxing_reader.wasm`);
+  assert.equal(wasm.status, 200);
+  assert.match(wasm.headers.get('content-type'), /application\/wasm/);
+  assert.equal(Buffer.from(await wasm.arrayBuffer()).subarray(0, 4).toString('latin1'), '\0asm');
+});
+
 test('servidor: sem entrar na sala, nada de teste de conexão nem resumo do servidor', async () => {
   assert.equal((await fetch(`${base}/diag/down?bytes=1000000`)).status, 401);
   assert.equal((await fetch(`${base}/diag/up`, { method: 'POST', body: Buffer.alloc(1000) })).status, 401);

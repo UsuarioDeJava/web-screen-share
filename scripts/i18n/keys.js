@@ -10,7 +10,7 @@ const { lex } = require('./lex');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const DICT_DIR = path.join(ROOT, 'desktop', 'shared', 'i18n');
-const SKIP_DIRS = new Set(['node_modules', 'test', 'build', 'i18n', 'wallpapers-builtin', 'dist']);
+const SKIP_DIRS = new Set(['node_modules', 'test', 'build', 'i18n', 'wallpapers-builtin', 'dist', 'vendor']);
 
 function sources() {
   const out = [];

@@ -1,0 +1,69 @@
+/* Ler códigos numa transmissão (js/code-lens.js): o quadro congelado, a moldura, a luz que varre a
+   imagem, os quadradinhos que voam até os códigos, o que acontece quando ela passa por cima de
+   cada um e os cartões com os botões. O tempo da luz e do voo é do js. */
+.code-lens { position: absolute; inset: 0; z-index: 12; overflow: hidden; container-type: size; cursor: default; touch-action: manipulation; animation: cl-in 0.16s ease-out; }
+.code-lens.is-closing { animation: cl-out 0.16s ease-in forwards; pointer-events: none; }
+.cl-frame { position: absolute; display: block; }
+.cl-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Escurece tudo menos os códigos por onde a luz já passou. */
+.cl-shade { fill: rgb(0 0 0 / 0.36); transition: fill 0.35s; }
+.has-codes .cl-shade { fill: rgb(0 0 0 / 0.56); }
+/* A moldura da imagem, de onde saem os quadradinhos. */
+.cl-finder { fill: none; pointer-events: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; opacity: 0; transition: opacity 0.35s; animation: cl-finder 0.26s cubic-bezier(0.2, 0.8, 0.3, 1) backwards; transform-box: fill-box; transform-origin: center; filter: drop-shadow(0 1px 4px rgb(0 0 0 / 0.5)); }
+.code-lens:not(.is-ready) .cl-finder { opacity: 0.85; }
+.cl-mark { fill: transparent; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 5px rgb(0 0 0 / 0.55)); pointer-events: none; transition: stroke 0.3s, fill 0.15s, stroke-width 0.15s; }
+.cl-mark.is-in { cursor: pointer; pointer-events: all; }
+.code-lens:not(.is-ready) .cl-mark { stroke: var(--accent-2, var(--accent)); }
+.cl-mark.is-hot { stroke: var(--accent-2, var(--accent)); stroke-width: 4; fill: rgb(var(--accent-2-rgb) / 0.12); }
+/* A luz passou: a onda para fora, o brilho por dentro, o risco de luz e os quadradinhos. */
+.cl-ring { fill: none; stroke: var(--accent-2, var(--accent)); stroke-width: 3; opacity: 0; pointer-events: none; transform-box: fill-box; transform-origin: center; animation: cl-ring 0.62s cubic-bezier(0.15, 0.7, 0.3, 1); }
+.cl-hit { position: absolute; pointer-events: none; }
+.cl-hit > i { position: absolute; }
+.cl-glint { inset: 0; background: linear-gradient(to bottom, transparent, rgb(var(--accent-2-rgb) / 0.5) 42%, rgb(255 255 255 / 0.95) 50%, transparent 52%) 0 0 / 100% 260% no-repeat, rgb(var(--accent-2-rgb) / 0.3); opacity: 0; animation: cl-glint 0.46s ease-out; }
+.cl-glint.is-up { background-image: linear-gradient(to top, transparent, rgb(var(--accent-2-rgb) / 0.5) 42%, rgb(255 255 255 / 0.95) 50%, transparent 52%); animation-name: cl-glint-up; }
+.cl-flare { left: -45%; right: -45%; top: calc(50% - 1.5px); height: 3px; border-radius: 3px; background: linear-gradient(to right, transparent, rgb(var(--accent-2-rgb)) 25%, #fff 50%, rgb(var(--accent-2-rgb)) 75%, transparent); box-shadow: 0 0 22px 3px rgb(var(--accent-2-rgb) / 0.7); opacity: 0; animation: cl-flare 0.5s ease-out; }
+.cl-bit { margin: -3px; border-radius: 1px; background: var(--accent-2, var(--accent)); opacity: 0; animation: cl-bit 0.8s cubic-bezier(0.15, 0.75, 0.35, 1); }
+.cl-bit:nth-child(3n) { background: #fff; }
+/* A luz que varre o quadro: a linha na frente e o rastro atrás, com uma grade fina. */
+.cl-stage { position: absolute; overflow: hidden; pointer-events: none; }
+.cl-beam { position: absolute; left: 0; right: 0; bottom: 100%; height: 42%; opacity: 0; transform-origin: 50% 100%; transition: opacity 0.3s; background: linear-gradient(to top, rgb(var(--accent-2-rgb) / 0.36), rgb(var(--accent-2-rgb) / 0.12) 34%, transparent); will-change: transform; }
+.is-scanning .cl-beam { opacity: 1; }
+.cl-beam::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(to right, rgb(255 255 255 / 0.2) 0 1px, transparent 1px 18px), repeating-linear-gradient(to top, rgb(255 255 255 / 0.2) 0 1px, transparent 1px 18px); mask-image: linear-gradient(to top, #000, transparent 72%); }
+.cl-beam::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: linear-gradient(to right, rgb(var(--accent-2-rgb) / 0.55), #fff 18%, #fff 82%, rgb(var(--accent-2-rgb) / 0.55)); box-shadow: 0 0 26px 5px rgb(var(--accent-2-rgb) / 0.75), 0 0 6px 1px #fff; }
+.cl-live { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.code-lens .cl-close { position: absolute; top: 10px; right: 10px; background: rgb(0 0 0 / 0.55); color: #fff; }
+.code-lens .cl-close:hover { background: rgb(0 0 0 / 0.8); color: #fff; }
+.cl-card { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 2px; max-width: min(400px, calc(100% - 16px)); padding: 5px; border: 1px solid rgb(var(--ink-rgb) / 0.14); border-radius: calc(14px * var(--radius-scale)); background: rgb(var(--surface-rgb) / 0.96); backdrop-filter: var(--blur); box-shadow: 0 14px 34px -12px rgb(0 0 0 / 0.85); color: var(--text); visibility: hidden; transition: border-color 0.15s, box-shadow 0.15s; }
+/* O cartão sai do meio do código. */
+.cl-card.is-in { visibility: visible; animation: cl-card 0.42s cubic-bezier(0.2, 1.1, 0.3, 1) 0.2s backwards; }
+.cl-card.is-hot { z-index: 2; border-color: rgb(var(--accent-2-rgb) / 0.7); box-shadow: 0 16px 38px -10px rgb(0 0 0 / 0.95); }
+.cl-main { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 40px; padding: 3px 4px 3px 8px; border: 0; border-radius: calc(10px * var(--radius-scale)); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cl-main:focus-visible, .code-lens .icon-btn:focus-visible { outline: 2px solid var(--accent-2, var(--accent)); outline-offset: 1px; }
+.cl-icon { display: grid; flex: none; place-items: center; color: var(--accent-2-text, var(--accent-2)); }
+.cl-icon svg { width: 20px; height: 20px; }
+.cl-words { display: grid; min-width: 0; line-height: 1.25; }
+.cl-title, .cl-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-title { font-size: 14px; font-weight: 650; }
+.cl-detail { color: var(--muted); font-size: 12px; }
+.cl-do { display: inline-flex; flex: none; align-items: center; gap: 6px; margin-left: 4px; padding: 7px 11px; border-radius: calc(9px * var(--radius-scale)); background: linear-gradient(100deg, var(--grad-1), var(--grad-2) 48%, var(--grad-3)); color: var(--on-accent, #fff); font-size: 13px; font-weight: 600; white-space: nowrap; transition: filter 0.15s; }
+.cl-main:hover .cl-do, .cl-card.is-hot .cl-do { filter: brightness(1.12); }
+.cl-do svg { width: 15px; height: 15px; }
+.cl-extra svg, .code-lens .cl-close svg { width: 17px; height: 17px; }
+/* Muitos códigos, ou quadro pequeno: só o ícone e o título; o resto com o mouse ou o foco. */
+.is-compact .cl-card { max-width: min(230px, calc(100% - 16px)); }
+.is-compact .cl-card:not(.is-hot) .cl-do span, .is-compact .cl-card:not(.is-hot) .cl-extra, .is-compact .cl-detail { display: none; }
+.is-compact .cl-main { gap: 7px; min-height: 32px; padding: 0 2px 0 5px; }
+.is-compact .cl-icon svg { width: 16px; height: 16px; }
+.is-compact .cl-title { font-size: 13px; }
+.is-compact .cl-do { padding: 6px 7px; }
+.is-compact .cl-card.is-hot { max-width: min(360px, calc(100% - 16px)); }
+@keyframes cl-in { from { opacity: 0; } }
+@keyframes cl-out { to { opacity: 0; } }
+@keyframes cl-finder { from { opacity: 0; transform: scale(1.06); } }
+@keyframes cl-ring { 0% { opacity: 0.95; transform: scale(1); } 100% { opacity: 0; transform: scale(1.42); stroke-width: 1; } }
+@keyframes cl-glint { 0% { opacity: 1; background-position: 0 100%, 0 0; } 60% { opacity: 1; } 100% { opacity: 0; background-position: 0 0, 0 0; } }
+@keyframes cl-glint-up { 0% { opacity: 1; background-position: 0 0, 0 0; } 60% { opacity: 1; } 100% { opacity: 0; background-position: 0 100%, 0 0; } }
+@keyframes cl-flare { 0% { opacity: 0; transform: scaleX(0.35); } 25% { opacity: 1; } 100% { opacity: 0; transform: scaleX(1.15); } }
+@keyframes cl-bit { 0% { opacity: 1; transform: none; } 55% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(0.3) rotate(90deg); } }
+@keyframes cl-card { from { opacity: 0; transform: translate(var(--from-x, 0), var(--from-y, 8px)) scale(0.6); } }
+@media (prefers-reduced-motion: reduce) { .code-lens, .code-lens.is-closing, .cl-finder, .cl-card.is-in { animation: none; } .code-lens .cl-finder { opacity: 0; } }

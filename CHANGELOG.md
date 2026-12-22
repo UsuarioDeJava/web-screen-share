@@ -10,6 +10,7 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 - **Idiomas:** o app e a sala agora falam inglês, espanhol, francês, alemão, italiano, russo, japonês e chinês, além do português. Troque em Configurações › Aparência › Idioma. Numa mesma sala, cada pessoa usa a sua língua.
 - **Idiomas:** no navegador, a sala abre na língua dele. A administração, as notificações do Windows e a janela da instalação também foram traduzidas.
 - **WSS Mobile:** o app do celular segue a língua do aparelho.
+- **Transmissões:** o botão Ler códigos, ao lado do print, acha os QR codes e códigos de barras da tela transmitida e mostra um cartão em cada um: abrir o link, copiar o texto, a senha do Wi-Fi ou o Pix, salvar o contato. Também pela tecla Q.
 - **Configurações:** em telas 2K e 4K, elas abrem maiores, na proporção da tela. Para fixar um tamanho, use Aparência › Tamanho das Configurações, ou Ctrl +, Ctrl − e Ctrl 0 com elas abertas.
 - **YouTube juntos:** o menu ⋯ abre em cima do botão, sem cobrir.
 

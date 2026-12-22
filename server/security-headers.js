@@ -8,13 +8,16 @@
 //   texto que escape do chat ou de um nome não roda. O wallpaper web do app abre numa página
 //   própria (wss-wallpaper://frame/...), fora desta política.
 // - base-uri: só a própria sala.
+// - js/code-worker.js: o leitor de códigos é WebAssembly, que a política da página não deixa
+//   rodar. Só ele ganha essa permissão (um worker segue a política do próprio arquivo).
 //   securityHeaders({ hsts() -> boolean }) -> middleware do Express
 function securityHeaders({ hsts = () => false } = {}) {
-  return function setSecurityHeaders(_req, res, next) {
+  return function setSecurityHeaders(req, res, next) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-    res.setHeader('Content-Security-Policy', "script-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'");
+    const wasm = req.path === '/js/code-worker.js' ? " 'wasm-unsafe-eval'" : '';
+    res.setHeader('Content-Security-Policy', `script-src 'self'${wasm}; frame-ancestors 'self'; object-src 'none'; base-uri 'self'`);
     if (hsts()) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
     next();
   };

@@ -674,7 +674,7 @@ function createMainWindow() {
   webContents.on('will-navigate', (event, url) => {
     if (isServerUrl(url)) return;
     event.preventDefault();
-    if (/^https?:/i.test(url)) shell.openExternal(url);
+    if (/^(https?|mailto):/i.test(url)) shell.openExternal(url);
   });
   webContents.on('did-start-navigation', (details) => {
     if (!details.isMainFrame || details.isSameDocument) return;

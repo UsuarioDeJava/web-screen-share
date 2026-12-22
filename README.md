@@ -659,6 +659,12 @@ da GPU. O padrão permanece Completo.
      transmite.
    - **Print** (câmera, na barra de baixo): salva a imagem atual da transmissão em PNG,
      na resolução que está chegando.
+   - **Ler códigos** (ao lado do print, ou a tecla **Q**): congela o quadro, acha os códigos
+     da tela transmitida (QR, Data Matrix, Aztec, PDF417, MaxiCode e códigos de barras) e
+     mostra um cartão em cada um: abrir o link, copiar o texto, a senha do Wi-Fi, o Pix ou a
+     linha digitável do boleto, salvar o contato ou o evento, enviar e-mail, pesquisar o
+     produto. Só links http(s) e e-mail abrem; qualquer outro endereço só copia. A leitura é
+     feita no próprio navegador (zxing-cpp, em `public/vendor/zxing`): a imagem não sai dele.
    - Ao lado do nome, o tempo que a transmissão está no ar.
    - Passando o mouse sobre o vídeo (no celular fica sempre visível):
      - **Qualidade** (Alta / Média / Baixa / Mínima): reduz resolução, quadros e taxa
@@ -758,7 +764,8 @@ da GPU. O padrão permanece Completo.
 12. **Atalhos** (lista completa em **Configurações > Atalhos**: pelo link no rodapé da
     lista de pessoas ou a tecla **?**): valem
     pro quadro debaixo do mouse (ou o em tela cheia, o fixado ou o único na tela):
-    **M** som, **F** tela cheia, **P** fixar, **S** print, **R** clipe, **1** a **6** reações,
+    **M** som, **F** tela cheia, **P** fixar, **S** print, **R** clipe, **Q** ler
+    códigos, **1** a **6** reações,
     **C** chat, **V** voz/microfone. As teclas da sala e as globais do app dá para trocar
     na mesma aba.
     **Replay e clipes**: tudo começa desligado. O **Replay**, no topo das transmissões, liga

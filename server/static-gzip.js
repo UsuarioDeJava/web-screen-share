@@ -1,4 +1,4 @@
-// Os arquivos de texto da página (js, css, html, svg, json) comprimidos com gzip para quem aceita.
+// Os arquivos de texto da página (js, css, html, svg, json, e o wasm do leitor de códigos) comprimidos com gzip para quem aceita.
 // A sala tem uns 1,5 MB de código e estilo; num servidor de casa com o upload ocupado repassando
 // vídeo, isso pesa para abrir a sala e as janelas dela (Galeria, cenas). Cada arquivo é
 // comprimido uma vez por versão (tamanho e data) e fica na memória. O resto, e quem não aceita
@@ -10,7 +10,7 @@ const zlib = require('node:zlib');
 const { promisify } = require('node:util');
 
 const gzip = promisify(zlib.gzip);
-const TEXT = new Set(['.js', '.css', '.html', '.svg', '.json', '.txt', '.map']);
+const TEXT = new Set(['.js', '.css', '.html', '.svg', '.json', '.txt', '.map', '.wasm']);
 const MAX_FILE = 4 * 1024 * 1024;
 const MAX_CACHE = 48 * 1024 * 1024;
 

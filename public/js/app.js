@@ -46,6 +46,7 @@
     reply: '<path d="m9 17-5-5 5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
     edit: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+    scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="3.5" height="3.5" rx="0.6"/><rect x="13.5" y="7" width="3.5" height="3.5" rx="0.6"/><rect x="7" y="13.5" width="3.5" height="3.5" rx="0.6"/><path d="M14 14h.01M17 17h.01M14 17h.01M17 14h.01"/>',
     clip: '<rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3"/><path d="M7 9.5v5l4-2.5z"/>',
     rec: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/>',
     layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
@@ -3557,6 +3558,13 @@
     btnReact.classList.add('react-btn');
     const btnShot = iconButton('camera', __('Capturar imagem'));
     btnShot.classList.add('shot-btn');
+    // Ler os códigos (QR e outros) do quadro de agora.
+    const btnCodes = codeLens ? iconButton('scan', __('Ler códigos')) : null;
+    if (btnCodes) {
+      btnCodes.classList.add('codes-btn');
+      btnCodes.addEventListener('pointerenter', () => codeLens.warm(), { once: true });
+      btnCodes.addEventListener('click', (e) => readCodes(s, { keyboard: e.detail === 0 }));
+    }
     const btnClip = iconButton('clip', __('Salvar clipe'));
     btnClip.classList.add('clip-btn');
     btnClip.hidden = true;
@@ -3567,6 +3575,7 @@
     replayTag.hidden = true;
     base.bar.querySelector('.tile-who').append(replayTag);
     actions.append(btnReact, btnShot);
+    if (btnCodes) actions.append(btnCodes);
     if (btnReplay) actions.append(btnReplay);
     actions.append(btnClip);
     // Com permissão de controle: o modo do mouse e a sensibilidade ao lado de Controlar.
@@ -3632,7 +3641,7 @@
       openTileMenu(s, e);
     });
     base.tile.addEventListener('pointerenter', () => { lastTileHover = s.id; });
-    Object.assign(s, { qualitySelect, btnStats, btnPin, btnPip, btnMore, btnControl, btnMouse, btnSens, mousePop, btnHudHide, btnHudShow, stats, audio, btnMute, slider, btnReact, btnShot, reactPop, btnReplay, btnClip, replayTag });
+    Object.assign(s, { qualitySelect, btnStats, btnPin, btnPip, btnMore, btnControl, btnMouse, btnSens, mousePop, btnHudHide, btnHudShow, stats, audio, btnMute, slider, btnReact, btnShot, btnCodes, reactPop, btnReplay, btnClip, replayTag });
 
     btnMute.addEventListener('click', () => {
       s.muted = !s.muted;
@@ -4920,17 +4929,16 @@
   // Print do quadro atual na resolução de verdade da transmissão, baixado como PNG. Com uma
   // cena no ar, ela vai por cima, como aparece na sala.
   // copy: o print vai para a área de transferência (para colar no Discord, por exemplo), sem arquivo.
-  async function capture(s, { copy = false } = {}) {
+  // O quadro de agora, no tamanho original, com a cena da transmissão por cima.
+  async function frameOf(s, { taken = () => {} } = {}) {
     const { video } = s;
-    if (!video.videoWidth) return;
+    if (!video.videoWidth) return null;
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const ctx = canvas.getContext('2d');
     ctx.drawImage(video, 0, 0);
-    const flash = el('span', 'fx-flash');
-    flash.addEventListener('animationend', () => flash.remove());
-    s.fx.append(flash);
+    taken();
     const owner = sceneOwnerOf(s);
     const live = owner && scenesOn ? liveScenes.get(owner) : null;
     if (live?.layers?.length && window.WssScene?.snapshot) {
@@ -4938,6 +4946,45 @@
         since: () => users.get(owner)?.since || 0, offset: () => serverOffset, chat: sceneChat }).catch(() => null);
       if (scene) ctx.drawImage(scene, 0, 0, canvas.width, canvas.height);
     }
+    return canvas;
+  }
+
+  // ---------- ler códigos (code-lens.js) ----------
+  // Com o mouse e o teclado indo para o PC de lá, o controle fica em pausa enquanto os códigos
+  // estão na tela, como no menu rápido.
+  const codeLens = window.WssCodeLens?.supported ? window.WssCodeLens.create({
+    frame: (s) => frameOf(s),
+    toast: (text) => showToast(text),
+    copy: copyText,
+    onOpen: (s) => { if (controlling === s.id) { controlPause = s.id; stopControlling(); } },
+    onClose: () => setTimeout(resumeControl, 0),
+  }) : null;
+  function readCodes(s, options) {
+    if (!codeLens || !s.video.videoWidth) return;
+    codeLens.toggle(s, options);
+  }
+  // A área de transferência só existe em HTTPS; em http, o jeito antigo.
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* tenta o outro */ }
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('aria-hidden', 'true');
+    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+    const back = document.activeElement;
+    (document.fullscreenElement || document.body).append(area);
+    area.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { /* sem permissão */ }
+    area.remove();
+    back?.focus?.({ preventScroll: true });
+    return ok;
+  }
+
+  async function capture(s, { copy = false } = {}) {
+    const flash = el('span', 'fx-flash');
+    flash.addEventListener('animationend', () => flash.remove());
+    const canvas = await frameOf(s, { taken: () => s.fx.append(flash) });
+    if (!canvas) return;
     if (copy) {
       canvas.toBlob((blob) => { if (blob) imageTools?.copy({ blob, noun: 'print' }); }, 'image/png');
       return;
@@ -7450,6 +7497,7 @@
     { id: 'capture', label: __('Capturar imagem da transmissão'), def: 'KeyS' },
     { id: 'copyShot', label: __('Copiar imagem da transmissão'), def: 'Shift+KeyS' },
     { id: 'clip', label: __('Salvar clipe'), def: 'KeyR' },
+    { id: 'codes', label: __('Ler códigos da transmissão'), def: 'KeyQ' },
   ];
   const FIXED_KEYS = { Digit1: __('Reagir'), Digit2: __('Reagir'), Digit3: __('Reagir'), Digit4: __('Reagir'), Digit5: __('Reagir'), Digit6: __('Reagir'),
     Enter: __('Escrever no chat em tela cheia'), 'Shift+Slash': __('Lista de atalhos'), 'Shift+IntlRo': __('Lista de atalhos') };
@@ -7540,6 +7588,7 @@
     else if (action === 'capture') capture(s);
     else if (action === 'copyShot') capture(s, { copy: true });
     else if (action === 'clip') saveClip(s);
+    else if (action === 'codes') readCodes(s, { keyboard: true });
     else if (reaction) sendReaction(s.id, REACTIONS[Number(key) - 1]);
     else return;
     e.preventDefault();
@@ -10490,6 +10539,7 @@
     const away = (b) => b && !b.hidden && !b.getClientRects().length;
     if (away(s.btnReact)) items.push({ label: __('Reagir'), iconEl: icon('smile'), run: () => toggleReactions(s) });
     if (away(s.btnShot)) items.push({ label: __('Capturar imagem'), iconEl: icon('camera'), run: () => capture(s) });
+    if (s.btnCodes && (paused || away(s.btnCodes))) items.push({ label: __('Ler códigos'), iconEl: icon('scan'), hint: hint('codes'), run: () => readCodes(s) });
     if (s.sceneBtn && !s.sceneBtn.hidden) items.push({ label: __('Editar a cena'), iconEl: icon('layers'), run: () => s.sceneBtn.click() });
     if (s.btnStats && !s.btnStats.hidden) items.push({ label: __('Estatísticas da conexão'), iconEl: icon('info'), checked: !s.stats.hidden, run: () => s.btnStats.click() });
     if (s.btnPip) items.push({ label: __('Picture-in-picture'), iconEl: icon('pip'), checked: document.pictureInPictureElement === s.video, run: () => s.btnPip.click() });
@@ -10542,6 +10592,7 @@
   }
   function resumeControl() {
     const id = controlPause;
+    if (id && codeLens?.current?.id === id) return; // lendo códigos: volta ao fechar
     controlPause = null;
     const s = id && streams.get(id);
     if (s && controlAllowed.has(id) && controlling !== id) toggleControlling(s);

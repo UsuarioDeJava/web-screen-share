@@ -1356,7 +1356,7 @@ body.is-tile-dragging, body.is-tile-dragging * { cursor: move !important; user-s
 @container (max-width: 420px) {
   .tile-bar { gap: 4px; padding: 0 6px 0 10px; }
   .volume { width: 56px; }
-  .tile-bar .live-badge, .tile-end .full-btn, .tile-end .pin-btn, .tile-bar .replay-tile-btn,
+  .tile-bar .codes-btn, .tile-bar .live-badge, .tile-end .full-btn, .tile-end .pin-btn, .tile-bar .replay-tile-btn,
   .tile-bar .mouse-btn, .tile-bar .sens-btn { display: none; }
 }
 @container (max-width: 360px) {
