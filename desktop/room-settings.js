@@ -258,6 +258,7 @@ const ROOM_PREFS = {
   chatText: (v) => ['small', 'normal', 'large'].includes(v),
   chatImages: (v) => ['show', 'click'].includes(v),
   chatGifs: (v) => ['always', 'hover'].includes(v),
+  controlsAt: (v) => ['top', 'bottom'].includes(v),
   printFormat: (v) => ['png', 'jpg'].includes(v),
   saveNotify: (v) => typeof v === 'boolean',
   clipGameFolder: (v) => typeof v === 'boolean',

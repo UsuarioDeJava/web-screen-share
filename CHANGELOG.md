@@ -10,6 +10,10 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 - **YouTube juntos:** na setinha ao lado de Compartilhar tela, Assistir YouTube abre um quadro na sala como uma transmissão sua. Cole um link e todo mundo assiste no mesmo ponto.
 - **YouTube juntos:** qualquer pessoa pausa e retoma; quem abriu avança, troca o vídeo, mexe na fila e escolhe quem mais controla. Volume e legendas são de cada um.
 - **YouTube juntos:** a lista de pessoas mostra o vídeo que cada um abriu, e quem fechou o quadro volta pelo Assistir.
+- **Barra de controles:** Chat, Galeria e Câmera ficam num grupo só de ícones. Cena, Controle, Qualidade e OBS foram para a setinha ao lado de Compartilhar tela.
+- **Barra de controles:** transmitindo, o botão mostra Ao vivo com o tempo no ar e abre o menu da transmissão, com Trocar e Parar.
+- **Barra de controles:** em Configurações › Aparência, a voz, a câmera e o Compartilhar tela podem ficar numa barra embaixo, como numa chamada.
+- **Celular:** sem compartilhar a tela, o botão ⋯ no topo abre o YouTube juntos.
 
 ## 5.0.4 — 2026-12-22
 

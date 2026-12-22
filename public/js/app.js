@@ -5192,6 +5192,7 @@
     if (topbarOverflows()) topbarEl.classList.add('is-tightest');
     // Só a bolinha: o nome vai para o balão.
     if (topbarEl.classList.contains('is-tighter')) replayBtn.dataset.tip = 'Replay'; else delete replayBtn.dataset.tip;
+    syncShareTip();
   }
   let fitQueued = false;
   const queueFit = () => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitTopbar(); }); };
