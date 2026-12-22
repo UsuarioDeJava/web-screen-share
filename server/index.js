@@ -1178,7 +1178,7 @@ const moderate = {
     logEvent(ban ? `${m.who} expulsou ${m.user.name} por ${formatDuration(time * 60000)}.` : `${m.who} desconectou ${m.user.name} da sala.`);
     if (m.socket) {
       removeUser(m.socket);
-      m.socket.emit('room:kicked', { by: m.name || lang.say(m.socket, 'administração'), ...(ban ? { until: ban.until } : {}) });
+      m.socket.emit('room:kicked', { by: m.name || '', ...(ban ? { until: ban.until } : {}) });
     }
     return { ok: true };
   },
