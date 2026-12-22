@@ -2,6 +2,7 @@
 // Display Driver, MIT, em native/vdd) é instalado uma vez, com permissão de administrador. Ao
 // transmitir, o monitor liga na área de trabalho na resolução escolhida (à direita das telas);
 // ao parar, desliga. Quem faz é o worker nativo (game-capture-worker.exe --vdisplay ...).
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -54,19 +55,19 @@ function createVirtualDisplay({ executable = unpacked(path.join(__dirname, 'nati
       const [command, w, h, r] = args;
       if (command === 'status') return { ok: true, installed: fakeState.installed, ready: fakeState.installed, attached: fakeState.attached, ...(fakeState.attached ? fakeState.mode : {}) };
       if (command === 'on') {
-        if (!fakeState.installed) return { ok: false, error: 'O monitor virtual não está instalado.' };
+        if (!fakeState.installed) return { ok: false, error: __('O monitor virtual não está instalado.') };
         const b = fakeBounds() || { x: 0, y: 0 };
         fakeState.attached = true;
         fakeState.mode = { left: b.x, top: b.y, width: Number(w), height: Number(h), refresh: Number(r) };
         return { ok: true, installed: true, ready: true, attached: true, ...fakeState.mode };
       }
       if (command === 'off') { fakeState.attached = false; return { ok: true, attached: false }; }
-      return { ok: false, error: 'comando' };
+      return { ok: false, error: 'comando' }; // i18n-ok
     }
     const { stdout } = await promisify(execFile)(executable, ['--vdisplay', ...args.map(String)], { windowsHide: true, timeout })
       .catch((error) => ({ stdout: error.stdout || '' }));
     const line = String(stdout || '').trim().split('\n').at(-1) || '';
-    try { return JSON.parse(line); } catch { return { ok: false, error: 'O monitor virtual não respondeu.' }; }
+    try { return JSON.parse(line); } catch { return { ok: false, error: __('O monitor virtual não respondeu.') }; }
   }
 
   const status = () => run(['status']);
@@ -81,7 +82,7 @@ function createVirtualDisplay({ executable = unpacked(path.join(__dirname, 'nati
     if (fake) {
       await new Promise((r) => setTimeout(r, 300));
       fakeState.installed = true; fakeState.attached = false;
-      log(`Monitor virtual: ${repair ? 'reinstalação' : 'instalação'} (teste)`);
+      log(repair ? __('Monitor virtual: reinstalação.') : __('Monitor virtual: instalação.'));
       return { ok: true, ready: true };
     }
     const result = path.join(os.tmpdir(), `wss-vdisplay-${crypto.randomUUID()}.json`);
@@ -92,16 +93,16 @@ function createVirtualDisplay({ executable = unpacked(path.join(__dirname, 'nati
       ({ stdout } = await promisify(execFile)(powershell(), ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(INSTALL, 'utf16le').toString('base64')],
         { env, windowsHide: true, timeout: 600000 }));
     } catch (error) {
-      throw new Error(error.stdout?.match(/FAILED:(.+)/)?.[1]?.trim() || 'O Windows não concluiu a instalação do monitor virtual.');
+      throw new Error(error.stdout?.match(/FAILED:(.+)/)?.[1]?.trim() || __('O Windows não concluiu a instalação do monitor virtual.'));
     }
-    if (/^CANCELLED$/m.test(stdout)) throw new Error('Instalação do monitor virtual cancelada.');
+    if (/^CANCELLED$/m.test(stdout)) throw new Error(__('Instalação do monitor virtual cancelada.'));
     let answer = null;
     try { answer = JSON.parse(fs.readFileSync(result, 'utf8')); } catch {}
     try { fs.rmSync(result, { force: true }); } catch {}
-    log(`Monitor virtual: ${repair ? 'reinstalação' : 'instalação'} ${JSON.stringify(answer || stdout.trim()).slice(0, 600)}`);
-    if (!answer) throw new Error('A instalação do monitor virtual não respondeu.');
-    if (!answer.ok) throw new Error(answer.error || 'O monitor virtual não instalou.');
-    if (answer.reboot && !answer.ready) throw new Error('Reinicie o computador pra terminar de instalar o monitor virtual.');
+    log(`${repair ? __('Monitor virtual: reinstalação.') : __('Monitor virtual: instalação.')} ${JSON.stringify(answer || stdout.trim()).slice(0, 600)}`);
+    if (!answer) throw new Error(__('A instalação do monitor virtual não respondeu.'));
+    if (!answer.ok) throw new Error(answer.error || __('O monitor virtual não instalou.'));
+    if (answer.reboot && !answer.ready) throw new Error(__('Reinicie o computador para terminar de instalar o monitor virtual.'));
     return answer;
   }
 
@@ -110,14 +111,14 @@ function createVirtualDisplay({ executable = unpacked(path.join(__dirname, 'nati
     const wanted = cleanMode(mode) || DEFAULT_MODE;
     let now = await status();
     if (!now.installed || !now.ready) {
-      say('Instalando o monitor virtual. Confirme o aviso do Windows.');
+      say(__('Instalando o monitor virtual. Confirme o aviso do Windows.'));
       await install();
       now = await status();
-      if (!now.ready) throw new Error('O monitor virtual foi instalado, mas não ligou. Reinicie o computador e tente de novo.');
+      if (!now.ready) throw new Error(__('O monitor virtual foi instalado, mas não ligou. Reinicie o computador e tente de novo.'));
     }
     const result = await run(['on', wanted.width, wanted.height, wanted.refresh]);
     log(`Monitor virtual: ligar ${wanted.width}x${wanted.height}@${wanted.refresh} -> ${JSON.stringify(result).slice(0, 400)}`);
-    if (!result.ok) throw new Error(result.error || 'O Windows não ligou o monitor virtual.');
+    if (!result.ok) throw new Error(result.error || __('O Windows não ligou o monitor virtual.'));
     return result;
   }
 

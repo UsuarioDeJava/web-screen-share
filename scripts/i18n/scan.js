@@ -15,7 +15,7 @@ const ALLOW = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirna
 const ACCENT = /[áàâãéêíóôõúüçÁÀÂÃÉÊÍÓÔÕÚÇ]/;
 const PT_WORDS = /(^|[^\p{L}])(o|a|os|as|de|do|da|dos|das|em|no|na|nos|nas|num|numa|para|pra|com|sem|não|você|vocês|que|um|uma|se|ao|aos|à|às|pelo|pela|pelos|pelas|mais|menos|já|ou|e|é|são|está|estão|foi|ser|ter|tem|têm|sua|seu|suas|seus|meu|minha|este|esta|estes|estas|isso|isto|esse|essa|deste|desta|desse|dessa|neste|nesta|nesse|nessa|dele|dela|aqui|ali|lá|agora|ainda|também|todos|todas|tudo|nada|nenhum|nenhuma|algum|alguma|cada|outro|outra|outros|outras|quem|como|quando|onde|até|por|nem|só|mas|pois|então|sobre|entre|após|antes|depois|sempre|nunca|muito|pouco|mesmo|qual|quais|porque|aqui)(?=$|[^\p{L}])/iu;
 // Palavras com maiúscula que não são texto de tela (teclas, tipos, fontes, marcas).
-const NON_UI = new Set(('Enter Escape Tab Shift Control Alt Meta Backspace Delete Insert Home End PageUp PageDown ArrowUp ArrowDown ArrowLeft ArrowRight Space ' +
+const NON_UI = new Set(('Bypass Hamachi Back Start Guide Share Options Xbox Esc Touchpad Enter Escape Tab Shift Control Alt Meta Backspace Delete Insert Home End PageUp PageDown ArrowUp ArrowDown ArrowLeft ArrowRight Space ' +
   'Error TypeError RangeError SyntaxError AbortError NotAllowedError NotFoundError NotReadableError OverconstrainedError TimeoutError SecurityError InvalidStateError DataError QuotaExceededError ' +
   'Infinity NaN Object Array String Number Boolean Date Promise Map Set Symbol Function RegExp JSON Math Intl Proxy Reflect WeakMap WeakSet ' +
   'Bearer Basic Authorization Content Accept Origin Cookie Location Range Referer ' +
@@ -49,15 +49,16 @@ const UI_PROPS = new Set(['textContent', 'innerText', 'title', 'placeholder', 'a
 const UI_ATTRS = new Set(['aria-label', 'title', 'placeholder', 'alt', 'data-tip', 'aria-description', 'aria-valuetext', 'aria-roledescription']);
 const DONE_CALLS = new Set(['__', '__n', 't', 'tn', 'tr', 'trn', 'L', 'Ln', 'nodes']);
 // Dentro destas chamadas (em qualquer nível) nada é texto de tela: relatório técnico, console.
-const NO_UI_ANCESTORS = new Set(['fault', 'log', 'debug', 'trace']);
+const NO_UI_ANCESTORS = new Set(['fault', 'debug', 'trace']);
 
 // Palavra solta em minúsculas que parece português (estado, rótulo curto): revisar à mão,
 // porque pode ser um valor comparado em outro lugar.
 const PT_SUFFIX = /(ad[oa]s?|id[oa]s?|ando|endo|indo|ção|ções|mente|agem|ente|ura|ou|iu|eu|ões|ão|ã|ês|ório|ória|ável|ível|eiro|eira|inho|inha)$/;
 const PT_SHORT = new Set('sim não erro teste foto fotos envio direta direto carga clipes clipe prints print tela telas janela janelas jogo jogos voz sala salas vídeo vídeos som áudio câmera microfone fila nada nenhum nenhuma hoje ontem agora segundos minutos horas dias semanas meses anos sempre nunca ligado desligado aberto fechado cheio vazio alto baixo médio grande pequeno rápido lento nova novo novos novas outro outra outros outras padrão'.split(' '));
 function looksText(raw) {
-  const v = raw.replace(/\$\{\}/g, ' ').replace(/\s+/g, ' ').trim();
+  const v = raw.replace(/\$\{\}/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[\u2190-\u2bff\u3030•·+]\s+/u, ''); // "↑ Cima"
   if (!/\p{L}{2}/u.test(v)) return false;
+  if (/^[MmLlHhVvCcSsQqTtAaZz][MmLlHhVvCcSsQqTtAaZz\d\s.,-]*$/.test(v) && /\d/.test(v)) return false; // caminho SVG
   if (/^(https?|wss?|file|data|blob|mailto|wss-[a-z]+):/i.test(v) || /^\/\/|^www\./.test(v)) return false;
   if (/^[#.[/\\@*:>~+]/.test(v) && !ACCENT.test(v)) return false;
   if (/[{};]/.test(v) && /[:=]/.test(v) && !ACCENT.test(v)) return false;
@@ -198,8 +199,13 @@ function analyze(src, file) {
   const { tokens, lineOf } = lex(src);
   const lines = src.split('\n');
   const out = [];
+  // Trechos entre "i18n-off" e "i18n-on" (comentários) ficam de fora: registro técnico.
+  const off = new Set();
+  let skipping = false;
+  lines.forEach((l, i) => { if (/i18n-off/.test(l)) skipping = true; if (skipping) off.add(i + 1); if (/i18n-on/.test(l)) skipping = false; });
   tokens.forEach((tok, idx) => {
     if (tok.type !== 'str' && tok.type !== 'tpl') return;
+    if (off.has(lineOf(tok.start))) return;
     const ctx = context(tokens, idx);
     const line = lineOf(tok.start);
     const [decision, reason] = allow.has(tok.value) ? ['skip', 'permitido'] : classify(tok, ctx, lines[line - 1] || '');

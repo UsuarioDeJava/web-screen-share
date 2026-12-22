@@ -1,6 +1,7 @@
 // "Só o som deste programa": na transmissão de uma janela, o som vem só do programa dela
 // (veja window-audio-worker.js, que roda num processo separado). Aqui: liga e desliga esse
 // processo e repassa o som pra página da sala (send), que troca o som do PC por ele.
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const os = require('os');
 const path = require('path');
 const { fork } = require('child_process');
@@ -57,7 +58,7 @@ function createWindowAudio({ send, log = () => {} }) {
     setTimeout(() => { if (current === entry && !entry.asked) stop(); }, UNUSED_MS).unref();
     entry.ready = new Promise((resolve) => {
       const timer = setTimeout(() => {
-        resolve({ error: 'o som do programa não respondeu' });
+        resolve({ error: __('o som do programa não respondeu') });
         if (current === entry) stop();
       }, READY_TIMEOUT_MS);
       child.on('message', (msg) => {
@@ -68,14 +69,14 @@ function createWindowAudio({ send, log = () => {} }) {
           resolve({ ok: true, rate: Number(msg.ready.rate) || 48000, channels: Number(msg.ready.channels) || 2 });
         } else if (msg.error) {
           clearTimeout(timer);
-          log(`Som só do programa: ${String(msg.error).slice(0, 200)}`);
+          log(__('Som só do programa: {String}', { String: String(msg.error).slice(0, 200) }));
           resolve({ error: String(msg.error).slice(0, 200) });
           stop();
         }
       });
       child.on('exit', (code) => {
         clearTimeout(timer);
-        resolve({ error: `o processo do som parou (${code})` });
+        resolve({ error: __('o processo do som parou ({code})', { code }) });
         if (current === entry) current = null;
       });
     });

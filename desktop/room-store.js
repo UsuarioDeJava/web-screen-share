@@ -8,6 +8,7 @@
 // servidor), a sala, o id desta conexão, entrar sozinho com o nick e a chamada em que estava.
 //
 //   createRoomStore({ file, fs }) -> { all(), apply({ set, remove }), flush() }
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const MAX_VALUE = 1024 * 1024;
 const MAX_TOTAL = 8 * 1024 * 1024;
 const KEY = /^wss-[a-z0-9-]{1,60}$/;
@@ -20,7 +21,7 @@ function createRoomStore({ file, fs = require('fs'), log = () => {} }) {
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (raw && typeof raw === 'object') for (const [k, v] of Object.entries(raw)) if (keep(k) && typeof v === 'string') data[k] = v;
   } catch (err) {
-    if (err.code !== 'ENOENT') log(`Não foi possível ler as preferências da sala (${err.message}).`);
+    if (err.code !== 'ENOENT') log(__('Não foi possível ler as preferências da sala ({message}).', { message: err.message }));
   }
   let timer = null;
   const total = () => Object.entries(data).reduce((n, [k, v]) => n + k.length + v.length, 0);
@@ -32,7 +33,7 @@ function createRoomStore({ file, fs = require('fs'), log = () => {} }) {
       fs.writeFileSync(tmp, JSON.stringify(data));
       fs.renameSync(tmp, file);
     } catch (err) {
-      log(`Não foi possível salvar as preferências da sala (${err.message}).`);
+      log(__('Não foi possível salvar as preferências da sala ({message}).', { message: err.message }));
     }
   }
   return {

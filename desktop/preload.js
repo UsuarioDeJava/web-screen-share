@@ -3,6 +3,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 // A língua do app (Configurações › Aparência), para a tradução da página (shared/i18n.js).
 try { contextBridge.exposeInMainWorld('wssLang', ipcRenderer.sendSync('i18n:lang')); } catch { /* sem a língua: a página escolhe */ }
+// Preload em sandbox não carrega shared/i18n.js: quem traduz é o processo principal.
+const __ = (key, vars) => { try { return ipcRenderer.sendSync('i18n:t', key, vars) || key; } catch { return key; } };
 const nativeCommands = createNativeCommandQueue(ipcRenderer);
 const receiverPage = process.argv.includes('--wss-control-receiver');
 ipcRenderer.on('desktop:visual-mode', (_event, mode) => {
@@ -27,14 +29,14 @@ window.addEventListener('DOMContentLoaded', () => {
     const changeServer = document.createElement('button');
     changeServer.type = 'button';
     changeServer.className = 'link-btn';
-    changeServer.textContent = 'Voltar e trocar servidor';
+    changeServer.textContent = __('Voltar e trocar servidor');
     changeServer.addEventListener('click', () => ipcRenderer.send('desktop:change-server'));
     loginForm.append(changeServer);
   }
   const button = document.createElement('button');
   button.type = 'button';
-  button.id = 'wss-settings-open'; button.title = 'Configurações (Ctrl+,)';
-  button.setAttribute('aria-label', 'Configurações');
+  button.id = 'wss-settings-open'; button.dataset.tip = __('Configurações');
+  button.setAttribute('aria-label', __('Configurações'));
   button.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 3-.5 2-2 .9-1.9-.6-2 3.4L4.5 10v2l-1.4 1.3 2 3.4 1.9-.6 2 .9.5 2h4l.5-2 2-.9 1.9.6 2-3.4-1.4-1.3v-2l1.4-1.3-2-3.4-1.9.6-2-.9-.5-2z" transform="translate(.5 1)"/><circle cx="12" cy="12" r="3"/></svg>';
   button.addEventListener('click', () => ipcRenderer.send('desktop:settings-open'));
   const me = document.querySelector('.me');
@@ -51,7 +53,7 @@ window.addEventListener('DOMContentLoaded', () => {
       avatar.addEventListener('click', open, true);
       avatar.addEventListener('keydown', open, true);
     }
-  } else { button.className = 'wss-settings-fallback'; button.append(' Configurações'); document.body.append(button); }
+  } else { button.className = 'wss-settings-fallback'; button.append(` ${__('Configurações')}`); document.body.append(button); }
   document.addEventListener('keydown', (event) => {
     if (event.key !== '?' || event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
     event.preventDefault(); event.stopImmediatePropagation();
@@ -70,12 +72,12 @@ if (process.argv.includes('--wss-borderless-window')) {
     title.addEventListener('dblclick', () => ipcRenderer.send('desktop:window-action', 'maximize'));
     let maximize;
     for (const [action, label, symbol] of [
-      ['minimize', 'Minimizar', '−'], ['maximize', 'Maximizar', '□'], ['close', 'Fechar', '×'],
+      ['minimize', __('Minimizar'), '−'], ['maximize', __('Maximizar'), '□'], ['close', __('Fechar'), '×'],
     ]) {
       const button = document.createElement('button');
       button.type = 'button';
       button.setAttribute('aria-label', label);
-      button.title = label;
+      button.dataset.tip = label;
       button.textContent = symbol;
       button.addEventListener('click', () => ipcRenderer.send('desktop:window-action', action));
       bar.append(button);
@@ -84,8 +86,9 @@ if (process.argv.includes('--wss-borderless-window')) {
     document.body.append(bar);
     ipcRenderer.on('desktop:window-state', (_event, state) => {
       document.documentElement.toggleAttribute('data-wss-fullscreen', state.fullscreen);
-      maximize.title = state.maximized ? 'Restaurar' : 'Maximizar';
-      maximize.setAttribute('aria-label', maximize.title);
+      const label = state.maximized ? __('Restaurar') : __('Maximizar');
+      maximize.dataset.tip = label;
+      maximize.setAttribute('aria-label', label);
     });
   });
 }
@@ -114,7 +117,7 @@ if (receiverPage) {
   try {
     contextBridge.executeInMainWorld({ func: installRoomObserver, args: [(entry) => ipcRenderer.send('desktop:activity', entry)] });
   } catch (error) {
-    ipcRenderer.send('desktop:activity', { category: 'error', level: 'warn', message: `Observador da sala indisponível: ${error.message}` });
+    ipcRenderer.send('desktop:activity', { category: 'error', level: 'warn', message: `Observador da sala indisponível: ${error.message}` }); // i18n-ok
   }
   contextBridge.exposeInMainWorld('wssDesktop', {
     version: ipcRenderer.sendSync('desktop:version'),
@@ -237,7 +240,7 @@ if (receiverPage) {
     controlState: (data) => { const clean=projectControlState(data);nativeCommands.retain(clean.people||[]);ipcRenderer.send('desktop:control-state',clean); },
     hostControl: value => {
       if (!value || !['owner','peer','session','stream','token'].every(key => typeof value[key] === 'string' && value[key].length <= 128)
-        || !/^[a-f0-9]{64}$/.test(value.token)) return Promise.reject(Error('Receptor inválido.'));
+        || !/^[a-f0-9]{64}$/.test(value.token)) return Promise.reject(Error('Receptor inválido.')); // i18n-ok
       return ipcRenderer.invoke('desktop:receiver-host', {...Object.fromEntries(['owner','peer','session','stream','token'].map(key => [key,value[key]])),
         options:{binaryFast:value.options?.binaryFast!==false,maxFastBufferedBytes:[0,512,2048,16384].includes(value.options?.maxFastBufferedBytes)?value.options.maxFastBufferedBytes:16384,
           fastPacketLifeTimeMs:Number.isInteger(value.options?.fastPacketLifeTimeMs)&&value.options.fastPacketLifeTimeMs>0&&value.options.fastPacketLifeTimeMs<=1000?value.options.fastPacketLifeTimeMs:null}});
@@ -477,6 +480,8 @@ function projectControlState(value) {
 // Executado antes dos scripts da sala no mundo principal. Observa os eventos do
 // Socket.IO e os estados WebRTC sem copiar conteúdo de chat, SDP ou ICE para o log.
 function installRoomObserver(report) {
+  // Roda na página: usa a tradução dela (um servidor antigo não tem, e fica em português).
+  const __ = (key, vars) => (typeof window.__ === 'function' ? window.__(key, vars) : key.replace(/\{(\w+)\}/g, (all, k) => (vars && k in vars ? vars[k] : all)));
   const send = (category, message, direction = 'local', level = 'info') => {
     try { report({ category, message: String(message).slice(0, 1600), direction, level }); } catch {}
   };
@@ -487,30 +492,30 @@ function installRoomObserver(report) {
     const on = (event, callback) => socket.on(event, (...args) => { try { callback(...args); } catch {} });
     const people = new Map();
     let self = null;
-    const name = (user) => String(user && user.name || 'Pessoa desconhecida').slice(0, 80);
-    on('connect', () => send('connection', 'Socket conectado ao servidor.', 'in'));
-    on('disconnect', (reason) => { send('connection', `Socket desconectado: ${reason}.`, 'in', 'warn'); people.clear(); });
-    on('connect_error', (error) => send('error', `Erro de conexão: ${error && error.message || error}.`, 'in', 'error'));
+    const name = (user) => String(user && user.name || __('Pessoa desconhecida')).slice(0, 80);
+    on('connect', () => send('connection', __('Socket conectado ao servidor.'), 'in'));
+    on('disconnect', (reason) => { send('connection', __('Socket desconectado: {reason}.', { reason }), 'in', 'warn'); people.clear(); });
+    on('connect_error', (error) => send('error', __('Erro de conexão: {error}.', { error: error && error.message || error }), 'in', 'error'));
     if (socket.io && typeof socket.io.on === 'function') {
-      socket.io.on('reconnect_attempt', (attempt) => send('connection', `Tentativa de reconexão ${attempt}.`, 'out', 'warn'));
-      socket.io.on('reconnect', () => send('connection', 'Conexão com o servidor restabelecida.', 'in'));
+      socket.io.on('reconnect_attempt', (attempt) => send('connection', __('Tentativa de reconexão {attempt}.', { attempt }), 'out', 'warn'));
+      socket.io.on('reconnect', () => send('connection', __('Conexão com o servidor restabelecida.'), 'in'));
     }
     on('user:joined', (user) => {
       people.set(user.id, { name: name(user), sharing: Boolean(user.sharing), voice: Boolean(user.voice) });
-      send('people', `${name(user)} entrou na sala.`, 'in');
-      if (user.sharing) send('stream', `${name(user)} está transmitindo${user.kind === 'obs' ? ' pelo OBS' : ''}.`, 'in');
+      send('people', __('{name} entrou na sala.', { name: name(user) }), 'in');
+      if (user.sharing) send('stream', user.kind === 'obs' ? __('{name} está transmitindo pelo OBS.', { name: name(user) }) : __('{name} está transmitindo.', { name: name(user) }), 'in');
     });
     on('user:left', ({ id }) => {
       const user = people.get(id);
-      if (user && user.sharing) send('stream', `Transmissão de ${user.name} encerrada ao sair da sala.`, 'in');
-      send('people', `${user ? user.name : 'Pessoa desconhecida'} saiu da sala.`, 'in');
+      if (user && user.sharing) send('stream', __('Transmissão de {name} encerrada ao sair da sala.', { name: user.name }), 'in');
+      send('people', __('{name} saiu da sala.', { name: user ? user.name : __('Pessoa desconhecida') }), 'in');
       people.delete(id);
     });
     on('user:updated', (user) => {
       const before = people.get(user.id);
       if (before) {
-        if (Boolean(user.sharing) !== before.sharing) send('stream', `${name(user)} ${user.sharing ? 'iniciou' : 'encerrou'} a transmissão.`, 'in');
-        if (Boolean(user.voice) !== before.voice) send('people', `${name(user)} ${user.voice ? 'entrou na' : 'saiu da'} voz.`, 'in');
+        if (Boolean(user.sharing) !== before.sharing) send('stream', user.sharing ? __('{name} iniciou a transmissão.', { name: name(user) }) : __('{name} encerrou a transmissão.', { name: name(user) }), 'in');
+        if (Boolean(user.voice) !== before.voice) send('people', user.voice ? __('{name} entrou na voz.', { name: name(user) }) : __('{name} saiu da voz.', { name: name(user) }), 'in');
       }
       people.set(user.id, { name: name(user), sharing: Boolean(user.sharing), voice: Boolean(user.voice) });
     });
@@ -518,7 +523,9 @@ function installRoomObserver(report) {
       const data = message && message.data;
       if (!data || !['watch', 'unwatch', 'quality'].includes(data.type)) return;
       const peer = people.get(message.from);
-      send('stream', `${peer ? peer.name : 'Um participante'} ${data.type === 'watch' ? 'solicitou assistir à sua transmissão' : data.type === 'unwatch' ? 'encerrou a visualização da sua transmissão' : 'solicitou mudança de qualidade'}.`, 'in');
+      const who = { name: peer ? peer.name : __('Pessoa desconhecida') };
+      send('stream', data.type === 'watch' ? __('{name} solicitou assistir à sua transmissão.', who)
+        : data.type === 'unwatch' ? __('{name} encerrou a visualização da sua transmissão.', who) : __('{name} solicitou mudança de qualidade.', who), 'in');
     });
     const emit = socket.emit;
     socket.emit = function (event, ...args) {
@@ -526,14 +533,14 @@ function installRoomObserver(report) {
         const ack = args[args.length - 1];
         args[args.length - 1] = function (result, ...rest) {
           try {
-            if (result && result.error) send('error', `Entrada na sala recusada: ${result.error}`, 'in', 'error');
+            if (result && result.error) send('error', __('Entrada na sala recusada: {error}', { error: result.error }), 'in', 'error');
             else if (result && result.me) {
               self = result.me;
               people.clear();
               for (const user of result.users || []) people.set(user.id, { name: name(user), sharing: Boolean(user.sharing), voice: Boolean(user.voice) });
-              send('people', `Você entrou na sala como ${name(self)}. ${people.size} participantes na lista recebida.`, 'in');
+              send('people', __('Você entrou na sala como {name}. Participantes: {count}.', { name: name(self), count: people.size }), 'in');
               for (const [id, user] of people) {
-                if (id !== self.id) send('people', `${user.name} já estava na sala${user.sharing ? ', transmitindo' : ''}.`, 'in');
+                if (id !== self.id) send('people', user.sharing ? __('{name} já estava na sala, transmitindo.', { name: user.name }) : __('{name} já estava na sala.', { name: user.name }), 'in');
               }
             }
           } catch {}
@@ -541,15 +548,17 @@ function installRoomObserver(report) {
         };
       }
       try {
-        if (event === 'join') send('people', 'Solicitada entrada na sala.', 'out');
-        else if (event === 'leave') { send('people', 'Você saiu da sala.', 'out'); people.clear(); self = null; }
-        else if (event === 'share') send('stream', args[0] ? 'Início de transmissão informado ao servidor.' : 'Fim de transmissão informado ao servidor.', 'out');
-        else if (event === 'voice:join' || event === 'voice:leave') send('people', event === 'voice:join' ? 'Entrada na voz informada ao servidor.' : 'Saída da voz informada ao servidor.', 'out');
+        if (event === 'join') send('people', __('Solicitada entrada na sala.'), 'out');
+        else if (event === 'leave') { send('people', __('Você saiu da sala.'), 'out'); people.clear(); self = null; }
+        else if (event === 'share') send('stream', args[0] ? __('Início de transmissão informado ao servidor.') : __('Fim de transmissão informado ao servidor.'), 'out');
+        else if (event === 'voice:join' || event === 'voice:leave') send('people', event === 'voice:join' ? __('Entrada na voz informada ao servidor.') : __('Saída da voz informada ao servidor.'), 'out');
         else if (event === 'signal') {
           const data = args[0] && args[0].data;
           if (data && ['watch', 'unwatch', 'quality'].includes(data.type)) {
             const peer = people.get(args[0].to);
-            send('stream', `${data.type === 'watch' ? 'Solicitado assistir a' : data.type === 'unwatch' ? 'Encerrada visualização de' : 'Solicitada mudança de qualidade para'} ${peer ? peer.name : 'uma transmissão'}${data.quality ? ` (${String(data.quality).slice(0, 20)})` : ''}.`, 'out');
+            const target = { name: peer ? peer.name : __('Pessoa desconhecida'), quality: String(data.quality || '').slice(0, 20) };
+            send('stream', data.type === 'watch' ? __('Você pediu para assistir à transmissão de {name}.', target)
+              : data.type === 'unwatch' ? __('Você parou de assistir à transmissão de {name}.', target) : __('Você pediu outra qualidade para {name}: {quality}.', target), 'out');
           }
         }
       } catch {}
@@ -566,32 +575,32 @@ function installRoomObserver(report) {
       configurable: true, enumerable: true,
       get: () => wrappedIo, set: (value) => { originalIo = value; wrappedIo = wrap(value); },
     });
-  } catch { send('error', 'Não foi possível observar os eventos da sala nesta página.', 'local', 'warn'); }
+  } catch { send('error', __('Não foi possível observar os eventos da sala nesta página.'), 'local', 'warn'); }
   if (window.RTCPeerConnection) {
     let counter = 0;
     window.RTCPeerConnection = new Proxy(window.RTCPeerConnection, {
       construct(target, args, newTarget) {
         const pc = Reflect.construct(target, args, newTarget);
         const id = ++counter;
-        send('connection', `Conexão WebRTC #${id} criada.`);
+        send('connection', __('Conexão WebRTC #{id} criada.', { id }));
         pc.addEventListener('connectionstatechange', () => send('connection', `WebRTC #${id}: ${pc.connectionState}.`, 'local', pc.connectionState === 'failed' ? 'error' : pc.connectionState === 'disconnected' ? 'warn' : 'info'));
         pc.addEventListener('iceconnectionstatechange', () => {
           if (['failed', 'disconnected'].includes(pc.iceConnectionState)) send('error', `ICE #${id}: ${pc.iceConnectionState}.`, 'local', 'warn');
         });
-        pc.addEventListener('icecandidateerror', (event) => send('error', `Servidor ICE da conexão #${id}: erro ${event.errorCode}.`, 'local', 'warn'));
+        pc.addEventListener('icecandidateerror', (event) => send('error', __('Servidor ICE da conexão #{id}: erro {errorCode}.', { id, errorCode: event.errorCode }), 'local', 'warn'));
         const close = pc.close;
         pc.close = function (...params) {
           const wasClosed = this.connectionState === 'closed';
           const result = Reflect.apply(close, this, params);
-          if (!wasClosed) send('connection', `Conexão WebRTC #${id} encerrada.`);
+          if (!wasClosed) send('connection', __('Conexão WebRTC #{id} encerrada.', { id }));
           return result;
         };
         return pc;
       },
     });
   }
-  window.addEventListener('error', (event) => send('error', `Erro da interface: ${event.message || 'falha ao carregar recurso'}.`, 'local', 'error'));
-  window.addEventListener('unhandledrejection', (event) => send('error', `Operação rejeitada: ${event.reason && event.reason.message || event.reason}.`, 'local', 'error'));
+  window.addEventListener('error', (event) => send('error', __('Erro da interface: {error}.', { error: event.message || __('falha ao carregar recurso') }), 'local', 'error'));
+  window.addEventListener('unhandledrejection', (event) => send('error', __('Operação rejeitada: {reason}.', { reason: event.reason && event.reason.message || event.reason }), 'local', 'error'));
 }
 
 // As preferências da sala guardadas no app (room-store.js): voltam para o localStorage da

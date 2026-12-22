@@ -1,5 +1,6 @@
 // Processo persistente, um lote em voo e confirmação após execução. --shell não
 // altera a pilha de janelas do xdotool; a saída é validada, nunca avaliada/logada.
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const childProcess = require('node:child_process');
 function createXdotoolInput({ keyNames, onFailure = () => {}, spawn = childProcess.spawn,
   check = childProcess.spawnSync, execute = childProcess.execFile, now = () => performance.now(),
@@ -13,7 +14,7 @@ function createXdotoolInput({ keyNames, onFailure = () => {}, spawn = childProce
   const settled = new Promise(resolve => { finishClose = resolve; });
   function clock() {
     const time = now();
-    if (!Number.isFinite(time) || !Number.isFinite(lastTime) || time < lastTime) { stop('Relógio de entrada inválido.'); return null; }
+    if (!Number.isFinite(time) || !Number.isFinite(lastTime) || time < lastTime) { stop(__('Relógio de entrada inválido.')); return null; }
     lastTime = time; return time;
   }
   function possibleHeld() {
@@ -37,9 +38,9 @@ function createXdotoolInput({ keyNames, onFailure = () => {}, spawn = childProce
     if (reason) notify(reason);
     // Somente o processo criado por este backend. Não drenar comandos antigos.
     if (!closed && proc.exitCode === null && proc.signalCode === null) {
-      try { proc.kill('SIGKILL'); } catch { notify('Não foi possível encerrar o processo de entrada.'); }
+      try { proc.kill('SIGKILL'); } catch { notify(__('Não foi possível encerrar o processo de entrada.')); }
       if (!closed) {
-        stopTimer = schedule(() => { notify('O encerramento do processo de entrada não foi confirmado.'); finishClose(false); }, 1000);
+        stopTimer = schedule(() => { notify(__('O encerramento do processo de entrada não foi confirmado.')); finishClose(false); }, 1000);
         stopTimer?.unref?.();
       }
     }
@@ -55,22 +56,22 @@ function createXdotoolInput({ keyNames, onFailure = () => {}, spawn = childProce
     // Executado somente após close do produtor anterior. Sem shell e sem replays.
     try {
       execute('xdotool', args, { timeout: 1000, killSignal: 'SIGKILL', maxBuffer: 4096, windowsHide: true }, error => {
-        if (error) notify('Não foi possível confirmar a neutralização pelo xdotool.');
+        if (error) notify(__('Não foi possível confirmar a neutralização pelo xdotool.'));
         finishClose(!error);
       });
-    } catch { notify('Não foi possível neutralizar a entrada pelo xdotool.'); finishClose(false); }
+    } catch { notify(__('Não foi possível neutralizar a entrada pelo xdotool.')); finishClose(false); }
   }
   function pump() {
     if (stopped || inFlight || !queue.length) return;
     const time = clock(); if (time === null) return;
     const command = queue.shift();
-    if (time - command.at > maxAgeMs) return stop('A fila de entrada ficou atrasada.');
+    if (time - command.at > maxAgeMs) return stop(__('A fila de entrada ficou atrasada.'));
     inFlight = command;
     command.sentAt = time;
-    timer = schedule(() => stop('O xdotool não confirmou a entrada no prazo.'), ackMs); timer?.unref?.();
+    timer = schedule(() => stop(__('O xdotool não confirmou a entrada no prazo.')), ackMs); timer?.unref?.();
     try {
-      if (!proc.stdin.writable || !proc.stdin.write(command.line + ' getmouselocation --shell\n')) stop('O processo de entrada está congestionado.');
-    } catch { stop('Falha ao escrever no processo de entrada.'); }
+      if (!proc.stdin.writable || !proc.stdin.write(command.line + ' getmouselocation --shell\n')) stop(__('O processo de entrada está congestionado.'));
+    } catch { stop(__('Falha ao escrever no processo de entrada.')); }
   }
   function enqueue(command) {
     if (stopped) return false;
@@ -84,16 +85,16 @@ function createXdotoolInput({ keyNames, onFailure = () => {}, spawn = childProce
       tail.line = `mousemove_relative -- ${tail.dx} ${tail.dy}`;
     }
     else {
-      if (queue.length >= maxPending) { stop('A fila de entrada excedeu o limite.'); return false; }
+      if (queue.length >= maxPending) { stop(__('A fila de entrada excedeu o limite.')); return false; }
       queue.push(command);
     }
     pump(); return !stopped;
   }
   function acknowledge() {
     const command = inFlight;
-    if (!command) return stop('Confirmação de entrada inesperada.');
+    if (!command) return stop(__('Confirmação de entrada inesperada.'));
     const time = clock(); if (time === null) return;
-    if (time - command.sentAt > ackMs) return stop('A confirmação da entrada chegou atrasada.');
+    if (time - command.sentAt > ackMs) return stop(__('A confirmação da entrada chegou atrasada.'));
     cancel(timer); timer = null; inFlight = null;
     if (command.keyDown) keys.add(command.keyDown);
     if (command.keyUp) keys.delete(command.keyUp);
@@ -107,19 +108,19 @@ function createXdotoolInput({ keyNames, onFailure = () => {}, spawn = childProce
   proc.stdout.on('data', data => {
     if (stopped) return;
     output += data;
-    if (output.length > 512) return stop('Resposta de entrada excedeu o limite.');
+    if (output.length > 512) return stop(__('Resposta de entrada excedeu o limite.'));
     const frame = /^X=-?\d{1,20}\r?\nY=-?\d{1,20}\r?\nSCREEN=-?\d{1,20}\r?\nWINDOW=-?\d{1,20}\r?\n$/.test(output);
     if (frame) { output = ''; acknowledge(); }
-    else if ((output.match(/\n/g) || []).length >= 4) stop('Resposta de entrada inválida.');
+    else if ((output.match(/\n/g) || []).length >= 4) stop(__('Resposta de entrada inválida.'));
   });
-  proc.on('error', () => stop('O processo de entrada falhou.'));
-  proc.stdin.on('error', () => stop('A conexão com o processo de entrada falhou.'));
-  proc.stdout.on('error', () => stop('Falha na confirmação do processo de entrada.'));
-  proc.stdout.on('end', () => { if (!stopped) stop('A confirmação do processo de entrada foi encerrada.'); });
+  proc.on('error', () => stop(__('O processo de entrada falhou.')));
+  proc.stdin.on('error', () => stop(__('A conexão com o processo de entrada falhou.')));
+  proc.stdout.on('error', () => stop(__('Falha na confirmação do processo de entrada.')));
+  proc.stdout.on('end', () => { if (!stopped) stop(__('A confirmação do processo de entrada foi encerrada.')); });
   proc.on('close', () => {
     closed = true;
     cancel(stopTimer); stopTimer = null;
-    if (!stopped) stop('O processo de entrada foi encerrado.');
+    if (!stopped) stop(__('O processo de entrada foi encerrado.'));
     releaseAfterExit();
   });
   const scroll = (notches, positive, negative) => {

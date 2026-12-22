@@ -12,6 +12,7 @@
 //     file(id, part?) -> { path, size, type } | null (part 'voice': o WAV), record(kind, absPath, meta),
 //     setThumb(id, bytes),
 //     thumbFile(id) -> caminho | null, remove(id), idOf(kind, absPath) }
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -335,7 +336,7 @@ function createGallery({ dirs, dataDir, onChange = () => {}, rescanMs = RESCAN_M
     },
     async remove(id, trash) {
       const item = await this.file(id);
-      if (!item) throw new Error('Arquivo não encontrado.');
+      if (!item) throw new Error(__('Arquivo não encontrado.'));
       await trash(item.path);
       // A voz vai junto e a pasta do clipe some se ficar vazia.
       if (item.kind === 'clip' && isClipDir(path.basename(path.dirname(item.path)), [{ name: item.name, isFile: () => true }])) {

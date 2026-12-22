@@ -36,5 +36,11 @@
     "print",
     "imagem"
   ],
-  "desktop/shared/i18n.js": "*"
+  "desktop/shared/i18n.js": "*",
+  "desktop/window-audio-worker.js": "*",
+  "desktop/input.js": "*",
+  "desktop/control-receiver.js": "*",
+  "desktop/ice-servers.js": "*",
+  "desktop/net-path.js": "*",
+  "desktop/hang-watch.js": "*"
 }

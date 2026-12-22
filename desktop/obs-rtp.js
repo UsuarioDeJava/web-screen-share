@@ -1,12 +1,13 @@
 // The source and both destinations negotiate the same codec and payload type.
 // Only transport headers are rebuilt. Timestamps, sequence numbers and payloads
 // come from OBS, including H.264, AV1 and Opus packets.
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const crypto=require('node:crypto');
 function formats(sdp) {
   const rows=[];
   for(const section of sdp.split(/^m=/m).slice(1)){
     const kind=section.split(' ')[0];
-    if(!['audio','video'].includes(kind) || rows.some(r=>r.kind===kind)) throw Error('Oferta OBS incompatível.');
+    if(!['audio','video'].includes(kind) || rows.some(r=>r.kind===kind)) throw Error(__('Oferta OBS incompatível.'));
     const mid=/^a=mid:([^\s]+)\s*$/m.exec(section)?.[1];
     const maps=[...section.matchAll(/^a=rtpmap:(\d+) (\S+)/gm)];
     const payloads=section.split(/\r?\n/,1)[0].trim().split(/\s+/).slice(3);
@@ -16,10 +17,10 @@ function formats(sdp) {
       return /^AV1\/90000$/i.test(m[2]) || (/^H264\/90000$/i.test(m[2]) && /packetization-mode=1/.test(profile(m[1])));
     });
     function profile(pt){return section.split(/\r?\n/).find(l=>l.startsWith('a=fmtp:'+pt+' '))?.split(' ').slice(1).join(' ') || '';}
-    if(!mid || !map) throw Error('Configure o OBS para AV1 ou H.264 e áudio Opus.');
+    if(!mid || !map) throw Error(__('Configure o OBS para AV1 ou H.264 e áudio Opus.'));
     rows.push({kind,mid,codec:map[2].split('/')[0].toUpperCase(),pt:Number(map[1]),profile:profile(map[1]),ssrc:crypto.randomInt(1,0xffffffff)});
   }
-  if(!rows.some(r=>r.kind==='video')) throw Error('Oferta sem vídeo.');
+  if(!rows.some(r=>r.kind==='video')) throw Error(__('Oferta sem vídeo.'));
   return rows;
 }
 function packet(bytes,f) {
@@ -51,7 +52,8 @@ function withPlayoutDelay(out){
 const kept=new Set();
 function release(track){try{track?.close();}catch{/* já fechada */}}
 function media(rtc,pc,f,outgoing,{lines=[]}={}){
-  const desc=new rtc[f.kind==='audio'?'Audio':'Video'](f.mid,outgoing?'SendOnly':'RecvOnly');
+  const desc=new rtc[f.kind==='audio'?'Audio':'Video']( // i18n-ok
+f.mid,outgoing?'SendOnly':'RecvOnly');
   if(f.kind==='audio') desc.addOpusCodec(f.pt,f.profile);
   else if(f.codec==='AV1') desc.addVideoCodec(f.pt,'AV1',f.profile);
   else desc.addH264Codec(f.pt,f.profile);
@@ -74,7 +76,7 @@ function negotiate(pc,type,remote){
   return new Promise((resolve,reject)=>{
     let done=false;
     const finish=(err)=>{if(done)return;done=true;clearTimeout(timer);if(err) reject(err);else resolve(pc.localDescription().sdp);};
-    const timer=setTimeout(()=>{if(pc.localDescription()?.sdp?.includes('a=candidate:')) finish();else finish(Error('ICE sem candidatos.'));},6500);
+    const timer=setTimeout(()=>{if(pc.localDescription()?.sdp?.includes('a=candidate:')) finish();else finish(Error(__('ICE sem candidatos.')));},6500);
     pc.onGatheringStateChange(state=>{if(state==='complete')finish();});
     try {if(remote)pc.setRemoteDescription(remote,'offer');pc.setLocalDescription(type);}catch(e){finish(e);}
   });

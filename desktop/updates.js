@@ -9,6 +9,7 @@
 // plano já fica preparada (velopack.js) e entra ao reiniciar, ao fechar o app ou, se ficar
 // para depois, na próxima abertura, só trocando as pastas. Rodando do código-fonte, não
 // procura nada.
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const { app, net, shell, Notification } = require('electron');
 
 const RELEASES = 'https://github.com/UsuarioDeJava/web-screen-share/releases';
@@ -86,8 +87,8 @@ function createUpdates({ getWindow, send, icon, getAuto = () => false, loadUpdat
     if (!Notification.isSupported()) return;
     const ready = state.state === 'ready';
     const note = new Notification({
-      title: ready ? `Versão ${state.version} do app pronta` : `Versão nova do app: ${state.version}`,
-      body: ready ? 'Clique aqui para reiniciar e aplicar.' : mode === 'install' ? 'Clique aqui para atualizar. O app baixa a versão nova e abre de novo sozinho.' : 'Clique aqui para baixar.',
+      title: ready ? __('Versão {version} do app pronta', { version: state.version }) : __('Versão nova do app: {version}', { version: state.version }),
+      body: ready ? __('Clique aqui para reiniciar e aplicar.') : mode === 'install' ? __('Clique aqui para atualizar. O app baixa a versão nova e abre de novo sozinho.') : __('Clique aqui para baixar.'),
       icon,
     });
     note.on('click', () => act());

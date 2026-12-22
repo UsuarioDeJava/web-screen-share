@@ -5,6 +5,7 @@
 //
 //   createClipToast({ BrowserWindow, screen, pages, preload }) -> { show({ state, text, progress }), hide() }
 //   state: 'saving' | 'saved' | 'error' | 'done' (some na hora); progress: 0 a 100, ao salvar
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const path = require('node:path');
 
 const WIDTH = 380;
@@ -21,7 +22,7 @@ function createClipToast({ BrowserWindow, screen, pages, preload }) {
     win = new BrowserWindow({
       width: WIDTH, height: HEIGHT, show: false, transparent: true, backgroundColor: '#00000000', frame: false,
       resizable: false, movable: false, focusable: false, skipTaskbar: true, hasShadow: false, fullscreenable: false,
-      alwaysOnTop: true, title: 'Clipes — Web Screen Share',
+      alwaysOnTop: true, title: __('Clipes — Web Screen Share'),
       webPreferences: { preload, contextIsolation: true, sandbox: true, backgroundThrottling: false },
     });
     win.setIgnoreMouseEvents(true);

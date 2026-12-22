@@ -168,7 +168,7 @@ test('uso do app no log: junta processos por tipo e registra na hora quando pedi
   assert.equal(usage.text, 'interface (2) 8% · 420 MB; GPU 12% · 350 MB; AudioService 1% · 30 MB');
   assert.equal(usage.total, 800);
   assert.match(describeGpu({ gpuDevice: [{ vendorId: 0x1002, deviceId: 0x744c, driverVersion: '32.0.1', active: true }] }, { video_decode: 'enabled' }),
-    /^Placa de vídeo: AMD 0x744c, driver 32\.0\.1 \(em uso\) · decodificação de vídeo enabled/);
+    /^Placa de vídeo: AMD 0x744c, driver 32\.0\.1 \(em uso\) · decodificação enabled/);
   const lines = [];
   let clock = 1000;
   const app = { getAppMetrics: () => [{ type: 'GPU', cpu: { percentCPUUsage: 1 }, memory: { workingSetSize: 1024 } }] };
@@ -190,8 +190,8 @@ test('uso do app no log: o relógio do app atrasado vira uma linha (o PC travou)
     while (Date.now() < until); // o processo parado
     await new Promise((resolve) => setTimeout(resolve, 40));
   } finally { health.stop(); }
-  assert.match(lines[0], /^Placa de vídeo: não informada · decodificação de vídeo enabled/);
-  assert.ok(lines.some((line) => /^O app ficou 0,\d s sem conseguir rodar \(o PC travou\?\)\. Uso do app: ; total 0 MB/.test(line)), lines.join('\n'));
+  assert.match(lines[0], /^Placa de vídeo: não informada · decodificação enabled/);
+  assert.ok(lines.some((line) => /^O app ficou 0,\d s sem conseguir rodar\. Uso do app: ; total 0 MB/.test(line)), lines.join('\n'));
 });
 
 test('moldura personalizada: o filtro do app aceita PNG, WebP e GIF até 10 MB', () => {

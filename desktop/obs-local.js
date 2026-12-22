@@ -1,3 +1,4 @@
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const http=require('node:http');
 const crypto=require('node:crypto');
 const {formats,packet,media,release,createIngressWatch,negotiate,keyframeStart,keyframeRequest,receiverLoss,nackedSequences,withPlayoutDelay,PLAYOUT_DELAY_LINE}=require('./obs-rtp');
@@ -146,12 +147,12 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
     // A credencial da publicação: o servidor com ICE_REQUIRE_LOGIN só dá o TURN a quem tem uma.
     const iceHeaders=row.info.path?{Authorization:'Bearer '+token,'X-WSS-Publication':row.info.path}:{};
     const iceResponse=await fetch(new URL('/ice-servers',url).href,{headers:iceHeaders,redirect:'error',signal:AbortSignal.timeout(6000)});
-    if(!iceResponse.ok || current!==row)throw Error('Sem servidores ICE.');
+    if(!iceResponse.ok || current!==row)throw Error(__('Sem servidores ICE.'));
     const ice=cleanIce(await iceResponse.json());
-    if(current!==row)throw Error('Publicação encerrada.');
+    if(current!==row)throw Error(__('Publicação encerrada.'));
     const dest=destination(row,'server',ice);
     const sdp=await negotiate(dest.pc,'offer');
-    if(current!==row)throw Error('Publicação encerrada.');
+    if(current!==row)throw Error(__('Publicação encerrada.'));
     // De onde vem (a sala mostra "Jogo", "Câmera" ou nada no lugar de "OBS"); o OBS não manda.
     const headers={Authorization:'Bearer '+token,'Content-Type':'application/sdp'};
     if(row.source!=='obs')headers['X-WSS-Source']=row.source;
@@ -159,13 +160,13 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
     // nome dos clipes de quem assiste.
     if(row.title)headers['X-WSS-Title']=encodeURIComponent(row.title);
     const res=await fetch(url,{method:'POST',headers,body:sdp,redirect:'error',signal:AbortSignal.timeout(15000)});
-    if(res.status!==201)throw Object.assign(Error('Servidor recusou a publicação OBS ('+res.status+').'),{status:res.status});
+    if(res.status!==201)throw Object.assign(Error(__('O servidor recusou a publicação do OBS: HTTP {status}.',{status:res.status})),{status:res.status});
     const location=new URL(res.headers.get('location'),url);
-    if(location.origin!==new URL(url).origin || !location.pathname.startsWith('/mtx/'+row.info.path+'/whip/'))throw Error('Sessão WHIP inválida.');
+    if(location.origin!==new URL(url).origin || !location.pathname.startsWith('/mtx/'+row.info.path+'/whip/'))throw Error(__('Sessão WHIP inválida.'));
     row.location=location.href;
-    if(current!==row){removeRemote(row);throw Error('Publicação encerrada.');}
+    if(current!==row){removeRemote(row);throw Error(__('Publicação encerrada.'));}
     const answer=await res.text();
-    if(current!==row)throw Error('Publicação encerrada.');
+    if(current!==row)throw Error(__('Publicação encerrada.'));
     dest.pc.setRemoteDescription(answer,'answer');
   }
   async function request(req,res){
@@ -264,7 +265,7 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
       }
       const answer=await negotiate(pc,'answer',body);
       await publish(row);
-      if(current!==row)throw Error('Publicação cancelada.');
+      if(current!==row)throw Error(__('Publicação cancelada.'));
       const timer=setTimeout(()=>{if(current===row && pc.state()!=='connected')end(row);},30000);timer.unref();
       return {row,answer};
     }catch(e){end(row);throw e;}
@@ -283,11 +284,11 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
     else settings=info;
     if(!listener){
       rtc();
-      const server=listener=http.createServer({requestTimeout:15000},(req,res)=>request(req,res).catch(()=>{if(!res.headersSent && !res.destroyed)res.writeHead(400).end('Falha ao negociar o vídeo (AV1 ou H.264) e o áudio Opus com a sala.');}));
+      const server=listener=http.createServer({requestTimeout:15000},(req,res)=>request(req,res).catch(()=>{if(!res.headersSent && !res.destroyed)res.writeHead(400).end(__('Falha ao negociar o vídeo (AV1 ou H.264) e o áudio Opus com a sala.'));}));
       opening=new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
       try{await opening;}catch(e){if(listener===server)listener=null;throw e;}
     }else await opening;
-    if(!listener?.address())throw Error('Entrada OBS indisponível.');
+    if(!listener?.address())throw Error(__('Entrada OBS indisponível.'));
     return {url:'http://127.0.0.1:'+listener.address().port+'/whip',token:info.localToken};
   }
   async function direct(msg){

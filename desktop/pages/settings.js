@@ -978,7 +978,7 @@ function renderMics(list, current) {
 // Sem os nomes (o navegador ainda não liberou o microfone): pede ao abrir a lista.
 let micsAsked = false;
 async function askMics() {
-  if (micsAsked || !roomState.available || (roomState.mics || []).some((m) => !/^Microfone \d+$/.test(m.label))) return;
+  if (micsAsked || !roomState.available || (roomState.mics || []).some((m) => !(m.unnamed || /^Microfone \d+$/.test(m.label)))) return;
   micsAsked = true;
   try {
     const res = await api.roomAction({ type: 'mic-list' });

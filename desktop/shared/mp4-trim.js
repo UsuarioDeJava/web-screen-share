@@ -20,8 +20,8 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.
   const u64 = (b, at) => u32(b, at) * 0x100000000 + u32(b, at + 4);
   const i64 = (b, at) => { const hi = i32(b, at); return hi * 0x100000000 + u32(b, at + 4); };
   const fourcc = (b, at) => String.fromCharCode(b[at], b[at + 1], b[at + 2], b[at + 3]);
-  const fail = (message) => { throw new Error(message); };
-  const BAD = __('Esse clipe não pode ser cortado.');
+  const fail = (message) => { throw Object.assign(new Error(message), { userText: true }); };
+  const bad = () => __('Esse clipe não pode ser cortado.');
 
   // ---------- ler ----------
   function boxAt(b, at, end) {
@@ -209,11 +209,11 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.
   async function parse(read, size) {
     const top = await topBoxes(read, size);
     const moovBox = top.find((x) => x.type === 'moov');
-    if (!moovBox || moovBox.size > 64 * 1024 * 1024) fail(BAD);
+    if (!moovBox || moovBox.size > 64 * 1024 * 1024) fail(bad());
     const b = await read(moovBox.at, moovBox.size);
     const moov = boxAt(b, 0, b.length);
     const mvhd = child(b, moov, 'mvhd');
-    if (!mvhd) fail(BAD);
+    if (!mvhd) fail(bad());
     const movieTimescale = u32(b, mvhd.body + (b[mvhd.body] === 1 ? 20 : 12));
     const tracks = kids(b, moov, 'trak').map((trak) => readTrack(b, trak)).filter((t) => t && t.kind !== 'other' && t.timescale);
     const mvex = child(b, moov, 'mvex');
@@ -223,13 +223,13 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.
       for (const trex of kids(b, mvex, 'trex')) defaults.set(u32(b, trex.body + 4), { dur: u32(b, trex.body + 12), size: u32(b, trex.body + 16), flags: u32(b, trex.body + 20) });
       const next = new Map();
       for (const m of top.filter((x) => x.type === 'moof')) {
-        if (m.size > 16 * 1024 * 1024) fail(BAD);
+        if (m.size > 16 * 1024 * 1024) fail(bad());
         readFragment(await read(m.at, m.size), m.at, tracks, defaults, next);
       }
     }
     for (const t of tracks) { delete t.stbl; t.samples.sort((a, c) => a.dts - c.dts); }
     const usable = tracks.filter((t) => t.samples.length);
-    if (!usable.some((t) => t.kind === 'video')) fail(BAD);
+    if (!usable.some((t) => t.kind === 'video')) fail(bad());
     return { movieTimescale: movieTimescale || 1000, tracks: usable, size };
   }
 
@@ -399,9 +399,9 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.
       else ranges.push({ off: s.off, len: s.size });
     }
     for (const r of ranges) {
-      if (r.off + r.len > size) fail(BAD);
+      if (r.off + r.len > size) fail(bad());
       const data = await read(r.off, r.len);
-      if (data.length !== r.len) fail(BAD);
+      if (data.length !== r.len) fail(bad());
       await write(data);
     }
     return { duration: span, bytes: ftyp.length + moov.length + mdatHead + payload };

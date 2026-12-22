@@ -3,6 +3,7 @@
 // processo game-capture-host.cjs, o som (do programa, ou do PC menos o app; Opus, codificado
 // numa janela escondida) e publica pelo repasse local do OBS (obs-local.js).
 // Se não ligar, avisa a sala (fallback) pra usar a captura do navegador.
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -59,9 +60,9 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
       if (!current() || !(sound.system ? audio.startSystem() : audio.start(sound.window))) return;
       const status = await audio.status();
       if (!current()) return;
-      if (!status.ok) { log(`Captura nativa sem som: ${status.error || 'indisponível'}`); return; }
+      if (!status.ok) { log(__('Captura nativa sem som: {error}', { error: status.error || __('indisponível') })); return; }
       win.webContents.send('game-audio:start', { rate: status.rate, channels: status.channels });
-    }).catch((e) => log(`Captura nativa sem som: ${e.message}`));
+    }).catch((e) => log(__('Captura nativa sem som: {error}', { error: e.message })));
   }
 
   ipcMain.on('game-audio:ready', (event) => {
@@ -74,7 +75,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
     if (packets.length) row.child.send({ type: 'audio', packets }, () => {});
   });
   ipcMain.on('game-audio:error', (event, error) => {
-    if (active?.audioWin?.webContents === event.sender) log(`Captura nativa: codificador de som falhou (${String(error).slice(0, 200)})`);
+    if (active?.audioWin?.webContents === event.sender) log(__('Captura nativa: o codificador de som falhou ({error}).', { error: String(error).slice(0, 200) }));
   });
 
   function stopAudio(row) {
@@ -101,11 +102,11 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
 
   function sourceOf({ sourceId, kind, point }) {
     if (kind === 'screen' || kind === 'follow') {
-      if (!point || !Number.isSafeInteger(point.x) || !Number.isSafeInteger(point.y)) throw Error('A tela não foi encontrada.');
+      if (!point || !Number.isSafeInteger(point.x) || !Number.isSafeInteger(point.y)) throw Error(__('A tela não foi encontrada.'));
       return `${kind}:${point.x},${point.y}`;
     }
     const match = /^window:(\d+):/.exec(String(sourceId || ''));
-    if (!match || !['game', 'window'].includes(kind)) throw Error('Escolha uma janela.');
+    if (!match || !['game', 'window'].includes(kind)) throw Error(__('Escolha uma janela.'));
     return `${kind}:${match[1]}`;
   }
 
@@ -115,8 +116,8 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
   // title: o nome que vai escondido para a sala (o dos clipes de quem assiste).
   function start({ sourceId, kind = 'game', point = null, name, sound = null, title = '' }) {
     const source = sourceOf({ sourceId, kind, point });
-    if (!available()) throw Error('Captura nativa indisponível neste app.');
-    if (!obs.ready()) throw Error('Entre na sala pra transmitir.');
+    if (!available()) throw Error(__('Captura nativa indisponível neste app.'));
+    if (!obs.ready()) throw Error(__('Entre na sala para transmitir.'));
     const settings = QUALITIES[quality()] || QUALITIES[DEFAULT_QUALITY];
     stop();
     const child = fork(path.join(__dirname, 'game-capture-host.cjs'), [], {
@@ -129,20 +130,20 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
     child.stderr.on('data', (b) => { stderr = (stderr + b).slice(-4096); });
     child.on('error', (e) => { if (!row.cleaned) { tell({ type: 'error', error: e.message }); cleanup(row); } });
     child.on('exit', (code) => {
-      if (!row.cleaned && !row.done) tell({ type: 'error', error: 'A captura parou.' + (stderr ? ' ' + stderr.trim().split('\n').at(-1).slice(0, 200) : '') });
+      if (!row.cleaned && !row.done) tell({ type: 'error', error: __('A captura parou.') + (stderr ? ' ' + stderr.trim().split('\n').at(-1).slice(0, 200) : '') });
       cleanup(row);
     });
     child.on('message', async (msg) => {
       if (!msg || typeof msg !== 'object') return;
       // O relatório do worker vai pro log mesmo depois de parar (é o que diz o que aconteceu).
-      if (msg.report && (msg.report.compatible || msg.report.stage === 'encoder')) log(`Captura nativa, ${row.kind}, codificador: ${encoderLine(msg.report)}`);
-      if (msg.report) log(`Captura nativa, ${row.kind} (${msg.type}): ${JSON.stringify(msg.report).slice(0, 4000)}`);
+      if (msg.report && (msg.report.compatible || msg.report.stage === 'encoder')) log(`${__('Captura nativa')} · ${row.kind}: ${encoderLine(msg.report)}`);
+      if (msg.report) log(`${__('Captura nativa')} · ${row.kind} (${msg.type}): ${JSON.stringify(msg.report).slice(0, 4000)}`);
       if (row.cleaned) return;
       if (msg.type === 'offer') {
         try {
           const started = await obs.game(String(msg.sdp || ''), row.kind, row.title);
           if (row.cleaned) { if (started) obs.endSession(started.row.id); return; }
-          if (!started) throw Error('Já tem uma transmissão pelo OBS ou pela câmera.');
+          if (!started) throw Error(__('Já tem uma transmissão pelo OBS ou pela câmera.'));
           row.session = started.row.id;
           child.send({ type: 'answer', sdp: started.answer });
         } catch (e) { row.done = true; tell({ type: 'error', error: e.message }); stop(); }
@@ -183,7 +184,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
   // antiga só sai quando a nova manda imagem (switched); se a nova não ligar, switch-failed.
   function switchTo({ sourceId, kind = 'game', point = null, name, sound = null, title = '' }) {
     const row = active;
-    if (!row || row.cleaned || row.done || !row.child.connected) throw Error('Nenhuma transmissão no ar.');
+    if (!row || row.cleaned || row.done || !row.child.connected) throw Error(__('Nenhuma transmissão no ar.'));
     const source = sourceOf({ sourceId, kind, point });
     row.next = { kind, sourceId, name: String(name || ''), title: String(title || ''), sound: soundFor(sound, kind, sourceId) };
     row.child.send({ type: 'switch', source });
@@ -207,7 +208,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
     if (!list.length) return Promise.resolve(new Map());
     if (fake) {
       const games = new RegExp(process.env.WSS_FAKE_GAMES || '^$');
-      return Promise.resolve(new Map(list.map((w) => [w.hwnd, { game: games.test(w.name), reason: games.test(w.name) ? 'fake' : null, path: `C:\\Jogos\\${w.name}.exe`, blocked: null }])));
+      return Promise.resolve(new Map(list.map((w) => [w.hwnd, { game: games.test(w.name), reason: games.test(w.name) ? 'fake' : null, path: `C:\\Jogos\\${w.name}.exe` /* i18n-ok */, blocked: null }])));
     }
     if (!available()) return Promise.resolve(new Map());
     return new Promise((resolve) => {

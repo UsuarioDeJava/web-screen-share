@@ -5,10 +5,10 @@ const { randomUUID } = require('node:crypto');
 function readConfig(file, onError = () => {}) {
   try {
     const value = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Formato inválido');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Formato inválido'); // i18n-ok
     return value;
   } catch (error) {
-    if (error.code !== 'ENOENT') onError(`Configuração não carregada (${error.message}). O arquivo original foi preservado.`);
+    if (error.code !== 'ENOENT') onError(`Configuração não carregada (${error.message}). O arquivo original foi preservado.`); // i18n-ok
     return {};
   }
 }

@@ -1,3 +1,4 @@
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -15,9 +16,9 @@ const LICENSES = [
 ];
 async function download(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(120000) });
-  if (!response.ok) throw new Error(`Download falhou (HTTP ${response.status}).`);
+  if (!response.ok) throw new Error(__('Download falhou (HTTP {status}).', { status: response.status }));
   const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length > 32 * 1024 * 1024) throw new Error('Download excede o tamanho esperado.');
+  if (bytes.length > 32 * 1024 * 1024) throw new Error(__('Download excede o tamanho esperado.'));
   return bytes;
 }
 // Reinstalar (WSS_GAMEPAD_REPAIR=1): o mesmo instalador oficial, mesmo com o driver rodando.
@@ -59,9 +60,9 @@ async function installDriver(installer, { repair = false } = {}) {
       env, windowsHide: true, timeout: 600000,
     }));
   } catch (error) {
-    throw new Error(error.stdout?.match(/FAILED:(.+)/)?.[1]?.trim() || 'O Windows não concluiu a preparação. Verifique sua conexão e a permissão de administrador.');
+    throw new Error(error.stdout?.match(/FAILED:(.+)/)?.[1]?.trim() || __('O Windows não concluiu a preparação. Verifique sua conexão e a permissão de administrador.'));
   }
-  if (!/^(READY|REBOOT)$/m.test(stdout)) throw new Error('O instalador não confirmou o resultado.');
+  if (!/^(READY|REBOOT)$/m.test(stdout)) throw new Error(__('O instalador não confirmou o resultado.'));
   return { reboot: /^REBOOT$/m.test(stdout) };
 }
 // O driver ViGEmBus no Windows: running, stopped ou missing (unknown: não deu pra ver).
@@ -86,14 +87,14 @@ function createGamepadSetup({ directory, platform = process.platform, arch = pro
     return { supported: true, driver: await driverState(), dll, dllPath };
   }
   async function prepare({ repair = false } = {}) {
-    if (platform !== 'win32' || arch !== 'x64') throw new Error('A instalação automática exige Windows x64 (Intel ou AMD).');
+    if (platform !== 'win32' || arch !== 'x64') throw new Error(__('A instalação automática exige Windows x64 (Intel ou AMD).'));
     const setupDirectory = path.join(directory, 'setup');
     await fs.mkdir(setupDirectory, { recursive: true });
     for (const asset of assets) {
       let bytes;
       try { bytes = await fs.readFile(path.join(setupDirectory, asset.name)); } catch {}
       if (!bytes || crypto.createHash('sha256').update(bytes).digest('hex') !== asset.sha256) bytes = await fetchFile(asset.url);
-      if (crypto.createHash('sha256').update(bytes).digest('hex') !== asset.sha256) throw new Error(`Verificação SHA256 falhou: ${asset.name}.`);
+      if (crypto.createHash('sha256').update(bytes).digest('hex') !== asset.sha256) throw new Error(__('Verificação SHA256 falhou: {name}.', { name: asset.name }));
       await fs.writeFile(path.join(setupDirectory, asset.name), bytes);
     }
     for (const [url, name] of LICENSES) await fs.writeFile(path.join(setupDirectory, name), await fetchFile(url));
@@ -107,11 +108,11 @@ function createGamepadSetup({ directory, platform = process.platform, arch = pro
     // Uma DLL já carregada não pode ser sobrescrita no Windows.
     if (!previous?.equals(dll)) {
       try { await fs.writeFile(destination, dll); }
-      catch { throw new Error('A ViGEmClient.dll está em uso: feche e abra o app e tente de novo.'); }
+      catch { throw new Error(__('A ViGEmClient.dll está em uso: feche e abra o app e tente de novo.')); }
     }
     return { restartRequired: true, rebootRequired: Boolean(result.reboot), message: result.reboot
-      ? 'Driver instalado. Reinicie o Windows para usar.'
-      : 'Driver instalado. Reinicie o app para usar.' };
+      ? __('Driver instalado. Reinicie o Windows para usar.')
+      : __('Driver instalado. Reinicie o app para usar.') };
   }
   return { status, prepare(options) {
     if (!pending) pending = prepare(options).finally(() => { pending = null; });

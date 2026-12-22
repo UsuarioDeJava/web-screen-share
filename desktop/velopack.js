@@ -8,6 +8,8 @@
 // Também a passagem das instalações antigas (instalador NSIS, até a 4.1) para o Velopack:
 // a versão nova chega a elas pelo caminho antigo (electron-updater) e, nela, o app baixa o
 // Setup do Velopack, instala calado, tira a instalação antiga e acerta os atalhos.
+// i18n-off: notas e erros internos da troca de versão (vão para o log). Os dois que a pessoa vê passam por __.
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
@@ -476,7 +478,7 @@ function createVelopackUpdater({ app, feed = FEED, layout = velopackLayout(), lo
 
   u.downloadUpdate = async () => {
     const info = found;
-    if (!info) throw new Error('Nenhuma versão nova para baixar.');
+    if (!info) throw new Error(__('Nenhuma versão nova para baixar.'));
     const version = info.TargetFullRelease.Version;
     try {
       // O progresso: baixar vai até 80%; preparar (extrair ao lado), o resto.
@@ -723,7 +725,7 @@ function createBridgeUpdater({ app, net, feed = FEED, layout = nsisLayout(), get
     } finally {
       await new Promise((r) => out.end(r));
     }
-    if (!got || (total && got !== total)) { try { fs.unlinkSync(part); } catch {} throw new Error('Download incompleto.'); }
+    if (!got || (total && got !== total)) { try { fs.unlinkSync(part); } catch {} throw new Error(__('Download incompleto.')); }
     fs.renameSync(part, file);
     setup = { version, file };
     return setup;
@@ -746,7 +748,7 @@ function createBridgeUpdater({ app, net, feed = FEED, layout = nsisLayout(), get
   };
 
   u.downloadUpdate = async () => {
-    if (!latest) throw new Error('Nenhuma versão nova para baixar.');
+    if (!latest) throw new Error(__('Nenhuma versão nova para baixar.'));
     try {
       const done = await download(latest, (percent) => u.emit('download-progress', { percent }));
       u.emit('update-downloaded', { version: done.version });
@@ -788,3 +790,4 @@ module.exports = {
   createVelopackUpdater, createBridgeUpdater,
   STAGED, ROOT_DIR, crc32, zipEntries, stageUpdate, readStaged, installedVersion, cleanStaged, startSwap, swapAtStartup,
 };
+// i18n-on

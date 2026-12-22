@@ -1,3 +1,4 @@
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const { WebContentsView, ipcMain, dialog, clipboard } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -8,7 +9,7 @@ const { pathToFileURL } = require('node:url');
 // desenha o fundo escurecido e o cartão). Fecha no X, no Esc, clicando fora ou no Ctrl+,;
 // minimiza, muda de tamanho e fecha junto com a janela. `getInset` é a altura da barra de
 // título própria (janela sem bordas), que continua de fora pra minimizar e fechar.
-function createSettingsPanel({ getParent, getInset = () => 0, getState, readGamepadProfiles, saveGamepadProfile, drivers = async () => ({}), driverAction = async () => { throw new Error('Indisponível.'); }, save, restart, checkUpdate, setAutoUpdate, setCloseToTray = () => ({ on: false }), setAppOption = () => { throw new Error('Indisponível.'); }, language = () => ({ choice: 'auto' }), setLanguage = () => ({ ok: false }), captureDirAction = async () => { throw new Error('Indisponível.'); }, imageDirAction = async () => { throw new Error('Indisponível.'); }, gamesAction = () => { throw new Error('Indisponível.'); }, wallpaperStore = () => { throw new Error('Indisponível.'); }, mobile = null, openChangelog = () => ({ ok: false }), room, activity, getShortcuts, shortcutAction }) {
+function createSettingsPanel({ getParent, getInset = () => 0, getState, readGamepadProfiles, saveGamepadProfile, drivers = async () => ({}), driverAction = async () => { throw new Error(__('Indisponível.')); }, save, restart, checkUpdate, setAutoUpdate, setCloseToTray = () => ({ on: false }), setAppOption = () => { throw new Error(__('Indisponível.')); }, language = () => ({ choice: 'auto' }), setLanguage = () => ({ ok: false }), captureDirAction = async () => { throw new Error(__('Indisponível.')); }, imageDirAction = async () => { throw new Error(__('Indisponível.')); }, gamesAction = () => { throw new Error(__('Indisponível.')); }, wallpaperStore = () => { throw new Error(__('Indisponível.')); }, mobile = null, openChangelog = () => ({ ok: false }), room, activity, getShortcuts, shortcutAction }) {
   let view = null;
   let parent = null;
   let timer = null;
@@ -105,7 +106,7 @@ function createSettingsPanel({ getParent, getInset = () => 0, getState, readGame
     'settings:room-action': (value) => room.action(value),
     'settings:export-log': async () => {
       const result = await dialog.showSaveDialog(parentAlive() ? parent : undefined, {
-        title: 'Exportar log de atividade',
+        title: __('Exportar log de atividade'),
         defaultPath: `web-screen-share-log-${new Date().toISOString().replace(/[:.]/g, '-')}.json`,
         filters: [{ name: 'JSON', extensions: ['json'] }],
       });
@@ -116,7 +117,7 @@ function createSettingsPanel({ getParent, getInset = () => 0, getState, readGame
     // Molde da moldura personalizada (desktop/shared/frames/molde.png).
     'settings:frame-template': async () => {
       const result = await dialog.showSaveDialog(parentAlive() ? parent : undefined, {
-        title: 'Salvar molde da moldura',
+        title: __('Salvar molde da moldura'),
         defaultPath: 'molde-moldura.png',
         filters: [{ name: 'PNG', extensions: ['png'] }],
       });
@@ -132,7 +133,7 @@ function createSettingsPanel({ getParent, getInset = () => 0, getState, readGame
     ipcMain.handle(channel, (event, value) => {
       // Uma notificação de aba oculta pode já estar em trânsito ao fechar o popup.
       if (channel === 'settings:log-subscribe' && value?.live === false && !contents()) return null;
-      if (!allowed(event)) throw new Error('Não permitido.');
+      if (!allowed(event)) throw new Error(__('Não permitido.'));
       return handler(value);
     });
   }

@@ -89,6 +89,8 @@ function pickLanguage() {
 }
 app.whenReady().then(() => { i18n.use(pickLanguage()); tray.refresh(); });
 ipcMain.on('i18n:lang', (event) => { event.returnValue = i18n.lang(); });
+// Os preloads em sandbox não carregam shared/i18n.js e pedem a tradução aqui.
+ipcMain.on('i18n:t', (event, key, vars) => { event.returnValue = typeof key === 'string' ? i18n.t(key, vars && typeof vars === 'object' ? vars : undefined) : ''; });
 function setLanguage(value) {
   if (value !== 'auto' && i18n.match(value) !== value) return { ok: false, error: __('Idioma inválido.') };
   const previous = config.language;
@@ -112,11 +114,11 @@ const healthLog = createHealthLog({ app, log });
 for (const warning of startupWarnings) log('error', warning, 'warn');
 // Vigia do processo principal (hang-watch.js): travado, o log normal não chega a ser salvo.
 require('./hang-watch').watchMainThread({ file: path.join(app.getPath('userData'), 'main-hang.json'),
-  previous: (since) => log('error', `Da última vez o processo principal do app parou de responder às ${new Date(since).toLocaleTimeString('pt-BR')}.`, 'warn'),
-  recovered: (seconds) => logNow('error', `O processo principal ficou ${seconds} s sem responder.`, 'warn') });
+  previous: (since) => log('error', __('Da última vez o processo principal do app parou de responder às {time}.', { time: new Date(since).toLocaleTimeString(i18n.locale()) }), 'warn'),
+  recovered: (seconds) => logNow('error', __('O processo principal ficou {seconds} s sem responder.', { seconds }), 'warn') });
 if (activity.previousEndedAbruptly()) {
   const last = activity.previousSummary();
-  log('error', `Da última vez o app não foi fechado normalmente (travou ou foi encerrado à força; último registro em ${last.savedAt || 'horário desconhecido'}). O log dessa sessão vai junto ao exportar.`, 'warn');
+  log('error', last.savedAt ? __('Da última vez o app não foi fechado normalmente. Último registro: {time}. O log dessa sessão vai junto ao exportar.', { time: last.savedAt }) : __('Da última vez o app não foi fechado normalmente. O log dessa sessão vai junto ao exportar.'), 'warn');
 }
 
 const PAGES = path.join(__dirname, 'pages');
@@ -135,12 +137,12 @@ const SYSTEM_AUDIO = process.platform === 'win32';
 // como "Ctrl+Shift+KeyD" (shared/keys.js), null desligado. Os da voz começam sem tecla.
 const Keys = require('./shared/keys');
 const GLOBAL_KEYS = {
-  draw: { def: 'Ctrl+Shift+KeyD', label: 'Alternar desenho na tela' },
-  revoke: { def: 'Ctrl+Shift+KeyX', label: 'Revogar controle remoto' },
-  mic: { def: null, label: 'Ligar ou desligar o microfone' },
-  deafen: { def: null, label: 'Silenciar a voz' },
-  clipAll: { def: null, label: 'Salvar todos os clipes' },
-  clipOwn: { def: null, label: 'Salvar o clipe da minha tela' },
+  draw: { def: 'Ctrl+Shift+KeyD', get label() { return __('Alternar desenho na tela'); } },
+  revoke: { def: 'Ctrl+Shift+KeyX', get label() { return __('Revogar controle remoto'); } },
+  mic: { def: null, get label() { return __('Ligar ou desligar o microfone'); } },
+  deafen: { def: null, get label() { return __('Silenciar a voz'); } },
+  clipAll: { def: null, get label() { return __('Salvar todos os clipes'); } },
+  clipOwn: { def: null, get label() { return __('Salvar o clipe da minha tela'); } },
 };
 function globalBinding(id) {
   const saved = config.shortcuts && Object.hasOwn(config.shortcuts, id) ? config.shortcuts[id] : GLOBAL_KEYS[id].def;
@@ -177,7 +179,7 @@ const nativeInputBudget = createNativeInputBudget({ onBlock(id, session) {
   controlPulses.delete(id);
   toPage('desktop:control-blocked', { from: id, session });
   commandReceiver.event('blocked',{from:id,session});
-  log('control', 'Concessão de controle bloqueada por excesso de comandos.', 'warn');
+  log('control', __('Concessão de controle bloqueada por excesso de comandos.'), 'warn');
 } });
 const gamepadReceivers = new Map();
 let controller = null; // quem está controlando agora: { name }
@@ -204,7 +206,7 @@ const windowAudio = createWindowAudio({
 // O som de tudo o que sai do app, para o wallpaper que reage ao som (só enquanto ele pede).
 const appAudio = createWindowAudio({
   send: (pcm) => toPage('desktop:app-audio-pcm', pcm),
-  log: (message) => log('error', `Som do app para o wallpaper: ${message}`, 'warn'),
+  log: (message) => log('error', __('Som do app para o wallpaper: {message}', { message }), 'warn'),
 });
 let keyHook; // gancho de teclado (Windows): undefined até a primeira vez, null se não tem
 let keysWanted = false; // você está controlando alguém, com o mouse em cima da transmissão
@@ -234,7 +236,7 @@ function showMainWindow() {
 function setCloseToTray(value) {
   const previous = config.closeToTray;
   config.closeToTray = value === true;
-  if (!saveConfig()) { config.closeToTray = previous; return { ok: false, on: closeToTrayOn(), error: 'Não foi possível salvar.' }; }
+  if (!saveConfig()) { config.closeToTray = previous; return { ok: false, on: closeToTrayOn(), error: __('Não foi possível salvar.') }; }
   if (closeToTrayOn()) tray.show(); else tray.hide();
   return { ok: true, on: closeToTrayOn() };
 }
@@ -258,14 +260,14 @@ function setAppOption(value) {
   const loginBefore = openAtLoginOn();
   if (key === 'zoom') {
     const zoom = Number(value.value);
-    if (!Number.isFinite(zoom) || zoom < 0.5 || zoom > 2.5) throw new Error('Tamanho inválido.');
+    if (!Number.isFinite(zoom) || zoom < 0.5 || zoom > 2.5) throw new Error(__('Tamanho inválido.'));
     config.zoom = Math.round(zoom * 100) / 100;
   } else if (key === 'startHidden' && typeof value.value === 'boolean') {
     config.startHidden = value.value;
   } else if (key === 'openAtLogin' && typeof value.value === 'boolean') {
-    if (!LOGIN_SUPPORTED) throw new Error('Disponível no Windows.');
-  } else throw new Error('Opção inválida.');
-  if (!saveConfig()) { config = previous; throw new Error('Não foi possível salvar.'); }
+    if (!LOGIN_SUPPORTED) throw new Error(__('Disponível no Windows.'));
+  } else throw new Error(__('Opção inválida.'));
+  if (!saveConfig()) { config = previous; throw new Error(__('Não foi possível salvar.')); }
   if (key === 'zoom') { applyZoom(); if (settingsPanel?.isOpen()) settingsPanel.layout(); }
   if (key === 'openAtLogin' || key === 'startHidden') {
     // A entrada antiga (com ou sem --hidden) sai antes de a nova entrar.
@@ -285,17 +287,17 @@ function autoUpdateOn() { return config.autoUpdate !== false; }
 function setAutoUpdate(value) {
   const previous = config.autoUpdate;
   config.autoUpdate = value === true;
-  if (!saveConfig()) { config.autoUpdate = previous; return { ok: false, auto: autoUpdateOn(), error: 'Não foi possível salvar.' }; }
+  if (!saveConfig()) { config.autoUpdate = previous; return { ok: false, auto: autoUpdateOn(), error: __('Não foi possível salvar.') }; }
   updates.autoChanged();
   return { ok: true, auto: autoUpdateOn() };
 }
 const UPDATE_MESSAGES = {
-  off: () => 'Atualização automática indisponível ao rodar pelo código-fonte.',
-  available: (r) => `Versão ${r.version} disponível.`,
-  ready: (r) => `A versão ${r.version} está pronta. Reinicie para aplicar.`,
-  busy: (r) => `Baixando a versão ${r.version}…`,
-  current: (r) => `O app está atualizado: versão ${r.current}.`,
-  error: () => 'Não foi possível verificar atualizações.',
+  off: () => __('Atualização automática indisponível ao rodar pelo código-fonte.'),
+  available: (r) => __('Versão {version} disponível.', { version: r.version }),
+  ready: (r) => __('A versão {version} está pronta. Reinicie para aplicar.', { version: r.version }),
+  busy: (r) => __('Baixando a versão {version}…', { version: r.version }),
+  current: (r) => __('O app está atualizado: versão {current}.', { current: r.current }),
+  error: () => __('Não foi possível verificar atualizações.'),
 };
 let lastSources = new Map(); // id -> fonte do desktopCapturer mostrada no seletor
 let picked = null; // última escolha do seletor: { kind, displayId }
@@ -450,7 +452,7 @@ function appWindowOf(url) {
 function appWindowOptions(kind) {
   const gallery = kind === 'gallery';
   return {
-    title: gallery ? 'Galeria' : 'Cenas',
+    title: gallery ? __('Galeria') : __('Cenas'),
     icon: ICON,
     minWidth: gallery ? 720 : 900,
     minHeight: gallery ? 480 : 560,
@@ -548,7 +550,7 @@ function waitForServer() {
       if (!up) { step(); return; }
       serverWait = null;
       if (config.server !== wait.server) return;
-      log('connection', 'O servidor respondeu: abrindo a sala.');
+      log('connection', __('O servidor respondeu: abrindo a sala.'));
       openServer();
     }, delay);
   };
@@ -609,7 +611,7 @@ function createMainWindow() {
   const { webContents } = mainWindow;
   if (BORDERLESS_FULLSCREEN) {
     borderlessFullscreen = createBorderlessFullscreen(mainWindow, screen,
-      (state) => { toPage('desktop:window-state', state); settingsPanel?.layout(); log('system', state.fullscreen ? 'Tela cheia sem bordas ativada.' : 'Janela restaurada.'); });
+      (state) => { toPage('desktop:window-state', state); settingsPanel?.layout(); log('system', state.fullscreen ? __('Tela cheia sem bordas ativada.') : __('Janela restaurada.')); });
     mainWindow.on('enter-html-full-screen', () => borderlessFullscreen.set('html', true));
     mainWindow.on('leave-html-full-screen', () => borderlessFullscreen.set('html', false));
     mainWindow.on('focus', () => borderlessFullscreen.focus(true));
@@ -677,13 +679,13 @@ function createMainWindow() {
   webContents.on('did-fail-load', (event, code, description, url, isMainFrame) => {
     if (!isMainFrame || code === -3 || !isServerUrl(url)) return; // -3: carregamento interrompido
     serverLoadFailed = true;
-    log('error', `Falha ao carregar o servidor: ${description} (${code}).`, 'error');
+    log('error', __('Falha ao carregar o servidor: {description} ({code}).', { description, code }), 'error');
     // Trocar de página enquanto o Chromium ainda monta a página de erro deixa a janela
     // sem desenhar: espera ela terminar de carregar (ou um tempo, se não vier).
     if (failure) clearTimeout(failure.timer);
     const waiting = PASSING_ERRORS.has(code);
     failure = {
-      message: waiting ? `Não foi possível abrir ${config.server}: ${description}.` : `Não foi possível abrir ${config.server}: ${description}. Verifique se o servidor está ligado e acessível deste PC.`,
+      message: waiting ? __('Não foi possível abrir {server}: {description}.', { server: config.server, description }) : __('Não foi possível abrir {server}: {description}. Verifique se o servidor está ligado e acessível deste PC.', { server: config.server, description }),
       waiting,
       timer: setTimeout(showFailure, 1500),
     };
@@ -695,7 +697,7 @@ function createMainWindow() {
     publishOverlayState();
     publishVisualMode();
     publishShortcutState(true);
-    log('connection', isServerUrl(webContents.getURL()) ? 'Página da sala carregada.' : 'Tela de configuração carregada.');
+    log('connection', isServerUrl(webContents.getURL()) ? __('Página da sala carregada.') : __('Tela de configuração carregada.'));
     watchRoomForChangelog(webContents);
     // Um tema que vem com o app se atualiza sozinho ao carregar: lê depois disso.
     if (isServerUrl(webContents.getURL())) setTimeout(() => rememberTheme().catch(() => {}), 2500);
@@ -721,15 +723,15 @@ function createMainWindow() {
     }
     if (serverLoadFailed || !isServerUrl(webContents.getURL())) return;
     const ok = await webContents.executeJavaScript('Boolean(document.getElementById("login-form") && document.getElementById("grid"))').catch(() => false);
-    if (!ok) showSetup('Esse endereço abriu, mas não é um servidor do Web Screen Share.');
+    if (!ok) showSetup(__('Esse endereço abriu, mas não é um servidor do Web Screen Share.'));
     else waitAttempt = 0;
   });
   webContents.on('render-process-gone', (event, details) => {
     if (diagnosticOrigin === config.server && ['crashed','oom','abnormal-exit'].includes(details.reason))
-      pendingDiagnosticFault = { code:'renderer_crash', at:Date.now(), detail:`Motivo: ${details.reason}, código ${details.exitCode}.` };
+      pendingDiagnosticFault = { code:'renderer_crash', at:Date.now(), detail:`Motivo: ${details.reason}, código ${details.exitCode}.` }; // i18n-ok
     shareWanted = false;
-    log('error', `Processo da interface encerrado: ${details.reason}, código ${details.exitCode}.`, 'error');
-    healthLog.now('Logo depois da queda da interface');
+    log('error', __('Processo da interface encerrado: {reason}, código {exitCode}.', { reason: details.reason, exitCode: details.exitCode }), 'error');
+    healthLog.now(__('Logo depois da queda da interface'));
     if (borderlessFullscreen) borderlessFullscreen.exit();
     obsWanted = false;
     closeOverlay();
@@ -738,14 +740,14 @@ function createMainWindow() {
   webContents.on('before-input-event', (event, input) => handleShortcut(event, input));
   mainWindow.on('unresponsive', () => {
     if (diagnosticOrigin === config.server && isServerUrl(webContents.getURL()))
-      pendingDiagnosticFault = { code:'interface_stalled', at:Date.now(), detail:'O Electron avisou que a janela parou de responder.' };
-    log('error', 'A interface deixou de responder.', 'warn');
-    healthLog.now('Com a interface sem responder');
+      pendingDiagnosticFault = { code:'interface_stalled', at:Date.now(), detail:'O Electron avisou que a janela parou de responder.' }; // i18n-ok
+    log('error', __('A interface deixou de responder.'), 'warn');
+    healthLog.now(__('Com a interface sem responder'));
   });
-  mainWindow.on('responsive', () => log('system', 'A interface voltou a responder.'));
+  mainWindow.on('responsive', () => log('system', __('A interface voltou a responder.')));
   webContents.on('console-message', (event) => {
     if (event.level === 'warning' || event.level === 'error') {
-      log('error', event.message || 'Aviso da interface.', event.level === 'error' ? 'error' : 'warn');
+      log('error', event.message || __('Aviso da interface.'), event.level === 'error' ? 'error' : 'warn');
     }
   });
 
@@ -872,37 +874,38 @@ function settingsState() {
     environment: {
       app: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome,
       platform: `${process.platform} ${process.arch}`,
-      displays: screen.getAllDisplays().map((d) => `${d.label || `Monitor ${d.id}`}: ${Math.round(d.size.width * d.scaleFactor)}×${Math.round(d.size.height * d.scaleFactor)} · ${Math.round(d.displayFrequency)} Hz · escala ${Math.round(d.scaleFactor * 100)}%`),
+      displays: screen.getAllDisplays().map((d) => __('{name}: {width}×{height} · {hz} Hz · escala {scale}%', { name: d.label || __('Monitor {id}', { id: d.id }), width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor), hz: Math.round(d.displayFrequency), scale: Math.round(d.scaleFactor * 100) })),
     },
   };
 }
 
 function saveSettings(value) {
   const server = normalizeServer(value && value.server);
-  if (!server) return { ok: false, error: 'Informe um endereço HTTP ou HTTPS válido.' };
-  if (server !== config.server && plainHttpOutside(server)) return { ok: false, error: 'Use https:// para servidores fora da rede local.' };
+  if (!server) return { ok: false, error: __('Informe um endereço HTTP ou HTTPS válido.') };
+  if (server !== config.server && plainHttpOutside(server)) return { ok: false, error: __('Use https:// para servidores fora da rede local.') };
   const preferences = normalizePreferences(value.preferences);
-  if (process.platform !== 'win32' && preferences.fullscreen !== 'native') return { ok: false, error: 'Este modo de tela cheia está disponível no Windows.' };
+  if (process.platform !== 'win32' && preferences.fullscreen !== 'native') return { ok: false, error: __('Este modo de tela cheia está disponível no Windows.') };
   const previous = { ...config };
   config.desktop = preferences;
   if (server === config.server) delete config.pendingServer;
   else config.pendingServer = server;
-  if (!saveConfig()) { config = previous; return { ok: false, error: 'Não foi possível salvar as configurações.' }; }
+  if (!saveConfig()) { config = previous; return { ok: false, error: __('Não foi possível salvar as configurações.') }; }
   const overlayChanged = pendingPreferences.overlay !== preferences.overlay;
   pendingPreferences = preferences;
   activity.configure(preferences);
   publishVisualMode();
   if (overlayChanged) reconcileOverlays();
-  log('system', 'Configurações do aplicativo salvas.');
+  log('system', __('Configurações do aplicativo salvas.'));
   return { ok: true };
 }
 
 // ---------- seletor de tela/janela ----------
 function obsPublication(value){
-  if(!value || !/^pub_[a-f0-9]{32}$/.test(value.path) || !/^[a-f0-9]{64}$/.test(value.token))throw Error('Publicação OBS inválida.');
+  if(!value || !/^pub_[a-f0-9]{32}$/.test(value.path) || !/^[a-f0-9]{64}$/.test(value.token))throw Error(__('Publicação OBS inválida.'));
   return {path:value.path,token:value.token,url:config.server+'/obs-publish/'+value.path.slice(4),expiresAt:Number(value.expiresAt)||0};
 }
-const relaySourceLabel=(source)=>source==='camera'?'Câmera':source==='game'?'Captura de jogo':source==='app'?'Captura nativa':'OBS';
+const relaySourceLabel=(source)=>source==='camera'?__('Câmera'):source==='game'?__('Captura de jogo'):source==='app'?__('Captura nativa'):'OBS';
+const relayLostReason=(state)=>state==='closed'?__('o servidor fechou'):state==='timeout'?__('não conectou'):state==='moved'?__('a sala renovou a publicação'):__('a rede falhou');
 const obsLocal=require('./obs-local').createObsLocal({
   fetch:(url,options)=>mainWindow.webContents.session.fetch(url,options),
   renew:async()=>{
@@ -913,17 +916,17 @@ const obsLocal=require('./obs-local').createObsLocal({
   // O vídeo do OBS não vai aparecer pra ninguém (AV1 de 10 bits): a sala avisa quem transmite.
   onWarning:(value)=>{
     // Entre a origem e o app: só no log (é o que explica uma travada que passa sozinha).
-    if(value.type==='ingress'){log('stream',`${relaySourceLabel(value.source)} até o app: ${value.lost} pacotes perdidos e ${value.gapMs} ms sem chegar nada nos últimos ${value.seconds} s.`,'warn');return;}
+    if(value.type==='ingress'){log('stream',__('{source} até o app: {lost} pacotes perdidos e {gap} ms sem chegar nada nos últimos {seconds} s.',{source:relaySourceLabel(value.source),lost:value.lost,gap:value.gapMs,seconds:value.seconds}),'warn');return;}
     // A conexão do repasse até o servidor caiu e o app publica de novo (obs-local.js).
-    if(value.type==='server-lost'){log('stream',`${relaySourceLabel(value.source)}: a conexão com o servidor caiu (${value.state==='closed'?'o servidor fechou':value.state==='timeout'?'não conectou':value.state==='moved'?'a sala renovou a publicação':'a rede falhou'}). Reconectando a transmissão.`,'warn');toPage('desktop:obs-warning',value);return;}
-    if(value.type==='server-back'){log('stream',`${relaySourceLabel(value.source)}: transmissão reconectada em ${value.seconds} s.`,'info');toPage('desktop:obs-warning',value);return;}
-    if(value.type==='server-gave-up'){log('stream',value.refused?`${relaySourceLabel(value.source)}: o servidor recusou a reconexão (${value.refused}). Transmissão encerrada.`:`${relaySourceLabel(value.source)}: não foi possível reconectar em ${value.seconds} s. Transmissão encerrada.`,'error');toPage('desktop:obs-warning',value);return;}
-    if(value.type==='x264'){const o=value.options||{};log('stream',`OBS: o x264 segura uns ${value.frames} quadros antes de soltar o vídeo: bframes=${o.bframes}, rc_lookahead=${o.rc_lookahead}, threads=${o.threads}, sliced_threads=${o.sliced_threads}. No OBS, use Tune zerolatency.`,'warn');}
-    else if(value.type==='bframes')log('stream',`${relaySourceLabel(value.source)}: o vídeo vem com B-frames, que atrasam a imagem.`,'warn');
-    else if(value.type==='av1')log('stream',`OBS mandando AV1 perfil ${value.profile}, ${value.bitDepth} bits: o navegador não decodifica (só 8 bits).`,'warn');
-    else if(value.type==='av1-sequence'){log('stream','OBS mandando AV1 sem o cabeçalho de sequência nos quadros-chave: o app está colocando de volta (senão quem entra depois fica sem imagem).','info');return;}
-    else if(value.type==='loss')log('stream',`${value.source==='camera'?'Câmera':value.source==='game'?'Captura de jogo':value.source==='app'?'Captura nativa':'OBS'}: ${value.percent}% do vídeo se perde até o servidor, mesmo com o app espalhando os pacotes. Falta banda nesse caminho.`,'warn');
-    else log('stream',`OBS com quadro-chave a cada ${value.seconds?value.seconds+' s':'mais de 10 s'}: quem entra fica esse tempo sem imagem.`,'warn');
+    if(value.type==='server-lost'){log('stream',__('{source}: a conexão com o servidor caiu ({reason}). Reconectando a transmissão.',{source:relaySourceLabel(value.source),reason:relayLostReason(value.state)}),'warn');toPage('desktop:obs-warning',value);return;}
+    if(value.type==='server-back'){log('stream',__('{source}: transmissão reconectada em {seconds} s.',{source:relaySourceLabel(value.source),seconds:value.seconds}),'info');toPage('desktop:obs-warning',value);return;}
+    if(value.type==='server-gave-up'){log('stream',value.refused?__('{source}: o servidor recusou a reconexão ({error}). Transmissão encerrada.',{source:relaySourceLabel(value.source),error:value.refused}):__('{source}: não foi possível reconectar em {seconds} s. Transmissão encerrada.',{source:relaySourceLabel(value.source),seconds:value.seconds}),'error');toPage('desktop:obs-warning',value);return;}
+    if(value.type==='x264'){const o=value.options||{};log('stream',__('OBS: o x264 segura cerca de {frames} quadros antes de soltar o vídeo: {options}. No OBS, use Tune zerolatency.',{frames:value.frames,options:`bframes=${o.bframes}, rc_lookahead=${o.rc_lookahead}, threads=${o.threads}, sliced_threads=${o.sliced_threads}`}),'warn');}
+    else if(value.type==='bframes')log('stream',__('{source}: o vídeo vem com B-frames, que atrasam a imagem.',{source:relaySourceLabel(value.source)}),'warn');
+    else if(value.type==='av1')log('stream',__('OBS mandando AV1 perfil {profile}, {bitDepth} bits: o navegador não decodifica (só 8 bits).', { profile: value.profile, bitDepth: value.bitDepth }),'warn');
+    else if(value.type==='av1-sequence'){log('stream',__('OBS mandando AV1 sem o cabeçalho de sequência nos quadros-chave: o app está colocando de volta.'),'info');return;}
+    else if(value.type==='loss')log('stream',__('{source}: {percent}% do vídeo se perde até o servidor. Falta banda nesse caminho.',{source:relaySourceLabel(value.source),percent:value.percent}),'warn');
+    else log('stream',value.seconds?__('OBS com quadro-chave a cada {seconds} s: quem entra fica esse tempo sem imagem.',{seconds:value.seconds}):__('OBS com quadro-chave a cada mais de 10 s: quem entra fica esse tempo sem imagem.'),'warn');
     toPage('desktop:obs-warning',value);
   },
 });
@@ -940,7 +943,7 @@ const mobileLocal=require('./mobile-local').createMobileLocal({
     save:(list)=>{config.mobileDevices=list;saveConfig();},
   },
   ask:async(device,signal)=>{
-    const options={type:'question',title:'WSS Mobile',message:`Conectar o celular "${device}"?`,buttons:['Conectar','Recusar'],defaultId:0,cancelId:1,noLink:true,signal};
+    const options={type:'question',title:'WSS Mobile',message:__('Conectar o celular "{device}"?', { device }),buttons:[__('Conectar'),__('Recusar')],defaultId:0,cancelId:1,noLink:true,signal};
     const win=mainWindow&&!mainWindow.isDestroyed()?mainWindow:null;
     if(win){if(win.isMinimized())win.restore();win.show();win.focus();}
     const {response}=await (win?dialog.showMessageBox(win,options):dialog.showMessageBox(options));
@@ -948,8 +951,8 @@ const mobileLocal=require('./mobile-local').createMobileLocal({
   },
   toRoom:(value)=>{
     toPage('desktop:mobile',value);
-    if(value.type==='open')logNow('system',`Celular conectado: ${value.device}.`,'info');
-    else if(value.type==='close')logNow('system','Celular desconectado.','info');
+    if(value.type==='open')logNow('system',__('Celular conectado: {device}.', { device: value.device }),'info');
+    else if(value.type==='close')logNow('system',__('Celular desconectado.'),'info');
     // Com o celular assistindo, a sala continua recebendo mesmo com o app na bandeja.
     if(value.type==='open'||value.type==='close')toPage('desktop:background',Boolean(mainWindow&&!mainWindow.isDestroyed()&&!mainWindow.isVisible())&&mobileLocal.clients()===0);
   },
@@ -978,7 +981,7 @@ const virtualDisplay=createVirtualDisplay({log:(message)=>log('stream',message,'
 function stopVirtualDisplay(){
   if(!virtualToken)return;
   virtualToken=null;
-  virtualDisplay.off().catch((e)=>log('stream',`Monitor virtual: não desligou (${e.message})`,'warn'));
+  virtualDisplay.off().catch((e)=>log('stream',__('Monitor virtual: não desligou ({message})', { message: e.message }),'warn'));
 }
 // Monitor virtual pela captura do navegador (a placa não codifica, ou a captura nativa está
 // desligada): o monitor liga e a tela dele vai pro Chromium. virtualToken 'browser': desliga
@@ -1008,10 +1011,10 @@ async function virtualViaBrowser(value){
   if(virtualToken!=='browser')return;
   if(!source){
     stopVirtualDisplay();
-    toPage('desktop:game-capture',{...value,type:'error',error:'a placa de vídeo não aceitou transmitir o monitor virtual'});
+    toPage('desktop:game-capture',{...value,type:'error',error:__('a placa de vídeo não aceitou transmitir o monitor virtual')});
     return;
   }
-  log('stream',`Monitor virtual: a captura nativa não ligou (${value.stage||'?'}); indo pela captura do navegador.`,'warn');
+  log('stream',__('Monitor virtual: a captura nativa não ligou ({stage}). Usando a captura do navegador.',{stage:value.stage||'?'}),'warn');
   nativeFallback={choice:{source,kind:'screen',displayId:String(displayId),audio:virtualAudio,windowAudio:false,native:false,gameCapture:false,virtualScreen:true},at:Date.now()};
   watchVirtualBrowser();
   toPage('desktop:game-capture',{...value,kind:'screen',virtual:true});
@@ -1034,22 +1037,22 @@ async function driverAction(value){
     const repair=action==='gamepad-repair';
     try{
       const result=await gamepadSetup.prepare({repair});
-      log('system',`Driver do gamepad: ${repair?'reinstalado':'instalado'} (${result.message})`,'info');
+      log('system',`${__('Driver do gamepad')}: ${result.message}`,'info');
       return {...result,status:await driversStatus()};
-    }catch(e){log('system',`Driver do gamepad: ${repair?'reinstalar':'instalar'} falhou (${e.message})`,'warn');throw e;}
+    }catch(e){log('system',`${__('Driver do gamepad')}: ${e.message}`,'warn');throw e;}
   }
-  if(!['virtual-install','virtual-repair','virtual-off'].includes(action))throw Error('Ação desconhecida.');
-  if(!virtualDisplay.available())throw Error('O monitor virtual não está disponível neste app.');
-  if(virtualToken)throw Error('Pare a transmissão do monitor virtual antes.');
+  if(!['virtual-install','virtual-repair','virtual-off'].includes(action))throw Error(__('Ação desconhecida.'));
+  if(!virtualDisplay.available())throw Error(__('O monitor virtual não está disponível neste app.'));
+  if(virtualToken)throw Error(__('Pare a transmissão do monitor virtual antes.'));
   let message;
   if(action==='virtual-off'){
     const result=await virtualDisplay.off();
-    if(!result.ok)throw Error(result.error||'O Windows não desligou o monitor virtual.');
-    message='Monitor virtual desligado.';
+    if(!result.ok)throw Error(result.error||__('O Windows não desligou o monitor virtual.'));
+    message=__('Monitor virtual desligado.');
   }else{
     try{await virtualDisplay.install({repair:action==='virtual-repair'});}
-    catch(e){log('stream',`Monitor virtual: ${action==='virtual-repair'?'reinstalar':'instalar'} falhou (${e.message})`,'warn');throw e;}
-    message=action==='virtual-repair'?'Monitor virtual reinstalado.':'Monitor virtual instalado.';
+    catch(e){log('stream',`${__('Monitor virtual')}: ${e.message}`,'warn');throw e;}
+    message=action==='virtual-repair'?__('Monitor virtual reinstalado.'):__('Monitor virtual instalado.');
   }
   return {message,status:await driversStatus()};
 }
@@ -1066,18 +1069,18 @@ const gameCapture=require('./game-capture').createGameCapture({
     // Deu certo nesse programa: na próxima, ele já aparece em Jogos (mesmo em janela).
     if(value.type==='live' && nativeChoice?.exePath && !gameList('notGameExes').includes(nativeChoice.exePath.toLowerCase()) && !gameList('gameExes').includes(nativeChoice.exePath.toLowerCase()))rememberGame(nativeChoice.exePath,true);
     if(value.type==='fallback' && value.stage==='encoder')nativeNoEncoderAt=Date.now();
-    if(value.type==='fallback' && nativeChoice){nativeFallback={choice:nativeChoice,at:Date.now()};log('stream',`Captura nativa não ligou (${value.stage||'?'}): ${value.error||''}. Usando a captura do navegador.`,'warn');}
+    if(value.type==='fallback' && nativeChoice){nativeFallback={choice:nativeChoice,at:Date.now()};log('stream',__('Captura nativa não ligou ({stage}): {error}. Usando a captura do navegador.',{stage:value.stage||'?',error:value.error||''}),'warn');}
     if(value.type==='switched' && pendingSwitch?.token===value.token){
       const done=pendingSwitch;pendingSwitch=null;
       nativeChoice=done.nativeChoice;
-      log('stream',`Transmissão trocada para ${value.kind} (${value.title||value.name||'?'}).`,'info');
+      log('stream',__('Transmissão trocada para {name}.',{name:value.title||value.name||value.kind}),'info');
       // Saiu do monitor virtual: ele desliga.
       if(virtualToken===value.token)stopVirtualDisplay();
       if(nativeChoice?.exePath && value.kind==='game' && !gameList('notGameExes').includes(nativeChoice.exePath.toLowerCase()) && !gameList('gameExes').includes(nativeChoice.exePath.toLowerCase()))rememberGame(nativeChoice.exePath,true);
     }
     if(value.type==='switch-failed' && pendingSwitch?.token===value.token){
       picked=pendingSwitch.picked;pendingSwitch=null;
-      log('stream',`Trocar transmissão: a fonte nova não ligou (${value.stage||'?'}): ${value.error||''}`,'warn');
+      log('stream',__('Trocar transmissão: a fonte nova não ligou ({stage}): {error}',{stage:value.stage||'?',error:value.error||''}),'warn');
     }
     if(['fallback','ended','error','stopped'].includes(value.type)){nativeChoice=null;if(pendingSwitch?.token===value.token)pendingSwitch=null;}
     toPage('desktop:game-capture',value);
@@ -1119,7 +1122,7 @@ ipcMain.handle('desktop:game-presence', (event) => (fromServer(event) ? gamePres
 let pttTimer=null,pttDown=false;
 function stopPtt(){clearInterval(pttTimer);pttTimer=null;if(pttDown){pttDown=false;toPage('desktop:voice-key',{type:'ptt',down:false});}}
 ipcMain.handle('desktop:voice-keys',(event,value)=>{
-  if(!fromServer(event))throw Error('Origem não autorizada.');
+  if(!fromServer(event))throw Error(__('Origem não autorizada.'));
   const inVoice=value?.voice===true;
   shortcuts.setActive(['mic','deafen'],inVoice);
   stopPtt();
@@ -1136,7 +1139,7 @@ ipcMain.handle('desktop:voice-keys',(event,value)=>{
   return true;
 });
 ipcMain.handle('desktop:obs-local',async(event,value)=>{
-  if(!fromServer(event))throw Error('Origem não autorizada.');
+  if(!fromServer(event))throw Error(__('Origem não autorizada.'));
   if(!value){gameCapture.stop();obsLocal.stop();mobileLocal.close();cameraRelay.stop();return null;}
   const publication=obsPublication(value);
   const crypto=require('node:crypto');
@@ -1153,12 +1156,12 @@ const cameraRelay=require('./obs-local').createObsLocal({
   fetch:(url,options)=>mainWindow.webContents.session.fetch(url,options),
   port:0,
   onWarning:(value)=>{
-    if(value.type==='ingress'){log('stream',`Câmera até o app: ${value.lost} pacotes perdidos e ${value.gapMs} ms sem chegar nada nos últimos ${value.seconds} s.`,'warn');return;}
-    if(value.type==='loss')log('stream',`Câmera: ${value.percent}% do vídeo se perde até o servidor. Falta banda nesse caminho.`,'warn');
+    if(value.type==='ingress'){log('stream',__('{source} até o app: {lost} pacotes perdidos e {gap} ms sem chegar nada nos últimos {seconds} s.',{source:__('Câmera'),lost:value.lost,gap:value.gapMs,seconds:value.seconds}),'warn');return;}
+    if(value.type==='loss')log('stream',__('Câmera: {percent}% do vídeo se perde até o servidor. Falta banda nesse caminho.', { percent: value.percent }),'warn');
     // A conexão até o servidor caiu e o repasse publica de novo (obs-local.js), como no OBS.
-    if(value.type==='server-lost')log('stream',`Câmera: a conexão com o servidor caiu (${value.state==='closed'?'o servidor fechou':value.state==='timeout'?'não conectou':value.state==='moved'?'a sala renovou a publicação':'a rede falhou'}). Reconectando.`,'warn');
-    else if(value.type==='server-back')log('stream',`Câmera: reconectada em ${value.seconds} s.`,'info');
-    else if(value.type==='server-gave-up')log('stream',`Câmera: não foi possível reconectar em ${value.seconds} s. Câmera desligada.`,'error');
+    if(value.type==='server-lost')log('stream',__('{source}: a conexão com o servidor caiu ({reason}). Reconectando a transmissão.',{source:__('Câmera'),reason:relayLostReason(value.state)}),'warn');
+    else if(value.type==='server-back')log('stream',__('Câmera: reconectada em {seconds} s.', { seconds: value.seconds }),'info');
+    else if(value.type==='server-gave-up')log('stream',__('Câmera: não foi possível reconectar em {seconds} s. Câmera desligada.', { seconds: value.seconds }),'error');
     toPage('desktop:obs-warning',{...value,source:'camera'});
   },
 });
@@ -1169,46 +1172,46 @@ const cameraRelay=require('./obs-local').createObsLocal({
   lag.enable();
   setInterval(()=>{
     const ms=Math.round(lag.max/1e6);
-    if(ms>=250 && (obsLocal.session() || cameraRelay.session()))log('system',`O processo principal do app ficou ${ms} ms ocupado durante a transmissão.`,'warn');
+    if(ms>=250 && (obsLocal.session() || cameraRelay.session()))log('system',__('O processo principal do app ficou {ms} ms ocupado durante a transmissão.', { ms }),'warn');
     lag.reset();
   },10000).unref();
 }
 ipcMain.handle('desktop:camera-publish',async(event,value)=>{
-  if(!fromServer(event))throw Error('Origem não autorizada.');
-  if(!value || typeof value.sdp!=='string' || value.sdp.length>65536)throw Error('Oferta inválida.');
+  if(!fromServer(event))throw Error(__('Origem não autorizada.'));
+  if(!value || typeof value.sdp!=='string' || value.sdp.length>65536)throw Error(__('Oferta inválida.'));
   const publication=obsPublication(value);
-  logNow('stream','Câmera: publicando no servidor.','info');
+  logNow('stream',__('Câmera: publicando no servidor.'),'info');
   cameraRelay.stop();
   cameraLocalToken=require('node:crypto').randomBytes(32).toString('hex');
   await cameraRelay.configure({...publication,localToken:cameraLocalToken});
   const started=await cameraRelay.start(value.sdp,{});
-  if(!started)throw Error('A câmera já está no ar.');
-  logNow('stream','Câmera no ar.','info');
+  if(!started)throw Error(__('A câmera já está no ar.'));
+  logNow('stream',__('Câmera no ar.'),'info');
   return started.answer;
 });
 // A sala voltou (queda curta ou o servidor reiniciou) com a câmera no ar: a credencial nova
 // (ou a mesma, renovada). Com outro caminho, o repasse publica de novo nele.
 ipcMain.handle('desktop:camera-renew',async(event,value)=>{
-  if(!fromServer(event))throw Error('Origem não autorizada.');
+  if(!fromServer(event))throw Error(__('Origem não autorizada.'));
   if(!cameraRelay.session() || !cameraLocalToken)return false;
   await cameraRelay.configure({...obsPublication(value),localToken:cameraLocalToken});
   return true;
 });
 ipcMain.handle('desktop:camera-stop',(event)=>{
-  if(!fromServer(event))throw Error('Origem não autorizada.');
-  logNow('stream','Câmera: desligando.','info');
+  if(!fromServer(event))throw Error(__('Origem não autorizada.'));
+  logNow('stream',__('Câmera: desligando.'),'info');
   cameraRelay.stop();
   return true;
 });
 ipcMain.handle('desktop:obs-direct',(event,value)=>{
-  if(!fromServer(event))throw Error('Origem não autorizada.');
+  if(!fromServer(event))throw Error(__('Origem não autorizada.'));
   return obsLocal.direct(value);
 });
 // Prévia direta: a fonte da captura nativa em andamento, para a sala mostrar a imagem da tela
 // sem passar pelo codificador, como a prévia do OBS. Jogo fica de fora: o navegador não captura
 // o gancho do jogo. Ativa e monitor virtual: a tela em que a captura está agora.
 ipcMain.handle('desktop:preview-source',async(event)=>{
-  if(!fromServer(event))throw Error('Origem não autorizada.');
+  if(!fromServer(event))throw Error(__('Origem não autorizada.'));
   const active=gameCapture.active();
   if(!active || active.kind==='game')return null;
   let id=/^(screen|window):/.test(active.sourceId||'')?active.sourceId:null;
@@ -1239,7 +1242,7 @@ function pickSource(options = {}) {
       movable: false,
       skipTaskbar: true,
       show: false,
-      title: 'Escolha o que compartilhar',
+      title: __('Escolha o que compartilhar'),
       icon: ICON,
       backgroundColor: '#00000000',
       minimizable: false,
@@ -1279,19 +1282,19 @@ function screenCenter(display) {
 function displayLabel(display, displays) {
   const width = Math.round(display.size.width * display.scaleFactor);
   const height = Math.round(display.size.height * display.scaleFactor);
-  const primary = display.id === screen.getPrimaryDisplay().id ? ', principal' : '';
-  return `Tela ${displays.indexOf(display) + 1} (${width}×${height}${primary})`;
+  const vars = { n: displays.indexOf(display) + 1, width, height };
+  return display.id === screen.getPrimaryDisplay().id ? __('Tela {n} ({width}×{height}, principal)', vars) : __('Tela {n} ({width}×{height})', vars);
 }
 
 // O nome do que vai na transmissão (vai escondido para a sala: é o nome dos clipes de quem
 // assiste). Jogo: o título da janela. Outro programa: o nome dele, sem o título da aba. Tela:
 // "Tela-1"; a Ativa, "Mouse"; o monitor virtual, "Virtual".
 function captureTitle(choice, kind, display) {
-  if (choice.virtual) return 'Virtual';
-  if (choice.follow) return 'Mouse';
+  if (choice.virtual) return __('Virtual');
+  if (choice.follow) return __('Mouse');
   if (kind === 'screen') {
     const index = display ? screen.getAllDisplays().findIndex((d) => d.id === display.id) : -1;
-    return `Tela-${index >= 0 ? index + 1 : 1}`;
+    return __('Tela-{n}', { n: index >= 0 ? index + 1 : 1 });
   }
   const title = String(choice.source?.name || '').trim();
   if (kind === 'game') return title || programName(choice.programPath);
@@ -1299,9 +1302,9 @@ function captureTitle(choice, kind, display) {
 }
 
 function screenLabel(source, displays) {
-  if (displays.length <= 1) return 'Tela inteira';
+  if (displays.length <= 1) return __('Tela inteira');
   const display = displays.find((d) => String(d.id) === String(source.display_id));
-  return display ? displayLabel(display, displays) : 'Tela';
+  return display ? displayLabel(display, displays) : __('Tela');
 }
 
 // Captura de jogo disponível neste seletor (app no Windows, sala do servidor novo, na sala).
@@ -1345,17 +1348,17 @@ function rememberSeen(key) {
 }
 function gamesAction(value) {
   const key = typeof value?.path === 'string' ? value.path.toLowerCase() : '';
-  if (!key || ![...gameList('gameExes'), ...gameList('notGameExes'), ...gameList('seenGames')].includes(key)) throw new Error('Programa não encontrado.');
+  if (!key || ![...gameList('gameExes'), ...gameList('notGameExes'), ...gameList('seenGames')].includes(key)) throw new Error(__('Programa não encontrado.'));
   if (value.op === 'forget') {
     config.gameExes = gameList('gameExes').filter((v) => v !== key);
     config.notGameExes = gameList('notGameExes').filter((v) => v !== key);
     config.seenGames = gameList('seenGames').filter((v) => v !== key);
     gameKindCache?.clear?.();
-    if (!saveConfig()) throw new Error('Não foi possível salvar.');
+    if (!saveConfig()) throw new Error(__('Não foi possível salvar.'));
   } else if (value.op === 'set' && typeof value.game === 'boolean') {
     rememberGame(key, value.game);
     gameKindCache?.clear?.();
-  } else throw new Error('Ação inválida.');
+  } else throw new Error(__('Ação inválida.'));
   gamePresence?.recheck?.((path) => gameList('notGameExes').includes(path.toLowerCase()));
   return gamesState();
 }
@@ -1395,8 +1398,8 @@ ipcMain.handle('picker:sources', async (event) => {
   lastSources = new Map();
   // As opções especiais vão no começo das Telas (o cartão desenha o próprio ícone).
   const specials = [];
-  if (followOffered()) specials.push({ id: 'special:follow', kind: 'screen', special: 'follow', name: 'Ativa', note: 'A tela onde está o mouse' });
-  if (virtualOffered()) specials.push({ id: 'special:virtual', kind: 'screen', special: 'virtual', name: 'Monitor virtual', note: 'Tela extra para transmitir' });
+  if (followOffered()) specials.push({ id: 'special:follow', kind: 'screen', special: 'follow', name: __('Ativa'), note: __('A tela onde está o mouse') });
+  if (virtualOffered()) specials.push({ id: 'special:virtual', kind: 'screen', special: 'virtual', name: __('Monitor virtual'), note: __('Tela extra para transmitir') });
   for (const s of specials) lastSources.set(s.id, { id: s.id, name: s.name, display_id: '' });
   return [...specials, ...list.map((s) => {
     lastSources.set(s.id, s);
@@ -1609,7 +1612,7 @@ function followCaptureDisplay(rect, token) {
   const display = displayMatching(dip);
   if (!display) return;
   if (picked) picked.displayId = String(display.id);
-  log('stream', `Captura Ativa: foi pra tela ${display.id} (${rect.width}×${rect.height})`, 'info');
+  log('stream', __('Captura Ativa: foi pra tela {id} ({width}×{height})', { id: display.id, width: rect.width, height: rect.height }), 'info');
   if (overlay && !overlay.isDestroyed() && !moveInputDisplay(display)) return;
   toPage('desktop:game-capture', { type: 'display', token, displayId: String(display.id) });
 }
@@ -1663,7 +1666,7 @@ function openOverlay(display, owner) {
     fullscreenable: false,
     alwaysOnTop: true,
     show: false,
-    title: 'Web Screen Share (marcações)',
+    title: __('Web Screen Share (marcações)'),
     webPreferences: { preload: path.join(__dirname, 'overlay-preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   overlay.displayId = inputDisplay.id;
@@ -1727,9 +1730,9 @@ function closeOverlay(owner) {
 // Enquanto ele está ligado, estas teclas valem em qualquer programa (a camada não pega
 // o foco, pra não tirar o jogo da frente).
 const DRAW_KEYS = [
-  { id: 'drawExit', accelerator: 'Escape', keys: 'Esc', label: 'Sair do desenho', context: 'draw', action: () => setDrawMode(false) },
-  { id: 'drawUndo', accelerator: 'CommandOrControl+Z', keys: process.platform === 'darwin' ? '⌘+Z' : 'Ctrl+Z', label: 'Desfazer desenho', context: 'draw', action: () => toOverlay({ type: 'draw-undo' }) },
-  { id: 'drawClear', accelerator: 'Delete', keys: 'Del', label: 'Limpar desenho', context: 'draw', action: () => toOverlay({ type: 'draw-clear' }) },
+  { id: 'drawExit', accelerator: 'Escape', keys: 'Esc', get label() { return __('Sair do desenho'); }, context: 'draw', action: () => setDrawMode(false) }, // i18n-ok
+  { id: 'drawUndo', accelerator: 'CommandOrControl+Z', keys: process.platform === 'darwin' ? '⌘+Z' : 'Ctrl+Z', get label() { return __('Desfazer desenho'); }, context: 'draw', action: () => toOverlay({ type: 'draw-undo' }) },
+  { id: 'drawClear', accelerator: 'Delete', keys: 'Del', get label() { return __('Limpar desenho'); }, context: 'draw', action: () => toOverlay({ type: 'draw-clear' }) }, // i18n-ok
 ];
 const shortcutStatuses = new Map();
 let shortcutRevision = 0, shortcutSerialized = '', shortcutPublished = 0;
@@ -1746,7 +1749,7 @@ const shortcuts = createShortcuts({ api: globalShortcut, definitions: [
 ], onChange(rows) {
   for (const row of rows) {
     if (['unavailable', 'release-failed'].includes(row.status) && shortcutStatuses.get(row.id) !== row.status)
-      log('system', `Atalho ${row.keys}: ${row.status === 'release-failed' ? 'não foi possível liberar' : 'não foi possível registrar; verifique conflitos com outros programas'}.`, 'warn');
+      log('system', row.status === 'release-failed' ? __('Não foi possível liberar o atalho {keys}.', { keys: row.keys }) : __('Não foi possível registrar o atalho {keys}. Verifique conflitos com outros programas.', { keys: row.keys }), 'warn');
     shortcutStatuses.set(row.id, row.status);
   }
   publishShortcutState();
@@ -1772,19 +1775,19 @@ function shortcutAction(action) {
   if (action && typeof action === 'object') {
     const ids = action.type === 'reset' ? Object.keys(GLOBAL_KEYS) : [action.id];
     if (action.type === 'set') {
-      if (!Object.hasOwn(GLOBAL_KEYS, action.id)) throw new Error('Atalho inválido.');
+      if (!Object.hasOwn(GLOBAL_KEYS, action.id)) throw new Error(__('Atalho inválido.'));
       const binding = action.binding === null ? null : String(action.binding || '');
-      if (binding !== null && !Keys.globalSafe(binding)) throw new Error('Use Ctrl ou Alt junto com a tecla, ou uma tecla F.');
+      if (binding !== null && !Keys.globalSafe(binding)) throw new Error(__('Use Ctrl ou Alt junto com a tecla, ou uma tecla F.'));
       if (binding) {
         const other = Object.keys(GLOBAL_KEYS).find((id) => id !== action.id && globalBinding(id) === binding);
-        if (other) throw new Error(`Esse atalho já é de ${GLOBAL_KEYS[other].label}.`);
+        if (other) throw new Error(__('Esse atalho já é de {label}.', { label: GLOBAL_KEYS[other].label }));
         const drawKey = DRAW_KEYS.find((k) => Keys.accelerator(binding) === k.accelerator);
-        if (drawKey) throw new Error(`Esse atalho já é de ${drawKey.label}.`);
+        if (drawKey) throw new Error(__('Esse atalho já é de {label}.', { label: drawKey.label }));
       }
       config.shortcuts = { ...(config.shortcuts || {}), [action.id]: binding };
     } else if (action.type === 'reset') {
       delete config.shortcuts;
-    } else throw new Error('Ação de atalho inválida.');
+    } else throw new Error(__('Ação de atalho inválida.'));
     saveConfig();
     for (const id of ids) shortcuts.rebind(id, globalShortcut_(id));
     renderControlBanner();
@@ -1792,10 +1795,10 @@ function shortcutAction(action) {
   }
   if (action === 'retry') { shortcuts.retry(); renderControlBanner(); }
   else if (action === 'draw-toggle') {
-    if (!overlay || overlay.isDestroyed()) throw new Error('Inicie uma transmissão com marcações para desenhar.');
+    if (!overlay || overlay.isDestroyed()) throw new Error(__('Inicie uma transmissão com marcações para desenhar.'));
     toggleDrawMode();
   } else if (action === 'revoke') revokeByShortcut();
-  else throw new Error('Ação de atalho inválida.');
+  else throw new Error(__('Ação de atalho inválida.'));
   publishShortcutState(); return shortcutState();
 }
 
@@ -1831,8 +1834,8 @@ function toggleDrawMode() {
     new Notification({
       title: 'Web Screen Share',
       body: OVERLAY_SUPPORTED
-        ? 'Para desenhar na sua tela, transmita a tela inteira pelo app.'
-        : 'Desenhar na tela não funciona neste sistema.',
+        ? __('Para desenhar na sua tela, transmita a tela inteira pelo app.')
+        : __('Desenhar na tela não funciona neste sistema.'),
       icon: ICON,
     }).show();
   }
@@ -1876,12 +1879,12 @@ const getInput = (retry = false) => {
       if (generation !== inputGeneration) return;
       inputFailedAt = performance.now();
       setController(null); toPage('desktop:control-revoke');
-      toPage('desktop:input-error', reason + ' Controle interrompido.');
+      toPage('desktop:input-error', __('{reason} Controle interrompido.', { reason }));
     } });
     input?.settled?.then(ok => {
       if (generation !== inputGeneration) return;
       inputRecoveryReady = ok === true;
-      if (!ok) toPage('desktop:input-error', 'Não foi possível liberar as teclas e botões. O controle ficou bloqueado. Reinicie o app.');
+      if (!ok) toPage('desktop:input-error', __('Não foi possível liberar as teclas e botões. O controle ficou bloqueado. Reinicie o app.'));
     });
   }
   return input;
@@ -2183,21 +2186,21 @@ function toPage(channel, data) {
 
 function readGamepadProfiles() { return Object.fromEntries(Object.entries(config.gamepadProfiles || {}).slice(0, 32).map(([id, p]) => [id, gamepadModel.profile(p)])); }
 function saveGamepadProfile(value) {
-  if (typeof value?.id !== 'string' || !value.id || value.id.length > 512) throw new Error('Controle inválido.');
+  if (typeof value?.id !== 'string' || !value.id || value.id.length > 512) throw new Error(__('Controle inválido.'));
   const previous = config.gamepadProfiles;
   const profiles = readGamepadProfiles(); delete profiles[value.id];
   config.gamepadProfiles = Object.fromEntries([...Object.entries(profiles).slice(-31), [value.id, gamepadModel.profile(value.profile)]]);
-  if (!saveConfig()) { config.gamepadProfiles = previous; throw new Error('Não foi possível salvar o gamepad.'); }
+  if (!saveConfig()) { config.gamepadProfiles = previous; throw new Error(__('Não foi possível salvar o gamepad.')); }
   const updated = readGamepadProfiles();
   toPage('desktop:gamepad-profiles', updated);
   settingsPanel?.gamepadProfilesChanged?.(updated);
   return { ok: true };
 }
 ipcMain.handle('desktop:gamepad-profiles', (event) => fromServer(event) ? readGamepadProfiles() : {});
-ipcMain.handle('desktop:gamepad-profile-save', (event, value) => { if (!fromServer(event)) throw new Error('Não permitido.'); return saveGamepadProfile(value); });
+ipcMain.handle('desktop:gamepad-profile-save', (event, value) => { if (!fromServer(event)) throw new Error(__('Não permitido.')); return saveGamepadProfile(value); });
 
 ipcMain.handle('desktop:network-diagnostics', (event) => {
-  if (!fromServer(event)) return { available: false, reason: 'Origem não autorizada.' };
+  if (!fromServer(event)) return { available: false, reason: __('Origem não autorizada.') };
   return networkDiagnostics.inspect(config.server);
 });
 // O PC no teste de conexão: rede, Wi-Fi, DNS e TCP até o servidor (sem endereços).
@@ -2287,16 +2290,16 @@ ipcMain.handle('desktop:wallpapers', (event) => (fromServer(event) ? { dir: wall
 ipcMain.handle('desktop:wallpapers-open', async (event) => {
   if (!fromServer(event)) return { ok: false };
   const error = await shell.openPath(wallpapers.ensure());
-  return error ? { ok: false, error: 'Não foi possível abrir a pasta.' } : { ok: true };
+  return error ? { ok: false, error: __('Não foi possível abrir a pasta.') } : { ok: true };
 });
 // Uma opção de arquivo ou de pasta de um wallpaper: a janela do Windows; o escolhido fica liberado.
 ipcMain.handle('desktop:wallpaper-pick', async (event, value) => {
   if (!fromServer(event)) return null;
   const folder = value?.kind === 'directory';
   const type = String(value?.fileType || '').toLowerCase();
-  const filters = folder ? [] : type === 'video' ? [{ name: 'Vídeos', extensions: ['mp4', 'webm', 'm4v', 'ogv', 'mov'] }]
-    : type === 'image' ? [{ name: 'Imagens', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'] }]
-      : [{ name: 'Imagens e vídeos', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'mp4', 'webm', 'm4v', 'ogv', 'mov'] }];
+  const filters = folder ? [] : type === 'video' ? [{ name: __('Vídeos'), extensions: ['mp4', 'webm', 'm4v', 'ogv', 'mov'] }]
+    : type === 'image' ? [{ name: __('Imagens'), extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'] }]
+      : [{ name: __('Imagens e vídeos'), extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'mp4', 'webm', 'm4v', 'ogv', 'mov'] }];
   const res = await dialog.showOpenDialog(mainWindow, { properties: [folder ? 'openDirectory' : 'openFile'], filters });
   if (res.canceled || !res.filePaths[0]) return null;
   return { path: wallpapers.addPick(res.filePaths[0], folder ? 'directory' : 'file') };
@@ -2309,7 +2312,7 @@ ipcMain.handle('desktop:wallpaper-file', (event, value) => {
 ipcMain.handle('desktop:app-audio', async (event, on) => {
   if (!fromServer(event)) return { ok: false };
   if (!on) { appAudio.stop(); return { ok: true }; }
-  if (!appAudio.supported) return { error: 'Disponível no Windows 10 2004 ou mais novo.' };
+  if (!appAudio.supported) return { error: __('Disponível no Windows 10 2004 ou mais novo.') };
   appAudio.startApp(process.pid);
   return appAudio.status();
 });
@@ -2391,7 +2394,7 @@ function crossMonitor(from, dir, device) {
   if (recentMoves.length > 64) recentMoves.shift();
   lastMouseFrom = from;
   crossHolds.set(from, { dir, until: Date.now() + CROSS_HOLD_MS });
-  log('control', `Controle remoto: o mouse passou para a tela ${found.display.id}.`, 'info');
+  log('control', __('Controle remoto: o mouse passou para a tela {id}.', { id: found.display.id }), 'info');
   const session = controlSessions.get(from), b = overlay.inputDisplay.bounds;
   const unit = (v) => Math.min(1, Math.max(0, v));
   if (session) commandReceiver.event('cursor', { from, session, w: b.width, h: b.height, cross: true,
@@ -2476,11 +2479,11 @@ function receiveControl(msg) {
 }
 
 ipcMain.handle('desktop:receiver-host',(event,value)=>{
-  if(!fromServer(event))throw Error('Origem não autorizada.');
+  if(!fromServer(event))throw Error(__('Origem não autorizada.'));
   return commandReceiver.host(value);
 });
 ipcMain.handle('desktop:receiver-ready',event=>{
-  if(!commandReceiver.trusted(event))throw Error('Origem não autorizada.');
+  if(!commandReceiver.trusted(event))throw Error(__('Origem não autorizada.'));
   return commandReceiver.state();
 });
 ipcMain.handle('desktop:receiver-snapshot',event=>fromServer(event)?commandReceiver.snapshot():[]);
@@ -2495,7 +2498,7 @@ function dropLateInput(peer){
   resetPeerInput(peer.from);
   if(Date.now()-lateInputLoggedAt>=10000){
     lateInputLoggedAt=Date.now();
-    log('control','Comandos do controle remoto chegaram atrasados e foram descartados: o app ficou ocupado.','warn');
+    log('control',__('Comandos do controle remoto chegaram atrasados e foram descartados: o app ficou ocupado.'),'warn');
   }
 }
 ipcMain.on('desktop:input-stalled',(event,value)=>{
@@ -2591,7 +2594,7 @@ ipcMain.on('desktop:identity', (event, data) => {
 ipcMain.handle('desktop:sharing', (event, on) => {
   if (!fromServer(event)) return { overlay: false };
   shareWanted = Boolean(on);
-  log('stream', on ? 'Captura local iniciada.' : 'Captura local encerrada.');
+  log('stream', on ? __('Captura local iniciada.') : __('Captura local encerrada.'));
   // Monitor virtual pela captura do navegador: fica ligado enquanto ela durar.
   if (virtualToken === 'browser') {
     if (on) { clearTimeout(virtualBrowserTimer); virtualBrowserTimer = null; }
@@ -2623,7 +2626,7 @@ ipcMain.handle('desktop:obs-display', (event, value) => {
   const previous = config.obsDisplay;
   const chosen = value === 'off' ? null : screen.getAllDisplays().find((d) => String(d.id) === String(value));
   config.obsDisplay = value === 'off' ? 'off' : chosen ? displayMemory(chosen) : String(value);
-  if (!saveConfig()) { config.obsDisplay = previous; return { overlay: overlayState().obs, error: 'Não foi possível salvar o monitor das marcações.' }; }
+  if (!saveConfig()) { config.obsDisplay = previous; return { overlay: overlayState().obs, error: __('Não foi possível salvar o monitor das marcações.') }; }
   if (!obsWanted) return { overlay: false };
   closeOverlay('obs');
   return { overlay: openObsOverlay() };
@@ -2695,7 +2698,7 @@ ipcMain.on('desktop:notify', (event, value) => {
 // a Galeria: quem está na sala vê o que tem nela). Sem pasta, não salva: a sala avisa e, com a
 // janela atrás (atalho global dentro do jogo), o Windows avisa. Salvou com a janela atrás:
 // avisa no Windows; o clique abre a pasta.
-const CAPTURE_KINDS = { clip: { ext: '.mp4', exts: ['.mp4'], filter: { name: 'Vídeo MP4', extensions: ['mp4'] }, where: 'videos' }, print: { ext: '.png', exts: ['.png', '.jpg'], filter: { name: 'Imagem PNG', extensions: ['png'] }, where: 'pictures' } };
+const CAPTURE_KINDS = { clip: { ext: '.mp4', exts: ['.mp4'], filter: { get name() { return __('Vídeo MP4'); }, extensions: ['mp4'] }, where: 'videos' }, print: { ext: '.png', exts: ['.png', '.jpg'], filter: { get name() { return __('Imagem PNG'); }, extensions: ['png'] }, where: 'pictures' } };
 const captureDir = (kind) => (typeof config.captureDirs?.[kind] === 'string' ? config.captureDirs[kind] : null);
 function captureName(kind, name) {
   const base = path.basename(String(name || '')).replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').trim().slice(0, 150) || (kind === 'clip' ? 'clipe' : 'print');
@@ -2724,7 +2727,7 @@ let lastCaptureDir = null;
 // folder: uma pasta nova dentro da escolhida, para juntar os clipes (o jogo e a hora).
 function noFolderNotice(kind) {
   if (!Notification.isSupported() || (mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused())) return;
-  const note = new Notification({ title: kind === 'clip' ? 'Clipe não salvo' : 'Print não salvo', body: `Escolha a pasta dos ${kind === 'clip' ? 'clipes' : 'prints'} em Configurações › Clipes e prints.`, icon: ICON, silent: true });
+  const note = new Notification({ title: kind === 'clip' ? __('Clipe não salvo') : __('Print não salvo'), body: kind === 'clip' ? __('Escolha a pasta dos clipes em Configurações › Clipes e prints.') : __('Escolha a pasta dos prints em Configurações › Clipes e prints.'), icon: ICON, silent: true });
   notifications.add(note);
   const forget = () => notifications.delete(note);
   note.on('click', () => { forget(); showMainWindow(); openSettings('clips'); });
@@ -2735,7 +2738,7 @@ function noFolderNotice(kind) {
 async function saveCaptures(kind, files, notify = true, folder = null) {
   let dir = captureDir(kind);
   if (!dir || !(await isFolder(dir))) {
-    if (dir) log('system', `A pasta dos ${kind === 'clip' ? 'clipes' : 'prints'} não existe mais (${dir}).`, 'warn');
+    if (dir) log('system', kind === 'clip' ? __('A pasta dos clipes não existe mais: {dir}', { dir }) : __('A pasta dos prints não existe mais: {dir}', { dir }), 'warn');
     noFolderNotice(kind);
     return { error: 'no-folder' };
   }
@@ -2772,9 +2775,11 @@ async function saveCaptures(kind, files, notify = true, folder = null) {
   toPage('desktop:gallery-changed', {});
   lastCaptureDir = path.dirname(targets[0]);
   const withVoice = voices.filter(Boolean).length;
-  log('system', `${files.length === 1 ? (kind === 'clip' ? 'Clipe salvo' : 'Print salvo') : `${files.length} clipes salvos`}${withVoice ? ' com a voz da chamada' : ''} em ${lastCaptureDir}.`);
+  log('system', kind !== 'clip' ? __('Print salvo em {dir}.', { dir: lastCaptureDir })
+    : withVoice ? __n(files.length, 'Clipe salvo com a voz da chamada em {dir}.', '{n} clipes salvos com a voz da chamada em {dir}.', { dir: lastCaptureDir })
+      : __n(files.length, 'Clipe salvo em {dir}.', '{n} clipes salvos em {dir}.', { dir: lastCaptureDir }));
   if (notify && kind === 'clip' && Notification.isSupported() && !(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused())) {
-    const note = new Notification({ title: files.length === 1 ? 'Clipe salvo' : `${files.length} clipes salvos`, body: lastCaptureDir, icon: ICON, silent: true });
+    const note = new Notification({ title: __n(files.length, 'Clipe salvo', '{n} clipes salvos'), body: lastCaptureDir, icon: ICON, silent: true });
     notifications.add(note);
     const forget = () => notifications.delete(note);
     note.on('click', () => { forget(); shell.showItemInFolder(targets[0]); });
@@ -2785,21 +2790,21 @@ async function saveCaptures(kind, files, notify = true, folder = null) {
   return { saved: targets.map((t) => path.basename(t)), folder: lastCaptureDir };
 }
 ipcMain.handle('desktop:save-captures', async (event, value) => {
-  if (!fromServer(event)) throw new Error('Não permitido.');
+  if (!fromServer(event)) throw new Error(__('Não permitido.'));
   const kind = value && Object.hasOwn(CAPTURE_KINDS, value.kind) ? value.kind : null;
   const files = Array.isArray(value?.files) ? value.files.slice(0, 20) : [];
-  if (!kind || !files.length) throw new Error('Nada para salvar.');
+  if (!kind || !files.length) throw new Error(__('Nada para salvar.'));
   const clean = files.map((f) => {
     // O clipe que o app já baixou do servidor (desktop:clip-download): só move o arquivo.
     const from = kind === 'clip' && typeof f?.file === 'string' ? takeClipDownload(f.file) : null;
-    if (typeof f?.file === 'string' && !from) throw new Error('Arquivo inválido.');
+    if (typeof f?.file === 'string' && !from) throw new Error(__('Arquivo inválido.'));
     const data = from ? null : f?.data instanceof ArrayBuffer ? Buffer.from(f.data) : ArrayBuffer.isView(f?.data) ? Buffer.from(f.data.buffer, f.data.byteOffset, f.data.byteLength) : null;
-    if (!from && (!data || !data.length || data.length > 1024 * 1024 * 1024)) throw new Error('Arquivo inválido.');
+    if (!from && (!data || !data.length || data.length > 1024 * 1024 * 1024)) throw new Error(__('Arquivo inválido.'));
     const thumb = f?.thumb instanceof ArrayBuffer ? Buffer.from(f.thumb) : ArrayBuffer.isView(f?.thumb) ? Buffer.from(f.thumb.buffer, f.thumb.byteOffset, f.thumb.byteLength) : null;
     const info = f?.info && typeof f.info === 'object' ? f.info : {};
     // A voz da chamada (WAV) de um clipe: vai numa pasta com ele.
     const voice = kind === 'clip' && f?.voice instanceof ArrayBuffer ? Buffer.from(f.voice) : kind === 'clip' && ArrayBuffer.isView(f?.voice) ? Buffer.from(f.voice.buffer, f.voice.byteOffset, f.voice.byteLength) : null;
-    if (voice && (voice.length > 512 * 1024 * 1024 || voice.toString('latin1', 0, 4) !== 'RIFF')) throw new Error('Arquivo inválido.');
+    if (voice && (voice.length > 512 * 1024 * 1024 || voice.toString('latin1', 0, 4) !== 'RIFF')) throw new Error(__('Arquivo inválido.'));
     return { name: captureName(kind, f.name), data, from, voice, thumb: thumb && thumb.length <= 400 * 1024 ? thumb : null,
       info: { game: typeof info.game === 'string' ? info.game : undefined, people: Array.isArray(info.people) ? info.people : undefined,
         seconds: Number(info.seconds), width: Number(info.width), height: Number(info.height), start: Number(info.start) } };
@@ -2814,8 +2819,8 @@ ipcMain.handle('desktop:save-captures', async (event, value) => {
     return result;
   } catch (err) {
     await leftovers();
-    log('system', `Não foi possível salvar ${kind === 'clip' ? 'o clipe' : 'o print'}: ${err.message}`, 'error');
-    throw new Error('Não foi possível salvar.');
+    log('system', kind === 'clip' ? __('Não foi possível salvar o clipe: {error}', { error: err.message }) : __('Não foi possível salvar o print: {error}', { error: err.message }), 'error');
+    throw new Error(__('Não foi possível salvar.'));
   }
 });
 // ---------- Clipe pelo servidor, direto para o disco ----------
@@ -2870,7 +2875,7 @@ async function mp4Seconds(file, size) {
   } catch { return null; } finally { await handle?.close().catch(() => {}); }
 }
 ipcMain.handle('desktop:clip-download', async (event, value) => {
-  if (!fromServer(event)) throw new Error('Não permitido.');
+  if (!fromServer(event)) throw new Error(__('Não permitido.'));
   let url;
   try { url = new URL(String(value?.url || ''), event.sender.getURL()); } catch { return { error: 'bad-url' }; }
   if (url.origin !== new URL(event.sender.getURL()).origin || !/^\/replay\/[\w-]{8,64}$/.test(url.pathname)) return { error: 'bad-url' };
@@ -2992,35 +2997,35 @@ const imageFoldersState = () => imageFolderList().map(({ id, name, path: dir, fi
 const savedImages = new Set();
 ipcMain.handle('desktop:image-folders', (event) => (fromServer(event) ? imageFolderList().map((f) => ({ id: f.id, name: f.name, subfolders: imageSave.subfolders(f.path) })) : null));
 ipcMain.handle('desktop:image-save', async (event, value) => {
-  if (!fromServer(event)) return { error: 'Não foi possível salvar a imagem.' };
+  if (!fromServer(event)) return { error: __('Não foi possível salvar a imagem.') };
   const data = ArrayBuffer.isView(value?.data) ? Buffer.from(value.data.buffer, value.data.byteOffset, value.data.byteLength) : value?.data instanceof ArrayBuffer ? Buffer.from(value.data) : null;
   const kind = data ? imageSave.kindOf(data) : null;
-  if (!kind || data.length > imageSave.MAX_BYTES) return { error: 'Essa imagem não pode ser salva.' };
+  if (!kind || data.length > imageSave.MAX_BYTES) return { error: __('Essa imagem não pode ser salva.') };
   const name = imageSave.clean(value.name, 80) || 'imagem';
   let dir; let label;
   if (value.ask === true) {
     const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
-    const result = await dialog.showSaveDialog(parent, { title: 'Salvar imagem', defaultPath: require('node:path').join(app.getPath('downloads'), `${name}.${kind}`), filters: [{ name: 'Imagem', extensions: [kind] }] });
+    const result = await dialog.showSaveDialog(parent, { title: __('Salvar imagem'), defaultPath: require('node:path').join(app.getPath('downloads'), `${name}.${kind}`), filters: [{ name: __('Imagem'), extensions: [kind] }] });
     if (result.canceled || !result.filePath) return { canceled: true };
-    try { await fs.promises.writeFile(result.filePath, data); } catch (err) { log('system', `Imagem: não foi possível salvar (${err.code || err.message}).`, 'warn'); return { error: 'Não foi possível salvar a imagem nessa pasta.' }; }
+    try { await fs.promises.writeFile(result.filePath, data); } catch (err) { log('system', __('Imagem: não foi possível salvar ({message}).', { message: err.code || err.message }), 'warn'); return { error: __('Não foi possível salvar a imagem nessa pasta.') }; }
     savedImages.add(result.filePath);
     return { ok: true, path: result.filePath, folder: require('node:path').basename(require('node:path').dirname(result.filePath)) };
   }
   const folder = imageFolderList().find((f) => f.id === (typeof value.folder === 'string' ? value.folder : 'downloads')) || imageFolderList()[0];
   dir = folder.path; label = folder.name;
   if (typeof value.sub === 'string' && value.sub) {
-    if (!imageSave.subfolders(folder.path).includes(value.sub)) return { error: 'Essa pasta não existe mais.' };
+    if (!imageSave.subfolders(folder.path).includes(value.sub)) return { error: __('Essa pasta não existe mais.') };
     dir = require('node:path').join(folder.path, value.sub);
     label = value.sub;
   }
   try {
     const file = imageSave.write(dir, name, data);
     savedImages.add(file);
-    log('system', `Imagem salva em ${label} (${Math.max(1, Math.round(data.length / 1024))} KB).`);
+    log('system', __('Imagem salva em {label} ({max} KB).', { label, max: Math.max(1, Math.round(data.length / 1024)) }));
     return { ok: true, path: file, folder: label };
   } catch (err) {
-    log('system', `Imagem: não foi possível salvar (${err.code || err.message}).`, 'warn');
-    return { error: 'Não foi possível salvar a imagem nessa pasta.' };
+    log('system', __('Imagem: não foi possível salvar ({message}).', { message: err.code || err.message }), 'warn');
+    return { error: __('Não foi possível salvar a imagem nessa pasta.') };
   }
 });
 // A sala manda em PNG; o clipboard do Electron (o do W3C, assíncrono) leva para o sistema.
@@ -3032,7 +3037,7 @@ ipcMain.handle('desktop:image-copy', async (event, value) => {
     await clipboard.write([new ClipboardItem({ 'image/png': new Blob([data], { type: 'image/png' }) })]);
     return true;
   } catch (err) {
-    log('system', `Imagem: não foi possível copiar (${err.message}).`, 'warn');
+    log('system', __('Imagem: não foi possível copiar ({message}).', { message: err.message }), 'warn');
     return false;
   }
 });
@@ -3079,14 +3084,14 @@ async function imageDirAction(value) {
   let list = Array.isArray(config.imageFolders) ? config.imageFolders : [];
   if (value?.op === 'add') {
     const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
-    const result = await dialog.showOpenDialog(parent, { title: 'Pasta para salvar imagens', defaultPath: app.getPath('pictures'), properties: ['openDirectory', 'createDirectory'] });
+    const result = await dialog.showOpenDialog(parent, { title: __('Pasta para salvar imagens'), defaultPath: app.getPath('pictures'), properties: ['openDirectory', 'createDirectory'] });
     if (result.canceled || !result.filePaths?.[0]) return imageFoldersState();
     list = imageSave.addFolder(list, result.filePaths[0]);
   } else if (value?.op === 'remove' && typeof value.id === 'string') list = imageSave.removeFolder(list, value.id);
-  else throw new Error('Ação inválida.');
+  else throw new Error(__('Ação inválida.'));
   const previous = config.imageFolders;
   config.imageFolders = list;
-  if (!saveConfig()) { config.imageFolders = previous; throw new Error('Não foi possível salvar.'); }
+  if (!saveConfig()) { config.imageFolders = previous; throw new Error(__('Não foi possível salvar.')); }
   return imageFoldersState();
 }
 ipcMain.handle('desktop:gallery-list', async (event) => {
@@ -3137,11 +3142,11 @@ ipcMain.handle('desktop:gallery-remove', async (event, id) => {
 // Cortar um clipe seu de A até B (shared/mp4-trim.js, sem codificar de novo): escreve ao lado
 // e troca o arquivo só no fim. { id, from, to } -> { ok, seconds, size } ou { error }.
 ipcMain.handle('desktop:gallery-trim', async (event, value) => {
-  if (!galleryOk(event)) return { error: 'Não foi possível cortar.' };
+  if (!galleryOk(event)) return { error: __('Não foi possível cortar.') };
   const item = await gallery().file(String(value?.id || ''));
-  if (!item || item.kind !== 'clip') return { error: 'Esse clipe não está mais na pasta.' };
+  if (!item || item.kind !== 'clip') return { error: __('Esse clipe não está mais na pasta.') };
   const from = Number(value?.from), to = Number(value?.to);
-  if (!(Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= 0.5)) return { error: 'Escolha um trecho de pelo menos meio segundo.' };
+  if (!(Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= 0.5)) return { error: __('Escolha um trecho de pelo menos meio segundo.') };
   const tmp = `${item.path}.corte.tmp`;
   let input = null; let output = null;
   try {
@@ -3161,12 +3166,12 @@ ipcMain.handle('desktop:gallery-trim', async (event, value) => {
     gallery().trimmed(String(value.id), res.duration, from);
     // A voz da chamada, ao lado, no mesmo trecho.
     const voice = await require('./gallery').trimVoice(item.path, from, to).catch(() => false);
-    log('system', `Galeria: clipe cortado (${res.duration.toFixed(1)} s, ${Math.round(res.bytes / 1024 / 1024)} MB${voice ? ', com a voz' : ''}).`);
+    log('system', __('Galeria: clipe cortado, {seconds} s, {size} MB.', { seconds: i18n.number(res.duration, { maximumFractionDigits: 1 }), size: Math.round(res.bytes / 1024 / 1024) }));
     toPage('desktop:gallery-changed', {});
     return { ok: true, seconds: res.duration, size: res.bytes };
   } catch (err) {
-    log('system', `Galeria: não foi possível cortar (${err.message}).`, 'warn');
-    return { error: /cortado|Trecho|quadro/.test(err.message) ? err.message : 'Não foi possível cortar esse clipe.' };
+    log('system', __('Galeria: não foi possível cortar ({message}).', { message: err.message }), 'warn');
+    return { error: err.userText ? err.message : __('Não foi possível cortar esse clipe.') };
   } finally {
     await output?.close().catch(() => {});
     await input?.close().catch(() => {});
@@ -3178,22 +3183,22 @@ ipcMain.handle('desktop:gallery-trim', async (event, value) => {
 // visível para a sala, na Galeria.
 async function captureDirAction(value) {
   const kind = value && Object.hasOwn(CAPTURE_KINDS, value.kind) ? value.kind : null;
-  if (!kind) throw new Error('Pasta inválida.');
+  if (!kind) throw new Error(__('Pasta inválida.'));
   const dirs = { ...(config.captureDirs || {}) };
   if (value.op === 'choose') {
     const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
-    const warning = await dialog.showMessageBox(parent, { type: 'info', buttons: ['Escolher pasta', 'Cancelar'], defaultId: 0, cancelId: 1, noLink: true,
-      title: kind === 'clip' ? 'Pasta dos clipes' : 'Pasta dos prints',
-      message: `Tudo o que estiver na pasta dos ${kind === 'clip' ? 'clipes' : 'prints'} poderá ser visto por quem estiver na sala, na Galeria.`,
-      detail: 'Escolha uma pasta só para isso.' });
+    const warning = await dialog.showMessageBox(parent, { type: 'info', buttons: [__('Escolher pasta'), __('Cancelar')], defaultId: 0, cancelId: 1, noLink: true,
+      title: kind === 'clip' ? __('Pasta dos clipes') : __('Pasta dos prints'),
+      message: kind === 'clip' ? __('Tudo o que estiver na pasta dos clipes poderá ser visto por quem estiver na sala, na Galeria.') : __('Tudo o que estiver na pasta dos prints poderá ser visto por quem estiver na sala, na Galeria.'),
+      detail: __('Escolha uma pasta só para isso.') });
     if (warning.response !== 0) return captureDirsState();
-    const result = await dialog.showOpenDialog(parent, { title: kind === 'clip' ? 'Pasta dos clipes' : 'Pasta dos prints', defaultPath: dirs[kind] || app.getPath(CAPTURE_KINDS[kind].where), properties: ['openDirectory', 'createDirectory'] });
+    const result = await dialog.showOpenDialog(parent, { title: kind === 'clip' ? __('Pasta dos clipes') : __('Pasta dos prints'), defaultPath: dirs[kind] || app.getPath(CAPTURE_KINDS[kind].where), properties: ['openDirectory', 'createDirectory'] });
     if (result.canceled || !result.filePaths?.[0]) return captureDirsState();
     dirs[kind] = result.filePaths[0];
-  } else throw new Error('Ação inválida.');
+  } else throw new Error(__('Ação inválida.'));
   const previous = config.captureDirs;
   config.captureDirs = dirs;
-  if (!saveConfig()) { config.captureDirs = previous; throw new Error('Não foi possível salvar.'); }
+  if (!saveConfig()) { config.captureDirs = previous; throw new Error(__('Não foi possível salvar.')); }
   galleryStore?.invalidate();
   toPage('desktop:gallery-changed', {});
   return captureDirsState();
@@ -3214,10 +3219,10 @@ ipcMain.on('desktop:change-server', (event) => {
 });
 
 ipcMain.handle('setup:connect', (event, raw) => {
-  if (!fromSetup(event)) return { error: 'Não permitido.' };
+  if (!fromSetup(event)) return { error: __('Não permitido.') };
   const origin = normalizeServer(raw);
-  if (!origin) return { error: 'Endereço inválido. Exemplo: https://meu-nas.tail1234.ts.net:3100' };
-  if (origin !== config.server && plainHttpOutside(origin)) return { error: 'Use https:// para servidores fora da rede local.' };
+  if (!origin) return { error: __('Endereço inválido. Exemplo: https://meu-nas.tail1234.ts.net:3100') };
+  if (origin !== config.server && plainHttpOutside(origin)) return { error: __('Use https:// para servidores fora da rede local.') };
   config.server = origin;
   delete config.pendingServer;
   saveConfig();
@@ -3261,12 +3266,12 @@ app.on('certificate-error', (event, webContents, url, error, certificate, callba
     if (mainWindow && !mainWindow.isVisible()) mainWindow.show();
     const changed = dialog.showMessageBoxSync(mainWindow, {
       type: 'error',
-      buttons: ['Cancelar', 'Confiar no certificado novo'],
+      buttons: [__('Cancelar'), __('Confiar no certificado novo')],
       defaultId: 0,
       cancelId: 0,
-      title: 'Certificado do servidor mudou',
-      message: `O certificado de ${host} mudou. Se você não trocou o certificado do servidor, cancele.`,
-      detail: `Impressão digital nova:\n${certificate.fingerprint}`,
+      title: __('Certificado do servidor mudou'),
+      message: __('O certificado de {host} mudou. Se você não trocou o certificado do servidor, cancele.', { host }),
+      detail: __('Impressão digital nova:\n{fingerprint}', { fingerprint: certificate.fingerprint }),
     });
     if (changed !== 1) { declined.add(certificate.fingerprint); callback(false); return; }
     config.trusted[host] = certificate.fingerprint;
@@ -3279,13 +3284,12 @@ app.on('certificate-error', (event, webContents, url, error, certificate, callba
   if (mainWindow && !mainWindow.isVisible()) mainWindow.show();
   const choice = dialog.showMessageBoxSync(mainWindow, {
     type: 'warning',
-    buttons: ['Confiar neste servidor', 'Cancelar'],
+    buttons: [__('Confiar neste servidor'), __('Cancelar')],
     defaultId: 1,
     cancelId: 1,
-    title: 'Certificado não reconhecido',
-    message: `O certificado HTTPS de ${host} não é reconhecido: ${error}.`,
-    detail: 'Confie apenas se for o seu servidor com o certificado do app.\n\n'
-      + `Impressão digital:\n${certificate.fingerprint}`,
+    title: __('Certificado não reconhecido'),
+    message: __('O certificado HTTPS de {host} não é reconhecido: {error}.', { host, error }),
+    detail: __('Confie apenas se for o seu servidor com o certificado do app.\n\nImpressão digital:\n{fingerprint}', { fingerprint: certificate.fingerprint }),
   });
   if (choice === 0) {
     config.trusted[host] = certificate.fingerprint;
@@ -3394,7 +3398,7 @@ if (!gotLock) {
       gamesAction,
       wallpaperStore: (value) => wallpaperStore.action(value),
     });
-    log('system', `App ${app.getVersion()} iniciado · Electron ${process.versions.electron} · ${process.platform} ${require('node:os').release()} · tela cheia ${activePreferences.fullscreen} · aceleração ${activePreferences.hardwareAcceleration ? 'ativada' : 'desativada'}.`);
+    log('system', `${__('App {version} iniciado', { version: app.getVersion() })} · Electron ${process.versions.electron} · ${process.platform} ${require('node:os').release()} · ${__('tela cheia: {mode}', { mode: activePreferences.fullscreen })} · ${activePreferences.hardwareAcceleration ? __('aceleração ativada') : __('aceleração desativada')}`); // i18n-ok
     healthLog.start();
     if (SELF_TEST) {
       setTimeout(() => {
@@ -3447,19 +3451,19 @@ if (!gotLock) {
           virtualToken = 'starting';
           const monitor = await virtualDisplay.on(choice.virtual, (text) => toPage('desktop:game-capture', { type: 'notice', text }));
           const target = await displayForRect({ x: monitor.left, y: monitor.top, width: monitor.width, height: monitor.height });
-          if (!target) throw Error('O monitor virtual ligou, mas o Windows não exibiu a tela.');
+          if (!target) throw Error(__('O monitor virtual ligou, mas o Windows não exibiu a tela.'));
           const source = await virtualScreenSource(target.id);
-          if (!source) throw Error('O monitor virtual ligou, mas a tela não foi encontrada.');
+          if (!source) throw Error(__('O monitor virtual ligou, mas a tela não foi encontrada.'));
           picked = { kind: 'screen', displayId: String(target.id), virtual: true };
           watchVirtualBrowser();
-          log('stream', 'Monitor virtual pela captura do navegador.', 'info');
+          log('stream', __('Monitor virtual pela captura do navegador.'), 'info');
           const streams = { video: source };
           if (choice.audio && SYSTEM_AUDIO) streams.audio = 'loopback';
           windowAudio.stop();
           callback(streams);
         } catch (e) {
           virtualToken = virtualToken || 'starting'; stopVirtualDisplay();
-          log('stream', `Monitor virtual: ${e.message}`, 'warn');
+          log('stream', `${__('Monitor virtual')}: ${e.message}`, 'warn');
           toPage('desktop:game-capture', { type: 'notice', text: e.message, ms: 9000 });
           callback({});
         }
@@ -3468,7 +3472,7 @@ if (!gotLock) {
       if (choice.native && (choice.follow || choice.virtual)) {
         try {
           const busy = obsLocal.session();
-          if (busy && !['game', 'app'].includes(busy.source)) throw Error(busy.source === 'camera' ? 'A câmera do celular já está transmitindo.' : 'O OBS já está transmitindo.');
+          if (busy && !['game', 'app'].includes(busy.source)) throw Error(busy.source === 'camera' ? __('A câmera do celular já está transmitindo.') : __('O OBS já está transmitindo.'));
           const sound = choice.audio ? 'system' : null;
           let started;
           if (choice.virtual) {
@@ -3477,9 +3481,9 @@ if (!gotLock) {
             virtualAudio = Boolean(choice.audio);
             const monitor = await virtualDisplay.on(choice.virtual, (text) => toPage('desktop:game-capture', { type: 'notice', text }));
             const target = await displayForRect({ x: monitor.left, y: monitor.top, width: monitor.width, height: monitor.height });
-            if (!target) throw Error('O monitor virtual ligou, mas o Windows não exibiu a tela.');
+            if (!target) throw Error(__('O monitor virtual ligou, mas o Windows não exibiu a tela.'));
             picked = { kind: 'screen', displayId: String(target.id), virtual: true };
-            started = gameCapture.start({ sourceId: 'special:virtual', kind: 'screen', point: screenCenter(target), name: 'o monitor virtual', sound, title: captureTitle(choice, 'screen', target) });
+            started = gameCapture.start({ sourceId: 'special:virtual', kind: 'screen', point: screenCenter(target), name: 'o monitor virtual', sound, title: captureTitle(choice, 'screen', target) }); // i18n-ok
             virtualToken = started.token;
             nativeChoice = null;
           } else {
@@ -3487,7 +3491,7 @@ if (!gotLock) {
             const here = displayMatching({ x: cursor.x, y: cursor.y, width: 1, height: 1 }) || screen.getDisplayNearestPoint(cursor);
             const physical = process.platform === 'win32' && screen.dipToScreenPoint ? screen.dipToScreenPoint(cursor) : cursor;
             picked = { kind: 'screen', displayId: String(here.id), follow: true };
-            const options = { sourceId: 'special:follow', kind: 'follow', point: { x: Math.round(physical.x), y: Math.round(physical.y) }, name: 'a tela ativa', sound, title: captureTitle(choice, 'screen', here) };
+            const options = { sourceId: 'special:follow', kind: 'follow', point: { x: Math.round(physical.x), y: Math.round(physical.y) }, name: 'a tela ativa', sound, title: captureTitle(choice, 'screen', here) }; // i18n-ok
             // Se a captura nativa não ligar: a tela onde o mouse está, pela captura do navegador.
             const screenSource = [...lastSources.values()].find((s) => String(s.id).startsWith('screen:') && String(s.display_id) === String(here.id));
             const fallbackChoice = screenSource ? { source: screenSource, kind: 'screen', displayId: String(here.id), audio: choice.audio, windowAudio: false, native: false, gameCapture: false } : null;
@@ -3505,14 +3509,14 @@ if (!gotLock) {
         } catch (e) {
           if (swapping) {
             picked = previousPicked;
-            log('stream', `Trocar transmissão: ${e.message}`, 'warn');
+            log('stream', `${__('Trocar transmissão')}: ${e.message}`, 'warn');
             toPage('desktop:game-capture', { type: 'switch-failed', token: gameCapture.active()?.token, error: e.message });
             callback({});
             return;
           }
           if (choice.virtual) { virtualToken = virtualToken || 'starting'; stopVirtualDisplay(); }
           nativeChoice = null;
-          log('stream', `${choice.virtual ? 'Monitor virtual' : 'Captura Ativa'}: ${e.message}`, 'warn');
+          log('stream', `${choice.virtual ? __('Monitor virtual') : __('Captura Ativa')}: ${e.message}`, 'warn');
           toPage('desktop:game-capture', { type: 'notice', text: e.message, ms: 9000 });
         }
         callback({});
@@ -3522,10 +3526,10 @@ if (!gotLock) {
         const kind = choice.gameCapture ? 'game' : choice.kind;
         try {
           const busy = obsLocal.session();
-          if (busy && !['game', 'app'].includes(busy.source)) throw Error(busy.source === 'camera' ? 'A câmera do celular já está transmitindo.' : 'O OBS já está transmitindo.');
+          if (busy && !['game', 'app'].includes(busy.source)) throw Error(busy.source === 'camera' ? __('A câmera do celular já está transmitindo.') : __('O OBS já está transmitindo.'));
           const sound = choice.windowAudio ? 'window' : choice.audio ? 'system' : null;
           const options = { sourceId: choice.source.id, kind, point: kind === 'screen' ? screenCenter(display) : null,
-            name: kind === 'screen' ? 'a tela' : choice.source.name, sound, title: captureTitle(choice, kind, display) };
+            name: kind === 'screen' ? 'a tela' : choice.source.name, sound, title: captureTitle(choice, kind, display) }; // i18n-ok
           if (swapping) {
             const { token } = gameCapture.switchTo(options);
             pendingSwitch = { token, picked: previousPicked, nativeChoice: { ...choice, native: false, gameCapture: false } };
@@ -3540,7 +3544,7 @@ if (!gotLock) {
           if (swapping) {
             // A transmissão continua com a fonte de antes.
             picked = previousPicked;
-            log('stream', `Trocar transmissão: ${e.message}`, 'warn');
+            log('stream', `${__('Trocar transmissão')}: ${e.message}`, 'warn');
             toPage('desktop:game-capture', { type: 'switch-failed', token: gameCapture.active()?.token, error: e.message });
             callback({});
             return;
@@ -3635,8 +3639,8 @@ if (!gotLock) {
     if (keyHook) keyHook.stop();
   });
   app.on('child-process-gone', (_event, details) => {
-    log('error', `Processo ${details.type}${details.serviceName ? ` (${details.serviceName})` : ''}: ${details.reason}, código ${details.exitCode}.`, 'error');
-    healthLog.now(`Logo depois da queda do processo ${details.type}`);
+    log('error', __('Processo {name}: {reason}, código {code}.', { name: details.serviceName ? `${details.type} (${details.serviceName})` : details.type, reason: details.reason, code: details.exitCode }), 'error');
+    healthLog.now(__('Logo depois da queda do processo {type}', { type: details.type }));
     // Sem o processo da placa, o Chromium pode ter passado a decodificar pelo processador.
     if (details.type === 'GPU') setTimeout(() => healthLog.gpu(), 3000).unref?.();
   });

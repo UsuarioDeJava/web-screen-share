@@ -1,5 +1,6 @@
 // Adaptador para os controles da página já conectada. Usa os mesmos eventos e
 // armazenamento do perfil da sala, sem criar outra conexão ou alterar o servidor.
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 async function readRoomSettings(section) {
   if (section === 'obs-overlay') {
     const info = await window.wssDesktop?.displays?.();
@@ -8,13 +9,13 @@ async function readRoomSettings(section) {
   if (window.wssRoomSettings?.version === 1) return window.wssRoomSettings.read(section);
   const $ = (id) => document.getElementById(id);
   if (!$('app') || $('app').hidden || !$('me-name')?.textContent.trim()) {
-    return { available: false, reason: 'Entre na sala para configurar seu perfil e ponteiro.' };
+    return { available: false, reason: __('Entre na sala para configurar seu perfil e ponteiro.') };
   }
   if (section === 'diagnostics') return { available: true, diagnostics: $('diag-output')?.textContent || '' };
   if (section === 'obs') {
     const displays = await window.wssDesktop?.displays?.();
     const response = await fetch('/status', { cache: 'no-store' });
-    if (!response.ok) throw new Error('Não foi possível consultar o suporte OBS do servidor.');
+    if (!response.ok) throw new Error(__('Não foi possível consultar o suporte OBS do servidor.'));
     const status = await response.json();
     return {
       available: true, supported: Boolean(status.obs), name: $('me-name').textContent.trim(),
@@ -135,25 +136,25 @@ async function readRoomSettings(section) {
 async function applyRoomAction(command) {
   if (window.wssRoomSettings?.version === 1) return window.wssRoomSettings.action(command);
   const $ = (id) => document.getElementById(id);
-  if (!$('app') || $('app').hidden) throw new Error('Entre na sala para usar esta configuração.');
+  if (!$('app') || $('app').hidden) throw new Error(__('Entre na sala para usar esta configuração.'));
   const adapterRoot = document.documentElement;
   adapterRoot.setAttribute('data-wss-settings-adapter', String(Number(adapterRoot.getAttribute('data-wss-settings-adapter') || 0) + 1));
   try {
-    const click = (id) => { const node = $(id); if (!node) throw new Error('Esta função não está disponível na versão do servidor.'); node.click(); return node; };
+    const click = (id) => { const node = $(id); if (!node) throw new Error(__('Esta função não está disponível na versão do servidor.')); node.click(); return node; };
     const wait = async (check, timeout = 20000) => {
       const end = Date.now() + timeout;
       while (Date.now() < end) {
       if (await check()) return;
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
-      throw new Error('A operação demorou demais. Verifique a conexão e tente novamente.');
+      throw new Error(__('A operação demorou demais. Verifique a conexão e tente novamente.'));
     };
     if (command.type === 'cursor' || command.type === 'sounds') {
       if (command.type === 'sounds') {
         if (Boolean(window.RoomSounds?.enabled) !== command.enabled) click('btn-sounds');
       } else {
         const field = $(command.field === 'share' ? 'share-cursor' : 'show-cursors');
-        if (!field) throw new Error('Opção de ponteiro indisponível.');
+        if (!field) throw new Error(__('Opção de ponteiro indisponível.'));
         field.checked = command.enabled;
         field.dispatchEvent(new Event('change', { bubbles: true }));
       }
@@ -161,7 +162,7 @@ async function applyRoomAction(command) {
       if (command.color === null) click('color-auto');
       else {
         const field = $('cp-hex');
-        if (!field) throw new Error('Cor personalizada indisponível nesta versão do servidor.');
+        if (!field) throw new Error(__('Cor personalizada indisponível nesta versão do servidor.'));
         field.value = command.color;
         field.dispatchEvent(new Event('input', { bubbles: true }));
         // commit: confirmar (manda na hora e entra nas recentes). Sem, é a cor "ao vivo"
@@ -177,7 +178,7 @@ async function applyRoomAction(command) {
       try {
         if (command.type === 'photo') {
           const field = $('photo-input');
-          if (!field) throw new Error('Envio de foto indisponível.');
+          if (!field) throw new Error(__('Envio de foto indisponível.'));
           const bytes = Uint8Array.from(atob(command.data), (c) => c.charCodeAt(0));
           const transfer = new DataTransfer();
           transfer.items.add(new File([bytes], command.name, { type: command.mime }));
@@ -194,17 +195,17 @@ async function applyRoomAction(command) {
       } finally { if (profile?.open && !wasOpen) profile.close(); }
     } else if (command.type === 'diagnostics') {
       const diag = $('diag-dialog');
-      if (!diag) throw new Error('Diagnóstico indisponível nesta versão do servidor.');
+      if (!diag) throw new Error(__('Diagnóstico indisponível nesta versão do servidor.'));
       if (!diag.open) { click('btn-diag'); if (diag.open) diag.close(); }
       else click('diag-again');
     } else if (command.type === 'obs-display') {
       const desktop = window.wssDesktop;
       const info = await desktop?.displays?.();
-      if (!info?.overlay) throw new Error('Overlays não estão disponíveis neste sistema.');
-      if (command.value !== 'off' && !info.displays.some((display) => String(display.id) === command.value)) throw new Error('O monitor selecionado não está mais conectado.');
+      if (!info?.overlay) throw new Error(__('Overlays não estão disponíveis neste sistema.'));
+      if (command.value !== 'off' && !info.displays.some((display) => String(display.id) === command.value)) throw new Error(__('O monitor selecionado não está mais conectado.'));
       const select = $('obs-overlay-display');
-      if (!select) throw new Error('Atualize a página do servidor para selecionar o monitor das marcações.');
-      select.replaceChildren(...[...info.displays, { id: 'off', label: 'Desligado' }].map((display) => {
+      if (!select) throw new Error(__('Atualize a página do servidor para selecionar o monitor das marcações.'));
+      select.replaceChildren(...[...info.displays, { id: 'off', label: __('Desligado') }].map((display) => {
         const option = document.createElement('option'); option.value = String(display.id); option.textContent = display.label; return option;
       }));
       select.value = command.value;
@@ -213,19 +214,19 @@ async function applyRoomAction(command) {
     } else if (command.type === 'check-updates') {
       const button = click('btn-check-update');
       await wait(() => !button.disabled);
-      return { ok: true, message: $('toast')?.textContent || 'Verificação concluída.' };
+      return { ok: true, message: $('toast')?.textContent || __('Verificação concluída.') };
     } else if (command.type === 'control') {
-      if (command.grant && !(await window.wssDesktop?.caps?.())?.control) throw new Error('O controle remoto está indisponível ou as marcações estão desligadas.');
+      if (command.grant && !(await window.wssDesktop?.caps?.())?.control) throw new Error(__('O controle remoto está indisponível ou as marcações estão desligadas.'));
       const panel = $('control-dialog');
       const wasOpen = Boolean(panel?.open);
       if (!wasOpen) click('btn-cursor');
       try {
         await wait(() => panel?.open, 3000);
         const row = [...document.querySelectorAll('#control-list .control-person')].find((node) => node.querySelector('.control-name')?.textContent === command.name);
-        if (!row) throw new Error('Essa pessoa não está mais disponível na sala.');
+        if (!row) throw new Error(__('Essa pessoa não está mais disponível na sala.'));
         if (row.classList.contains('is-active') !== command.grant) {
           const button = row.querySelector('button');
-          if (!button || button.disabled) throw new Error($('control-note')?.textContent || 'Controle indisponível.');
+          if (!button || button.disabled) throw new Error($('control-note')?.textContent || __('Controle indisponível.'));
           button.click();
           await wait(() => {
             const current = [...document.querySelectorAll('#control-list .control-person')].find((node) => node.querySelector('.control-name')?.textContent === command.name);
@@ -234,10 +235,10 @@ async function applyRoomAction(command) {
         }
       } finally { if (panel?.open && !wasOpen) panel.close(); }
     } else if (command.type === 'style') {
-      throw new Error('Atualize o servidor da sala pra escolher o estilo do mouse e das marcações.');
+      throw new Error(__('Atualize o servidor da sala pra escolher o estilo do mouse e das marcações.'));
     } else if (command.type === 'now-playing-place') {
-      throw new Error('Atualize o servidor da sala pra escolher onde fica o tocando agora.');
-    } else throw new Error('Configuração não reconhecida.');
+      throw new Error(__('Atualize o servidor da sala pra escolher onde fica o tocando agora.'));
+    } else throw new Error(__('Configuração não reconhecida.'));
     return { ok: true };
   } finally {
     const remaining = Number(adapterRoot.getAttribute('data-wss-settings-adapter') || 1) - 1;
@@ -267,7 +268,7 @@ const ROOM_PREFS = {
 const ROOM_SOUNDS = ['join', 'leave', 'live', 'message', 'mention', 'ping', 'voiceJoin', 'voiceLeave', 'mute', 'unmute'];
 
 function validateRoomAction(value) {
-  if (!value || typeof value !== 'object') throw new Error('Configuração inválida.');
+  if (!value || typeof value !== 'object') throw new Error(__('Configuração inválida.'));
   // Estilo do mouse e das marcações: só valores do catálogo (o resto vira o padrão).
   if (value.type === 'style' && value.style && typeof value.style === 'object' && !Array.isArray(value.style)) return { type: value.type, style: normalizeStyle(value.style) };
   if (value.type === 'cursor' && ['share', 'show'].includes(value.field) && typeof value.enabled === 'boolean') return { type: value.type, field: value.field, enabled: value.enabled };
@@ -288,7 +289,7 @@ function validateRoomAction(value) {
   if (value.type === 'theme-add' && typeof value.css === 'string' && value.css.length > 0 && value.css.length <= 600000) {
     return { type: value.type, css: value.css, name: typeof value.name === 'string' ? value.name.slice(0, 120) : '' };
   }
-  if (value.type === 'theme-add') throw new Error('O tema pode ter até 512 KB.');
+  if (value.type === 'theme-add') throw new Error(__('O tema pode ter até 512 KB.'));
   if (value.type === 'theme-use' && (value.id === null || (typeof value.id === 'string' && /^[a-z0-9]{1,40}$/i.test(value.id)))) return { type: value.type, id: value.id };
   if (value.type === 'theme-remove' && typeof value.id === 'string' && /^[a-z0-9]{1,40}$/i.test(value.id)) return { type: value.type, id: value.id };
   // Wallpaper: a lista, escolher um (o nome da pasta ou do vídeo; null: nenhum), abrir a pasta e Personalizar.
@@ -304,22 +305,22 @@ function validateRoomAction(value) {
     const out = {};
     for (const [key, v] of Object.entries(value.prefs)) {
       const rule = ROOM_PREFS[key];
-      if (!rule || !rule(v)) throw new Error('Configuração inválida.');
+      if (!rule || !rule(v)) throw new Error(__('Configuração inválida.'));
       out[key] = v;
     }
-    if (!Object.keys(out).length) throw new Error('Configuração inválida.');
+    if (!Object.keys(out).length) throw new Error(__('Configuração inválida.'));
     return { type: value.type, prefs: out };
   }
   // Sons da sala: ligados, o volume e cada som.
   if (value.type === 'sounds-set' && value.change && typeof value.change === 'object') {
     const c = value.change; const out = {};
-    if (c.enabled !== undefined) { if (typeof c.enabled !== 'boolean') throw new Error('Configuração inválida.'); out.enabled = c.enabled; }
-    if (c.volume !== undefined) { if (!Number.isFinite(c.volume) || c.volume < 0 || c.volume > 1) throw new Error('Volume inválido.'); out.volume = c.volume; }
+    if (c.enabled !== undefined) { if (typeof c.enabled !== 'boolean') throw new Error(__('Configuração inválida.')); out.enabled = c.enabled; }
+    if (c.volume !== undefined) { if (!Number.isFinite(c.volume) || c.volume < 0 || c.volume > 1) throw new Error(__('Volume inválido.')); out.volume = c.volume; }
     if (c.events !== undefined) {
-      if (!c.events || typeof c.events !== 'object') throw new Error('Configuração inválida.');
+      if (!c.events || typeof c.events !== 'object') throw new Error(__('Configuração inválida.'));
       out.events = {};
       for (const [name, on] of Object.entries(c.events)) {
-        if (!ROOM_SOUNDS.includes(name) || typeof on !== 'boolean') throw new Error('Som inválido.');
+        if (!ROOM_SOUNDS.includes(name) || typeof on !== 'boolean') throw new Error(__('Som inválido.'));
         out.events[name] = on;
       }
     }
@@ -329,26 +330,26 @@ function validateRoomAction(value) {
   if (value.type === 'auto-join-set' && typeof value.on === 'boolean') return { type: value.type, on: value.on };
   if (value.type === 'mouse-default-set') {
     const out = { type: value.type };
-    if (value.mode !== undefined) { if (!['auto', 'game'].includes(value.mode)) throw new Error('Modo inválido.'); out.mode = value.mode; }
-    if (value.sens !== undefined) { if (!Number.isFinite(value.sens) || value.sens < 0.25 || value.sens > 4) throw new Error('Sensibilidade inválida.'); out.sens = value.sens; }
+    if (value.mode !== undefined) { if (!['auto', 'game'].includes(value.mode)) throw new Error(__('Modo inválido.')); out.mode = value.mode; }
+    if (value.sens !== undefined) { if (!Number.isFinite(value.sens) || value.sens < 0.25 || value.sens > 4) throw new Error(__('Sensibilidade inválida.')); out.sens = value.sens; }
     return out;
   }
   if (value.type === 'capture-set' && value.options && typeof value.options === 'object') {
     const o = value.options; const out = {};
-    for (const key of ['profile', 'priority', 'codec']) if (o[key] !== undefined) { if (typeof o[key] !== 'string' || o[key].length > 40) throw new Error('Opção inválida.'); out[key] = o[key]; }
-    if (o.uploadMbps !== undefined) { if (!Number.isFinite(o.uploadMbps) || o.uploadMbps < 0 || o.uploadMbps > 1000) throw new Error('Limite inválido.'); out.uploadMbps = o.uploadMbps; }
-    for (const key of ['adaptive', 'preview']) if (o[key] !== undefined) { if (typeof o[key] !== 'boolean') throw new Error('Opção inválida.'); out[key] = o[key]; }
+    for (const key of ['profile', 'priority', 'codec']) if (o[key] !== undefined) { if (typeof o[key] !== 'string' || o[key].length > 40) throw new Error(__('Opção inválida.')); out[key] = o[key]; }
+    if (o.uploadMbps !== undefined) { if (!Number.isFinite(o.uploadMbps) || o.uploadMbps < 0 || o.uploadMbps > 1000) throw new Error(__('Limite inválido.')); out.uploadMbps = o.uploadMbps; }
+    for (const key of ['adaptive', 'preview']) if (o[key] !== undefined) { if (typeof o[key] !== 'boolean') throw new Error(__('Opção inválida.')); out[key] = o[key]; }
     return { type: value.type, options: out };
   }
   if (value.type === 'camera-set' && typeof value.value === 'string' && value.value.length <= 400) return { type: value.type, value: value.value };
   if (value.type === 'clip-settings-set') {
     const out = { type: value.type };
     if (value.seconds !== undefined) {
-      if (![15, 30, 60, 120, 300].includes(value.seconds)) throw new Error('Duração inválida.');
+      if (![15, 30, 60, 120, 300].includes(value.seconds)) throw new Error(__('Duração inválida.'));
       out.seconds = value.seconds;
     }
     if (value.quality !== undefined) {
-      if (!['alta', 'media', 'baixa'].includes(value.quality)) throw new Error('Qualidade inválida.');
+      if (!['alta', 'media', 'baixa'].includes(value.quality)) throw new Error(__('Qualidade inválida.'));
       out.quality = value.quality;
     }
     return out;
@@ -376,7 +377,7 @@ function validateRoomAction(value) {
     && Buffer.from(value.data, 'base64').length > 0 && Buffer.from(value.data, 'base64').length <= 5 * 1024 * 1024) {
     return { type: value.type, data: value.data, name: String(value.name || 'foto').slice(0, 120), mime: value.mime };
   }
-  if (value.type === 'photo') throw new Error('Fotos devem ser PNG, JPG, WebP ou GIF com até 5 MB.');
+  if (value.type === 'photo') throw new Error(__('Fotos devem ser PNG, JPG, WebP ou GIF com até 5 MB.'));
   // Moldura personalizada: a sala prepara a imagem (quadrada, 256 px); aqui só o pedido.
   if (value.type === 'frame-image-remove') return { type: value.type };
   if (value.type === 'frame-image' && ['image/png', 'image/webp', 'image/gif'].includes(value.mime)
@@ -384,8 +385,8 @@ function validateRoomAction(value) {
     && Buffer.from(value.data, 'base64').length > 0) {
     return { type: value.type, data: value.data, name: String(value.name || 'moldura').slice(0, 120), mime: value.mime };
   }
-  if (value.type === 'frame-image') throw new Error('Use PNG, WebP ou GIF com até 10 MB.');
-  throw new Error('Configuração inválida.');
+  if (value.type === 'frame-image') throw new Error(__('Use PNG, WebP ou GIF com até 10 MB.'));
+  throw new Error(__('Configuração inválida.'));
 }
 
 const { normalize: normalizeStyle } = require('./shared/fx');
@@ -397,21 +398,21 @@ function createRoomSettings({ getContents, isServer }) {
   let generation = 0;
   const execute = (fn, argument) => {
     const contents = getContents();
-    if (!contents || contents.isDestroyed() || !isServer(contents.getURL())) throw new Error('Conecte-se ao servidor para acessar as configurações da sala.');
+    if (!contents || contents.isDestroyed() || !isServer(contents.getURL())) throw new Error(__('Conecte-se ao servidor para acessar as configurações da sala.'));
     return contents.executeJavaScript(`(${fn.toString()})(${JSON.stringify(argument)})`, true);
   };
   const run = (fn, argument, lane) => {
     const current = generation;
     const previous = lanes.get(lane) || Promise.resolve();
     const task = previous.then(() => {
-      if (current !== generation) throw new Error('Operação cancelada: a página da sala mudou.');
+      if (current !== generation) throw new Error(__('Operação cancelada: a página da sala mudou.'));
       return execute(fn, argument);
     });
     let cancel, timer;
     const result = Promise.race([task, new Promise((_, reject) => {
-      cancel = () => reject(new Error('Operação cancelada.'));
+      cancel = () => reject(new Error(__('Operação cancelada.')));
       waiting.add(cancel);
-      timer = setTimeout(() => reject(new Error('A operação demorou demais. Tente novamente.')), lane === 'photo' || lane === 'fx-image' ? 70000 : 25000);
+      timer = setTimeout(() => reject(new Error(__('A operação demorou demais. Tente novamente.'))), lane === 'photo' || lane === 'fx-image' ? 70000 : 25000);
     })]).finally(() => { clearTimeout(timer); waiting.delete(cancel); });
     if (lane) {
       const tail = result.catch(() => {});

@@ -7,6 +7,7 @@
 // - GET  /mobile/events   eventos da sala pro celular (text/event-stream), com o token.
 // - POST /mobile/send     mensagem do celular pra sala (JSON), com o token e o X-Client.
 // Só fica aberta com o app na sala e (celular pareado ou QR aberto nas Configurações).
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const http = require('node:http');
 const os = require('node:os');
 const crypto = require('node:crypto');
@@ -41,7 +42,7 @@ const KEEPALIVE = 15 * 1000;
 const MAX_BACKLOG = 8 * 1024 * 1024; // celular que parou de ler: cai em vez de encher a memória
 
 const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
-const cleanName = (value) => (typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 60) : '') || 'Celular';
+const cleanName = (value) => (typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 60) : '') || __('Celular');
 
 // devices: { list(), save(list) } com [{ id, name, tokenHash, addedAt }].
 // ask(device, signal): pergunta no PC se aceita. toRoom({ client, type, ... }): manda pra sala.
@@ -99,24 +100,24 @@ function createMobileLocal({ devices, ask, toRoom = () => {}, name = () => os.ho
 
   async function pair(req, reply, res) {
     const address = req.socket.remoteAddress || '';
-    if (!allowTry(address)) return reply(429, 'Tentativas demais. Espere um minuto.');
+    if (!allowTry(address)) return reply(429, __('Tentativas demais. Espere um minuto.'));
     const raw = await readBody(req, 4096);
-    if (raw === null) return reply(413, 'Pedido grande demais.');
+    if (raw === null) return reply(413, __('Pedido grande demais.'));
     let msg = {};
-    try { msg = JSON.parse(raw || '{}'); } catch { return reply(400, 'Pedido inválido.'); }
+    try { msg = JSON.parse(raw || '{}'); } catch { return reply(400, __('Pedido inválido.')); }
     const device = cleanName(msg && msg.device);
     const json = (token) => reply(200, JSON.stringify({ token, name: name() }), 'application/json');
     if (typeof msg.code === 'string' && msg.code) {
       const given = Buffer.from(msg.code);
       const valid = code && Date.now() < code.until && given.length === code.value.length && crypto.timingSafeEqual(given, code.value);
-      if (!valid) return reply(403, 'Código vencido. Abra o QR de novo no PC.');
+      if (!valid) return reply(403, __('Código vencido. Abra o QR de novo no PC.'));
       code = null;
       return json(addDevice(device));
     }
-    if (asking) return reply(429, 'Já tem um pedido esperando no PC.');
-    if ((cooldown.get(address) || 0) > Date.now()) return reply(429, 'Espere um minuto para pedir de novo.');
+    if (asking) return reply(429, __('Já tem um pedido esperando no PC.'));
+    if ((cooldown.get(address) || 0) > Date.now()) return reply(429, __('Espere um minuto para pedir de novo.'));
     asks = asks.filter((t) => Date.now() - t < ASK_WINDOW);
-    if (asks.length >= ASK_MAX) return reply(429, 'Pedidos demais. Use o QR do PC ou tente de novo em alguns minutos.');
+    if (asks.length >= ASK_MAX) return reply(429, __('Pedidos demais. Use o QR do PC ou tente de novo em alguns minutos.'));
     asks.push(Date.now());
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), askTimeout);
@@ -127,11 +128,11 @@ function createMobileLocal({ devices, ask, toRoom = () => {}, name = () => os.ho
     finally { clearTimeout(timer); asking = null; }
     if (controller.signal.aborted && accepted !== true) {
       cooldown.set(address, Date.now() + ASK_COOLDOWN);
-      return reply(408, 'Ninguém respondeu no PC.');
+      return reply(408, __('Ninguém respondeu no PC.'));
     }
     if (!accepted) {
       cooldown.set(address, Date.now() + ASK_COOLDOWN);
-      return reply(403, 'Recusado no PC.');
+      return reply(403, __('Recusado no PC.'));
     }
     return json(addDevice(device));
   }
@@ -156,11 +157,11 @@ function createMobileLocal({ devices, ask, toRoom = () => {}, name = () => os.ho
 
   function events(req, reply, res) {
     const device = findDevice(bearer(req));
-    if (!device) return reply(401, 'Celular não pareado. Pareie de novo.');
-    if (!inRoom) return reply(503, 'Entre na sala no app do PC.');
+    if (!device) return reply(401, __('Celular não pareado. Pareie de novo.'));
+    if (!inRoom) return reply(503, __('Entre na sala no app do PC.'));
     // O mesmo celular reconectando troca a conexão antiga.
     for (const [id, c] of clients) if (c.device.id === device.id) drop(id);
-    if (clients.size >= MAX_CLIENTS) return reply(429, 'Celulares demais conectados.');
+    if (clients.size >= MAX_CLIENTS) return reply(429, __('Celulares demais conectados.'));
     const id = crypto.randomUUID();
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.flushHeaders?.();
@@ -179,15 +180,15 @@ function createMobileLocal({ devices, ask, toRoom = () => {}, name = () => os.ho
 
   async function send(req, reply) {
     const device = findDevice(bearer(req));
-    if (!device) return reply(401, 'Celular não pareado. Pareie de novo.');
+    if (!device) return reply(401, __('Celular não pareado. Pareie de novo.'));
     const id = String(req.headers['x-client'] || '');
     const client = clients.get(id);
-    if (!client || client.device.id !== device.id) return reply(409, 'Conexão encerrada.');
+    if (!client || client.device.id !== device.id) return reply(409, __('Conexão encerrada.'));
     const raw = await readBody(req, 256 * 1024);
-    if (raw === null) return reply(413, 'Mensagem grande demais.');
+    if (raw === null) return reply(413, __('Mensagem grande demais.'));
     let msg;
-    try { msg = JSON.parse(raw); } catch { return reply(400, 'Mensagem inválida.'); }
-    if (!msg || typeof msg !== 'object' || Array.isArray(msg) || typeof msg.type !== 'string') return reply(400, 'Mensagem inválida.');
+    try { msg = JSON.parse(raw); } catch { return reply(400, __('Mensagem inválida.')); }
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg) || typeof msg.type !== 'string') return reply(400, __('Mensagem inválida.'));
     toRoom({ client: id, type: 'message', msg });
     return reply(204);
   }
@@ -197,13 +198,13 @@ function createMobileLocal({ devices, ask, toRoom = () => {}, name = () => os.ho
       if (!res.destroyed && !res.headersSent) res.writeHead(status, { 'Content-Type': type }).end(text);
     };
     // Página da web nenhuma fala com o app (igual ao OBS local e à câmera).
-    if (req.headers.origin) return reply(403, 'Origem não permitida.');
+    if (req.headers.origin) return reply(403, __('Origem não permitida.'));
     const url = String(req.url || '').split('?')[0];
     if (url === '/mobile' && req.method === 'GET') return reply(200, JSON.stringify({ app: 'wss-mobile', name: name(), version: 1 }), 'application/json');
     if (url === '/mobile/pair' && req.method === 'POST') return pair(req, reply, res);
     if (url === '/mobile/events' && req.method === 'GET') return events(req, reply, res);
     if (url === '/mobile/send' && req.method === 'POST') return send(req, reply);
-    return reply(404, 'Não encontrado.');
+    return reply(404, __('Não encontrado.'));
   }
 
   function sync() {
@@ -215,7 +216,7 @@ function createMobileLocal({ devices, ask, toRoom = () => {}, name = () => os.ho
   async function open() {
     if (listener) return opening;
     const server = listener = http.createServer({ requestTimeout: 0, headersTimeout: 15000 }, (req, res) => {
-      request(req, res).catch(() => { if (!res.headersSent && !res.destroyed) res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Falha na conexão.'); });
+      request(req, res).catch(() => { if (!res.headersSent && !res.destroyed) res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }).end(__('Falha na conexão.')); });
     });
     server.keepAliveTimeout = 30000;
     opening = new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
@@ -223,7 +224,7 @@ function createMobileLocal({ devices, ask, toRoom = () => {}, name = () => os.ho
     return opening;
   }
 
-  function close(reason = 'O app do PC saiu da sala.') {
+  function close(reason = __('O app do PC saiu da sala.')) {
     for (const id of [...clients.keys()]) drop(id, reason);
     if (!listener) return;
     const server = listener;
@@ -238,7 +239,7 @@ function createMobileLocal({ devices, ask, toRoom = () => {}, name = () => os.ho
   return {
     room(on) {
       inRoom = Boolean(on);
-      if (!inRoom) for (const id of [...clients.keys()]) drop(id, 'O app do PC saiu da sala.');
+      if (!inRoom) for (const id of [...clients.keys()]) drop(id, __('O app do PC saiu da sala.'));
       sync();
       onChange();
     },
@@ -269,7 +270,7 @@ function createMobileLocal({ devices, ask, toRoom = () => {}, name = () => os.ho
       const next = list.filter((d) => d.id !== id);
       if (next.length === list.length) return false;
       devices.save(next);
-      for (const [cid, c] of clients) if (c.device.id === id) drop(cid, 'Celular removido no PC.');
+      for (const [cid, c] of clients) if (c.device.id === id) drop(cid, __('Celular removido no PC.'));
       onChange();
       sync();
       return true;

@@ -4,6 +4,7 @@
 // do DNS e da conexão TCP). Nada de endereço IP, MAC, nome da rede ou do PC.
 //   createConnectionInfo({ run, platform, lookup, connect, onBattery, resolveProxy }) -> { inspect(origin) }
 //   parseNetsh(texto) e parseAdapters(json) para os testes.
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const os = require('node:os');
 const dns = require('node:dns');
 const net = require('node:net');
@@ -103,7 +104,7 @@ function createConnectionInfo({
 
   async function inspect(origin) {
     let url;
-    try { url = new URL(origin); } catch { return { error: 'Endereço do servidor inválido.' }; }
+    try { url = new URL(origin); } catch { return { error: __('Endereço do servidor inválido.') }; }
     const host = url.hostname.replace(/^\[|\]$/g, '');
     const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
     const [adapterList, wifiInfo, dnsInfo, proxy] = await Promise.all([adapters(), wifi(), dnsTime(host), resolveProxy(origin).catch(() => null)]);
@@ -118,7 +119,7 @@ function createConnectionInfo({
       wifi: wifiInfo,
       dns: dnsInfo,
       tcp,
-      proxy: proxy == null ? null : /^DIRECT$/i.test(String(proxy).trim()) ? 'direto' : 'proxy',
+      proxy: proxy == null ? null : /^DIRECT$/i.test(String(proxy).trim()) ? 'direto' : 'proxy', // i18n-ok
     };
   }
   return { inspect };

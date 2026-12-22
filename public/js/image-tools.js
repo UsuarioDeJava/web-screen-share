@@ -111,7 +111,7 @@
         if (target.folder) { try { win.localStorage.setItem(LAST, JSON.stringify({ folder: target.folder, ...(target.sub ? { sub: target.sub } : {}) })); } catch { /* sem armazenamento */ } }
         notify('ok', phrase(image, 'saved', { folder: r.folder }), desktop.revealImage ? { label: __('Mostrar na pasta'), run: () => desktop.revealImage(r.path) } : null);
       } catch (err) {
-        notify('error', err?.message && /^[A-ZÁÉÍÓÚ]/.test(err.message) ? err.message : phrase(image, 'saveFail'));
+        notify('error', err?.message && /^[\p{Lu}\p{Lo}]/u.test(err.message) ? err.message : phrase(image, 'saveFail'));
       }
     }
     // As pastas do app, cada uma com as subpastas dela (um nível), e escolher onde.

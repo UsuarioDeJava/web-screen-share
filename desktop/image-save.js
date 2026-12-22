@@ -7,6 +7,7 @@
 //   subfolders(dir) -> [nome] (até 40, sem as ocultas)
 //   write(dir, name, bytes) -> caminho do arquivo
 //   addFolder(list, path) / removeFolder(list, id) -> a lista nova (a que fica no config)
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -27,7 +28,7 @@ const clean = (text, max = 80) => String(text || '').replace(/[<>:"/\\|?*\x00-\x
 
 function folders(config, downloads) {
   const own = Array.isArray(config?.imageFolders) ? config.imageFolders.filter((f) => f && typeof f.id === 'string' && typeof f.path === 'string' && path.isAbsolute(f.path)) : [];
-  return [{ id: 'downloads', name: 'Downloads', path: downloads, fixed: true },
+  return [{ id: 'downloads', name: __('Downloads'), path: downloads, fixed: true },
     ...own.map((f) => ({ id: f.id, name: clean(f.name, 60) || path.basename(f.path) || f.path, path: f.path }))];
 }
 function addFolder(list, dir) {
@@ -50,7 +51,7 @@ function subfolders(dir) {
 // Grava sem apagar nada: com o nome ocupado, "nome (2).ext", "nome (3).ext"...
 function write(dir, name, bytes) {
   const kind = kindOf(bytes);
-  if (!kind || bytes.length > MAX_BYTES) throw new Error('Arquivo inválido.');
+  if (!kind || bytes.length > MAX_BYTES) throw new Error(__('Arquivo inválido.'));
   const stem = clean(name, 80) || 'imagem';
   fs.mkdirSync(dir, { recursive: true });
   for (let n = 1; n < 1000; n += 1) {
@@ -60,7 +61,7 @@ function write(dir, name, bytes) {
       return file;
     } catch (err) { if (err.code !== 'EEXIST') throw err; }
   }
-  throw new Error('Não foi possível salvar a imagem.');
+  throw new Error(__('Não foi possível salvar a imagem.'));
 }
 
 module.exports = { kindOf, clean, folders, addFolder, removeFolder, subfolders, write, MAX_BYTES };

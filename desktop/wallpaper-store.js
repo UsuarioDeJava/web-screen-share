@@ -10,6 +10,7 @@
 // git; vai para uma pasta oculta e só troca de lugar no fim (uma atualização não deixa o
 // wallpaper pela metade). O app guarda de onde cada um veio (o hash da pasta no GitHub) para
 // mostrar quando tem versão nova, e só remove os que ele mesmo baixou.
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -32,10 +33,10 @@ const BAD_NAME = /[<>:"|?*\\\u0000-\u001f]|^\.{1,2}$|[. ]$/;
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i;
 
 const errorText = {
-  link: 'Link inválido. Use o endereço de um repositório do GitHub.',
-  notFound: 'Repositório não encontrado.',
-  rate: 'O GitHub limitou as consultas. Tente de novo em alguns minutos.',
-  net: 'Não foi possível falar com o GitHub. Confira a internet.',
+  get link() { return __('Link inválido. Use o endereço de um repositório do GitHub.'); },
+  get notFound() { return __('Repositório não encontrado.'); },
+  get rate() { return __('O GitHub limitou as consultas. Tente de novo em alguns minutos.'); },
+  get net() { return __('Não foi possível falar com o GitHub. Confira a internet.'); },
 };
 
 // "owner/repo", "https://github.com/owner/repo", ".../tree/<ramo>/<pasta>", ".../blob/..."
@@ -129,7 +130,7 @@ function createWallpaperStore({ dir, fetch: fetchFn = globalThis.fetch, state, u
     } catch { throw new Error(errorText.net); }
     if (res.status === 404) throw new Error(errorText.notFound);
     if (res.status === 429 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0')) throw new Error(errorText.rate);
-    if (!res.ok) throw new Error(`O GitHub respondeu ${res.status}.`);
+    if (!res.ok) throw new Error(__('O GitHub respondeu {status}.', { status: res.status }));
     return json ? res.json() : res;
   }
 
@@ -196,8 +197,8 @@ function createWallpaperStore({ dir, fetch: fetchFn = globalThis.fetch, state, u
   function addSource(link) {
     const src = parseSource(link);
     const now = read();
-    if (now.sources.some((s) => sourceKey(s) === sourceKey(src))) throw new Error('Essa fonte já está na lista.');
-    if (now.sources.length >= MAX_SOURCES) throw new Error(`No máximo ${MAX_SOURCES} fontes.`);
+    if (now.sources.some((s) => sourceKey(s) === sourceKey(src))) throw new Error(__('Essa fonte já está na lista.'));
+    if (now.sources.length >= MAX_SOURCES) throw new Error(__('No máximo {MAX_SOURCES} fontes.', { MAX_SOURCES }));
     write({ ...now, sources: [...now.sources, src] });
     return sources();
   }
@@ -220,14 +221,14 @@ function createWallpaperStore({ dir, fetch: fetchFn = globalThis.fetch, state, u
       transform(chunk, _enc, done) {
         bytes += chunk.length;
         budget.used += chunk.length;
-        if (bytes > MAX_FILE || budget.used > MAX_TOTAL) { done(new Error('O wallpaper é grande demais para baixar.')); return; }
+        if (bytes > MAX_FILE || budget.used > MAX_TOTAL) { done(new Error(__('O wallpaper é grande demais para baixar.'))); return; }
         if (head.length < 1 && bytes <= 200) head.push(Buffer.from(chunk));
         hash.update(chunk);
         done(null, chunk);
       },
     });
     await pipeline(Readable.fromWeb(res.body), counter, fs.createWriteStream(tmp));
-    if (hash.digest('hex') !== entry.sha) throw new Error('Um arquivo chegou diferente do GitHub. Tente de novo.');
+    if (hash.digest('hex') !== entry.sha) throw new Error(__('Um arquivo chegou diferente do GitHub. Tente de novo.'));
     // Git LFS: no git fica só um ponteiro; o arquivo de verdade vem do media.githubusercontent.
     const start = head.length ? head[0].toString('utf8', 0, Math.min(head[0].length, 200)) : '';
     if (start.startsWith('version https://git-lfs.github.com/spec/v1')) {
@@ -238,40 +239,40 @@ function createWallpaperStore({ dir, fetch: fetchFn = globalThis.fetch, state, u
         transform(chunk, _enc, done) {
           got += chunk.length;
           budget.used += chunk.length;
-          if (got > MAX_FILE || budget.used > MAX_TOTAL) { done(new Error('O wallpaper é grande demais para baixar.')); return; }
+          if (got > MAX_FILE || budget.used > MAX_TOTAL) { done(new Error(__('O wallpaper é grande demais para baixar.'))); return; }
           done(null, chunk);
         },
       });
       await pipeline(Readable.fromWeb(media.body), lfs, fs.createWriteStream(tmp));
-      if (Number.isFinite(size) && got !== size) throw new Error('Um arquivo chegou diferente do GitHub. Tente de novo.');
+      if (Number.isFinite(size) && got !== size) throw new Error(__('Um arquivo chegou diferente do GitHub. Tente de novo.'));
     }
     fs.renameSync(tmp, file);
   }
 
   async function install(sourceKeyValue, itemDir) {
     const src = read().sources.find((s) => sourceKey(s) === sourceKeyValue);
-    if (!src) throw new Error('Essa fonte não está mais na lista.');
+    if (!src) throw new Error(__('Essa fonte não está mais na lista.'));
     const entry = await load(src, false);
     let item = entry.items.find((i) => i.dir === itemDir);
     let tree = entry;
     if (!item) { tree = await load(src, true); item = tree.items.find((i) => i.dir === itemDir); }
-    if (!item || !item.id) throw new Error('Esse wallpaper não está mais na fonte.');
-    if (!item.supported) throw new Error('Esse tipo de wallpaper não roda no app.');
+    if (!item || !item.id) throw new Error(__('Esse wallpaper não está mais na fonte.'));
+    if (!item.supported) throw new Error(__('Esse tipo de wallpaper não roda no app.'));
     if (busy.has(item.id)) return busy.get(item.id);
     const { installs } = read();
     const target = path.join(dir, item.id);
     const mine = installs[item.id] && sourceKey(installs[item.id]) === sourceKey(src) && installs[item.id].dir === item.dir;
-    if (exists(target) && !mine) throw new Error('Já existe uma pasta com esse nome na pasta de wallpapers.');
+    if (exists(target) && !mine) throw new Error(__('Já existe uma pasta com esse nome na pasta de wallpapers.'));
     const job = (async () => {
       const prefix = item.dir ? `${item.dir}/` : '';
       const blobs = (tree.tree.tree || []).filter((e) => e.type === 'blob' && e.path.startsWith(prefix)
         && !e.path.slice(prefix.length).split('/').some((p) => p.startsWith('.git')));
-      if (!blobs.length) throw new Error('Esse wallpaper está vazio.');
-      if (blobs.length > MAX_FILES) throw new Error('O wallpaper tem arquivos demais para baixar.');
-      if (blobs.reduce((n, b) => n + (b.size || 0), 0) > MAX_TOTAL) throw new Error('O wallpaper é grande demais para baixar.');
+      if (!blobs.length) throw new Error(__('Esse wallpaper está vazio.'));
+      if (blobs.length > MAX_FILES) throw new Error(__('O wallpaper tem arquivos demais para baixar.'));
+      if (blobs.reduce((n, b) => n + (b.size || 0), 0) > MAX_TOTAL) throw new Error(__('O wallpaper é grande demais para baixar.'));
       for (const b of blobs) {
         const parts = b.path.slice(prefix.length).split('/');
-        if (parts.some((p) => !p || BAD_NAME.test(p) || RESERVED.test(p))) throw new Error('O wallpaper tem arquivos com nomes que o Windows não aceita.');
+        if (parts.some((p) => !p || BAD_NAME.test(p) || RESERVED.test(p))) throw new Error(__('O wallpaper tem arquivos com nomes que o Windows não aceita.'));
       }
       fs.mkdirSync(dir, { recursive: true });
       const temp = fs.mkdtempSync(path.join(dir, `.baixando-${item.id.replace(/[^\w-]/g, '_').slice(0, 40)}-`));
@@ -282,7 +283,7 @@ function createWallpaperStore({ dir, fetch: fetchFn = globalThis.fetch, state, u
           while (next < blobs.length) {
             const b = blobs[next++];
             const file = path.join(temp, ...b.path.slice(prefix.length).split('/'));
-            if (path.relative(temp, file).startsWith('..')) throw new Error('O wallpaper tem arquivos com nomes que o Windows não aceita.');
+            if (path.relative(temp, file).startsWith('..')) throw new Error(__('O wallpaper tem arquivos com nomes que o Windows não aceita.'));
             fs.mkdirSync(path.dirname(file), { recursive: true });
             await download(src, tree.ref, b, file, budget);
           }
@@ -307,10 +308,10 @@ function createWallpaperStore({ dir, fetch: fetchFn = globalThis.fetch, state, u
   // Só os que o app baixou (uma pasta posta à mão fica).
   function remove(id) {
     const now = read();
-    if (typeof id !== 'string' || !now.installs[id] || !folderName({ repo: 'x/x' }, id)) throw new Error('Esse wallpaper não foi baixado pelo app.');
-    if (busy.has(id)) throw new Error('Espere o download terminar.');
+    if (typeof id !== 'string' || !now.installs[id] || !folderName({ repo: 'x/x' }, id)) throw new Error(__('Esse wallpaper não foi baixado pelo app.'));
+    if (busy.has(id)) throw new Error(__('Espere o download terminar.'));
     const target = path.join(dir, id);
-    if (path.dirname(target) !== path.resolve(dir)) throw new Error('Esse wallpaper não foi baixado pelo app.');
+    if (path.dirname(target) !== path.resolve(dir)) throw new Error(__('Esse wallpaper não foi baixado pelo app.'));
     fs.rmSync(target, { recursive: true, force: true });
     const installs = { ...now.installs };
     delete installs[id];
@@ -326,7 +327,7 @@ function createWallpaperStore({ dir, fetch: fetchFn = globalThis.fetch, state, u
     if (v.type === 'remove-source' && typeof v.key === 'string') return { sources: removeSource(v.key) };
     if (v.type === 'install' && typeof v.source === 'string' && typeof v.dir === 'string') return install(v.source, v.dir);
     if (v.type === 'remove') return remove(v.id);
-    throw new Error('Ação inválida.');
+    throw new Error(__('Ação inválida.'));
   }
 
   return { list, sources, addSource, removeSource, install, remove, action };

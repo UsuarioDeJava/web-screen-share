@@ -10981,7 +10981,7 @@
         const st = connTest().state();
         const text = st.report ? window.WssConnectionTest.toText(st.report) : '';
         // diagnostics: o texto que as Configurações de versões anteriores mostram.
-        return { available: true, ...st, text, diagnostics: st.running ? st.steps.map((x) => `${x.title}: ${x.status}`).join('\n') : text ? __('{text}\nFim do teste.', { text }) : '' };
+        return { available: true, ...st, text, diagnostics: st.running ? st.steps.map((x) => `${x.title}: ${x.status}`).join('\n') : text ? `${text}\nFim do teste.` /* i18n-ok: o app antigo procura por este fim */ : '' };
       }
       if (section === 'media') return { available: true, capture: captureSnapshot(), overlay: { share: desktopOverlay, obs: obsOverlay }, controls: [...controlTransport.snapshot(),...await desktop?.receiverSnapshot?.()||[]], streams: [...streams.values()].map((s) => ({ id: s.id, watching: s.watching, state: s.pc?.connectionState, health: s.healthStats, metrics: s.videoMetrics || null, receiverTargets: Object.values(s.receiverTargets || {}), latencyRecoveries: s.latencyRecoveries || 0 })) };
       if (section === 'obs' || section === 'obs-overlay') {
@@ -11268,7 +11268,7 @@
       let all = [];
       try { all = await navigator.mediaDevices.enumerateDevices(); } catch {}
       const real = (d, kind) => d.kind === kind && d.deviceId && !['default', 'communications'].includes(d.deviceId);
-      micCache = all.filter((d) => real(d, 'audioinput')).map((d, i) => ({ id: d.deviceId, label: d.label || __('Microfone {n}', { n: i + 1 }) }));
+      micCache = all.filter((d) => real(d, 'audioinput')).map((d, i) => ({ id: d.deviceId, label: d.label || __('Microfone {n}', { n: i + 1 }), unnamed: !d.label }));
       outputCache = outputSupported ? all.filter((d) => real(d, 'audiooutput')).map((d, i) => ({ id: d.deviceId, label: d.label || __('Saída {n}', { n: i + 1 }) })) : [];
       return micCache;
     })().finally(() => { micLoading = null; });
@@ -11281,7 +11281,7 @@
     else {
       try { list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId && !['default', 'communications'].includes(d.deviceId)); } catch {}
     }
-    return list.map((d, i) => ({ id: d.deviceId, label: d.label || __('Microfone {n}', { n: i + 1 }) }));
+    return list.map((d, i) => ({ id: d.deviceId, label: d.label || __('Microfone {n}', { n: i + 1 }), unnamed: !d.label }));
   }
 
   async function fillMicSelect() {

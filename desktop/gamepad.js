@@ -1,3 +1,4 @@
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const path = require('node:path');
 const { validState, neutral } = require('./shared/gamepad');
 
@@ -16,7 +17,7 @@ function report(state) {
 let loadedVigem = null;
 function loadVigem(file) {
   if (loadedVigem) {
-    if (loadedVigem.file !== file) throw new Error('O processo já carregou outro cliente ViGEm.');
+    if (loadedVigem.file !== file) throw new Error(__('O processo já carregou outro cliente ViGEm.'));
     return loadedVigem.api;
   }
   const koffi = require('koffi');
@@ -79,16 +80,16 @@ function createGamepads({ directory, platform = process.platform, load = loadVig
   function init() {
     if (attempted) return Boolean(client);
     attempted = true;
-    if (platform !== 'win32') { error = 'Receber gamepad virtual exige Windows.'; return false; }
+    if (platform !== 'win32') { error = __('Receber gamepad virtual exige Windows.'); return false; }
     try {
       api = load(path.join(directory, process.arch, 'ViGEmClient.dll'));
       client = api.alloc();
-      if (!client) throw new Error('Não foi possível criar o cliente ViGEm.');
-      if (api.connect(client) !== SUCCESS) throw new Error('Driver ViGEmBus indisponível ou incompatível.');
+      if (!client) throw new Error(__('Não foi possível criar o cliente ViGEm.'));
+      if (api.connect(client) !== SUCCESS) throw new Error(__('Driver ViGEmBus indisponível ou incompatível.'));
       return true;
     } catch (e) {
       if (client) { api.free(client); client = null; }
-      error = `Gamepad virtual indisponível: ${e.message}`;
+      error = __('Gamepad virtual indisponível: {message}', { message: e.message });
       return false;
     }
   }
@@ -109,8 +110,8 @@ function createGamepads({ directory, platform = process.platform, load = loadVig
     if (!entry) {
       if (targets.size >= 4) return false;
       const target = api.target();
-      if (!target) { error = 'Falha ao alocar gamepad virtual.'; return false; }
-      if (api.add(client, target) !== SUCCESS) { api.targetFree(target); error = 'Falha ao conectar gamepad virtual (verifique os slots XInput).'; return false; }
+      if (!target) { error = __('Falha ao alocar gamepad virtual.'); return false; }
+      if (api.add(client, target) !== SUCCESS) { api.targetFree(target); error = __('Não foi possível conectar o gamepad virtual. Verifique os slots XInput.'); return false; }
       entry = { target, at: now(), stale: false, large: 0, small: 0, feedbackAt: -Infinity, feedbackSent: false }; targets.set(id, entry);
       if (onFeedback && api.subscribeFeedback) {
         try {
@@ -129,7 +130,7 @@ function createGamepads({ directory, platform = process.platform, load = loadVig
     const nextReport = report(state);
     // Snapshots mantêm o watchdog vivo, mas um estado XInput idêntico não exige FFI.
     if (!entry.stale && entry.report && REPORT_FIELDS.every(key => entry.report[key] === nextReport[key])) return true;
-    if (api.update(client, entry.target, nextReport) !== SUCCESS) { remove(id); error = 'Falha ao enviar estado do gamepad.'; return false; }
+    if (api.update(client, entry.target, nextReport) !== SUCCESS) { remove(id); error = __('Falha ao enviar estado do gamepad.'); return false; }
     entry.report = nextReport; entry.stale = false;
     error = '';
     return true;

@@ -1,3 +1,4 @@
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const { WebContentsView, ipcMain, shell } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -54,13 +55,13 @@ function createChangelogPanel({ getParent, getInset = () => 0, getData, theme = 
     },
     'changelog:idea': (value) => {
       const idea = String(value?.idea || '').trim();
-      if (idea.length < 3) return { ok: false, error: 'Escreva a ideia primeiro.' };
+      if (idea.length < 3) return { ok: false, error: __('Escreva a ideia primeiro.') };
       shell.openExternal(changelog.ideaUrl({ idea, credit: value?.credit, version: getData(mode).current }));
       return { ok: true };
     },
   })) {
     ipcMain.handle(channel, (event, value) => {
-      if (!allowed(event)) throw new Error('Não permitido.');
+      if (!allowed(event)) throw new Error(__('Não permitido.'));
       return handler(value);
     });
   }

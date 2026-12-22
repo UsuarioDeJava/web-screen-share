@@ -1,5 +1,6 @@
 // Ícone na bandeja do Windows: com "Fechar minimiza na bandeja", o X só esconde a janela e
 // o app continua aqui (a chamada de voz não cai). Clique abre; o menu tem Abrir e Sair.
+require('./shared/i18n'); // __ e __n (textos traduzidos)
 const { Tray, Menu, nativeImage } = require('electron');
 
 function createTrayIcon({ icon, onOpen, onQuit }) {
