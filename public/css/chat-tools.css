@@ -3,6 +3,7 @@
 
 /* ---------- topo do chat ---------- */
 .chat-search-btn { margin-left: auto; }
+.chat-search-btn ~ .chat-pin { margin-left: 0; }
 .chat-search-btn + .chat-images-btn { margin-left: 0; }
 .chat-search-btn[aria-pressed="true"] { color: var(--text); background: rgb(var(--accent-2-rgb) / 0.16); }
 

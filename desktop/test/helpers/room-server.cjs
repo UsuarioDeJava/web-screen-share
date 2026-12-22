@@ -38,6 +38,8 @@ async function createRoomServer({ accounts = false, env = {} } = {}) {
     server.kill('SIGTERM');
     await exited;
   }
+  // Quem faz o papel do Docker: o processo saiu sozinho, sobe de novo.
+  const restartOnExit = () => new Promise((resolve) => server.once('exit', () => { cookie = ''; resolve(start()); }));
   const ask = (c, event, data) => new Promise((resolve) => c.emit(event, data, resolve));
   async function connect() {
     const c = ioClient(base, { transports: ['websocket'], forceNew: true, reconnection: false });
@@ -94,6 +96,6 @@ async function createRoomServer({ accounts = false, env = {} } = {}) {
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
   await start();
-  return { base, dataDir, start, join, connect, ask, admin, account, got, until, sleep, stop, close, restart: async () => { await stop(); cookie = ''; await start(); }, log: () => log, cookie: () => cookie, forget: () => { cookie = ''; } };
+  return { base, dataDir, start, restartOnExit, join, connect, ask, admin, account, got, until, sleep, stop, close, restart: async () => { await stop(); cookie = ''; await start(); }, log: () => log, cookie: () => cookie, forget: () => { cookie = ''; } };
 }
 module.exports = { createRoomServer };

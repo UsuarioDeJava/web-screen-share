@@ -2432,6 +2432,7 @@
   'Processo {name}: {reason}, código {code}.': 'Prozess {name}: {reason}, Code {code}.',
   'Processo da interface encerrado': 'Oberflächenprozess beendet',
   'Processo da interface encerrado: {reason}, código {exitCode}.': 'Oberflächenprozess beendet: {reason}, Code {exitCode}.',
+  'Processo WSS': 'WSS-Prozess',
   'Procurando telas e janelas…': 'Bildschirme und Fenster werden gesucht…',
   'Produto': 'Produkt',
   'Programa não encontrado.': 'Programm nicht gefunden.',

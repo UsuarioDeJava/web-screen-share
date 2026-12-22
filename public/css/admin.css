@@ -110,3 +110,4 @@ select.admin-input { padding-right: 8px; }
 .admin-confirm p { margin: 0; }
 .admin-badge.is-bad { background: rgb(var(--live-rgb) / 0.16); color: var(--live); }
 .admin-name .admin-hint { margin: 0; }
+select.admin-input-small { height: 32px; padding: 0 8px; font-size: 12px; font-weight: 600; }

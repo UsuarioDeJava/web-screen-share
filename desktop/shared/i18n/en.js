@@ -2432,6 +2432,7 @@
   'Processo {name}: {reason}, código {code}.': 'Process {name}: {reason}, code {code}.',
   'Processo da interface encerrado': 'Interface process ended',
   'Processo da interface encerrado: {reason}, código {exitCode}.': 'Interface process ended: {reason}, code {exitCode}.',
+  'Processo WSS': 'WSS process',
   'Procurando telas e janelas…': 'Looking for screens and windows…',
   'Produto': 'Product',
   'Programa não encontrado.': 'Program not found.',

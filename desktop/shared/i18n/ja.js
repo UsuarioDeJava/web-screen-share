@@ -2432,6 +2432,7 @@
   'Processo {name}: {reason}, código {code}.': 'プロセス {name}: {reason}、コード {code}。',
   'Processo da interface encerrado': '画面のプロセスが終了',
   'Processo da interface encerrado: {reason}, código {exitCode}.': '画面のプロセスが終了しました: {reason}、コード {exitCode}。',
+  'Processo WSS': 'WSSプロセス',
   'Procurando telas e janelas…': '画面とウィンドウを探しています…',
   'Produto': '商品',
   'Programa não encontrado.': 'プログラムが見つかりません。',

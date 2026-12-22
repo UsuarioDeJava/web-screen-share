@@ -2432,6 +2432,7 @@
   'Processo {name}: {reason}, código {code}.': 'Processus {name} : {reason}, code {code}.',
   'Processo da interface encerrado': 'Processus de l\'interface arrêté',
   'Processo da interface encerrado: {reason}, código {exitCode}.': 'Processus de l\'interface arrêté : {reason}, code {exitCode}.',
+  'Processo WSS': 'Processus WSS',
   'Procurando telas e janelas…': 'Recherche des écrans et fenêtres…',
   'Produto': 'Produit',
   'Programa não encontrado.': 'Programme introuvable.',

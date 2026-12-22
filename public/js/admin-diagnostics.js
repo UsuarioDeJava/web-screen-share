@@ -96,7 +96,7 @@ window.WssAdminDiagnostics = function ({panels, el, button, ask, when, refresh})
       drawCpu(data.system);
       const c=s.container;
       const rows=[
-        ['Processo WSS',pct(s.processCpu),mib(s.processMemory),'—'],
+        [__('Processo WSS'),pct(s.processCpu),mib(s.processMemory),'—'],
         [__('Sistema visível'),pct(s.systemCpu),mib(s.systemMemory),mib(s.systemTotal)]
       ];
       if(c) rows.push([__('Contêiner'),pct(c.cpu),mib(c.memory),mib(c.memoryLimit)]);

@@ -2432,6 +2432,7 @@
   'Processo {name}: {reason}, código {code}.': '进程 {name}:{reason},代码 {code}。',
   'Processo da interface encerrado': '界面进程已结束',
   'Processo da interface encerrado: {reason}, código {exitCode}.': '界面进程已结束:{reason},代码 {exitCode}。',
+  'Processo WSS': 'WSS 进程',
   'Procurando telas e janelas…': '正在查找屏幕和窗口…',
   'Produto': '商品',
   'Programa não encontrado.': '未找到程序。',

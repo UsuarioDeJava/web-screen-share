@@ -2432,6 +2432,7 @@
   'Processo {name}: {reason}, código {code}.': 'Процесс {name}: {reason}, код {code}.',
   'Processo da interface encerrado': 'Процесс интерфейса завершён',
   'Processo da interface encerrado: {reason}, código {exitCode}.': 'Процесс интерфейса завершён: {reason}, код {exitCode}.',
+  'Processo WSS': 'Процесс WSS',
   'Procurando telas e janelas…': 'Поиск экранов и окон…',
   'Produto': 'Товар',
   'Programa não encontrado.': 'Программа не найдена.',
