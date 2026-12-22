@@ -66,6 +66,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
       video: s.video ? { id: s.video.id, title: s.video.title || '', duration: s.video.duration || 0 } : null,
       playing: s.playing, pos: Math.round(s.pos * 1000) / 1000, at: s.at,
       queue: s.queue.map((q) => ({ uid: q.uid, id: q.id, title: q.title || '' })),
+      last: s.last,
     };
   }
   const broadcast = (s) => toRoom(s.room).emit('yt:state', publicState(s));
@@ -116,6 +117,8 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     const isOwner = (user, s) => !s.away && s.owner.id === user.id;
     const canControl = (user, s) => isOwner(user, s) || s.controllers.has(keyOf(user));
     const denied = (reply) => reply({ error: 'Só quem abriu o YouTube e quem ele escolheu controlam isso.' });
+    // Quem fez a última mudança (a sala mostra "Bia pausou").
+    const did = (s, user, what) => { s.last = { by: user.id, name: user.name, what, at: now() }; };
 
     on('yt:start', (user, msg, reply) => {
       const mine = ownedBy(user);
@@ -127,7 +130,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
       const first = msg.url !== undefined ? parseVideo(msg.url) : null;
       if (msg.url !== undefined && !first) return reply({ error: 'Esse não é um link de vídeo do YouTube.' });
       const s = { id: uid(), room: user.room, since: now(), owner: { id: user.id, key: keyOf(user), name: user.name },
-        controllers: new Set(), video: null, playing: false, pos: 0, at: now(), queue: [], away: false, graceTimer: null };
+        controllers: new Set(), video: null, playing: false, pos: 0, at: now(), queue: [], away: false, graceTimer: null, last: null };
       sessions.set(s.id, s);
       if (first) play(s, first);
       logEvent(`${user.name} abriu o YouTube`);
@@ -149,7 +152,8 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
         const queued = { uid: uid(), id: item.id, start: item.start, title: '' };
         s.queue.push(queued);
         lookupTitle(s, queued);
-      } else play(s, item);
+        did(s, user, 'queue');
+      } else { play(s, item); did(s, user, 'load'); }
       broadcast(s);
       reply({ ok: true });
     });
@@ -159,6 +163,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
         if (s.video.duration && s.pos >= s.video.duration - 0.5) s.pos = 0; // acabou: do começo
         s.at = now();
         s.playing = true;
+        did(s, user, 'play');
         broadcast(s);
       }
       reply({ ok: true });
@@ -172,6 +177,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
         s.pos = Number.isFinite(theirs) && theirs >= 0 && Math.abs(theirs - expected) < 5 ? theirs : expected;
         s.at = t;
         s.playing = false;
+        did(s, user, 'pause');
         broadcast(s);
       }
       reply({ ok: true });
@@ -183,12 +189,14 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
       if (!Number.isFinite(to)) return reply({ error: 'Posição inválida.' });
       s.pos = Math.max(0, s.video.duration ? Math.min(to, s.video.duration) : Math.min(to, 86400));
       s.at = now();
+      did(s, user, 'seek');
       broadcast(s);
       reply({ ok: true });
     });
     on('yt:next', (user, msg, reply, s) => {
       if (!canControl(user, s)) return denied(reply);
       if (!s.queue.length) return reply({ error: 'A fila está vazia.' });
+      did(s, user, 'next');
       advance(s);
       reply({ ok: true });
     });
@@ -198,7 +206,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
       const at = s.queue.findIndex((q) => q.uid === msg.uid);
       if (at < 0) return reply({ error: 'Esse vídeo não está mais na fila.' });
       const [item] = s.queue.splice(at, 1);
-      if (msg.op === 'play') play(s, item);
+      if (msg.op === 'play') { play(s, item); did(s, user, 'load'); }
       else if (msg.op !== 'remove') { s.queue.splice(at, 0, item); return reply({ error: 'Operação inválida.' }); }
       broadcast(s);
       reply({ ok: true });

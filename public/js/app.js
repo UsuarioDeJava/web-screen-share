@@ -27,6 +27,13 @@
     minimize: '<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>',
     info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
+    youtube: '<rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/>',
+    play: '<path d="M7 4.5v15l12.5-7.5z"/>',
+    pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    skipNext: '<path d="m5 4.5 10 7.5-10 7.5z"/><path d="M19 5v14"/>',
+    captions: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     eyeOff: '<path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="m2 2 20 20"/>',
     pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
@@ -196,6 +203,8 @@
   let uptimeTicker;
   const outgoing = new Map(); // viewerId -> { pc, sid, quality, pending }
   const streams = new Map(); // broadcasterId -> estado do tile de quem está transmitindo
+  const extraTiles = new Set(); // quadros que não são transmissão (o YouTube juntos): fixam e entram na grade
+  let youtubeTogether = null; // youtube-together.js (criado mais abaixo)
   let sidCounter = 0;
   const signalQueue = WssSignaling.createQueue({
     handle: ({ from, data, address }) => handleSignal(from, data, address),
@@ -1461,6 +1470,13 @@
         playing.append(icon('gamepad'), el('span', null, `Jogando ${u.playing}`));
         label.append(playing);
       }
+      // YouTube juntos aberto por essa pessoa: o vídeo e, se você fechou o quadro, Assistir.
+      const yt = youtubeTogether?.ofUser(u.id);
+      if (yt) {
+        const line = el('span', 'user-playing user-yt');
+        line.append(icon('youtube'), el('span', null, yt.title ? `YouTube: ${yt.title}` : 'YouTube'));
+        label.append(line);
+      }
       const tags = [];
       if (u.id === myId) tags.push(el('span', 'user-you', 'você'));
       if (u.bot || entry.botStream) tags.push(el('span', 'tag tag-bot', 'BOT'));
@@ -1470,6 +1486,14 @@
       const unwatched = tiles.filter((s) => !s.watching);
       const selfHidden = u.id === myId && Boolean(localStream) && selfHiddenNow();
       const resume = () => (u.id === myId ? setSelfPreview(true) : unwatched.forEach(resumeWatching));
+      if (yt?.hidden) {
+        const btn = el('button', 'watch-btn');
+        btn.type = 'button';
+        btn.setAttribute('aria-label', `Assistir o YouTube de ${u.name}`);
+        btn.append(icon('eye'), 'Assistir');
+        btn.addEventListener('click', (e) => { e.stopPropagation(); youtubeTogether.show(yt.id); });
+        tags.push(btn);
+      }
       if (unwatched.length || selfHidden) {
         const btn = el('button', 'watch-btn');
         btn.type = 'button';
@@ -1813,11 +1837,11 @@
     btnShare.setAttribute('aria-label', label);
     btnShare.className = sharing ? 'btn btn-danger' : 'btn btn-primary';
     btnShare.disabled = !me || capturePending || captureProbePending;
-    // Grudado no Parar transmissão: o menu com Trocar transmissão.
-    btnShareMore.hidden = !sharing;
-    btnShareMore.disabled = btnShare.disabled;
-    shareSplit.classList.toggle('split', sharing);
-    if (!sharing && btnShareMore.getAttribute('aria-expanded') === 'true') imageTools?.closeMenus();
+    // A setinha grudada no botão: Assistir YouTube e, transmitindo, Trocar transmissão.
+    btnShareMore.hidden = false;
+    btnShareMore.disabled = !me;
+    btnShareMore.className = `btn ${sharing ? 'btn-danger' : 'btn-primary'} share-more`;
+    shareSplit.classList.add('split');
     $('btn-capture-settings').disabled = !me;
     renderCaptureSettings();
   }
@@ -1894,7 +1918,7 @@
   function arrangeGrid() {
     uptimeTicker?.sync();
     let pinned = null;
-    for (const s of streams.values()) {
+    for (const s of [...streams.values(), ...extraTiles]) {
       const on = s.key === pinnedKey;
       s.tile.classList.toggle('is-pinned', on);
       if (on && !s.tile.hidden) pinned = s;
@@ -2203,10 +2227,33 @@
     if (!imageTools) return;
     const r = shareSplit.getBoundingClientRect();
     btnShareMore.setAttribute('aria-expanded', 'true');
+    const sharing = Boolean(localStream || localGame);
+    const watching = youtubeTogether?.mine();
     imageTools.popup({ clientX: r.left, clientY: r.bottom + 6, detail: e.detail }, [
-      { label: 'Trocar transmissão', icon: 'swap', disabled: Boolean(localGame?.switching), run: switchSharing },
-    ], { owner: btnShareMore });
+      ...(sharing ? [{ label: 'Trocar transmissão', icon: 'swap', disabled: Boolean(localGame?.switching), run: switchSharing }, { sep: true }] : []),
+      watching ? { label: 'Encerrar o YouTube', iconEl: icon('youtube'), run: () => youtubeTogether.stop() }
+        : { label: 'Assistir YouTube', iconEl: icon('youtube'), run: () => youtubeTogether?.start() },
+    ], { owner: btnShareMore, onClose: () => btnShareMore.setAttribute('aria-expanded', 'false') });
   });
+
+  // ---------- YouTube juntos (youtube-together.js): um quadro como o de uma transmissão ----------
+  youtubeTogether = window.WssYouTube?.create({
+    socket, el, icon, iconButton, setIcon, avatar, createTile, setStatus,
+    me: () => me,
+    people: () => [...users.values()],
+    serverNow: () => Date.now() + serverOffset,
+    toast: (text) => showToast(text),
+    popup: (e, items, opts) => imageTools?.popup(e, items, opts),
+    place: (tile) => { tileOrder.place(tile); layoutGrid(); },
+    remove: (tile) => { tile.remove(); layoutGrid(); },
+    layout: () => layoutGrid(),
+    register: (v) => extraTiles.add(v),
+    unregister: (v) => { extraTiles.delete(v); if (pinnedKey === v.key) pinnedKey = null; },
+    togglePin: (v) => togglePin(v),
+    toggleFullscreen: (v) => toggleFullscreen(v),
+    focus: (tile) => { tile.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); tile.classList.remove('flash'); void tile.offsetWidth; tile.classList.add('flash'); },
+    changed: () => renderUsers(),
+  }) || null;
 
   // Captura nativa (app no Windows): tela, janela e jogo pela placa; o app publica sozinho
   // pelo repasse do OBS. Se não ligar, vai pela captura do navegador (sem abrir o seletor de novo).
@@ -4010,7 +4057,7 @@
       exitFullscreen();
     } else if (s.tile.requestFullscreen) {
       s.tile.requestFullscreen().catch(() => {});
-    } else if (s.video.webkitEnterFullscreen) {
+    } else if (s.video?.webkitEnterFullscreen) {
       s.video.webkitEnterFullscreen();
     }
   }

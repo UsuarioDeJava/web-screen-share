@@ -5,6 +5,12 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.1.0 — 2026-12-22
+
+- **YouTube juntos:** na setinha ao lado de Compartilhar tela, Assistir YouTube abre um quadro na sala como uma transmissão sua. Cole um link e todo mundo assiste no mesmo ponto.
+- **YouTube juntos:** qualquer pessoa pausa e retoma; quem abriu avança, troca o vídeo, mexe na fila e escolhe quem mais controla. Volume e legendas são de cada um.
+- **YouTube juntos:** a lista de pessoas mostra o vídeo que cada um abriu, e quem fechou o quadro volta pelo Assistir.
+
 ## 5.0.4 — 2026-12-22
 
 - **Chat:** as imagens anexadas ficam dentro do campo de texto, junto da mensagem. Até 10 por envio, cada uma com o X para tirar, o + para adicionar mais e um clique na imagem para editar antes de enviar. Várias imagens chegam numa mensagem só, em mosaico, e o visualizador passa por todas.

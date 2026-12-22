@@ -867,6 +867,26 @@ da GPU. O padrão permanece Completo.
       pessoa transmite de novo, mesmo depois de o servidor reiniciar. Com contas, vale a
       conta; sem contas, o nick.
 
+### YouTube juntos
+
+Na setinha ao lado de **Compartilhar tela**, **Assistir YouTube** abre um quadro na sala,
+como uma transmissão sua. Cole o link de um vídeo e todo mundo assiste junto, no mesmo
+ponto. Ninguém transmite o vídeo: cada um toca o player do YouTube na própria página, e
+o servidor guarda só o vídeo, a posição e a fila.
+
+- **Qualquer pessoa** pausa e retoma, clicando no vídeo, no botão da barra ou com espaço.
+- **Quem abriu** escolhe o vídeo, avança pela barra vermelha, mexe na fila e escolhe
+  **Quem controla** junto, no menu do quadro.
+- **Fila**: links colados nela tocam depois do vídeo atual, na ordem.
+- **Volume e legendas** são de cada um.
+- **Parar de assistir** fecha o quadro só para você; ele volta pelo **Assistir** ao lado
+  de quem abriu, na lista de pessoas.
+- O quadro acaba quando quem abriu encerra, troca de sala ou sai. Se a conexão dessa
+  pessoa cair, o vídeo continua para os outros por 30 segundos, esperando a volta.
+
+O título dos vídeos vem do YouTube (oEmbed, sem chave); sem internet no servidor, vem do
+player de quem assiste. Vídeos que o dono não deixa tocar fora do YouTube avisam no quadro.
+
 ## App de desktop (Windows)
 
 O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md) (e nas notas de cada

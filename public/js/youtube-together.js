@@ -1,0 +1,707 @@
+// YouTube juntos na sala (server/youtube.js): o quadro da atividade de alguém, com o player do
+// YouTube tocando aqui e acertado pelo estado que vem do servidor. Ninguém transmite o vídeo:
+// cada página toca o seu, na mesma posição. O player é o iframe do YouTube controlado por
+// mensagens (o mesmo protocolo da API oficial), sem script de fora: a política de segurança
+// da sala continua só com os scripts dela.
+//
+// Quem abriu escolhe o vídeo, avança, mexe na fila e escolhe quem controla junto; qualquer
+// pessoa pausa e retoma (clique no vídeo, espaço ou o botão da barra). Volume é de cada um.
+//   WssYouTube.create(deps) -> { start(), stop(), mine(), ofUser(id), show(id), list() }
+(() => {
+  const ORIGIN = 'https://www.youtube-nocookie.com';
+  const DRIFT = 1.2; // segundos de diferença tolerados tocando (parado: 0.4)
+  const AUDIO_KEY = 'wss-yt-audio';
+  const HIDDEN_KEY = 'wss-yt-hidden';
+  const pad = (n) => String(n).padStart(2, '0');
+  const clock = (t) => {
+    const s = Math.max(0, Math.floor(t || 0));
+    const h = Math.floor(s / 3600);
+    return h ? `${h}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`;
+  };
+  const loadJson = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+  const saveJson = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* sem armazenamento */ } };
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---------- o player (iframe + mensagens) ----------
+  function createPlayer(host, { onReady, onInfo, onState, onError, onFail }) {
+    const iframe = document.createElement('iframe');
+    iframe.className = 'yt-iframe';
+    iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
+    // Sem o endereço de origem o YouTube recusa tocar (erro 153); a sala manda só a origem.
+    iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+    iframe.setAttribute('aria-label', 'Player do YouTube');
+    iframe.tabIndex = -1;
+    let ready = false;
+    let pending = [];
+    let listen = null;
+    let tries = 0;
+    const post = (obj) => { try { iframe.contentWindow?.postMessage(JSON.stringify({ ...obj, id: 1, channel: 'widget' }), ORIGIN); } catch { /* fechou */ } };
+    const command = (func, args = []) => { if (ready) post({ event: 'command', func, args }); else pending.push([func, args]); };
+    function onMessage(e) {
+      if (e.source !== iframe.contentWindow || e.origin !== ORIGIN) return;
+      let d = e.data;
+      if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return; } }
+      if (!d || typeof d !== 'object') return;
+      if (d.event === 'onReady') {
+        if (ready) return;
+        ready = true;
+        clearInterval(listen);
+        post({ event: 'command', func: 'addEventListener', args: ['onStateChange'] });
+        post({ event: 'command', func: 'addEventListener', args: ['onError'] });
+        for (const [func, args] of pending.splice(0)) post({ event: 'command', func, args });
+        onReady();
+      } else if (d.event === 'infoDelivery' || d.event === 'initialDelivery') onInfo(d.info && typeof d.info === 'object' ? d.info : {});
+      else if (d.event === 'onStateChange') onState(Number(d.info));
+      else if (d.event === 'onError') onError(Number(d.info));
+    }
+    window.addEventListener('message', onMessage);
+    // O player só responde depois de ouvir "listening"; até 10 s tentando.
+    iframe.addEventListener('load', () => {
+      clearInterval(listen);
+      tries = 0;
+      listen = setInterval(() => {
+        if (ready) { clearInterval(listen); return; }
+        if (++tries > 40) { clearInterval(listen); onFail(); return; }
+        post({ event: 'listening' });
+      }, 250);
+    });
+    function open(videoId, start) {
+      ready = false;
+      pending = [];
+      const q = new URLSearchParams({ enablejsapi: '1', controls: '0', disablekb: '1', fs: '0', rel: '0', playsinline: '1', iv_load_policy: '3',
+        cc_load_policy: '0', hl: 'pt-BR', start: String(Math.max(0, Math.floor(start || 0))), origin: location.origin });
+      iframe.src = `${ORIGIN}/embed/${encodeURIComponent(videoId)}?${q}`;
+    }
+    host.append(iframe);
+    return {
+      iframe,
+      open,
+      command,
+      get ready() { return ready; },
+      destroy() { clearInterval(listen); window.removeEventListener('message', onMessage); iframe.remove(); },
+    };
+  }
+
+  function create(deps) {
+    const { socket, el, icon, iconButton, setIcon, avatar, popup, toast, serverNow, me, people } = deps;
+    const views = new Map(); // id da atividade -> quadro
+    const hidden = new Set(loadJson(HIDDEN_KEY, []).filter((x) => typeof x === 'string').slice(-20));
+    let audio = { volume: 100, muted: false, captions: false, ...loadJson(AUDIO_KEY, {}) };
+    const myId = () => me()?.id || null;
+    const ask = (event, msg) => new Promise((resolve) => socket.timeout(8000).emit(event, msg, (err, res) => resolve(err ? { error: 'O servidor não respondeu. Tente de novo.' } : res || {})));
+    const fail = (res) => { if (res?.error) toast(res.error); return !res?.error; };
+
+    const expected = (st) => {
+      if (!st.video) return 0;
+      const p = st.playing ? st.pos + (serverNow() - st.at) / 1000 : st.pos;
+      return st.video.duration ? Math.min(Math.max(0, p), st.video.duration) : Math.max(0, p);
+    };
+    const isOwner = (st) => st.owner && st.owner === myId();
+    const canControl = (st) => isOwner(st) || (st.controllers || []).includes(myId());
+
+    // ---------- o quadro ----------
+    function build(st) {
+      const label = st.owner === myId() ? 'Você' : st.ownerName;
+      const base = deps.createTile(st.ownerName, label);
+      const { tile, media, bar } = base;
+      tile.classList.add('tile-yt');
+      tile.dataset.order = `yt:${st.ownerName.toLowerCase()}`;
+      tile.dataset.owner = st.ownerName;
+      base.video.remove();
+      const who = bar.querySelector('.tile-who');
+      who.querySelector('.live-badge')?.remove();
+      who.querySelector('.tile-uptime')?.remove();
+      const tag = el('span', 'tag tag-yt');
+      tag.append(icon('youtube'), el('span', null, 'YouTube'));
+      who.append(tag);
+      const awayTag = el('span', 'tag tag-away', 'reconectando');
+      awayTag.hidden = true;
+      who.append(awayTag);
+
+      const frame = el('div', 'yt-frame');
+      // Por cima do player: o clique pausa e retoma para todos; dois cliques, tela cheia.
+      const shield = el('div', 'yt-shield');
+      shield.tabIndex = 0;
+      shield.setAttribute('role', 'button');
+      shield.setAttribute('aria-label', 'Pausar ou retomar para todos');
+      const top = el('div', 'yt-top');
+      const title = el('span', 'yt-title');
+      top.append(title);
+      const flash = el('div', 'yt-flash');
+      const notice = el('div', 'yt-notice');
+      notice.hidden = true;
+      const blocked = el('button', 'yt-blocked');
+      blocked.type = 'button';
+      blocked.append(icon('play'), el('span', null, 'Clique para assistir'));
+      blocked.hidden = true;
+      const progress = el('div', 'yt-progress');
+      const loaded = el('div', 'yt-progress-load');
+      const fill = el('div', 'yt-progress-fill');
+      const knob = el('div', 'yt-progress-knob');
+      progress.append(loaded, fill, knob);
+      const empty = el('div', 'yt-empty');
+      const queuePanel = el('div', 'yt-queue');
+      queuePanel.hidden = true;
+      media.prepend(frame);
+      media.append(shield, top, flash, notice, blocked, progress, empty, queuePanel);
+
+      const btnPlay = iconButton('play', 'Reproduzir');
+      btnPlay.classList.add('yt-play-btn');
+      const time = el('span', 'yt-time');
+      const btnNext = iconButton('skipNext', 'Próximo da fila');
+      const btnQueue = iconButton('list', 'Fila');
+      btnQueue.classList.add('yt-queue-btn');
+      btnQueue.setAttribute('aria-expanded', 'false');
+      const queueCount = el('span', 'yt-queue-count');
+      btnQueue.append(queueCount);
+      const actions = el('div', 'tile-actions');
+      actions.append(btnPlay, time, btnNext, btnQueue);
+      const audioBox = el('div', 'tile-audio');
+      const btnMute = iconButton('volume', 'Silenciar');
+      const slider = el('input', 'volume');
+      slider.type = 'range';
+      slider.min = '0';
+      slider.max = '100';
+      slider.setAttribute('aria-label', 'Volume do YouTube');
+      audioBox.append(btnMute, slider);
+      const btnPin = iconButton('pin', 'Fixar em destaque');
+      btnPin.classList.add('pin-btn');
+      const btnFull = iconButton('maximize', 'Tela cheia');
+      btnFull.classList.add('full-btn');
+      const btnMore = iconButton('more', 'Mais opções');
+      btnMore.classList.add('more-btn');
+      btnMore.setAttribute('aria-haspopup', 'menu');
+      const btnClose = iconButton('close', 'Parar de assistir');
+      btnClose.classList.add('close-btn');
+      const end = el('div', 'tile-end');
+      end.append(btnPin, btnFull, btnMore, btnClose);
+      bar.append(actions, audioBox, end);
+
+      const v = { id: st.id, state: st, tile, media, status: base.status, frame, shield, title, flash, notice, blocked, progress, loaded, fill, knob, empty, queuePanel,
+        btnPlay, time, btnNext, btnQueue, queueCount, btnMute, slider, btnPin, btnFull, btnMore, btnClose, awayTag,
+        key: `yt:${st.id}`, pinShown: null, player: null, info: { at: 0 }, loadedId: null, seekedAt: 0, playAskedAt: 0,
+        metaSent: null, endedSent: null, lastSeen: null, dragging: null, emptyKind: null, failed: false };
+
+      // Pausar e retomar: qualquer pessoa.
+      const toggle = () => {
+        const s = v.state;
+        if (!s.video) return;
+        if (!v.blocked.hidden) { unblock(v); return; }
+        const playing = s.playing;
+        showFlash(v, playing ? 'pause' : 'play');
+        if (playing) ask('yt:pause', { id: v.id, pos: localTime(v) }).then(fail);
+        else ask('yt:play', { id: v.id }).then(fail);
+      };
+      v.toggle = toggle;
+      btnPlay.addEventListener('click', toggle);
+      let clickTimer = null;
+      shield.addEventListener('click', () => {
+        clearTimeout(clickTimer);
+        clickTimer = setTimeout(toggle, 220); // espera para ver se não é um duplo clique
+      });
+      shield.addEventListener('dblclick', () => { clearTimeout(clickTimer); deps.toggleFullscreen(v); });
+      shield.addEventListener('contextmenu', (e) => { e.preventDefault(); openMenu(v, e); });
+      blocked.addEventListener('click', () => unblock(v));
+      btnNext.addEventListener('click', () => ask('yt:next', { id: v.id }).then(fail));
+      btnQueue.addEventListener('click', () => setQueueOpen(v, queuePanel.hidden));
+      btnPin.addEventListener('click', () => deps.togglePin(v));
+      btnFull.addEventListener('click', () => deps.toggleFullscreen(v));
+      btnMore.addEventListener('click', (e) => { e.stopPropagation(); openMenu(v, e, btnMore); });
+      btnClose.addEventListener('click', () => {
+        if (isOwner(v.state)) stop();
+        else hide(v.id);
+      });
+      btnMute.addEventListener('click', () => {
+        audio.muted = !audio.muted;
+        if (!audio.muted && audio.volume === 0) audio.volume = 50;
+        saveAudio();
+      });
+      slider.addEventListener('input', () => {
+        audio.volume = Number(slider.value);
+        audio.muted = audio.volume === 0;
+        saveAudio();
+      });
+      // A barra de progresso: quem controla clica ou arrasta para ir a outro ponto.
+      progress.addEventListener('pointerdown', (e) => {
+        if (!canControl(v.state) || !v.state.video || e.button !== 0) return;
+        e.preventDefault();
+        progress.setPointerCapture(e.pointerId);
+        const at = (ev) => {
+          const r = progress.getBoundingClientRect();
+          return Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * (v.state.video.duration || duration(v));
+        };
+        v.dragging = at(e);
+        paintProgress(v);
+        const move = (ev) => { v.dragging = at(ev); paintProgress(v); };
+        const up = (ev) => {
+          progress.removeEventListener('pointermove', move);
+          progress.removeEventListener('pointerup', up);
+          progress.removeEventListener('pointercancel', up);
+          const to = ev.type === 'pointercancel' ? null : at(ev);
+          v.dragging = null;
+          if (to !== null && Number.isFinite(to)) ask('yt:seek', { id: v.id, pos: to }).then(fail);
+        };
+        progress.addEventListener('pointermove', move);
+        progress.addEventListener('pointerup', up);
+        progress.addEventListener('pointercancel', up);
+      });
+      shield.addEventListener('keydown', (e) => {
+        if (e.key === ' ' || e.key === 'Enter' || e.key === 'k' || e.key === 'K') { e.preventDefault(); toggle(); }
+      });
+      views.set(st.id, v);
+      deps.register(v);
+      return v;
+    }
+
+    function saveAudio() {
+      saveJson(AUDIO_KEY, audio);
+      for (const v of views.values()) applyAudio(v);
+    }
+    function applyAudio(v) {
+      const vol = Math.round(audio.volume);
+      v.slider.value = String(audio.muted ? 0 : vol);
+      v.slider.style.setProperty('--fill', `${audio.muted ? 0 : vol}%`);
+      setIcon(v.btnMute, audio.muted || vol === 0 ? 'volumeX' : 'volume', audio.muted ? 'Ativar som' : 'Silenciar');
+      v.btnMute.classList.toggle('is-muted', audio.muted);
+      if (!v.player) return;
+      v.player.command('setVolume', [vol]);
+      v.player.command(audio.muted ? 'mute' : 'unMute');
+    }
+
+    // Legendas: cada um escolhe (o YouTube liga sozinho pela região).
+    function applyCaptions(v) {
+      if (!v.player) return;
+      if (audio.captions) { v.player.command('loadModule', ['captions']); return; }
+      v.player.command('setOption', ['captions', 'track', {}]);
+      v.player.command('unloadModule', ['captions']);
+    }
+    const duration = (v) => v.state.video?.duration || Number(v.info.duration) || 0;
+    // A posição do player daqui: a última que ele mandou, mais o tempo desde então (tocando).
+    function localTime(v) {
+      if (!Number.isFinite(v.info.currentTime)) return expected(v.state);
+      const playing = v.info.playerState === 1;
+      return v.info.currentTime + (playing ? (performance.now() - v.info.at) / 1000 : 0);
+    }
+
+    function showFlash(v, what) {
+      v.flash.replaceChildren(icon(what));
+      v.flash.classList.remove('is-on');
+      void v.flash.offsetWidth;
+      if (!reduced()) v.flash.classList.add('is-on');
+    }
+    function showNotice(v, text) {
+      v.notice.textContent = text;
+      v.notice.hidden = false;
+      v.notice.classList.remove('is-on');
+      void v.notice.offsetWidth;
+      v.notice.classList.add('is-on');
+      clearTimeout(v.noticeTimer);
+      v.noticeTimer = setTimeout(() => { v.notice.hidden = true; }, 2600);
+    }
+
+    function unblock(v) {
+      v.blocked.hidden = true;
+      v.playAskedAt = performance.now();
+      v.player?.command('playVideo');
+    }
+
+    function setQueueOpen(v, open) {
+      v.queuePanel.hidden = !open;
+      v.btnQueue.setAttribute('aria-expanded', String(open));
+      v.btnQueue.classList.toggle('active', open);
+      if (open) { renderQueue(v); v.queuePanel.querySelector('input')?.focus({ preventScroll: true }); }
+    }
+
+    // O formulário de link: no vazio (tocar agora) e na fila (adicionar).
+    function linkForm(v, { queue, placeholder, button }) {
+      const form = el('form', 'yt-link');
+      const input = el('input');
+      input.type = 'text';
+      input.placeholder = placeholder;
+      input.setAttribute('aria-label', placeholder);
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      const go = el('button', 'btn btn-primary', button);
+      go.type = 'submit';
+      form.append(input, go);
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const url = input.value.trim();
+        if (!url) { input.focus(); return; }
+        go.disabled = true;
+        const res = await ask('yt:load', { id: v.id, url, queue });
+        go.disabled = false;
+        if (!fail(res)) { input.select(); return; }
+        input.value = '';
+      });
+      // Colar um link já manda (no vazio: começa na hora).
+      input.addEventListener('paste', () => setTimeout(() => { if (/youtu\.?be/i.test(input.value)) form.requestSubmit(); }, 0));
+      return form;
+    }
+
+    function renderEmpty(v) {
+      const st = v.state;
+      const kind = st.video ? 'none' : canControl(st) ? 'control' : 'wait';
+      v.tile.classList.toggle('yt-is-empty', !st.video);
+      if (kind === v.emptyKind && kind !== 'wait') return;
+      v.emptyKind = kind;
+      v.empty.hidden = kind === 'none';
+      if (kind === 'none') { v.empty.replaceChildren(); return; }
+      const mark = el('span', 'yt-empty-mark');
+      mark.append(icon('youtube'));
+      if (kind === 'control') {
+        v.empty.replaceChildren(mark, el('p', 'yt-empty-title', 'O que vamos assistir?'),
+          linkForm(v, { queue: false, placeholder: 'Cole o link de um vídeo do YouTube', button: 'Assistir' }));
+      } else {
+        v.empty.replaceChildren(mark, el('p', 'yt-empty-title', `Esperando ${st.ownerName} escolher um vídeo`));
+      }
+    }
+
+    function renderQueue(v) {
+      if (v.queuePanel.hidden) return;
+      const st = v.state;
+      const control = canControl(st);
+      // O campo de adicionar fica o mesmo (não perde o que está sendo digitado).
+      if (control && !v.queueForm) v.queueForm = linkForm(v, { queue: true, placeholder: 'Cole um link do YouTube', button: 'Adicionar' });
+      const head = el('div', 'yt-queue-head');
+      head.append(el('b', null, 'Fila'));
+      const close = iconButton('close', 'Fechar a fila');
+      close.addEventListener('click', () => setQueueOpen(v, false));
+      head.append(close);
+      const list = el('ol', 'yt-queue-list');
+      const item = (entry, { now = false } = {}) => {
+        const li = el('li', now ? 'yt-queue-item is-now' : 'yt-queue-item');
+        const thumb = el('img');
+        thumb.alt = '';
+        thumb.loading = 'lazy';
+        thumb.referrerPolicy = 'no-referrer';
+        thumb.addEventListener('error', () => thumb.classList.add('is-missing'), { once: true });
+        thumb.src = `https://i.ytimg.com/vi/${encodeURIComponent(entry.id)}/mqdefault.jpg`;
+        const text = el('span', 'yt-queue-text');
+        text.append(el('span', 'yt-queue-name', entry.title || 'Vídeo do YouTube'));
+        if (now) text.append(el('small', null, 'Tocando agora'));
+        li.append(thumb, text);
+        if (!now && control) {
+          const playNow = iconButton('play', 'Tocar agora');
+          playNow.addEventListener('click', () => ask('yt:queue', { id: v.id, op: 'play', uid: entry.uid }).then(fail));
+          const remove = iconButton('close', 'Tirar da fila');
+          remove.addEventListener('click', () => ask('yt:queue', { id: v.id, op: 'remove', uid: entry.uid }).then(fail));
+          li.append(playNow, remove);
+        }
+        return li;
+      };
+      if (st.video) list.append(item(st.video, { now: true }));
+      for (const entry of st.queue) list.append(item(entry));
+      const parts = [head, list];
+      if (!st.queue.length) parts.push(el('p', 'yt-queue-empty', control ? 'Nada na fila. Cole um link para tocar depois deste.' : 'Nada na fila.'));
+      for (const node of [...v.queuePanel.children]) if (node !== v.queueForm) node.remove();
+      v.queuePanel.prepend(...parts);
+      if (control && v.queueForm.parentNode !== v.queuePanel) v.queuePanel.append(v.queueForm);
+      if (!control && v.queueForm) { v.queueForm.remove(); v.queueForm = null; }
+    }
+
+    function paintProgress(v) {
+      const total = duration(v);
+      const now = v.dragging ?? (v.state.video ? (v.player?.ready && Number.isFinite(v.info.currentTime) ? localTime(v) : expected(v.state)) : 0);
+      const f = total ? Math.min(1, Math.max(0, now / total)) : 0;
+      v.fill.style.transform = `scaleX(${f})`;
+      v.knob.style.left = `${f * 100}%`;
+      v.loaded.style.transform = `scaleX(${Math.min(1, Math.max(0, Number(v.info.videoLoadedFraction) || 0))})`;
+      v.time.textContent = v.state.video ? `${clock(now)} / ${total ? clock(total) : '--:--'}` : '';
+    }
+
+    function render(v) {
+      const st = v.state;
+      const control = canControl(st);
+      const owner = isOwner(st);
+      v.tile.classList.toggle('yt-can-control', control);
+      v.tile.classList.toggle('is-paused', Boolean(st.video) && !st.playing);
+      v.title.textContent = st.video ? (st.video.title || v.info.videoData?.title || '') : '';
+      v.awayTag.hidden = !st.away;
+      setIcon(v.btnPlay, st.playing ? 'pause' : 'play', st.playing ? 'Pausar' : 'Reproduzir');
+      v.btnPlay.disabled = !st.video;
+      v.btnNext.hidden = !control || !st.queue.length;
+      v.btnQueue.hidden = !control && !st.queue.length;
+      v.queueCount.textContent = st.queue.length ? String(st.queue.length) : '';
+      setIcon(v.btnClose, 'close', owner ? 'Encerrar o YouTube' : 'Parar de assistir');
+      v.progress.classList.toggle('is-seekable', control && Boolean(st.video));
+      v.progress.hidden = !st.video;
+      // Quem fez a última coisa (a não ser você): "Bia pausou".
+      if (st.last && st.last.at !== v.lastSeen) {
+        const first = v.lastSeen === null;
+        v.lastSeen = st.last.at;
+        const what = { play: 'retomou', pause: 'pausou', seek: 'mudou a posição', load: 'trocou o vídeo', next: 'pulou para o próximo', queue: 'pôs um vídeo na fila' }[st.last.what];
+        if (!first && what && st.last.by !== myId()) {
+          showNotice(v, `${st.last.name} ${what}`);
+          if (st.last.what === 'play' || st.last.what === 'pause') showFlash(v, st.last.what);
+        }
+      }
+      renderEmpty(v);
+      renderQueue(v);
+      paintProgress(v);
+      applyAudio(v);
+    }
+
+    // ---------- acertar o player daqui com o estado da sala ----------
+    function sync(v) {
+      const st = v.state;
+      if (!st.video) {
+        if (v.player) { v.player.destroy(); v.player = null; v.loadedId = null; v.info = { at: 0 }; }
+        v.blocked.hidden = true;
+        return;
+      }
+      const want = expected(st);
+      // Recomeçou (ou voltou para trás): o fim pode ser avisado de novo.
+      if (st.video.duration && want < st.video.duration - 2) { v.endedSent = null; v.endedState = null; }
+      if (!v.player) {
+        v.player = createPlayer(v.frame, {
+          onReady: () => { applyAudio(v); v.loadedId = st.video.id; sync(v); },
+          onInfo: (info) => onInfo(v, info),
+          onState: (state) => onState(v, state),
+          onError: (code) => onPlayerError(v, code),
+          onFail: () => { v.failed = true; deps.setStatus(v, 'Não foi possível abrir o player do YouTube. Confira a internet e recarregue a página.'); },
+        });
+        v.player.open(st.video.id, want);
+        v.loadedId = st.video.id;
+        v.info = { at: 0 };
+        return;
+      }
+      if (!v.player.ready) return;
+      if (v.loadedId !== st.video.id) {
+        v.loadedId = st.video.id;
+        v.info = { at: 0 };
+        v.endedSent = null;
+        v.endedState = null;
+        v.metaSent = null;
+        deps.setStatus(v, '');
+        v.player.command(st.playing ? 'loadVideoById' : 'cueVideoById', [{ videoId: st.video.id, startSeconds: want }]);
+        v.seekedAt = performance.now();
+        v.playAskedAt = performance.now();
+        return;
+      }
+      const state = v.info.playerState;
+      // Longe demais da posição da sala: pula para ela (dando um tempo depois de cada pulo).
+      // Antes do play: um vídeo que tinha acabado volta para o ponto certo e só então toca.
+      if (Number.isFinite(v.info.currentTime) && performance.now() - v.seekedAt > 1500 && state !== 3) {
+        const drift = localTime(v) - want;
+        if (Math.abs(drift) > (st.playing ? DRIFT : 0.4)) {
+          v.player.command('seekTo', [want, true]);
+          v.info.currentTime = want;
+          v.info.at = performance.now();
+          v.seekedAt = performance.now();
+        }
+      }
+      if (st.playing) {
+        if (state !== 1 && state !== 3 && v.blocked.hidden) {
+          if (performance.now() - v.playAskedAt > 1500) { v.playAskedAt = performance.now(); v.player.command('playVideo'); }
+        }
+      } else if (state === 1 || state === 3) v.player.command('pauseVideo');
+    }
+    function onInfo(v, info) {
+      const st = v.state;
+      if (info.videoData && info.videoData.video_id && st.video && info.videoData.video_id !== st.video.id) return; // anúncio ou o anterior
+      if (Number.isFinite(info.currentTime)) {
+        if (v.errorShown && v.info.playerState === 1 && info.currentTime > (v.info.currentTime || 0)) { v.errorShown = false; deps.setStatus(v, ''); }
+        v.info.currentTime = info.currentTime;
+        v.info.at = performance.now();
+      }
+      if (Number.isFinite(info.playerState)) v.info.playerState = info.playerState;
+      if (Number.isFinite(info.duration) && info.duration > 0) v.info.duration = info.duration;
+      if (Number.isFinite(info.videoLoadedFraction)) v.info.videoLoadedFraction = info.videoLoadedFraction;
+      if (info.videoData) v.info.videoData = info.videoData;
+      // O título e a duração para a sala (uma vez por vídeo).
+      const title = v.info.videoData?.title || '';
+      if (st.video && v.metaSent !== st.video.id && v.info.duration && (!st.video.duration || (!st.video.title && title))) {
+        v.metaSent = st.video.id;
+        socket.emit('yt:meta', { id: v.id, video: st.video.id, title, duration: v.info.duration });
+      }
+      if (!v.title.textContent && v.info.videoData?.title) v.title.textContent = v.info.videoData.title;
+    }
+    function onState(v, state) {
+      v.info.playerState = state;
+      const st = v.state;
+      if (state === 1) {
+        v.blocked.hidden = true;
+        clearTimeout(v.errorTimer);
+        if (v.errorShown) { v.errorShown = false; deps.setStatus(v, ''); }
+        // O módulo das legendas carrega logo depois de começar: aplica agora e de novo em seguida.
+        if (v.captionsFor !== st.video?.id) { v.captionsFor = st.video?.id; applyCaptions(v); setTimeout(() => applyCaptions(v), 1500); }
+      }
+      if (state === 0 && st.video && v.endedState !== st.video.id) {
+        v.endedState = st.video.id;
+        socket.emit('yt:ended', { id: v.id, video: st.video.id });
+      }
+    }
+    // Um erro do player só aparece se o vídeo de fato não tocar: o YouTube às vezes avisa erro
+    // de um anúncio e segue tocando o vídeo.
+    function onPlayerError(v, code) {
+      const text = code === 101 || code === 150 || code === 153 ? 'O dono deste vídeo não deixa tocar fora do YouTube.'
+        : code === 100 ? 'Esse vídeo não existe ou foi removido.' : 'O YouTube não conseguiu tocar este vídeo.';
+      const video = v.state.video?.id;
+      const at = v.info.currentTime;
+      clearTimeout(v.errorTimer);
+      v.errorTimer = setTimeout(() => {
+        if (v.state.video?.id !== video || v.info.playerState === 1 || (Number.isFinite(at) && v.info.currentTime > at + 0.5)) return;
+        v.errorShown = true;
+        deps.setStatus(v, text);
+      }, 2500);
+    }
+
+    // A cada segundo: o player acompanha a sala e, se o navegador barrou o som sozinho, o aviso.
+    setInterval(() => {
+      for (const v of views.values()) {
+        if (v.tile.hidden) continue;
+        sync(v);
+        const st = v.state;
+        const state = v.info.playerState;
+        if (st.video && st.playing && v.player?.ready && v.blocked.hidden && performance.now() - v.playAskedAt > 3500
+          && (state === 2 || state === -1 || state === 5) && !v.failed) v.blocked.hidden = false;
+        // Pelo relógio da sala, o vídeo acabou: avisa (o servidor passa para o próximo uma vez só).
+        if (st.video && st.playing && st.video.duration && expected(st) >= st.video.duration - 0.25 && v.endedSent !== st.video.id) {
+          v.endedSent = st.video.id;
+          socket.emit('yt:ended', { id: v.id, video: st.video.id });
+        }
+      }
+    }, 1000);
+    setInterval(() => { for (const v of views.values()) if (!v.tile.hidden && v.state.video) paintProgress(v); }, 250);
+
+    // ---------- menu ----------
+    function openMenu(v, e, owner = null) {
+      const st = v.state;
+      const items = [];
+      if (isOwner(st)) {
+        items.push({ label: 'Quem controla', iconEl: icon('users'), sub: () => {
+          const list = people().filter((u) => u.id !== myId() && !u.bot && !u.kind);
+          if (!list.length) return [{ label: 'Ninguém mais na sala', disabled: true, run: () => {} }];
+          return list.map((u) => {
+            const on = (v.state.controllers || []).includes(u.id);
+            return { label: u.name, checked: on, iconEl: avatar(u.name), run: () => ask('yt:controllers', { id: v.id, user: u.id, on: !on }).then(fail) };
+          });
+        } });
+      }
+      if (canControl(st)) items.push({ label: 'Fila', iconEl: icon('list'), run: () => setQueueOpen(v, true) });
+      if (st.video) items.push({ label: 'Legendas', iconEl: icon('captions'), checked: Boolean(audio.captions), run: () => {
+        audio.captions = !audio.captions;
+        saveJson(AUDIO_KEY, audio);
+        for (const x of views.values()) applyCaptions(x);
+      } });
+      if (st.video) {
+        items.push({ label: 'Abrir no YouTube', iconEl: icon('youtube'), run: () => {
+          const t = Math.floor(expected(st));
+          window.open(`https://www.youtube.com/watch?v=${encodeURIComponent(st.video.id)}${t > 1 ? `&t=${t}s` : ''}`, '_blank', 'noopener');
+        } });
+      }
+      items.push({ sep: true });
+      if (isOwner(st)) items.push({ label: 'Encerrar o YouTube', iconEl: icon('close'), run: stop });
+      else items.push({ label: 'Parar de assistir', iconEl: icon('eyeOff'), run: () => hide(v.id) });
+      if (owner) {
+        owner.setAttribute('aria-expanded', 'true');
+        popup(e, items, { owner, onClose: () => owner.setAttribute('aria-expanded', 'false') });
+      } else popup(e, items);
+    }
+
+    // ---------- atividades da sala ----------
+    function upsert(st) {
+      if (!st || typeof st.id !== 'string') return;
+      let v = views.get(st.id);
+      const fresh = !v;
+      if (!v) v = build(st);
+      const was = v.state;
+      v.state = st;
+      if (fresh || was.owner !== st.owner) v.tile.querySelector('.tile-name').textContent = st.owner === myId() ? 'Você' : st.ownerName;
+      const hide = hidden.has(st.id) && !isOwner(st);
+      if (fresh) {
+        v.tile.hidden = hide;
+        deps.place(v.tile);
+      } else if (v.tile.hidden !== hide) { v.tile.hidden = hide; deps.layout(); }
+      render(v);
+      if (!v.tile.hidden) sync(v);
+      deps.changed();
+    }
+    function close(id) {
+      const v = views.get(id);
+      if (!v) return;
+      views.delete(id);
+      hidden.delete(id);
+      saveJson(HIDDEN_KEY, [...hidden]);
+      if (document.fullscreenElement === v.tile) document.exitFullscreen().catch(() => {});
+      v.player?.destroy();
+      clearTimeout(v.noticeTimer);
+      deps.unregister(v);
+      deps.remove(v.tile);
+      deps.changed();
+    }
+    function hide(id) {
+      const v = views.get(id);
+      if (!v) return;
+      hidden.add(id);
+      saveJson(HIDDEN_KEY, [...hidden]);
+      if (document.fullscreenElement === v.tile) document.exitFullscreen().catch(() => {});
+      v.player?.destroy();
+      v.player = null;
+      v.loadedId = null;
+      v.info = { at: 0 };
+      v.tile.hidden = true;
+      deps.layout();
+      deps.changed();
+    }
+    function show(id) {
+      const v = views.get(id);
+      if (!v) return;
+      hidden.delete(id);
+      saveJson(HIDDEN_KEY, [...hidden]);
+      v.tile.hidden = false;
+      deps.layout();
+      render(v);
+      sync(v);
+      deps.changed();
+      deps.focus(v.tile);
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      for (const v of views.values()) {
+        const on = document.fullscreenElement === v.tile;
+        setIcon(v.btnFull, on ? 'minimize' : 'maximize', on ? 'Sair da tela cheia' : 'Tela cheia');
+      }
+    });
+
+    socket.on('yt:list', (msg) => {
+      const list = Array.isArray(msg?.sessions) ? msg.sessions : [];
+      const ids = new Set(list.map((st) => st.id));
+      for (const id of [...views.keys()]) if (!ids.has(id)) close(id);
+      for (const st of list) upsert(st);
+    });
+    socket.on('yt:state', upsert);
+    socket.on('yt:closed', (msg) => close(msg?.id));
+    // Caiu a conexão: os quadros ficam até a lista nova chegar (a sala volta a mesma).
+
+    const mine = () => [...views.values()].find((v) => isOwner(v.state)) || null;
+    async function start() {
+      const res = await ask('yt:start', {});
+      if (!fail(res)) return;
+      const v = views.get(res.id);
+      if (!v) return;
+      show(v.id);
+      // O campo do link com o foco: a grade pode estar aparecendo (o chat saindo do meio da
+      // tela), então tenta algumas vezes, enquanto a pessoa não clicou em outra coisa.
+      const free = () => !document.activeElement || document.activeElement === document.body || document.activeElement.closest('.img-menu, .share-split');
+      for (const ms of [60, 200, 420, 800]) {
+        setTimeout(() => {
+          const input = v.empty.querySelector('input');
+          if (input && document.activeElement !== input && free()) input.focus({ preventScroll: true });
+        }, ms);
+      }
+    }
+    async function stop() {
+      const v = mine();
+      if (v) fail(await ask('yt:stop', { id: v.id }));
+    }
+    function ofUser(userId) {
+      const v = [...views.values()].find((x) => x.state.owner === userId);
+      return v ? { id: v.id, hidden: v.tile.hidden, title: v.state.video ? (v.state.video.title || v.title.textContent || '') : '' } : null;
+    }
+    return { start, stop, mine: () => Boolean(mine()), ofUser, show, list: () => [...views.values()] };
+  }
+
+  window.WssYouTube = Object.freeze({ create });
+})();
