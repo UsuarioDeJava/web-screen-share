@@ -32,7 +32,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       { name: 'mapas.zip', mimeType: 'application/zip', buffer: Buffer.alloc(250000, 7) },
       { name: 'manual.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%fim') }]);
     await bruno.press('#chat-input', 'Enter');
-    if (!(await win.locator('.chat-file').first().isVisible().catch(() => false))) await win.keyboard.press('c');
+    if (!(await win.evaluate(() => document.getElementById('app').classList.contains('show-chat')))) await win.keyboard.press('c');
     await win.locator('.chat-file', { hasText: 'mapas.zip' }).waitFor({ timeout: 10000 });
     await win.locator('.chat-file', { hasText: 'mapas.zip' }).locator('.chat-file-get').click();
     let done = null; for (let i = 0; i < 40 && !done; i += 1) { await sleep(150); done = await app.evaluate(() => globalThis.done); }
