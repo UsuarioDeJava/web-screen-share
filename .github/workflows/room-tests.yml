@@ -65,7 +65,7 @@ jobs:
       matrix:
         include:
           - name: chat
-            tests: chat chat-image chat-images room-chat text-channel image-zoom
+            tests: chat chat-motion chat-image chat-images room-chat text-channel image-zoom
           - name: conversas e salas
             tests: chat-tools backup-panel bot-commands rooms account-session
           - name: transmissão

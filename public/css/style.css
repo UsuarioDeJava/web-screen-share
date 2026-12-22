@@ -641,6 +641,9 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   height: 100%;
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
+  /* A sala ocupa a janela inteira: o que entra ou sai deslizando não cria barra de rolagem. */
+  overflow: hidden;
+  overflow: clip;
 }
 
 .sidebar {
