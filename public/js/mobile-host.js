@@ -179,6 +179,8 @@
   // abre a câmera sem perguntar nada e responde com ela. Termina com camera {on:false} (de
   // qualquer lado) ou com a conexão caindo.
 
+  // O que o celular conta sobre a câmera (WSS Mobile, app.js): chega em português.
+  void [__k('Sem permissão da câmera no celular.'), __k('A câmera do celular não abriu.'), __k('O WSS Mobile saiu da tela.')];
   function cameraEnded(client, error) {
     const c = clients.get(client);
     const cam = c && c.cameraSession;
@@ -237,7 +239,7 @@
       return;
     }
     // O celular desligou a câmera (ou não conseguiu abrir: sem permissão, câmera ocupada).
-    if (msg.type === 'camera') { if (msg.on === false) cameraEnded(client, typeof msg.error === 'string' ? msg.error.slice(0, 200) : null); return; }
+    if (msg.type === 'camera') { if (msg.on === false) cameraEnded(client, typeof msg.error === 'string' ? __(msg.error.slice(0, 200)) : null); return; }
     if (msg.type === 'watch') return watch(client, msg.stream, msg.on !== false);
     if (msg.type === 'rtc') {
       const peer = c.peers.get(String(msg.id || ''));

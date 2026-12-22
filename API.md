@@ -109,6 +109,9 @@ Sem `server` ou `token`: lança `WssBotError`.
 `status` 401 (token), 404 (sem servidor de mídia), 429 (muitas tentativas), 502/503
 (servidor de mídia fora ou ocupado). Uma voz e uma transmissão por bot.
 
+Os erros da sala chegam em português. Para recebê-los em outra língua, mande o cabeçalho
+`Accept-Language` na conexão (`en`, `es`, `fr`, `de`, `it`, `ru`, `ja` ou `zh-CN`).
+
 Os métodos que "nunca rejeitam" devolvem `{ error: 'Sem conexão com a sala.' }` quando o bot
 está desconectado. Menos dois: o `nowPlaying` fica guardado e vai ao voltar; o `commands`
 espera a volta e resolve com a resposta de lá.

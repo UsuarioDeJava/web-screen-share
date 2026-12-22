@@ -148,6 +148,11 @@ vai em `<style id="wss-theme">` (o último do `<head>`). As Configurações e o 
 recebem o CSS do ativo e aplicam só as variáveis do `:root` (`desktop/shared/theme-tokens.js`).
 As variáveis, o papel de parede e os seletores estáveis estão em [THEMES.md](THEMES.md).
 
+## Idiomas
+
+Todo texto que aparece passa pela tradução, e o teste `desktop/test/i18n.test.js` acusa o que
+faltar. Como escrever um texto novo e onde ficam as traduções: `scripts/i18n/README.md`.
+
 ## Versões e novidades
 
 Toda versão nova do app (`desktop/package.json`) ganha a sua seção `## x.y.z — data` no

@@ -561,6 +561,18 @@ O administrador vê as conexões em **Transmissões** e consulta **Erros agrupad
 
 ## Uso
 
+### Idiomas
+
+O app, a sala e a administração falam português, inglês, espanhol, francês, alemão, italiano,
+russo, japonês e chinês. Cada pessoa vê tudo na sua língua, mesmo numa sala com gente de outras.
+
+- **No app:** segue o Windows. Troca em **Configurações › Aparência › Idioma**, na hora.
+- **No navegador:** segue a língua dele, com a mesma opção nas Configurações.
+- **WSS Mobile:** segue a língua do celular.
+
+Quem já usava antes dos idiomas continua em português. Para mexer nas traduções, veja
+[scripts/i18n](scripts/i18n/README.md).
+
 ### Captura direta para jogos
 
 Na setinha ao lado de **Compartilhar tela**, **Qualidade** abre os perfis **Tela e texto · 30 FPS**,
@@ -907,6 +919,8 @@ que o navegador não faz:
   transmissões, conexões e erros, com busca, filtros e exportação em JSON; nada de
   conteúdo do chat ou da mídia) e **Atalhos**. A sala continua conectada enquanto
   você mexe; servidor, tela cheia e aceleração valem depois de **Salvar e reiniciar**.
+  Em telas 2K e 4K ele abre maior; o tamanho também dá para fixar em **Aparência › Tamanho das
+  Configurações**, ou com **Ctrl +**, **Ctrl −** e **Ctrl 0** (automático).
 - **Captura do navegador** (Configurações → Experimental): volta a tela e a janela pra
   captura do Chromium (a antiga). Jogos continuam pela captura de jogo.
 - **Vídeo experimental** (Configurações → Experimental): a adaptação de bitrate
