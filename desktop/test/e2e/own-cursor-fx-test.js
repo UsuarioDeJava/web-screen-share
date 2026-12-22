@@ -58,11 +58,17 @@ const sample = (page) => page.evaluate(async () => {
     const v = t && t.querySelector('video');
     return v && v.readyState >= 2 && v.videoWidth > 0;
   }, null, { timeout: 20000 });
-  const box = await bruno.evaluate(() => {
-    const v = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tile-name')?.textContent.includes('Ana')).querySelector('video');
-    const r = v.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  // O quadro parado no lugar, sem nada por cima do meio dele: a sala ainda se arruma quando a
+  // transmissão começa (o chat sai do meio e vai para o lado).
+  const spot = () => bruno.evaluate(() => {
+    const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tile-name')?.textContent.includes('Ana') && !x.hidden);
+    const r = t.querySelector('video').getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
+    return { x, y, on: t.contains(top), top: top ? `${top.tagName}.${top.className}` : null };
   });
+  let box = await spot();
+  for (let i = 0, same = 0; i < 40 && same < 4; i += 1) { await sleep(100); const now = await spot(); same = now.on && now.x === box.x && now.y === box.y ? same + 1 : 0; box = now; }
+  check(box.on, `o meio do quadro está livre (${JSON.stringify(box)})`);
   await bruno.mouse.move(box.x, box.y);
   await bruno.mouse.click(box.x, box.y);
   await bruno.mouse.move(box.x + 20, box.y + 10, { steps: 3 });
