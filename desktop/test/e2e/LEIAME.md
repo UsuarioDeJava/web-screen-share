@@ -42,6 +42,7 @@ teste confere? Atualize o teste aqui antes de enviar o outro branch.
     node chat-test.js                               # só navegador
     node bot-commands-test.js                       # sobe um servidor próprio (não precisa do obs-env.sh)
     node chat-tools-test.js                         # sobe um servidor próprio, com contas
+    node chat-motion-test.js                        # sobe um servidor próprio
     node backup-panel-test.js                       # sobe um servidor próprio, com contas
     node room-chat-test.js                          # só navegador
     node own-cursor-fx-test.js                      # só navegador
@@ -69,6 +70,9 @@ testes de unidade: `node --test desktop/test/*.test.js`, da raiz.
 - `chat-tools-test.js` (só navegador): o chat da 5.3: digitando, arquivos (bandeja, envio,
   cancelar, baixar, limite do painel), apagar, buscar e abrir no histórico, conversas diretas e
   a moderação pelo menu da pessoa.
+
+- `chat-motion-test.js` (só navegador): abrir, fechar e trocar o chat de lugar não faz a janela
+  rolar, medido a cada quadro.
 
 - `backup-panel-test.js` (só navegador): baixar o backup pelo painel, mudar as coisas e restaurar,
   com o servidor reiniciando.
