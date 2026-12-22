@@ -66,6 +66,7 @@
     room: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
     hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
     hourglass: '<path d="M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
+    sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
     gamepad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.59C2.6 9.42 2 14.46 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.41-1.41A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.54-.6-6.58-.68-7.26A4 4 0 0 0 17.32 5z"/>',
     broadcast: '<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/>',
   };
@@ -119,7 +120,8 @@
   const sidebarVersionEl = $('sidebar-version');
   const loginCertEl = $('login-cert');
   const CERT_WARNING_DAYS = 30;
-  const btnObs = $('btn-obs');
+  // Transmitir pelo OBS: no menu da setinha do Compartilhar tela (no app, fica nas Configurações).
+  let obsOn = false;
   let localObsEndpoint=null;
   // A câmera no ar (app do PC): { choice, stream, pc, path, client (celular), starting }.
   let localCamera = null;
@@ -528,7 +530,7 @@
       if (!LOCAL_REPLAY && replaySupported !== Boolean(status.replay)) { replaySupported = Boolean(status.replay); serverWant = null; syncClips(); }
       setPageVersion(status.version);
       showCertificateWarning(status.certificate);
-      btnObs.hidden = !status.obs;
+      obsOn = Boolean(status.obs);
       applyRoomSettings({ ...status });
       if (status.accounts) enableAccounts();
       if (status.proxy) stickyNotice('proxy', { id: 'proxy', kind: 'warn', text: proxyWarningText(status.proxy.port) });
@@ -608,7 +610,7 @@
     $('room-name').textContent = roomSettings.roomName || 'Web Screen Share';
     $('login-notice').textContent = roomSettings.notice;
     $('login-notice').hidden = !roomSettings.notice;
-    if (typeof next.obs === 'boolean') btnObs.hidden = !next.obs;
+    if (typeof next.obs === 'boolean') obsOn = next.obs;
   }
   const shareAllowed = () => roomSettings.sharing !== 'admins' || Boolean(me && me.admin);
 
@@ -1816,34 +1818,61 @@
     if (nowPlayingAt === 'top' && !nowPlayingFits()) placeNowPlaying();
   }
 
+  // O Compartilhar tela com a setinha (modelo A): parado, "Compartilhar tela"; transmitindo,
+  // "Ao vivo" com o tempo, e o clique abre o menu (Parar fica nele). Sem poder compartilhar a
+  // tela neste navegador, sobra só o botão do menu (YouTube, Cena, OBS).
+  let liveSince = 0;
+  let liveTicker = null;
+  const shareChevron = btnShareMore.firstElementChild;
+  const liveText = () => `Ao vivo · ${formatUptime(Date.now() - (shareStartedAt || liveSince))}`;
   function renderShareButton() {
+    const sharing = canShare && Boolean(localStream || localGame);
+    if (sharing && !liveSince) liveSince = Date.now();
+    if (!sharing) liveSince = 0;
+    btnShareMore.disabled = !me;
     if (!canShare) {
       btnShare.hidden = true;
       shareHint.hidden = false;
       shareHint.textContent = window.isSecureContext
         ? 'Este navegador não permite compartilhar a tela.'
         : 'Compartilhar a tela exige HTTPS.';
+      btnShareMore.hidden = false;
+      btnShareMore.className = 'btn share-more alone';
+      btnShareMore.replaceChildren(icon('more'));
+      shareSplit.classList.remove('split', 'live');
+      syncShareTip();
       return;
     }
-    // No celular o texto some e fica só o ícone; o nome vai no title/aria-label.
-    const sharing = Boolean(localStream || localGame);
-    const label = sharing ? 'Parar transmissão' : 'Compartilhar tela';
-    const shareIcon = icon(sharing ? 'stop' : 'share');
+    const label = sharing ? 'Ao vivo' : 'Compartilhar tela';
+    const shareIcon = sharing ? el('span', 'live-dot') : icon('share');
     const shareWas = btnShare.dataset.state;
     btnShare.dataset.state = sharing ? 'on' : 'off';
-    btnShare.replaceChildren(shareIcon, el('span', 'btn-label', label));
+    btnShare.replaceChildren(shareIcon, el('span', 'btn-label', sharing ? liveText() : label));
     if (shareWas && shareWas !== btnShare.dataset.state) window.WssMotion?.swapIn(shareIcon);
-    btnShare.title = label;
     btnShare.setAttribute('aria-label', label);
+    if (sharing) { btnShare.setAttribute('aria-haspopup', 'menu'); btnShare.setAttribute('aria-expanded', String(shareMenuOpen())); }
+    else { btnShare.removeAttribute('aria-haspopup'); btnShare.removeAttribute('aria-expanded'); }
     btnShare.className = sharing ? 'btn btn-danger' : 'btn btn-primary';
-    btnShare.disabled = !me || capturePending || captureProbePending;
-    // A setinha grudada no botão: Assistir YouTube e, transmitindo, Trocar transmissão.
+    btnShare.disabled = !me || (!sharing && (capturePending || captureProbePending));
     btnShareMore.hidden = false;
-    btnShareMore.disabled = !me;
     btnShareMore.className = `btn ${sharing ? 'btn-danger' : 'btn-primary'} share-more`;
+    if (btnShareMore.firstElementChild !== shareChevron) btnShareMore.replaceChildren(shareChevron);
     shareSplit.classList.add('split');
-    $('btn-capture-settings').disabled = !me;
+    shareSplit.classList.toggle('live', sharing);
+    liveTicker?.sync();
+    syncShareTip();
     renderCaptureSettings();
+  }
+  // O tempo no Ao vivo, a cada segundo (só com a janela à vista).
+  liveTicker = createVisibleTicker({ document, interval: 1000, active: () => btnShare.dataset.state === 'on', run: () => {
+    const text = btnShare.querySelector('.btn-label');
+    if (text && btnShare.dataset.state === 'on') text.textContent = liveText();
+  } });
+  // Balão só quando o texto do botão some (topo apertado ou celular).
+  function syncShareTip() {
+    const text = btnShare.querySelector('.btn-label');
+    if (!btnShare.hidden && text && !text.offsetWidth) btnShare.dataset.tip = btnShare.getAttribute('aria-label');
+    else delete btnShare.dataset.tip;
   }
 
   function focusTile(id) {
@@ -2205,36 +2234,58 @@
     try { captureCodecEstimates = await codecProbe.probe('encode', Video.profiles[captureOptions.profile]); }
     finally { captureProbePending = false; renderShareButton(); }
   });
-  // No app, o perfil e a qualidade abrem pela engrenagem do seletor de telas; no navegador
-  // (o seletor é o dele), fica só o ícone ao lado de Compartilhar tela.
-  $('btn-capture-settings').classList.toggle('capture-settings-in-picker', Boolean(window.wssDesktop?.pickerSettings));
-  $('btn-capture-settings').addEventListener('click', () => {
-    captureDialog.showModal(); renderCaptureSettings();
+  // Perfil e qualidade da transmissão: no app, pela engrenagem do seletor de telas (main.js chama
+  // window.wssCaptureSettings); no navegador (o seletor é o dele), pelo menu da setinha.
+  const captureInPicker = Boolean(window.wssDesktop?.pickerSettings);
+  function openCaptureSettings() {
+    if (!captureDialog.open) captureDialog.showModal();
+    renderCaptureSettings();
     desktop?.mediaCapabilities?.().then(info => { captureHardware = info; renderCaptureSettings(); }).catch(() => {});
-  });
+  }
+  window.wssCaptureSettings = Object.freeze({ open: openCaptureSettings });
   captureDialog.addEventListener('click', event => { if (event.target === captureDialog) captureDialog.close(); });
 
-  btnShare.addEventListener('click', () => {
-    if (localGame) stopGameCapture();
-    else if (localStream) stopSharing();
-    else startSharing();
+  const stopShare = () => { if (localGame) stopGameCapture(); else if (localStream) stopSharing(); };
+  btnShare.addEventListener('click', (e) => {
+    if (btnShare.dataset.state === 'on') openShareMenu(e);
+    else if (!localGame && !localStream) startSharing();
   });
-  // O menu do Parar transmissão. Um clique com ele aberto só fecha.
-  let shareMoreWasOpen = false;
-  window.addEventListener('pointerdown', (e) => { if (btnShareMore.contains(e.target)) shareMoreWasOpen = btnShareMore.getAttribute('aria-expanded') === 'true'; }, true);
-  btnShareMore.addEventListener('click', (e) => {
-    if (shareMoreWasOpen || btnShareMore.getAttribute('aria-expanded') === 'true') { shareMoreWasOpen = false; imageTools?.closeMenus(); return; }
-    if (!imageTools) return;
-    const r = shareSplit.getBoundingClientRect();
-    btnShareMore.setAttribute('aria-expanded', 'true');
-    const sharing = Boolean(localStream || localGame);
+  // O menu da setinha (e do Ao vivo). Um clique num dos dois com ele aberto só fecha.
+  let shareMenuWasOpen = false;
+  function shareMenuOpen() { return btnShareMore.getAttribute('aria-expanded') === 'true'; }
+  function setShareMenuOpen(on) {
+    btnShareMore.setAttribute('aria-expanded', String(on));
+    if (btnShare.hasAttribute('aria-haspopup')) btnShare.setAttribute('aria-expanded', String(on));
+  }
+  window.addEventListener('pointerdown', (e) => { if (shareSplit.contains(e.target)) shareMenuWasOpen = shareMenuOpen(); }, true);
+  function shareMenuItems() {
+    const sharing = btnShare.dataset.state === 'on' && Boolean(localStream || localGame);
     const watching = youtubeTogether?.mine();
-    imageTools.popup({ clientX: r.left, clientY: r.bottom + 6, detail: e.detail }, [
-      ...(sharing ? [{ label: 'Trocar transmissão', icon: 'swap', disabled: Boolean(localGame?.switching), run: switchSharing }, { sep: true }] : []),
+    // No app, o OBS fica nas Configurações.
+    const obs = obsOn && !document.documentElement.hasAttribute('data-wss-settings-unified');
+    return [
+      ...(sharing ? [{ label: 'Trocar transmissão', icon: 'swap', disabled: Boolean(localGame?.switching), run: switchSharing }] : []),
+      ...(sceneTopOn ? [sceneMenuItem()] : []),
+      ...(canShare ? [{ label: 'Controle', iconEl: icon('gamepad'), badge: sharingState.counts.connected || 0, run: openSharingDetails }] : []),
+      ...(canShare && !captureInPicker ? [{ label: 'Qualidade', iconEl: icon('sliders'), run: openCaptureSettings }] : []),
+      { sep: true },
       watching ? { label: 'Encerrar o YouTube', iconEl: icon('youtube'), run: () => youtubeTogether.stop() }
         : { label: 'Assistir YouTube', iconEl: icon('youtube'), run: () => youtubeTogether?.start() },
-    ], { owner: btnShareMore, onClose: () => btnShareMore.setAttribute('aria-expanded', 'false') });
-  });
+      ...(obs ? [{ label: 'Transmitir pelo OBS', iconEl: icon('broadcast'), run: () => openSettings('obs') }] : []),
+      ...(sharing ? [{ sep: true }, { label: 'Parar transmissão', iconEl: icon('stop'), danger: true, run: stopShare }] : []),
+    ];
+  }
+  function openShareMenu(e) {
+    if (shareMenuWasOpen || shareMenuOpen()) { shareMenuWasOpen = false; imageTools?.closeMenus(); return; }
+    if (!imageTools || !me) return;
+    // Na barra de baixo, o menu abre para cima.
+    const up = Boolean(shareSplit.closest('.dock'));
+    const r = shareSplit.getBoundingClientRect();
+    setShareMenuOpen(true);
+    imageTools.popup({ clientX: r.left, clientY: up ? r.top - 6 : r.bottom + 6, detail: e.detail }, shareMenuItems(),
+      { owner: e.currentTarget, up, onClose: () => setShareMenuOpen(false) });
+  }
+  btnShareMore.addEventListener('click', openShareMenu);
 
   // ---------- YouTube juntos (youtube-together.js): um quadro como o de uma transmissão ----------
   youtubeTogether = window.WssYouTube?.create({
@@ -3174,9 +3225,6 @@
 
   // ---------- transmitir pelo OBS ----------
 
-  btnObs.replaceChildren(icon('broadcast'), el('span', 'btn-label', 'OBS'));
-  btnObs.setAttribute('aria-label', 'Transmitir pelo OBS');
-
   async function configureLocalObs() {
     const owner=me?.id;
     const publication=await getObsPublication();
@@ -3209,10 +3257,6 @@
     try { return await promise; } finally { if (obsCredentialRequest?.promise === promise) obsCredentialRequest = null; }
   }
 
-  btnObs.addEventListener('click', async () => {
-    if (!me) return;
-    openSettings('obs');
-  });
 
 
   // O OBS manda o vídeo pelo TURN em UDP (não sabe usar TURN por TCP). Testa daqui se
@@ -4324,7 +4368,7 @@
   const liveScenes = new Map(); // id de quem transmite -> { scene, layers }
   let sceneAccess = new Set(); // quem da sala me pôs de moderador
   let scenesOn = false; // o servidor tem cenas
-  const btnScene = $('btn-scene');
+  let sceneTopOn = false; // Cena no menu da setinha do Compartilhar tela
   // De quem é a transmissão (a câmera do app fica sem cena: é outra imagem).
   function sceneOwnerOf(target) {
     if (target === selfTile) return me ? me.id : null;
@@ -4379,7 +4423,7 @@
     if (target.sceneBtn) target.sceneBtn.hidden = !can;
   }
   function renderSceneTop() {
-    btnScene.hidden = !scenesOn || !me || !window.WssSceneEditor;
+    sceneTopOn = Boolean(scenesOn && me && window.WssSceneEditor);
   }
   // O editor abre numa janela própria (scene-editor.html), com o quadro grande e uma margem em
   // volta. A janela usa a conexão e o vídeo daqui (window.wssSceneHost). Sem pop-up (bloqueado
@@ -4442,38 +4486,15 @@
     sceneWin = window.open('/scene-editor.html', 'wss-scenes', sceneWindowFeatures());
     if (!sceneWin) { sceneWinOpts = null; window.WssSceneEditor.open(opts); }
   }
-  // O botão do topo: a sua cena; sendo moderador de alguém, escolhe de quem.
-  let sceneMenu = null;
-  function closeSceneMenu() {
-    if (!sceneMenu) return;
-    sceneMenu.remove();
-    sceneMenu = null;
-    document.removeEventListener('pointerdown', sceneMenuOutside, true);
-  }
-  const sceneMenuOutside = (e) => { if (sceneMenu && !sceneMenu.contains(e.target) && e.target !== btnScene && !btnScene.contains(e.target)) closeSceneMenu(); };
-  btnScene.addEventListener('click', () => {
-    if (sceneMenu) { closeSceneMenu(); return; }
+  // A Cena do menu da setinha: a sua; sendo moderador de alguém, escolhe de quem.
+  function sceneMenuItem() {
     const owners = [...sceneAccess].map((id) => users.get(id)).filter(Boolean);
-    if (!owners.length) { openSceneEditor(null); return; }
-    sceneMenu = el('div', 'scene-menu');
-    sceneMenu.setAttribute('role', 'menu');
-    const item = (label, id) => {
-      const b = el('button', 'scene-menu-item', label);
-      b.type = 'button';
-      b.setAttribute('role', 'menuitem');
-      b.addEventListener('click', () => { closeSceneMenu(); openSceneEditor(id); });
-      sceneMenu.append(b);
-    };
-    item('Sua cena', null);
-    for (const u of owners) item(`Cena de ${u.name}`, u.id);
-    const r = btnScene.getBoundingClientRect();
-    sceneMenu.style.top = `${r.bottom + 6}px`;
-    sceneMenu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
-    document.body.append(sceneMenu);
-    sceneMenu.querySelector('button').focus();
-    sceneMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeSceneMenu(); btnScene.focus(); } });
-    document.addEventListener('pointerdown', sceneMenuOutside, true);
-  });
+    if (!owners.length) return { label: 'Cena', iconEl: icon('layers'), run: () => openSceneEditor(null) };
+    return { label: 'Cena', iconEl: icon('layers'), sub: () => [
+      { label: 'Sua cena', run: () => openSceneEditor(null) },
+      ...owners.map((u) => ({ label: `Cena de ${u.name}`, run: () => openSceneEditor(u.id) })),
+    ] };
+  }
   socket.on('scene:live', (msg) => {
     if (!me || !msg || typeof msg.owner !== 'string' || !SceneModel) return;
     const layers = Array.isArray(msg.layers) ? msg.layers.map(SceneModel.cleanLayer).filter(Boolean) : [];
@@ -4488,7 +4509,6 @@
   function resetScenes() {
     liveScenes.clear();
     sceneAccess = new Set();
-    closeSceneMenu();
     closeSceneEditors();
   }
 
@@ -6243,10 +6263,11 @@
     autoWatch: true, startMuted: true, watchQuality: DEFAULT_QUALITY, // Assistir
     systemKeys: true, gamepadLimit: 4, // Controle remoto
     chatText: 'normal', chatImages: 'show', chatGifs: 'always', // Aparência › Chat
+    controlsAt: 'top', // Aparência › Barra de controles
     printFormat: 'png', saveNotify: true, clipGameFolder: false, clipVoice: true, // Clipes e prints
   };
   const PREF_CHOICES = { camera: ['480p', '720p', '1080p'], watchQuality: Object.keys(PRESETS), chatText: ['small', 'normal', 'large'],
-    chatImages: ['show', 'click'], chatGifs: ['always', 'hover'], printFormat: ['png', 'jpg'] };
+    chatImages: ['show', 'click'], chatGifs: ['always', 'hover'], printFormat: ['png', 'jpg'], controlsAt: ['top', 'bottom'] };
   const CAMERA_SIZES = { '480p': [854, 480], '720p': [1280, 720], '1080p': [1920, 1080] };
   let userPrefs = { ...PREF_DEFAULTS };
   try {
@@ -6282,6 +6303,7 @@
     if (changed('gamepadLimit')) sendGamepadLimit(true);
     if (changed('voiceInClips') && voice.joined) sendVoiceState();
     if (changed('clipVoice')) syncVoiceClip();
+    if (changed('controlsAt')) applyControlsAt();
     applyChatPrefs();
     return { ...userPrefs };
   }
@@ -9919,7 +9941,7 @@
   function renderSharingDetails() {
     const counts = sharingState.counts;
     $('sharing-count').textContent = String(counts.connected);
-    $('sharing-count').hidden = !counts.connected; // "0" no topo era só ruído
+    $('sharing-count').hidden = !counts.connected; // um selinho na setinha só com alguém conectado
     $('sharing-connected').textContent = String(counts.connected);
     $('sharing-receiving').textContent = String(counts.receiving);
     $('sharing-allowed').textContent = `${counts.allowed} / ${sharingState.options.maxGamepads}`;
@@ -9990,12 +10012,13 @@
     });
   }
   socket.on('control:sharing', acceptSharingDetails);
-  $('btn-sharing-details').addEventListener('click', async () => {
+  // Controle (menu da setinha do Compartilhar tela): quem controla e o limite de gamepads.
+  async function openSharingDetails() {
     if (desktop?.caps) desktopCaps = await desktop.caps().catch(() => desktopCaps);
     if (!sharingDialog.open) sharingDialog.showModal();
     $('sharing-feedback').textContent = ''; sharingPeopleKey = ''; renderSharingDetails(); refreshSharingDetails();
     sharingTicker.sync();
-  });
+  }
   $('sharing-close').addEventListener('click', () => sharingDialog.close());
   sharingDialog.addEventListener('click', (event) => { if (event.target === sharingDialog) sharingDialog.close(); });
   // O limite de gamepads vale na hora (sem "Aplicar"). Pausar todos saiu: quem não quer
@@ -11299,8 +11322,8 @@
     const on = Boolean(localCamera);
     btnCamera.classList.toggle('active', on && !localCamera.starting);
     const label = on ? (localCamera.starting ? 'Ligando a câmera…' : 'Câmera ligada') : 'Câmera';
-    btnCamera.replaceChildren(icon('video'), el('span', 'btn-label', 'Câmera'));
-    btnCamera.title = label;
+    btnCamera.replaceChildren(icon('video'));
+    btnCamera.dataset.tip = label;
     btnCamera.setAttribute('aria-label', label);
     btnCamera.disabled = !me;
     cameraToggle.textContent = on ? (localCamera.starting ? 'Ligando…' : 'Desligar câmera') : 'Ligar câmera';
@@ -11318,6 +11341,25 @@
     await Promise.all([fillMicSelect(), fillCameraSelect()]);
   }
   btnCamera.addEventListener('click', openMediaDialog);
+
+  // Barra de controles (Configurações › Aparência): no topo ou embaixo, como numa chamada.
+  // Embaixo vão a voz, a câmera e o Compartilhar tela; Chat e Galeria ficam no topo.
+  function applyControlsAt() {
+    const bottom = userPrefs.controlsAt === 'bottom';
+    const voiceBar = $('voice-bar');
+    if (bottom) $('dock-actions').append(voiceBar, btnCamera, shareSplit);
+    else {
+      shareHint.after(voiceBar);
+      $('tool-group').append(btnCamera);
+      $('tool-group').after(shareSplit);
+    }
+    $('dock').hidden = !bottom;
+    document.documentElement.dataset.controls = bottom ? 'bottom' : 'top';
+    imageTools?.closeMenus();
+    syncShareTip();
+    layoutGrid();
+  }
+  applyControlsAt();
   $('btn-voice-devices').replaceChildren(icon('chevronDown'));
   $('btn-voice-devices').addEventListener('click', openMediaDialog);
   mediaDialog.addEventListener('click', (event) => { if (event.target === mediaDialog) mediaDialog.close(); });

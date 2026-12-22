@@ -91,11 +91,6 @@
   .scn-in, .scn-o-marquee .scn-text { animation: none !important; }
 }
 
-/* ---------- o botão Cena (topo da sala) e a escolha de quem ---------- */
-.scene-btn .icon svg { width: 17px; height: 17px; }
-.scene-menu { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 2px; min-width: 200px; padding: 6px; border: 1px solid var(--border-strong, rgb(var(--ink-rgb, 255 255 255) / 0.14)); border-radius: 12px; background: var(--glass-strong, rgb(12 14 23 / 0.92)); backdrop-filter: var(--blur, blur(16px)); box-shadow: 0 16px 40px -12px rgb(var(--shade-rgb, 0 0 0) / 0.8); }
-.scene-menu-item { height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text, #eef0f8); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
-.scene-menu-item:hover, .scene-menu-item:focus-visible { background: rgb(var(--accent-rgb, 91 108 255) / 0.2); outline: none; }
 
 /* ---------- o editor ---------- */
 .sce {

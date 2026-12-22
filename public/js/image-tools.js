@@ -193,9 +193,10 @@
     }
     // items: [{ label, icon, run } | { label, icon, sub: () => items } | { sep: true }]
     //   icon: o nome de um ícone daqui, ou iconEl: um ícone pronto (de quem chama);
-    //   checked: ligado (✓ à direita); hint: o atalho, à direita.
-    // onClose: quando este menu fecha (por escolha, Esc ou clique fora).
-    function openMenu(items, { x, y, owner = null, level = 0, focus = false, onClose = null } = {}) {
+    //   checked: ligado (✓ à direita); hint: o atalho, à direita; badge: um número num selinho;
+    //   danger: na cor de apagar/encerrar.
+    // onClose: quando este menu fecha (por escolha, Esc ou clique fora). up: abre para cima de y.
+    function openMenu(items, { x, y, owner = null, level = 0, focus = false, onClose = null, up = false } = {}) {
       closeMenus(level);
       const box = el('div', 'img-menu motion-pop');
       box.setAttribute('role', 'menu');
@@ -203,7 +204,7 @@
       box.addEventListener('pointerenter', () => clearTimeout(intentTimer));
       for (const it of items) {
         if (it.sep) { if (box.lastChild && !box.lastChild.classList.contains('img-menu-sep')) box.append(el('div', 'img-menu-sep')); continue; }
-        const b = el('button', 'img-menu-item');
+        const b = el('button', it.danger ? 'img-menu-item is-danger' : 'img-menu-item');
         b.type = 'button';
         b.disabled = it.disabled === true;
         b.setAttribute('role', typeof it.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem');
@@ -213,6 +214,7 @@
         else i.innerHTML = it.icon ? svg(it.icon) : '';
         b.append(i, el('span', 'img-menu-label', it.label));
         if (it.hint) b.append(el('span', 'img-menu-hint', it.hint));
+        if (it.badge) b.append(el('span', 'img-menu-badge', String(it.badge)));
         if (it.checked) { const c = el('span', 'img-menu-check'); c.innerHTML = svg('check'); b.append(c); }
         if (it.sub) {
           b.setAttribute('aria-haspopup', 'menu');
@@ -252,7 +254,7 @@
         if ((menus[level - 1]?.dir === 'left' && fitsLeft) || (left + w > vw - 8 && fitsLeft)) { left = ownerLeft - w + 4; dir = 'left'; }
       } else if (left + w > vw - 8) left = vw - 8 - w;
       box.style.left = `${Math.max(8, left)}px`;
-      box.style.top = `${Math.max(8, Math.min(y, vh - 8 - h))}px`;
+      box.style.top = `${Math.max(8, Math.min(up && level === 0 ? y - h : y, vh - 8 - h))}px`;
       // Cresce de onde veio: do item (submenu), do botão (menu de botão) ou do clique.
       motion()?.originFrom(box, owner ? owner.getBoundingClientRect() : { x, y });
       menus.push({ el: box, owner, dir, onClose: level === 0 ? onClose : null });
@@ -587,10 +589,10 @@
 
     // Um menu qualquer no lugar do clique (ex.: o do botão de print).
     // at: { x, y } no lugar do clique (ex.: o menu rápido, no meio de um quadro).
-    const popup = (event, items, { owner = null, onClose = null, at = null } = {}) => {
+    const popup = (event, items, { owner = null, onClose = null, at = null, up = false } = {}) => {
       event?.preventDefault?.();
       const p = at || { x: event.clientX, y: event.clientY };
-      return openMenu(items, { x: p.x, y: p.y, owner, onClose, focus: !event || event.detail === 0 });
+      return openMenu(items, { x: p.x, y: p.y, owner, onClose, up, focus: !event || event.detail === 0 });
     };
     return { menu, popup, viewer, copy, save, canCopy, closeMenus };
   }

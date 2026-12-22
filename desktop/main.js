@@ -1417,14 +1417,14 @@ ipcMain.on('picker:choose', (event, choice) => {
     programPath: hwnd ? picker.games.get(hwnd)?.path || null : null });
 });
 
-// A engrenagem do seletor: abre o "Perfil e qualidade da transmissão" da sala (pelo botão
-// dela, que fica escondido no app) e espera fechar.
+// A engrenagem do seletor: abre o "Perfil e qualidade da transmissão" da sala e espera fechar.
+// Sala nova: window.wssCaptureSettings; sala de servidor antigo: o botão dela, escondido no app.
 const OPEN_CAPTURE_SETTINGS = `new Promise((resolve) => {
   const dialog = document.getElementById('capture-dialog');
-  const button = document.getElementById('btn-capture-settings');
-  if (!dialog || !button || dialog.open) return resolve(false);
+  const open = window.wssCaptureSettings?.open || (() => document.getElementById('btn-capture-settings')?.click());
+  if (!dialog || dialog.open) return resolve(false);
   dialog.addEventListener('close', () => resolve(true), { once: true });
-  button.click();
+  open();
   if (!dialog.open) resolve(false);
 })`;
 ipcMain.handle('picker:settings', async (event) => {

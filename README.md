@@ -371,8 +371,9 @@ Quando você libera o gamepad nessa transmissão, o WSS tenta ligar o player do 
 **Pelo navegador**, publique no endereço do servidor. No OBS, em **Configurações > Transmissão**:
 
 - **Serviço:** `WHIP`
-- **Servidor** e **Bearer Token:** entre na sala e clique em **OBS** no topo (abre
-  **Configurações > Transmitir**), que mostra os dois prontos pra copiar:
+- **Servidor** e **Bearer Token:** entre na sala e, na setinha ao lado de **Compartilhar
+  tela**, clique em **Transmitir pelo OBS** (abre **Configurações > Transmitir**), que
+  mostra os dois prontos pra copiar:
   - um endereço e um token individuais, gerados pro seu
     participante. O token é obrigatório nesse endereço, vale por até 8 horas e é
     encerrado quando você sai da sala;
@@ -415,7 +416,7 @@ ser validada.
 
 Depois é só **Iniciar transmissão**. Com a credencial individual vinculada à sala, a
 transmissão aparece na sua própria linha da lista (com a etiqueta OBS), sem criar outra
-pessoa. O botão **OBS** no topo da sala abre **Configurações > Transmitir**, com
+pessoa. **Transmitir pelo OBS**, na setinha da sala, abre **Configurações > Transmitir**, com
 esse endereço e o token prontos pra copiar, e testa se a porta UDP está liberada. Em
 **Configurações > Saída**, um codificador AV1 ou H.264, uns 6000 Kbps e intervalo de
 quadro-chave de 1 s funcionam bem (o intervalo curto faz quem entra no meio começar a
@@ -562,7 +563,7 @@ O administrador vê as conexões em **Transmissões** e consulta **Erros agrupad
 
 ### Captura direta para jogos
 
-No topo da sala, **Transmissão** abre os perfis **Tela e texto · 30 FPS**,
+Na setinha ao lado de **Compartilhar tela**, **Qualidade** abre os perfis **Tela e texto · 30 FPS**,
 **Jogo · até 1080p60** e **Jogo · até 720p60**. Escolha o perfil antes de compartilhar.
 Os limites preservam a proporção da fonte; o FPS e a resolução efetivos dependem
 da fonte, dos PCs e da conexão. O OBS continua usando as próprias configurações.
@@ -627,7 +628,11 @@ da GPU. O padrão permanece Completo.
 2. Pra transmitir, clique em **Compartilhar tela** no topo e escolha a tela/janela no
    prompt do navegador. Seu quadro aparece com a etiqueta **AO VIVO**, o tempo no ar e
    um contador de quantas pessoas estão assistindo (passe o mouse nele pra ver quem).
-   Clique em **Parar transmissão** (ou no botão nativo do navegador) pra encerrar.
+   No ar, o botão vira **Ao vivo** com o tempo; ele abre o menu da transmissão, com
+   **Trocar transmissão**, **Cena**, **Controle**, **Qualidade** e **Parar transmissão**
+   (o botão nativo do navegador também encerra). A barra de controles fica no topo; em
+   **Configurações > Aparência > Barra de controles** dá para pôr a voz, a câmera e o
+   **Compartilhar tela** numa barra embaixo, como numa chamada.
 3. Quando alguém começa a transmitir, o quadro abre sozinho, mas **sem som** (o
    alto-falante do quadro fica vermelho): clique nele pra ouvir. Se a sua conexão cair
    e voltar (ou o app for atualizado), ou se a transmissão cair e voltar em até
@@ -679,7 +684,7 @@ da GPU. O padrão permanece Completo.
        botão **Assistir** que aparece no nome da pessoa, na lista de pessoas (o
        botão de pessoas no topo ganha um pontinho vermelho enquanto houver alguma
        transmissão que você parou de assistir).
-5. Na imagem Docker, o botão **OBS** no topo mostra como transmitir pelo OBS Studio
+5. Na imagem Docker, **Transmitir pelo OBS** (na setinha de **Compartilhar tela**) mostra como transmitir pelo OBS Studio
    (veja [Transmitindo pelo OBS Studio](#transmitindo-pelo-obs-studio)). Transmissões
    do OBS não têm o seletor de qualidade: a qualidade é a configurada no próprio OBS.
 6. **Lista de pessoas**: no computador ela não ocupa espaço, pra sobrar mais tela
@@ -835,7 +840,7 @@ da GPU. O padrão permanece Completo.
     seu próprio mouse, a setinha é o cursor do sistema, sem atraso: a imagem própria
     animada troca de quadro e o efeito animado (arco-íris, pulsando...) também anda; o
     resto vem junto logo atrás.
-15. **Cena da transmissão** (botão **Cena** no topo; nas transmissões que você pode
+15. **Cena da transmissão** (**Cena**, na setinha de **Compartilhar tela**; nas transmissões que você pode
     editar, o botão de camadas): um editor no estilo do OBS para o que aparece por
     cima da transmissão, preso ao quadro do vídeo (cresce junto, sem as faixas pretas).
     O editor abre numa **janela própria** (no navegador, um pop-up; bloqueado, ele abre
@@ -947,8 +952,7 @@ que o navegador não faz:
   não gastar internet à toa; pra ver como ela está chegando, clique em **Assistir** ao
   lado do seu nome, e o quadro "Você" mostra a etiqueta **na sua tela**.)
   Pra escolher o monitor que o OBS está capturando, ou desligar, use **Monitor das
-  marcações do OBS** em **Configurações > Transmitir** (o botão **OBS** da sala abre
-  ali), e o app lembra a escolha.
+  marcações do OBS** em **Configurações > Transmitir**, e o app lembra a escolha.
   As marcações caem no lugar certo quando a cena do OBS é a captura do monitor ocupando
   a tela toda (o normal); com a cena recortada ou montada, elas ficam na proporção da
   cena.

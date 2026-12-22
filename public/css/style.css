@@ -173,13 +173,36 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .btn-danger-soft:hover { border-color: rgb(var(--live-rgb) / 0.5); background: rgb(var(--live-rgb) / 0.12); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; filter: none; transform: none; }
 /* Parar transmissão com o menu grudado (Trocar transmissão), como um botão só. */
-.share-split { display: inline-flex; align-items: stretch; }
+.share-split { position: relative; display: inline-flex; align-items: stretch; }
 .share-split.split #btn-share { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .share-more { width: 30px; padding: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; box-shadow: inset 1px 0 0 rgb(0 0 0 / 0.22), inset 0 1px 0 rgb(var(--ink-rgb) / 0.2), var(--glow); }
 .share-more[hidden] { display: none; }
 .share-more svg { width: 15px; height: 15px; transition: transform 0.15s; }
 .share-more[aria-expanded=true] svg { transform: rotate(180deg); }
 .share-more:active, .share-split.split #btn-share:active { transform: none; }
+/* Transmitindo: "Ao vivo" com o tempo; o clique abre o menu, como a setinha. */
+.share-split.live #btn-share { font-variant-numeric: tabular-nums; }
+.live-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px rgb(255 255 255 / 0.22); animation: replay-pulse 1.6s ease-in-out infinite; }
+/* Sem poder compartilhar a tela: só o botão do menu. */
+.share-more.alone { width: 38px; border-radius: calc(10px * var(--radius-scale)); box-shadow: none; }
+.share-more.alone svg { width: 18px; height: 18px; }
+/* Quantos controles estão conectados: o selinho na setinha. */
+.sharing-count { position: absolute; top: -7px; right: -7px; z-index: 1; min-width: 19px; height: 19px; padding: 0 5px; border: 2px solid var(--bg); border-radius: calc(10px * var(--radius-scale)); background: var(--accent-2, var(--accent)); color: var(--on-accent, #fff); font-size: 11px; font-weight: 800; line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
+.sharing-count[hidden] { display: none; }
+/* Chat, Galeria e Câmera: um grupo só de ícones. Some quando os três estão escondidos. */
+.tool-group { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border-strong); border-radius: calc(12px * var(--radius-scale)); background: rgb(var(--ink-rgb) / 0.03); }
+.tool-group:not(:has(> :not([hidden]))) { display: none; }
+.tool-group > .btn { position: relative; width: 34px; height: 32px; padding: 0; border-color: transparent; background: transparent; }
+.tool-group > .btn:hover { background: rgb(var(--ink-rgb) / 0.09); border-color: transparent; }
+.tool-group > .btn.active { border-color: transparent; }
+/* Barra de controles embaixo (Configurações › Aparência): voz, câmera e Compartilhar tela numa
+   faixa no pé da sala, como numa chamada. */
+.dock { flex: none; display: flex; justify-content: center; min-width: 0; padding: 2px 16px max(14px, env(safe-area-inset-bottom)); }
+.dock[hidden] { display: none; }
+.dock-actions { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; padding: 6px; border: 1px solid var(--border-strong); border-radius: calc(16px * var(--radius-scale)); background: var(--glass-strong, rgb(var(--surface-rgb) / 0.92)); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); box-shadow: 0 14px 34px -14px rgb(var(--shade-rgb) / 0.8); }
+.dock-actions > .camera-btn { position: relative; width: 38px; padding: 0; }
+.dock .share-more:not(.alone) svg { transform: rotate(180deg); }
+.dock .share-more:not(.alone)[aria-expanded=true] svg { transform: none; }
 
 .icon-btn {
   display: inline-flex;
@@ -1750,9 +1773,6 @@ body.is-tile-dragging, body.is-tile-dragging * { cursor: move !important; user-s
 .media-camera { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
 .media-camera[hidden] { display: none; }
 .media-camera .dialog-sub:empty { display: none; }
-/* No app, o "Transmissão" abre pela engrenagem do seletor de telas; no navegador, só o ícone. */
-#btn-capture-settings.capture-settings-in-picker { display: none; }
-#btn-capture-settings .btn-label { display: none; }
 .chat-btn.active { border-color: rgb(var(--accent-2-rgb) / 0.5); background: rgb(var(--accent-2-rgb) / 0.12); }
 .unread-badge {
   position: absolute;
@@ -2092,8 +2112,6 @@ kbd {
   .consent-actions .btn { width: 100%; }
 }
 .dialog.sharing-dialog { width:min(920px,calc(100% - 32px)); }
-.sharing-btn { position: relative; }
-.sharing-count { display:inline-grid; place-items:center; min-width:21px; height:21px; border-radius: calc(20px * var(--radius-scale)); background:var(--panel-hover); color:var(--text); font-size:11px; font-variant-numeric: tabular-nums; }
 .sharing-tabs { display:flex; gap:8px; border-bottom:1px solid var(--border); }
 .sharing-tabs button { padding:10px 8px; border:0; border-bottom:2px solid transparent; color:var(--muted); background:none; font:inherit; cursor:pointer; }
 .sharing-tabs button[aria-selected=true] { color:var(--text); border-color:var(--accent-text); }
@@ -2508,9 +2526,7 @@ kbd {
   .topbar h2, .share-hint { display: none; }
   .topbar-actions { gap: 6px; }
   .voice-people .avatar:nth-child(n + 4) { display: none; }
-  .topbar-actions .btn { width: 40px; padding: 0; }
-  /* Só o ícone: a contagem vira um selinho no canto, como o do chat. */
-  .sharing-btn .sharing-count { position: absolute; top: -7px; right: -7px; min-width: 19px; height: 19px; border: 2px solid var(--bg); font-size: 11px; }
+  .voice-join, #btn-share { width: 40px; padding: 0; }
   .dialog { width: calc(100% - 16px); max-height: calc(100% - 16px); }
   .dialog-card { padding: 14px 14px 16px; }
   .dialog-actions .btn { flex: 1; }
@@ -3014,6 +3030,9 @@ span.chat-tray-open { cursor: default; }
 .img-menu-check svg { width: 15px; height: 15px; }
 .img-menu-icon > svg { width: 16px; height: 16px; }
 .img-menu-item:disabled { opacity: 0.5; cursor: default; background: transparent; }
+.img-menu-item.is-danger, .img-menu-item.is-danger .img-menu-icon { color: var(--live-text); }
+.img-menu-item.is-danger:hover, .img-menu-item.is-danger:focus-visible { background: rgb(var(--live-rgb) / 0.14); }
+.img-menu-badge { flex: none; display: inline-grid; place-items: center; min-width: 19px; height: 19px; margin-left: 12px; padding: 0 5px; border-radius: 999px; background: var(--accent-2, var(--accent)); color: var(--on-accent, #fff); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .img-menu-sep { height: 1px; margin: 4px 6px; background: rgb(var(--ink-rgb) / 0.1); }
 
 /* "Jogando X" na lista de pessoas. */
@@ -3037,15 +3056,14 @@ span.chat-tray-open { cursor: default; }
 .tag-replay { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 2px 6px; border-radius: calc(5px * var(--radius-scale)); background: rgb(var(--ink-rgb) / 0.07); color: var(--live-text); font-size: 11px; font-weight: 700; }
 .tag-replay::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--live); animation: replay-pulse 1.6s ease-in-out infinite; }
 .tag-replay[hidden] { display: none; }
-@media (prefers-reduced-motion: reduce) { .replay-btn.is-recording .replay-dot, .tag-replay::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .replay-btn.is-recording .replay-dot, .tag-replay::before, .live-dot { animation: none; } }
 
 /* Topo apertado (fitTopbar no app.js): em vez de um passar por cima do outro, os botões da
    direita ficam só com o ícone, como no celular; faltando ainda, o Replay vira a bolinha e o
    "ao vivo" sai (a contagem continua na lista de salas). */
 .topbar.is-tight .btn-label { display: none; }
 .topbar.is-tight .topbar-actions { gap: 6px; }
-.topbar.is-tight .topbar-actions .btn { width: 40px; padding: 0; }
-.topbar.is-tight .sharing-btn .sharing-count { position: absolute; top: -7px; right: -7px; min-width: 19px; height: 19px; border: 2px solid var(--bg); font-size: 11px; }
+.topbar.is-tight .voice-join, .topbar.is-tight #btn-share { width: 40px; padding: 0; }
 .topbar.is-tighter .live-count, .topbar.is-tighter .replay-label { display: none; }
 .topbar.is-tighter .replay-btn { width: 32px; height: 32px; padding: 0; justify-content: center; }
 .topbar.is-tightest .topbar-actions { gap: 4px; }
