@@ -5,6 +5,19 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.3.0 — 2026-12-22
+
+- **Chat:** apague as suas mensagens pela lixeira. Com contas, quem tem administração apaga a de qualquer pessoa.
+- **Chat:** mande qualquer arquivo pelo clipe ao lado do campo, colando ou arrastando. Vídeo e áudio tocam ali mesmo, o PDF abre no navegador e o resto baixa. O limite começa em 100 MB por arquivo e muda no painel.
+- **Chat:** uma linha acima do campo mostra quem está digitando.
+- **Chat:** a lupa no topo busca nas mensagens, e o resultado abre a conversa naquele ponto, mesmo no histórico antigo.
+- **Mensagens diretas:** com contas, converse a dois pela lista ou pelo ⋯ de uma pessoa. Quem está fora lê quando voltar.
+- **Moderação:** com contas, quem tem administração silencia o microfone, para a transmissão ou expulsa por um tempo pelo ⋯ da pessoa. O painel tem as mesmas ações e a lista de quem está expulso ou silenciado.
+- **Backup:** o painel baixa contas, perfis, salas, configurações, bots, cenas e conversas num arquivo só, e restaura por ele.
+- **WSS Mobile:** o chat do celular mostra os arquivos e as mensagens apagadas.
+- **Celular:** no navegador, tocar numa pessoa abre as opções dela, e o menu das salas começa uma conversa.
+- **Transmissões:** num quadro médio, os botões da barra não passam mais por cima do nome.
+
 ## 5.2.0 — 2026-12-22
 
 - **Idiomas:** o app e a sala agora falam inglês, espanhol, francês, alemão, italiano, russo, japonês e chinês, além do português. Troque em Configurações › Aparência › Idioma. Numa mesma sala, cada pessoa usa a sua língua.

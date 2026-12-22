@@ -67,8 +67,9 @@ services:
       # com o mesmo IP (por exemplo, o do Docker), suba o limite por endereço.
       # - SOCKET_MAX_PER_ADDRESS=32
       # - SOCKET_MAX_TOTAL=2048
-      # Teto das pastas de imagens do chat e das cenas, em MB.
+      # Teto das pastas de imagens do chat, de arquivos do chat e de imagens das cenas, em MB.
       # - CHAT_IMAGES_MAX_MB=2048
+      # - CHAT_FILES_MAX_MB=4096
       # - SCENE_ASSETS_MAX_MB=1024
       # Os canais de texto guardam todas as mensagens, em /data/chat-archive. Para outro disco:
       # - CHAT_ARCHIVE_DIR=/chat-archive

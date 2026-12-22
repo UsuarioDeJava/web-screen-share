@@ -1,3 +1,16 @@
+## 5.3.0
+
+- **Chat:** elimina i tuoi messaggi con il cestino. Con gli account, chi ha l'amministrazione elimina quelli di chiunque.
+- **Chat:** invia qualsiasi file con la graffetta accanto al campo, incollando o trascinando. Video e audio si riproducono lì, il PDF si apre nel browser e il resto si scarica. Il limite parte da 100 MB per file e si cambia nel pannello.
+- **Chat:** una riga sopra il campo mostra chi sta scrivendo.
+- **Chat:** la lente in alto cerca nei messaggi, e il risultato apre la conversazione in quel punto, anche nella cronologia vecchia.
+- **Messaggi diretti:** con gli account, parla a due dalla lista o dal ⋯ di una persona. Chi è assente legge quando torna.
+- **Moderazione:** con gli account, chi ha l'amministrazione silenzia il microfono, interrompe la trasmissione o espelle per un po' dal ⋯ della persona. Il pannello ha le stesse azioni e la lista di chi è espulso o silenziato.
+- **Backup:** il pannello scarica account, profili, stanze, impostazioni, bot, scene e conversazioni in un unico file, e ripristina da quello.
+- **WSS Mobile:** la chat del telefono mostra i file e i messaggi eliminati.
+- **Telefono:** nel browser, toccare una persona apre le sue opzioni, e il menu delle stanze avvia una conversazione.
+- **Trasmissioni:** in un riquadro medio, i pulsanti della barra non coprono più il nome.
+
 ## 5.2.0
 
 - **Lingue:** l'app e la stanza ora parlano inglese, spagnolo, francese, tedesco, italiano, russo, giapponese e cinese, oltre al portoghese. Cambiala in Impostazioni › Aspetto › Lingua. Nella stessa stanza ognuno usa la propria lingua.

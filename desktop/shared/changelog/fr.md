@@ -1,3 +1,16 @@
+## 5.3.0
+
+- **Chat :** supprimez vos messages avec la corbeille. Avec des comptes, les personnes ayant l'administration suppriment ceux de tout le monde.
+- **Chat :** envoyez n'importe quel fichier avec le trombone à côté du champ, en collant ou en glissant. La vidéo et l'audio se lisent sur place, le PDF s'ouvre dans le navigateur et le reste se télécharge. La limite est de 100 Mo par fichier au départ et se change dans le panneau.
+- **Chat :** une ligne au-dessus du champ montre qui est en train d'écrire.
+- **Chat :** la loupe en haut cherche dans les messages, et un résultat ouvre la conversation à cet endroit, même dans l'ancien historique.
+- **Messages privés :** avec des comptes, discutez à deux depuis la liste ou le ⋯ d'une personne. Les absents lisent à leur retour.
+- **Modération :** avec des comptes, les personnes ayant l'administration coupent le micro, arrêtent le stream ou expulsent pour un temps depuis le ⋯ de la personne. Le panneau a les mêmes actions et la liste des personnes expulsées ou muettes.
+- **Sauvegarde :** le panneau télécharge comptes, profils, salons, paramètres, bots, scènes et conversations dans un seul fichier, et restaure à partir de lui.
+- **WSS Mobile :** le chat du téléphone montre les fichiers et les messages supprimés.
+- **Téléphone :** dans le navigateur, toucher une personne ouvre ses options, et le menu des salons commence une conversation.
+- **Streams :** dans un cadre moyen, les boutons de la barre ne recouvrent plus le nom.
+
 ## 5.2.0
 
 - **Langues :** l'app et le salon parlent maintenant anglais, espagnol, français, allemand, italien, russe, japonais et chinois, en plus du portugais. Changez-la dans Paramètres › Apparence › Langue. Dans un même salon, chaque personne utilise sa langue.

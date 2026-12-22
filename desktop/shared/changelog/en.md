@@ -1,3 +1,16 @@
+## 5.3.0
+
+- **Chat:** delete your messages with the trash can. With accounts, people with admin access can delete anyone's.
+- **Chat:** send any file with the paperclip next to the field, by pasting or dragging. Video and audio play right there, PDFs open in the browser and everything else downloads. The limit starts at 100 MB per file and can be changed in the panel.
+- **Chat:** a line above the field shows who is typing.
+- **Chat:** the magnifying glass at the top searches the messages, and a result opens the conversation at that point, even in old history.
+- **Direct messages:** with accounts, talk one-on-one from the list or a person's ⋯. Anyone who is away reads it when they return.
+- **Moderation:** with accounts, people with admin access can mute the microphone, stop the stream or kick for a while from the person's ⋯. The panel has the same actions and the list of who is kicked or muted.
+- **Backup:** the panel downloads accounts, profiles, rooms, settings, bots, scenes and conversations in a single file, and restores from it.
+- **WSS Mobile:** the phone chat shows files and deleted messages.
+- **Phone:** in the browser, tapping a person opens their options, and the rooms menu starts a conversation.
+- **Streams:** in a medium tile, the bar buttons no longer cover the name.
+
 ## 5.2.0
 
 - **Languages:** the app and the room now speak English, Spanish, French, German, Italian, Russian, Japanese and Chinese, besides Portuguese. Change it in Settings › Appearance › Language. In the same room, each person uses their own language.

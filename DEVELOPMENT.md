@@ -222,6 +222,10 @@ decodificação continua avançando; esses casos ainda precisam de comparação 
 
 ## Verificar
 
+A cada envio, o `.github/workflows/room-tests.yml` roda os testes de unidade
+(`sh scripts/test-unit.sh`) e os de navegador da sala (`scripts/test-room.sh`), que ele copia do
+branch dos testes de ponta a ponta. O resumo da execução mostra cada teste e o tempo.
+
 Na raiz:
 
 ```powershell

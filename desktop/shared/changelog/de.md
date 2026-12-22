@@ -1,3 +1,16 @@
+## 5.3.0
+
+- **Chat:** Lösche deine Nachrichten über den Papierkorb. Mit Konten löschen Personen mit Verwaltungsrechten die aller anderen.
+- **Chat:** Sende beliebige Dateien über die Büroklammer neben dem Feld, durch Einfügen oder Ziehen. Video und Audio laufen direkt dort, PDFs öffnen sich im Browser, alles andere wird heruntergeladen. Das Limit beginnt bei 100 MB pro Datei und lässt sich in der Verwaltung ändern.
+- **Chat:** Eine Zeile über dem Feld zeigt, wer gerade schreibt.
+- **Chat:** Die Lupe oben durchsucht die Nachrichten, und ein Treffer öffnet die Unterhaltung an dieser Stelle, auch im alten Verlauf.
+- **Direktnachrichten:** Mit Konten sprichst du zu zweit über die Liste oder das ⋯ einer Person. Wer nicht da ist, liest sie später.
+- **Moderation:** Mit Konten können Personen mit Verwaltungsrechten über das ⋯ einer Person das Mikrofon stummschalten, den Stream beenden oder sie für eine Weile ausschließen. Die Verwaltung hat dieselben Aktionen und die Liste der Ausgeschlossenen und Stummgeschalteten.
+- **Backup:** Die Verwaltung lädt Konten, Profile, Räume, Einstellungen, Bots, Szenen und Unterhaltungen in einer Datei herunter und stellt daraus wieder her.
+- **WSS Mobile:** Der Chat auf dem Handy zeigt Dateien und gelöschte Nachrichten.
+- **Handy:** Im Browser öffnet ein Tippen auf eine Person ihre Optionen, und das Raummenü beginnt eine Unterhaltung.
+- **Streams:** In einem mittelgroßen Fenster verdecken die Schaltflächen der Leiste nicht mehr den Namen.
+
 ## 5.2.0
 
 - **Sprachen:** App und Raum gibt es jetzt neben Portugiesisch auch auf Englisch, Spanisch, Französisch, Deutsch, Italienisch, Russisch, Japanisch und Chinesisch. Ändere die Sprache unter Einstellungen › Darstellung › Sprache. Im selben Raum nutzt jede Person ihre eigene Sprache.

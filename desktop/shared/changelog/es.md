@@ -1,3 +1,16 @@
+## 5.3.0
+
+- **Chat:** borra tus mensajes con la papelera. Con cuentas, quien tiene administración borra los de cualquiera.
+- **Chat:** envía cualquier archivo con el clip junto al campo, pegando o arrastrando. El vídeo y el audio se reproducen ahí mismo, el PDF se abre en el navegador y el resto se descarga. El límite empieza en 100 MB por archivo y se cambia en el panel.
+- **Chat:** una línea encima del campo muestra quién está escribiendo.
+- **Chat:** la lupa de arriba busca en los mensajes, y el resultado abre la conversación en ese punto, incluso en el historial antiguo.
+- **Mensajes directos:** con cuentas, habla a solas desde la lista o desde el ⋯ de una persona. Quien está fuera lo lee al volver.
+- **Moderación:** con cuentas, quien tiene administración silencia el micrófono, detiene la transmisión o expulsa por un tiempo desde el ⋯ de la persona. El panel tiene las mismas acciones y la lista de expulsados y silenciados.
+- **Copia de seguridad:** el panel descarga cuentas, perfiles, salas, ajustes, bots, escenas y conversaciones en un solo archivo, y restaura a partir de él.
+- **WSS Mobile:** el chat del móvil muestra los archivos y los mensajes borrados.
+- **Móvil:** en el navegador, tocar a una persona abre sus opciones, y el menú de las salas inicia una conversación.
+- **Transmisiones:** en un cuadro mediano, los botones de la barra ya no tapan el nombre.
+
 ## 5.2.0
 
 - **Idiomas:** la app y la sala ahora hablan inglés, español, francés, alemán, italiano, ruso, japonés y chino, además de portugués. Cámbialo en Ajustes › Apariencia › Idioma. En una misma sala, cada persona usa su idioma.

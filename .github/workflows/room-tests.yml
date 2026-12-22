@@ -100,7 +100,7 @@ jobs:
           mkdir -p desktop/test/e2e/bin
           tar xzf "$RUNNER_TEMP/mediamtx.tar.gz" -C desktop/test/e2e/bin mediamtx
       - name: Test
-        run: sh scripts/test-room.sh ${{ matrix.tests }}
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" sh scripts/test-room.sh ${{ matrix.tests }}
       - name: Registros
         if: failure()
         uses: actions/upload-artifact@v4

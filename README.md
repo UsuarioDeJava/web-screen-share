@@ -453,9 +453,42 @@ container. Abra o `/admin` no navegador e informe a senha. A sessão dura oito h
 até clicar em **Sair**. Para trocar a senha, altere a variável e recrie o container. Sem
 a variável, o painel fica desabilitado.
 
-O painel permite configurar a sala, ver e desconectar participantes e limpar o chat. As
+O painel permite configurar a sala, moderar quem está nela, limpar o chat e fazer backup. As
 configurações ficam em `settings.json` na pasta de dados. As variáveis `ROOM_ACCESS_KEY`
 e `ROOM_ACCOUNT_KEYS` deixam de controlar a entrada.
+
+### Moderação
+
+Com contas, quem tem administração cuida da sala sem abrir o painel: no botão direito ou no
+**⋯** de uma pessoa da lista, **Silenciar o microfone**, **Parar a transmissão** e
+**Expulsar**, por 5 minutos, 1 hora, 1 dia ou 7 dias. As mesmas ações estão no painel, em
+**Online agora**, com ou sem contas.
+
+- Quem foi **silenciado** continua ouvindo e não consegue ligar o microfone até alguém liberar,
+  mesmo saindo e voltando.
+- Quem teve a **transmissão parada** pode transmitir de novo. Pelo OBS, que reconecta sozinho,
+  só depois de um minuto.
+- Quem foi **expulso** não entra até o tempo acabar, e a entrada mostra até quando. Com
+  contas, vale para a conta. Sem contas, vale para o navegador e o nick: em outro navegador,
+  com outro nick, a pessoa consegue voltar.
+- Só a conta Admin modera outra conta com administração.
+
+Em **Online agora**, a lista **Expulsos e silenciados** mostra todos, e **Liberar** desfaz.
+
+### Backup
+
+Em **Servidor e contêiner**, o cartão **Backup** baixa um arquivo `.tar.gz` com contas, perfis, salas,
+configurações, bots, cenas e conversas. Marque **Incluir as imagens e os arquivos** para levar
+também os anexos do chat e das cenas, que podem ser grandes. Com contas, só a conta Admin faz
+backup e restaura.
+
+Para restaurar, escolha o arquivo: o painel confere, mostra a data e a versão e só troca
+depois da confirmação. O servidor reinicia para aplicar, então o container precisa do
+`restart: unless-stopped`, que já vem no Compose e na loja. O que estava no servidor antes
+fica na pasta `before-restore/`, dentro da pasta de dados. Apague quando não precisar mais.
+
+O arquivo tem as conversas, inclusive as diretas, e o hash das senhas e dos tokens dos bots.
+Guarde em um lugar seguro. As senhas do `.env` e os certificados não entram.
 
 ### Bots
 
@@ -550,6 +583,9 @@ As contas ficam em `accounts.json` e os perfis em `profiles/`, na pasta de dados
 senhas só como hash).
 Tirando a variável `ACCOUNTS` (ou deixando vazia), a sala volta a ser só com nick; as
 contas continuam guardadas pra quando ligar de novo.
+
+As **mensagens diretas**, a moderação pela lista de pessoas e apagar mensagens dos outros no
+chat só existem com contas.
 
 ### Diagnósticos no painel
 
@@ -735,6 +771,24 @@ da GPU. O padrão permanece Completo.
    elas ficam salvas em `chat.json`, na pasta de dados, e continuam lá depois de
    atualizar o app. Em tela cheia, as mensagens novas aparecem por cima do vídeo e o
    **Enter** abre um campo pra responder sem sair da tela cheia.
+   - **Apagar**: a lixeira da mensagem apaga a sua para todos. Com contas, quem tem
+     administração apaga a de qualquer pessoa. O arquivo ou a imagem dela sai do servidor
+     junto.
+   - **Digitando**: uma linha acima do campo mostra quem está escrevendo.
+   - **Arquivos**: o clipe ao lado do campo, colar ou arrastar manda até 10 por mensagem, de
+     qualquer tipo, com a barra do envio em cada um. Vídeo e áudio tocam no chat, o PDF abre
+     no navegador e o resto baixa. O limite é de 100 MB por arquivo e muda no painel, em
+     **Configurações** (até 2048 MB; com 0, o chat só aceita imagens). Eles ficam em `chat-files/`, na
+     pasta de dados, até 4 GB no total (`CHAT_FILES_MAX_MB`): passando disso, saem os mais
+     antigos. Atrás de um proxy, vale também o limite dele: no nginx, `client_max_body_size`;
+     no plano grátis da Cloudflare, 100 MB.
+   - **Buscar**: a lupa no topo do chat procura na conversa aberta, sem diferenciar acentos
+     nem maiúsculas, e o resultado abre o chat naquela mensagem. Nos canais de texto e nas
+     conversas diretas, procura no histórico inteiro.
+   - **Mensagens diretas** (com contas): em **Mensagens diretas**, na lista, ou em
+     **Conversar**, no botão direito ou no **⋯** de uma pessoa. Só as duas pessoas veem na
+     sala, e quem está fora lê quando voltar. Elas ficam na pasta de dados, sem
+     criptografia de ponta a ponta: quem cuida do servidor consegue ler os arquivos.
 10. **Apontar e desenhar na tela**: **Alt + clique** num ponto do vídeo (no celular:
     tocar e segurar) mostra um sinal com o seu nome naquele ponto; **Alt + arrastar**
     (no celular: segurar e arrastar) desenha, na sua cor, pra circular ou riscar
