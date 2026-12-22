@@ -154,8 +154,10 @@ const tileOf = (page, name) => page.evaluate((n) => {
   await dan.click('.room-menu .room-menu-item >> text=Pelo menu');
   await dan.waitForFunction(() => document.querySelector('#rooms .room-head.is-current')?.textContent.includes('Pelo menu'), null, { timeout: 5000 }).catch(() => {});
   check((await dan.evaluate(() => document.querySelector('#rooms .room-head.is-current').textContent)).includes('Pelo menu'), 'trocou de sala pelo celular');
-  const overflow = await dan.evaluate(() => document.documentElement.scrollWidth > innerWidth);
-  check(!overflow, 'sem rolagem pro lado no celular');
+  // Quem passa da borda, para o registro dizer.
+  const overflow = await dan.evaluate(() => (document.documentElement.scrollWidth <= innerWidth ? null : [document.documentElement.scrollWidth, innerWidth, ...[...document.body.querySelectorAll('*')].filter((n) => n.getBoundingClientRect().right > innerWidth + 0.5)
+    .map((n) => `${n.tagName}#${n.id}.${n.className.baseVal ?? n.className} ${Math.round(n.getBoundingClientRect().left)}-${Math.round(n.getBoundingClientRect().right)}`)].slice(0, 14).join(' ; ')));
+  check(!overflow, `sem rolagem pro lado no celular (${overflow || 'ok'})`);
   const errors = [...ana.errors, ...bia.errors, ...cid.errors, ...dan.errors];
   check(errors.length === 0, `sem erros nas páginas ${JSON.stringify(errors)}`);
   await browser.close();
