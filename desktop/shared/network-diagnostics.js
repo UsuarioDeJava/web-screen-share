@@ -1,5 +1,7 @@
 // Mede a rota do servidor configurado e, se preciso, a capacidade UDP/NAT local. Nunca retorna inventário de
 // peers, credenciais ou saída bruta do CLI à página remota.
+// No Node (servidor, testes, app), a tradução (__) vem de shared/i18n.js; no navegador ela já carregou.
+if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.js');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { isIP } = require('node:net');
@@ -26,10 +28,10 @@ function createNetworkDiagnostics({ run = promisify(execFile), now = () => perfo
   async function inspect(origin) {
     let host;
     try { const url = new URL(origin); if (!['http:', 'https:'].includes(url.protocol)) throw new Error(); host = url.hostname.toLowerCase().replace(/^\[|\]$/g, ''); }
-    catch { return { available: false, reason: 'Endereço do servidor inválido.' }; }
-    if (['localhost', '127.0.0.1', '::1'].includes(host)) return { available: false, reason: 'Servidor local; não há trecho Tailscale para medir.' };
+    catch { return { available: false, reason: __('Endereço do servidor inválido.') }; }
+    if (['localhost', '127.0.0.1', '::1'].includes(host)) return { available: false, reason: __('Servidor local; não há trecho Tailscale para medir.') };
     if (cached?.host === host && now() >= cached.at && now() - cached.at < 15000) return cached.value;
-    if (pending) return pending.host === host ? pending.promise : { available: false, reason: 'Outro diagnóstico de rota está em andamento.' };
+    if (pending) return pending.host === host ? pending.promise : { available: false, reason: __('Outro diagnóstico de rota está em andamento.') };
     const command = platform === 'win32' ? path.join(programFiles, 'Tailscale', 'tailscale.exe') : 'tailscale';
     const promise = (async () => {
       try {
@@ -37,9 +39,9 @@ function createNetworkDiagnostics({ run = promisify(execFile), now = () => perfo
         const status = JSON.parse(stdout);
         const peers = Object.values(status.Peer || {});
         const peer = peers.find(p => [p.DNSName?.replace(/\.$/, '').toLowerCase(), p.HostName?.toLowerCase(), ...(p.TailscaleIPs || [])].includes(host));
-        if (!peer) return { available: false, reason: 'Servidor não identificado entre os peers do Tailscale; a rota da VPN continua desconhecida.' };
+        if (!peer) return { available: false, reason: __('Servidor não identificado entre os peers do Tailscale; a rota da VPN continua desconhecida.') };
         const target = peer.TailscaleIPs?.find(ip => isIP(ip));
-        if (!target) return { available: false, reason: 'Peer sem endereço Tailscale válido.' };
+        if (!target) return { available: false, reason: __('Peer sem endereço Tailscale válido.') };
         let output;
         try {
           output = (await run(command, ['ping', '--c', '3', '--timeout', '2s', '--until-direct=false', target],
@@ -55,8 +57,8 @@ function createNetworkDiagnostics({ run = promisify(execFile), now = () => perfo
               .map(key => [key, typeof data?.[key] === 'boolean' ? data[key] : null]));
           } catch { /* O resultado do ping continua válido se o CLI não expuser netcheck. */ }
         }
-        return { available: true, ...measured, localNat, reason: measured.samples.length ? '' : 'O peer não respondeu ao teste de rota.' };
-      } catch { return { available: false, reason: 'Tailscale indisponível, sem permissão ou sem resposta. A rota da VPN não foi verificada.' }; }
+        return { available: true, ...measured, localNat, reason: measured.samples.length ? '' : __('O peer não respondeu ao teste de rota.') };
+      } catch { return { available: false, reason: __('Tailscale indisponível, sem permissão ou sem resposta. A rota da VPN não foi verificada.') }; }
     })();
     pending = { host, promise };
     try { const value = await promise; cached = { host, at: now(), value }; return value; }

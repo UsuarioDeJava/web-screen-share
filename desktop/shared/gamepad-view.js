@@ -2,9 +2,9 @@
 window.WssGamepadView = {
   create(container, { onChange = () => {} } = {}) {
     const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-    const root = make('section', 'gpad-view'); root.setAttribute('aria-label', 'Monitor do gamepad em tempo real');
-    const title = make('h3', 'gpad-device', 'Nenhum controle conectado');
-    const badge = make('span', 'gpad-preset-badge', 'Xbox'); const heading = make('div', 'gpad-heading'); heading.append(title, badge);
+    const root = make('section', 'gpad-view'); root.setAttribute('aria-label', __('Monitor do gamepad em tempo real'));
+    const title = make('h3', 'gpad-device', __('Nenhum controle conectado'));
+    const badge = make('span', 'gpad-preset-badge', __('Xbox')); const heading = make('div', 'gpad-heading'); heading.append(title, badge);
     const layout = make('div', 'gpad-layout');
     const left = make('div', 'gpad-config-side'), right = make('div', 'gpad-config-side');
     const buttonNodes = [];
@@ -33,7 +33,7 @@ window.WssGamepadView = {
       };
       capture = { node, listener, timer: setTimeout(stopCapture, 10000) };
       window.addEventListener('keydown', listener, true);
-      node.tile.classList.add('is-capturing'); node.key.hidden = false; node.key.textContent = 'Aperte uma tecla…';
+      node.tile.classList.add('is-capturing'); node.key.hidden = false; node.key.textContent = __('Aperte uma tecla…');
     }
     // Os botões de face com o desenho de verdade: no PlayStation as formas (cruz, círculo,
     // quadrado, triângulo) e no Xbox a letra na cor do controle.
@@ -44,7 +44,7 @@ window.WssGamepadView = {
       SVG('<rect class="ps-square" x="4.8" y="4.8" width="10.4" height="10.4" rx="0.6"/>'),
       SVG('<path class="ps-triangle" d="M10 3.8l6.6 11.4H3.4z"/>'),
     ];
-    const PS_NAMES = ['Cruz', 'Círculo', 'Quadrado', 'Triângulo'];
+    const PS_NAMES = [__('Cruz'), __('Círculo'), __('Quadrado'), __('Triângulo')];
     const XBOX_ICONS = ['A', 'B', 'X', 'Y'].map((letter, i) =>
       SVG('<circle class="xb-' + i + '" cx="10" cy="10" r="9"/><text x="10" y="14.2" text-anchor="middle">' + letter + '</text>'));
     const iconFor = (i, layout) => (i < 4 ? (layout === 'playstation' ? PS_ICONS : XBOX_ICONS)[i] : '');
@@ -52,11 +52,11 @@ window.WssGamepadView = {
     const order = [6,4,8,10,12,14,13,15,7,5,3,2,1,0,9,11];
     window.WssGamepad.labels.forEach((label, i) => {
       const tile = make('div', 'gpad-button gpad-config-row'); tile.dataset.output = String(i); tile.classList.add('gpad-output-'+i);
-      const value = make('strong', '', '0%'); const pressure=make('progress'); pressure.max=1; pressure.value=0; pressure.setAttribute('aria-label','Pressão '+label); const caption = make('label');
+      const value = make('strong', '', '0%'); const pressure=make('progress'); pressure.max=1; pressure.value=0; pressure.setAttribute('aria-label',__('Pressão {label}',{label})); const caption = make('label');
       const icon = make('span', 'gpad-icon'); const text = make('span', 'gpad-label-text', label);
-      const source = make('select'); source.setAttribute('aria-label', 'Entrada para ' + label); caption.append(icon, text, source);
-      const learn = make('button', '', 'Detectar'); learn.type = 'button'; learn.className = 'gpad-learn'; learn.setAttribute('aria-label', 'Detectar entrada para ' + label);
-      const key = make('button', 'gpad-key'); key.type = 'button'; key.hidden = true; key.setAttribute('aria-label', 'Tecla de ' + label);
+      const source = make('select'); source.setAttribute('aria-label', __('Entrada para {label}', { label })); caption.append(icon, text, source);
+      const learn = make('button', '', __('Detectar')); learn.type = 'button'; learn.className = 'gpad-learn'; learn.setAttribute('aria-label', __('Detectar entrada para {label}', { label }));
+      const key = make('button', 'gpad-key'); key.type = 'button'; key.hidden = true; key.setAttribute('aria-label', __('Tecla de {label}', { label }));
       key.addEventListener('click', () => { if (capture?.node.key === key) stopCapture(); else startCapture(i); });
       source.addEventListener('change', () => {
         const [type, index] = source.value.split(':');
@@ -71,9 +71,9 @@ window.WssGamepadView = {
       });
       learn.addEventListener('click', () => {
         if (!activePad) return;
-        if (learning) learning.button.textContent = 'Detectar';
+        if (learning) learning.button.textContent = __('Detectar');
         learning = { output: i, button: learn, until: performance.now() + 10000, buttons: activePad.buttons.map(b=>b.value), axes: [...activePad.axes] };
-        learn.textContent = 'Aperte…';
+        learn.textContent = __('Aperte…');
       });
       tile.append(caption, value, learn, key, pressure); buttonNodes.push({ tile, value, caption, icon, text, source, learn, key, pressure, code: '', selected: '' });
     });
@@ -81,26 +81,26 @@ window.WssGamepadView = {
     const guide = buttonNodes[16].tile; guide.classList.add('gpad-guide');
     const sticks = make('div', 'gpad-sticks'); const stickNodes = [];
     for (let i = 0; i < 2; i++) {
-      const item = make('div', 'gpad-stick'); item.append(make('h4', '', i ? 'ANALÓGICO DIREITO' : 'ANALÓGICO ESQUERDO'));
+      const item = make('div', 'gpad-stick'); item.append(make('h4', '', i ? __('ANALÓGICO DIREITO') : __('ANALÓGICO ESQUERDO')));
       const plot = make('div', 'gpad-stick-plot');
       const axis = make('div', 'gpad-axis'); const x = make('strong', '', '0.0000'), y = make('strong', '', '0.0000');
       const ax = make('div'), ay = make('div'); ax.append(make('small', '', `AXIS ${i * 2}`), x); ay.append(make('small', '', `AXIS ${i * 2 + 1}`), y); axis.append(ax, ay);
-      const graph = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); graph.setAttribute('viewBox', '0 0 120 120'); graph.setAttribute('aria-label', i ? 'Posição do analógico direito' : 'Posição do analógico esquerdo');
+      const graph = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); graph.setAttribute('viewBox', '0 0 120 120'); graph.setAttribute('aria-label', i ? __('Posição do analógico direito') : __('Posição do analógico esquerdo'));
       graph.innerHTML = '<circle cx="60" cy="60" r="54" class="gpad-grid"/><path d="M6 60h108M60 6v108" class="gpad-grid"/><circle class="gpad-dot" cx="60" cy="60" r="4"/>';
       const settings = make('div', 'gpad-stick-settings'); const inputs = [];
       for (let j = 0; j < 2; j++) {
         const index = i * 2 + j; const label = make('label', '', j ? 'Eixo Y' : 'Eixo X');
-        const source = make('select'); source.setAttribute('aria-label', (i ? 'Direito' : 'Esquerdo') + (j ? ' · eixo Y' : ' · eixo X'));
+        const source = make('select'); source.setAttribute('aria-label', (i ? __('Direito') : __('Esquerdo')) + (j ? ' · eixo Y' : ' · eixo X'));
         source.addEventListener('change', () => onChange(p => { p.axes[index] = Number(source.value); }));
-        const invertLabel = make('label', 'gpad-invert', 'Inverter'); const invert = make('input'); invert.type = 'checkbox';
-        invert.setAttribute('aria-label', 'Inverter ' + (i ? 'direito' : 'esquerdo') + (j ? ' Y' : ' X'));
+        const invertLabel = make('label', 'gpad-invert', __('Inverter')); const invert = make('input'); invert.type = 'checkbox';
+        invert.setAttribute('aria-label', i ? (j ? __('Inverter direito Y') : __('Inverter direito X')) : (j ? __('Inverter esquerdo Y') : __('Inverter esquerdo X')));
         invert.addEventListener('change', () => onChange(p => { p.invert[index] = invert.checked; }));
         label.append(source); invertLabel.prepend(invert); settings.append(label, invertLabel); inputs.push({source, invert, index});
       }
       plot.append(axis, graph); item.append(plot, settings); sticks.append(item);
       stickNodes.push({ x, y, inputs, dot: graph.querySelector('.gpad-dot') });
     }
-    const note = make('p', 'gpad-note', 'Saída configurada: os valores e o desenho mostram o que será enviado ao jogo.');
+    const note = make('p', 'gpad-note', __('Saída configurada: os valores e o desenho mostram o que será enviado ao jogo.'));
     const figure = make('div', 'gpad-figure');
     figure.innerHTML = `<svg viewBox="0 0 520 360" role="img" aria-label="Controle Xbox: botões e analógicos acendem ao pressionar">
       <path class="gpad-shadow" d="M149 79C115 79 99 94 88 127L49 252c-18 65 10 106 48 78l58-43h210l58 43c38 28 66-13 48-78l-39-125c-11-33-27-48-61-48Z"/>
@@ -162,19 +162,19 @@ window.WssGamepadView = {
         badge.textContent = window.WssGamepad.presets.find((p) => p.id === profile.preset).name;
         if (layoutKey !== profile.layout) {
           layoutKey = profile.layout; root.dataset.layout = layoutKey;
-          figure.querySelector('svg').setAttribute('aria-label', 'Controle ' + (layoutKey === 'playstation' ? 'PlayStation' : 'Xbox') + ': estado dos botões e analógicos');
+          figure.querySelector('svg').setAttribute('aria-label', __('Controle {layout}: estado dos botões e analógicos', { layout: layoutKey === 'playstation' ? 'PlayStation' : 'Xbox' }));
           figure.querySelector('[data-left-assembly]').setAttribute('transform', layoutKey === 'playstation' ? 'translate(55 80)' : 'translate(0 0)');
           figure.querySelector('[data-dpad-assembly]').setAttribute('transform', layoutKey === 'playstation' ? 'translate(-60 -80)' : 'translate(0 0)');
           for (const node of figure.querySelectorAll('[data-glyph]')) node.textContent = node.dataset.glyph === '16' && layoutKey === 'xbox' ? 'X' : labels[Number(node.dataset.glyph)];
           buttonNodes.forEach((node, i) => {
             node.icon.innerHTML = iconFor(i, layoutKey); node.icon.hidden = !node.icon.innerHTML;
             node.text.textContent = captionFor(i, layoutKey, labels[i]); node.tile.title = labels[i];
-            node.source.setAttribute('aria-label', 'Entrada para ' + window.WssGamepad.physicalName(i, profile));
+            node.source.setAttribute('aria-label', __('Entrada para {label}', { label: window.WssGamepad.physicalName(i, profile) }));
           }); drawWires();
         }
         const nextOptionKey=JSON.stringify([pad?.id,pad?.mapping,pad?.buttons.length,pad?.axes.length,profile.layout,profile.buttons,profile.triggers,profile.keys]);
         if(nextOptionKey!==optionKey){
-          if (learning) { learning.button.textContent='Detectar'; learning=null; } stopCapture(); optionKey=nextOptionKey;
+          if (learning) { learning.button.textContent=__('Detectar'); learning=null; } stopCapture(); optionKey=nextOptionKey;
           buttonNodes.forEach((node,i)=>{
             node.source.replaceChildren();
             const add=(text,value)=>{const option=make('option','',text);option.value=value;node.source.append(option);};
@@ -192,7 +192,7 @@ window.WssGamepadView = {
             node.source.value=node.selected=node.code ? 'key:0' : blocked ? 'none:-1' : i===6||i===7 ? t.type+':'+(t.type==='mapped'?i:t.source) : 'button:'+profile.buttons[i];
             node.key.hidden=!node.code; node.key.textContent=model.keyName(node.code);
             node.tile.classList.toggle('is-blocked',blocked); node.tile.classList.toggle('is-key',Boolean(node.code));
-            node.tile.title=labels[i]+(node.code?' → '+model.keyName(node.code):blocked?' · não é enviado':'');
+            node.tile.title=node.code?labels[i]+' → '+model.keyName(node.code):blocked?__('{label} · não é enviado',{label:labels[i]}):labels[i];
             figure.querySelector('[data-button="'+i+'"],[data-trigger="'+i+'"]')?.classList.toggle('is-blocked',blocked);
           });drawWires();
         }
@@ -202,19 +202,19 @@ window.WssGamepadView = {
           const l=learning;let type='button',source=pad.buttons.findIndex((b,i)=>b.value-l.buttons[i]>.25);
           if((l.output===6||l.output===7)&&source<0){type='axis';source=pad.axes.findIndex((v,i)=>Math.abs(v-l.axes[i])>.25);}
           if(source>=0&&document.hasFocus()){
-            const min=type==='axis'?l.axes[source]:0;learning=null;l.button.textContent='Detectar';
+            const min=type==='axis'?l.axes[source]:0;learning=null;l.button.textContent=__('Detectar');
             onChange(p=>{if(l.output===6||l.output===7)p.triggers[l.output-6]={type,source,min,max:type==='axis'&&min>.5?-1:1};else p.buttons[l.output]=source;});
-          }else if(performance.now()>l.until){learning=null;l.button.textContent='Detectar';}
+          }else if(performance.now()>l.until){learning=null;l.button.textContent=__('Detectar');}
         }
         const bindings = profile.preset === 'custom' ? profile.extraButtons : [];
         const key = JSON.stringify([profile.layout, bindings]);
         if (key !== extrasKey) {
           extrasKey = key; extraNodes.length = 0; extraVisual.replaceChildren();
-          for (const binding of bindings) { const chip = make('span', 'gpad-extra-chip', (binding.name || 'Extra') + ' → ' + labels[binding.target] + ' · B' + binding.source); extraNodes.push(chip); extraVisual.append(chip); }
+          for (const binding of bindings) { const chip = make('span', 'gpad-extra-chip', (binding.name || __('Extra')) + ' → ' + labels[binding.target] + ' · B' + binding.source); extraNodes.push(chip); extraVisual.append(chip); }
         }
         bindings.forEach((binding, i) => extraNodes[i].classList.toggle('is-pressed', (pad?.buttons[binding.source]?.value || 0) > 0.1));
         extraVisual.hidden = !bindings.length;
-        title.textContent = pad?.id || 'Nenhum controle conectado'; root.classList.toggle('is-disconnected', !pad);
+        title.textContent = pad?.id || __('Nenhum controle conectado'); root.classList.toggle('is-disconnected', !pad);
         const shown = state.buttons.map((value, i) => buttonNodes[i].code ? (state.keys?.includes(buttonNodes[i].code) ? 1 : 0) : value);
         shown.forEach((value, i) => { buttonNodes[i].value.textContent = Math.round(value*100)+'%'; buttonNodes[i].pressure.value=value; wires[i].classList.toggle('is-active',value>0.01); buttonNodes[i].tile.classList.toggle('is-pressed', value > 0.1); buttonNodes[i].tile.style.setProperty('--pressure', `${value * 100}%`); });
         for (const c of controls) c.classList.toggle('is-pressed', shown[Number(c.dataset.button)] > 0.1);
@@ -223,7 +223,7 @@ window.WssGamepadView = {
           const x = state.axes[i * 2], y = state.axes[i * 2 + 1]; stick.x.textContent = x.toFixed(4); stick.y.textContent = y.toFixed(4);
           stick.inputs.forEach(({source, invert, index}) => {
             const count = Math.max(pad?.axes.length || 4, profile.axes[index] + 1);
-            if (source.options.length !== count) { source.replaceChildren(...Array.from({length:count}, (_, a) => { const option=make('option','','Axis '+a); option.value=String(a); return option; })); }
+            if (source.options.length !== count) { source.replaceChildren(...Array.from({length:count}, (_, a) => { const option=make('option','',__('Eixo {n}',{n:a})); option.value=String(a); return option; })); }
             source.value=String(profile.axes[index]); invert.checked=profile.invert[index]; source.disabled=invert.disabled=!pad;
           });
           stick.dot.setAttribute('cx', String(60 + x * 54)); stick.dot.setAttribute('cy', String(60 + y * 54)); handles[i].setAttribute('transform', `translate(${x * 12} ${y * 12})`);

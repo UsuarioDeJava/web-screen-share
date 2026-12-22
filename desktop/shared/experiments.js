@@ -1,3 +1,5 @@
+// No Node (servidor, testes, app), a tradução (__) vem de shared/i18n.js; no navegador ela já carregou.
+if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.js');
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.WssExperiments = factory();
@@ -27,7 +29,7 @@
           pendingReload: Object.keys(DEFAULTS).some(key => saved[key] !== active[key]) };
       },
       set(key, enabled) {
-        if (!Object.hasOwn(DEFAULTS, key) || typeof enabled !== 'boolean') throw new Error('Experimento inválido.');
+        if (!Object.hasOwn(DEFAULTS, key) || typeof enabled !== 'boolean') throw new Error(__('Experimento inválido.'));
         const next = { ...read(), [key]: enabled };
         storage.setItem(KEY, JSON.stringify(next));
         return this.snapshot();

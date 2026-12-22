@@ -7,6 +7,8 @@
 //   trim({ read(offset, length) -> Promise<Uint8Array>, size, from, to, write(chunk) -> Promise })
 //     -> { duration, bytes }
 //   inspect({ read, size }) -> { duration, tracks: [{ id, kind, timescale, samples, sync, start, end }] }
+// No Node (servidor, testes, app), a tradução (__) vem de shared/i18n.js; no navegador ela já carregou.
+if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.js');
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -19,7 +21,7 @@
   const i64 = (b, at) => { const hi = i32(b, at); return hi * 0x100000000 + u32(b, at + 4); };
   const fourcc = (b, at) => String.fromCharCode(b[at], b[at + 1], b[at + 2], b[at + 3]);
   const fail = (message) => { throw new Error(message); };
-  const BAD = 'Esse clipe não pode ser cortado.';
+  const BAD = __('Esse clipe não pode ser cortado.');
 
   // ---------- ler ----------
   function boxAt(b, at, end) {
@@ -350,7 +352,7 @@
   }
 
   async function trim({ read, size, from, to, write }) {
-    if (!(Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to > from)) fail('Trecho inválido.');
+    if (!(Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to > from)) fail(__('Trecho inválido.'));
     const info = await parse(read, size);
     const movieTs = 1000;
     // Começa no começo do quadro que está na tela em "from" (uma edição no meio de um quadro
@@ -364,7 +366,7 @@
     }
     from = Math.min(from, start);
     const plans = info.tracks.map((t) => planTrack(t, from, to, info.movieTimescale)).filter(Boolean);
-    if (!plans.some((p) => p.track.kind === 'video')) fail('Nenhum quadro nesse trecho.');
+    if (!plans.some((p) => p.track.kind === 'video')) fail(__('Nenhum quadro nesse trecho.'));
     const span = to - from;
     const chunks = chunksOf(plans);
     for (const p of plans) p.chunks = chunks.filter((c) => c.plan === p);

@@ -5,6 +5,8 @@
 // Um arquivo só (desktop/shared/fx.js): o servidor entrega pra sala em /js/fx.js e o app
 // usa direto (camada na tela e Configurações). Nada aqui depende da página: só desenha no
 // elemento recebido.
+// No Node (servidor, testes, app), a tradução (__) vem de shared/i18n.js; no navegador ela já carregou.
+if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.js');
 (function () {
   'use strict';
 
@@ -17,23 +19,23 @@
   // Camadas: fill/stroke 'c' = a cor da pessoa, 'w' = branco, ou uma cor fixa.
   const SKINS = {
     classic: {
-      label: 'Clássica', hot: [4, 2.5], badge: [14.5, 16],
+      label: __('Clássica'), hot: [4, 2.5], badge: [14.5, 16],
       layers: [{ d: 'M4 2.5 19.5 13l-7 1.2-3.6 6.3z', fill: 'c', stroke: 'w', width: 1.6 }],
     },
     os: {
-      label: 'Do PC', hot: [4, 2], badge: [11, 18],
+      label: __('Do PC'), hot: [4, 2], badge: [11, 18],
       layers: [{ d: 'M4 2v16.5l4.3-4.1 3 6.6 2.8-1.3-3-6.4H17z', fill: 'c', stroke: 'w', width: 1.5 }],
     },
     pixel: {
-      label: 'Pixel', hot: [4, 2], badge: [12, 18],
+      label: __('Pixel'), hot: [4, 2], badge: [12, 18],
       layers: [{ d: 'M4 2h2v2h2v2h2v2h2v2h2v2h2v2h2v2h-4v2h2v4h-2v2h-2v-4h-2v-2h-2v2H4z', fill: 'c', stroke: 'w', width: 1.4, crisp: true }],
     },
     hand: {
-      label: 'Mãozinha', hot: [9, 2], badge: [7, 18],
+      label: __('Mãozinha'), hot: [9, 2], badge: [7, 18],
       layers: [{ d: 'M9 2a1.5 1.5 0 0 1 1.5 1.5V10a1.4 1.4 0 0 1 2.8.2v.3a1.4 1.4 0 0 1 2.8.3v.6a1.4 1.4 0 0 1 2.8.4V16c0 3-2 5.5-5 5.5h-2.4c-1.6 0-3-.8-3.9-2.1L4 14.6a1.4 1.4 0 0 1 2.1-1.8l1.4 1.4V3.5A1.5 1.5 0 0 1 9 2z', fill: 'c', stroke: 'w', width: 1.4 }],
     },
     cross: {
-      label: 'Mira', hot: [12, 12], badge: [7, 7],
+      label: __('Mira'), hot: [12, 12], badge: [7, 7],
       layers: [
         { d: 'M12 2.5v6M12 15.5v6M2.5 12h6M15.5 12h6M12 6a6 6 0 1 0 0 12 6 6 0 1 0 0-12z', fill: 'none', stroke: 'w', width: 4.4 },
         { d: 'M12 2.5v6M12 15.5v6M2.5 12h6M15.5 12h6M12 6a6 6 0 1 0 0 12 6 6 0 1 0 0-12z', fill: 'none', stroke: 'c', width: 2.2 },
@@ -41,7 +43,7 @@
       ],
     },
     pen: {
-      label: 'Lápis', hot: [3, 3], badge: [13, 13],
+      label: __('Lápis'), hot: [3, 3], badge: [13, 13],
       layers: [
         { d: 'M3 3l5.2 1.6 12.3 12.3-3.6 3.6L4.6 8.2z', fill: 'c', stroke: 'w', width: 1.4 },
         { d: 'M3 3l5.2 1.6-3.6 3.6z', fill: '#f3d3a1', stroke: 'w', width: 1 },
@@ -50,7 +52,7 @@
       ],
     },
     sword: {
-      label: 'Espadinha', hot: [3, 3], badge: [13, 13],
+      label: __('Espadinha'), hot: [3, 3], badge: [13, 13],
       layers: [
         { d: 'M3 3l6.4 1.3 7 7-5.1 5.1-7-7z', fill: '#e3e9f5', stroke: 'w', width: 1.2 },
         { d: 'M3 3l6.4 1.3 4.6 4.6-5.1 5.1-4.6-4.6z', fill: '#c3ccdd' },
@@ -62,7 +64,7 @@
       ],
     },
     wand: {
-      label: 'Varinha', hot: [6.5, 6.5], badge: [10, 10],
+      label: __('Varinha'), hot: [6.5, 6.5], badge: [10, 10],
       layers: [
         { d: 'M9.2 9.2 21 21', fill: 'none', stroke: 'w', width: 4 },
         { d: 'M9.2 9.2 21 21', fill: 'none', stroke: 'c', width: 2.2 },
@@ -74,7 +76,7 @@
   // Mais setinhas. rot: girar o desenho (graus, em volta do centro); hot já é a ponta girada.
   Object.assign(SKINS, {
     rocket: {
-      label: 'Foguete', hot: [4.6, 4.6], badge: [13, 13], rot: -45,
+      label: __('Foguete'), hot: [4.6, 4.6], badge: [13, 13], rot: -45,
       layers: [
         { d: 'M9.4 17.4 12 22.6l2.6-5.2z', fill: '#ffb02e', stroke: '#ff5b24', width: 1 },
         { d: 'M8 12.6 4.6 16.4V19L8 17.2zM16 12.6l3.4 3.8V19L16 17.2z', fill: 'c', stroke: 'w', width: 1.2 },
@@ -83,7 +85,7 @@
       ],
     },
     plane: {
-      label: 'Aviãozinho', hot: [3, 3], badge: [14, 14],
+      label: __('Aviãozinho'), hot: [3, 3], badge: [14, 14],
       layers: [
         { d: 'M3 3 21 10l-8.5 2.5L10 21z', fill: 'c', stroke: 'w', width: 1.5 },
         { d: 'M3 3l9.5 9.5L10 21z', fill: 'rgba(255,255,255,0.38)' },
@@ -91,56 +93,56 @@
       ],
     },
     paw: {
-      label: 'Patinha', hot: [12, 4.4], badge: [6, 13],
+      label: __('Patinha'), hot: [12, 4.4], badge: [6, 13],
       layers: [{
-        d: 'M12 11.2c3 0 5.4 2.2 5.4 4.8 0 2.2-1.9 3.4-3.6 3.4-.8 0-1.2-.4-1.8-.4s-1 .4-1.8.4c-1.7 0-3.6-1.2-3.6-3.4 0-2.6 2.4-4.8 5.4-4.8zM4.6 9.6a2 2.4 0 1 0 4 0 2 2.4 0 1 0-4 0zM8 6.4a2.1 2.5 0 1 0 4.2 0 2.1 2.5 0 1 0-4.2 0zM11.8 6.4a2.1 2.5 0 1 0 4.2 0 2.1 2.5 0 1 0-4.2 0zM15.4 9.6a2 2.4 0 1 0 4 0 2 2.4 0 1 0-4 0z',
+        d: __('M12 11.2c3 0 5.4 2.2 5.4 4.8 0 2.2-1.9 3.4-3.6 3.4-.8 0-1.2-.4-1.8-.4s-1 .4-1.8.4c-1.7 0-3.6-1.2-3.6-3.4 0-2.6 2.4-4.8 5.4-4.8zM4.6 9.6a2 2.4 0 1 0 4 0 2 2.4 0 1 0-4 0zM8 6.4a2.1 2.5 0 1 0 4.2 0 2.1 2.5 0 1 0-4.2 0zM11.8 6.4a2.1 2.5 0 1 0 4.2 0 2.1 2.5 0 1 0-4.2 0zM15.4 9.6a2 2.4 0 1 0 4 0 2 2.4 0 1 0-4 0z'),
         fill: 'c', stroke: 'w', width: 1.3,
       }],
     },
     ghost: {
-      label: 'Fantasminha', hot: [12, 3], badge: [7, 15],
+      label: __('Fantasminha'), hot: [12, 3], badge: [7, 15],
       layers: [
         { d: 'M12 3c-4.6 0-7 3.6-7 8v9l2.4-2 2.4 2 2.2-2 2.2 2 2.4-2 2.4 2v-9c0-4.4-2.4-8-7-8z', fill: 'w', stroke: 'c', width: 1.6 },
-        { d: 'M9.6 9.2a1.3 1.7 0 1 0 0 3.4 1.3 1.7 0 1 0 0-3.4zM14.4 9.2a1.3 1.7 0 1 0 0 3.4 1.3 1.7 0 1 0 0-3.4z', fill: '#1d1f2b' },
+        { d: __('M9.6 9.2a1.3 1.7 0 1 0 0 3.4 1.3 1.7 0 1 0 0-3.4zM14.4 9.2a1.3 1.7 0 1 0 0 3.4 1.3 1.7 0 1 0 0-3.4z'), fill: '#1d1f2b' },
       ],
     },
     heart: {
-      label: 'Coração', hot: [6.7, 6.7], badge: [12, 12], rot: 135,
+      label: __('Coração'), hot: [6.7, 6.7], badge: [12, 12], rot: 135,
       layers: [{ d: 'M12 19.5s-7.5-5-7.5-9.9c0-2.4 1.9-4.1 4-4.1 1.6 0 2.8.9 3.5 2.1.7-1.2 1.9-2.1 3.5-2.1 2.1 0 4 1.7 4 4.1 0 4.9-7.5 9.9-7.5 9.9z', fill: 'c', stroke: 'w', width: 1.6 }],
     },
     star: {
-      label: 'Estrela', hot: [12, 2], badge: [8, 15],
+      label: __('Estrela'), hot: [12, 2], badge: [8, 15],
       layers: [{ d: 'M12 2l2.47 6.6 7.04.31-5.52 4.39 1.89 6.79L12 16.2l-5.88 3.89 1.89-6.79-5.52-4.39 7.04-.31z', fill: 'c', stroke: 'w', width: 1.5 }],
     },
   });
 
-  const SIZES = { s: { label: 'Pequena', px: 20 }, m: { label: 'Média', px: 26 }, l: { label: 'Grande', px: 34 }, xl: { label: 'Enorme', px: 44 } };
+  const SIZES = { s: { label: __('Pequena'), px: 20 }, m: { label: __('Média'), px: 26 }, l: { label: __('Grande'), px: 34 }, xl: { label: __('Enorme'), px: 44 } };
 
   // Na chamada de voz, o mouse de quem está falando reage ao volume (pros outros: o seu
   // próprio mouse é o do sistema e não anima).
   const VOICES = {
-    grow: 'Crescer', pulse: 'Pulsar', jelly: 'Gelatina', stretch: 'Esticar', bounce: 'Pular', tilt: 'Inclinar',
-    spin: 'Girar', shake: 'Tremer', glow: 'Brilhar', light: 'Clarear', waves: 'Ondas', none: 'Nenhuma',
+    grow: __('Crescer'), pulse: __('Pulsar'), jelly: __('Gelatina'), stretch: __('Esticar'), bounce: __('Pular'), tilt: __('Inclinar'),
+    spin: __('Girar'), shake: __('Tremer'), glow: __('Brilhar'), light: __('Clarear'), waves: __('Ondas'), none: __('Nenhuma'),
   };
-  const AURAS = { none: 'Nenhum', glow: 'Brilho', rainbow: 'Arco-íris', pulse: 'Pulsando', bounce: 'Pulinho', wiggle: 'Balançando', twinkle: 'Estrelinhas' };
-  const TRAILS = { none: 'Nenhum', sparkles: 'Brilhinhos', rainbow: 'Arco-íris', hearts: 'Corações', bubbles: 'Bolhas', fire: 'Fogo', snow: 'Neve', notes: 'Notas musicais', smoke: 'Fumaça', pixels: 'Pixels' };
-  const CLICKS = { mouse: 'Mini mouse', ripple: 'Ondinha', stars: 'Estrelinhas', hearts: 'Corações', confetti: 'Confete', rays: 'Raios', boom: 'Explosão', pop: 'Quadrinhos', none: 'Nenhuma' };
-  const PINGS = { classic: 'Clássico', target: 'Alvo', alert: 'Alerta', arrow: 'Seta caindo', pin: 'Alfinete', flag: 'Bandeira', emoji: 'Emoji', image: 'Imagem própria' };
+  const AURAS = { none: __('Nenhum'), glow: __('Brilho'), rainbow: __('Arco-íris'), pulse: __('Pulsando'), bounce: __('Pulinho'), wiggle: __('Balançando'), twinkle: __('Estrelinhas') };
+  const TRAILS = { none: __('Nenhum'), sparkles: __('Brilhinhos'), rainbow: __('Arco-íris'), hearts: __('Corações'), bubbles: __('Bolhas'), fire: __('Fogo'), snow: __('Neve'), notes: __('Notas musicais'), smoke: __('Fumaça'), pixels: __('Pixels') };
+  const CLICKS = { mouse: __('Mini mouse'), ripple: __('Ondinha'), stars: __('Estrelinhas'), hearts: __('Corações'), confetti: __('Confete'), rays: __('Raios'), boom: __('Explosão'), pop: __('Quadrinhos'), none: __('Nenhuma') };
+  const PINGS = { classic: __('Clássico'), target: __('Alvo'), alert: __('Alerta'), arrow: __('Seta caindo'), pin: __('Alfinete'), flag: __('Bandeira'), emoji: __('Emoji'), image: __('Imagem própria') };
   const EMOJIS = {
     eyes: '👀', target: '🎯', fire: '🔥', star: '⭐', boom: '💥', heart: '❤️', laugh: '😂', point: '👉', party: '🎉', skull: '💀',
     question: '❓', check: '✅', cross: '❌', warning: '⚠️', money: '💰', ghost: '👻', cool: '😎', think: '🤔', rocket: '🚀', clap: '👏', gift: '🎁', tree: '🎄',
   };
   // A imagem do ping: onde fica em volta do ponto (px, o ponto é 0,0), o tamanho (o lado maior,
   // px), a rotação (graus), a animação e o anel no ponto.
-  const PING_ANIMS = { hop: 'Pular', pop: 'Surgir', bounce: 'Quicar', drop: 'Cair', spin: 'Girar', pulse: 'Pulsar', swing: 'Balançar', shake: 'Tremer', float: 'Flutuar', zoom: 'Zoom', none: 'Nenhuma' };
-  const PING_RINGS = { on: 'Com anel', off: 'Sem anel' };
+  const PING_ANIMS = { hop: __('Pular'), pop: __('Surgir'), bounce: __('Quicar'), drop: __('Cair'), spin: __('Girar'), pulse: __('Pulsar'), swing: __('Balançar'), shake: __('Tremer'), float: __('Flutuar'), zoom: __('Zoom'), none: __('Nenhuma') };
+  const PING_RINGS = { on: __('Com anel'), off: __('Sem anel') };
   const PING_PLACE = Object.freeze({ pingX: 0, pingY: -34, pingSize: 44, pingRot: 0, pingAnim: 'hop', pingRing: 'on' });
   const PING_LIMITS = Object.freeze({ pingX: [-150, 150], pingY: [-150, 150], pingSize: [16, 160], pingRot: [-180, 180] });
-  const PING_SOUNDS = { classic: 'Clássico', pop: 'Pop', bell: 'Sininho', boing: 'Boing', whistle: 'Apito', coin: 'Moedinha', laser: 'Laser', none: 'Sem som' };
-  const BRUSHES = { normal: 'Normal', neon: 'Neon', outline: 'Contorno', dashed: 'Tracejado', chalk: 'Pontilhado', marker: 'Marca-texto', rainbow: 'Arco-íris', glitter: 'Purpurina', fade: 'Rastro que some' };
-  const WIDTHS = { s: { label: 'Fina', k: 0.6 }, m: { label: 'Média', k: 1 }, l: { label: 'Grossa', k: 1.8 } };
+  const PING_SOUNDS = { classic: __('Clássico'), pop: __('Pop'), bell: __('Sininho'), boing: __('Boing'), whistle: __('Apito'), coin: __('Moedinha'), laser: __('Laser'), none: __('Sem som') };
+  const BRUSHES = { normal: __('Normal'), neon: __('Neon'), outline: __('Contorno'), dashed: __('Tracejado'), chalk: __('Pontilhado'), marker: 'Marca-texto', rainbow: __('Arco-íris'), glitter: __('Purpurina'), fade: __('Rastro que some') };
+  const WIDTHS = { s: { label: __('Fina'), k: 0.6 }, m: { label: __('Média'), k: 1 }, l: { label: __('Grossa'), k: 1.8 } };
   // Contorno da setinha e da bolinha: branco, preto ou uma cor (rrggbb, sem #).
-  const OUTLINES = { w: { label: 'Branco', hex: '#ffffff' }, k: { label: 'Preto', hex: '#15161d' } };
+  const OUTLINES = { w: { label: __('Branco'), hex: '#ffffff' }, k: { label: __('Preto'), hex: '#15161d' } };
   const OUTLINE_COLORS = ['ffd23f', 'ff8a3d', 'ff4d5e', 'ff5fa2', 'b15cff', '7c5cff', '2fc2ff', '3ee07f'];
   const outlineHex = (value) => (OUTLINES[value] ? OUTLINES[value].hex : /^[0-9a-f]{6}$/i.test(value || '') ? `#${value.toLowerCase()}` : '#ffffff');
 
@@ -158,22 +160,22 @@
 
   // Pacotes prontos: tudo combinando, de uma vez.
   const PACKS = {
-    classic: { label: 'Clássico', style: {} },
-    neon: { label: 'Neon', style: { skin: 'os', aura: 'glow', trail: 'bubbles', click: 'rays', ping: 'target', pingSound: 'laser', brush: 'neon', outline: 'k' } },
-    cute: { label: 'Fofura', style: { skin: 'heart', trail: 'hearts', click: 'hearts', ping: 'emoji', emoji: 'heart', pingSound: 'bell', brush: 'marker' } },
-    royal: { label: 'Realeza', style: { aura: 'glow', trail: 'sparkles', click: 'confetti', ping: 'alert', pingSound: 'bell', brush: 'rainbow', outline: 'ffd23f' } },
-    retro: { label: 'Retrô', style: { skin: 'pixel', size: 'l', trail: 'pixels', click: 'pop', ping: 'arrow', pingSound: 'coin', brush: 'dashed', width: 'l' } },
-    party: { label: 'Festa', style: { skin: 'wand', aura: 'rainbow', trail: 'rainbow', click: 'confetti', ping: 'emoji', emoji: 'party', pingSound: 'whistle', brush: 'rainbow' } },
-    wizard: { label: 'Mago', style: { skin: 'wand', aura: 'twinkle', trail: 'sparkles', click: 'rays', ping: 'emoji', emoji: 'star', pingSound: 'bell', brush: 'glitter', outline: 'b15cff' } },
-    adventure: { label: 'Aventura', style: { skin: 'sword', trail: 'fire', click: 'boom', ping: 'flag', pingSound: 'boing', brush: 'chalk' } },
-    pirate: { label: 'Pirata', style: { skin: 'sword', trail: 'smoke', click: 'boom', ping: 'flag', pingSound: 'coin', brush: 'chalk', outline: 'k' } },
-    space: { label: 'Espacial', style: { skin: 'rocket', size: 'l', aura: 'glow', trail: 'fire', click: 'rays', ping: 'pin', pingSound: 'laser', brush: 'neon' } },
-    xmas: { label: 'Natal', style: { trail: 'snow', click: 'confetti', ping: 'emoji', emoji: 'gift', pingSound: 'bell', brush: 'rainbow', outline: 'ff4d5e' } },
-    angel: { label: 'Anjinho', style: { aura: 'glow', trail: 'bubbles', click: 'ripple', ping: 'pin', pingSound: 'bell', brush: 'fade' } },
-    devil: { label: 'Diabinho', style: { aura: 'pulse', trail: 'fire', click: 'stars', ping: 'emoji', emoji: 'skull', pingSound: 'pop', brush: 'neon', outline: 'k' } },
-    spooky: { label: 'Assombrado', style: { skin: 'ghost', aura: 'wiggle', trail: 'smoke', click: 'pop', ping: 'emoji', emoji: 'ghost', pingSound: 'whistle', brush: 'fade' } },
-    kitty: { label: 'Gatinho', style: { skin: 'paw', aura: 'bounce', trail: 'hearts', click: 'hearts', ping: 'emoji', emoji: 'heart', pingSound: 'pop', brush: 'marker', outline: 'ff5fa2' } },
-    alien: { label: 'Alienígena', style: { skin: 'hand', aura: 'glow', trail: 'bubbles', click: 'ripple', ping: 'target', pingSound: 'whistle', brush: 'fade' } },
+    classic: { label: __('Clássico'), style: {} },
+    neon: { label: __('Neon'), style: { skin: 'os', aura: 'glow', trail: 'bubbles', click: 'rays', ping: 'target', pingSound: 'laser', brush: 'neon', outline: 'k' } },
+    cute: { label: __('Fofura'), style: { skin: 'heart', trail: 'hearts', click: 'hearts', ping: 'emoji', emoji: 'heart', pingSound: 'bell', brush: 'marker' } },
+    royal: { label: __('Realeza'), style: { aura: 'glow', trail: 'sparkles', click: 'confetti', ping: 'alert', pingSound: 'bell', brush: 'rainbow', outline: 'ffd23f' } },
+    retro: { label: __('Retrô'), style: { skin: 'pixel', size: 'l', trail: 'pixels', click: 'pop', ping: 'arrow', pingSound: 'coin', brush: 'dashed', width: 'l' } },
+    party: { label: __('Festa'), style: { skin: 'wand', aura: 'rainbow', trail: 'rainbow', click: 'confetti', ping: 'emoji', emoji: 'party', pingSound: 'whistle', brush: 'rainbow' } },
+    wizard: { label: __('Mago'), style: { skin: 'wand', aura: 'twinkle', trail: 'sparkles', click: 'rays', ping: 'emoji', emoji: 'star', pingSound: 'bell', brush: 'glitter', outline: 'b15cff' } },
+    adventure: { label: __('Aventura'), style: { skin: 'sword', trail: 'fire', click: 'boom', ping: 'flag', pingSound: 'boing', brush: 'chalk' } },
+    pirate: { label: __('Pirata'), style: { skin: 'sword', trail: 'smoke', click: 'boom', ping: 'flag', pingSound: 'coin', brush: 'chalk', outline: 'k' } },
+    space: { label: __('Espacial'), style: { skin: 'rocket', size: 'l', aura: 'glow', trail: 'fire', click: 'rays', ping: 'pin', pingSound: 'laser', brush: 'neon' } },
+    xmas: { label: __('Natal'), style: { trail: 'snow', click: 'confetti', ping: 'emoji', emoji: 'gift', pingSound: 'bell', brush: 'rainbow', outline: 'ff4d5e' } },
+    angel: { label: __('Anjinho'), style: { aura: 'glow', trail: 'bubbles', click: 'ripple', ping: 'pin', pingSound: 'bell', brush: 'fade' } },
+    devil: { label: __('Diabinho'), style: { aura: 'pulse', trail: 'fire', click: 'stars', ping: 'emoji', emoji: 'skull', pingSound: 'pop', brush: 'neon', outline: 'k' } },
+    spooky: { label: __('Assombrado'), style: { skin: 'ghost', aura: 'wiggle', trail: 'smoke', click: 'pop', ping: 'emoji', emoji: 'ghost', pingSound: 'whistle', brush: 'fade' } },
+    kitty: { label: __('Gatinho'), style: { skin: 'paw', aura: 'bounce', trail: 'hearts', click: 'hearts', ping: 'emoji', emoji: 'heart', pingSound: 'pop', brush: 'marker', outline: 'ff5fa2' } },
+    alien: { label: __('Alienígena'), style: { skin: 'hand', aura: 'glow', trail: 'bubbles', click: 'ripple', ping: 'target', pingSound: 'whistle', brush: 'fade' } },
   };
 
   // Imagens próprias (setinha e ping): só o endereço das fotos do servidor (/avatar/hash),
@@ -1134,7 +1136,7 @@
     classic: '🖱️', neon: '💡', cute: '💖', royal: '👑', retro: '👾', party: '🎉', wizard: '🧙', adventure: '🗡️',
     pirate: '🏴‍☠️', space: '🚀', xmas: '🎄', angel: '😇', devil: '😈', spooky: '👻', kitty: '🐱', alien: '👽',
   };
-  const OUTLINE_NAMES = { ffd23f: 'Amarelo', ff8a3d: 'Laranja', ff4d5e: 'Vermelho', ff5fa2: 'Rosa', b15cff: 'Roxo', '7c5cff': 'Violeta', '2fc2ff': 'Azul', '3ee07f': 'Verde' };
+  const OUTLINE_NAMES = { ffd23f: __('Amarelo'), ff8a3d: __('Laranja'), ff4d5e: __('Vermelho'), ff5fa2: __('Rosa'), b15cff: __('Roxo'), '7c5cff': __('Violeta'), '2fc2ff': __('Azul'), '3ee07f': __('Verde') };
   const TAB_KEY = 'wss-fx-tab';
   let editorCount = 0;
 
@@ -1152,7 +1154,7 @@
     const preview = el('div', 'wfx-ed-preview');
     preview.tabIndex = 0;
     // Igual a uma transmissão: clique e rodinha, e com o Alt o ping e o pincel.
-    const hint = el('div', 'wfx-ed-hint', 'Clique, role, Alt + clique para ping, Alt + arrastar para desenhar');
+    const hint = el('div', 'wfx-ed-hint', __('Clique, role, Alt + clique para ping, Alt + arrastar para desenhar'));
     const board = document.createElementNS(SVG_NS, 'svg');
     board.setAttribute('class', 'wfx-ed-board');
     board.setAttribute('viewBox', '0 0 1 1');
@@ -1255,7 +1257,7 @@
     };
 
     // ---------- pacotes: tudo combinando, de uma vez ----------
-    const packsBlock = block(container, 'Pacotes');
+    const packsBlock = block(container, __('Pacotes'));
     const packWrap = el('div', 'wfx-ed-packwrap');
     const packList = el('div', 'wfx-ed-packs');
     for (const [id, pack] of Object.entries(PACKS)) {
@@ -1272,7 +1274,7 @@
     const scroller = (dir) => {
       const b = el('button', `wfx-ed-scroll wfx-ed-scroll-${dir < 0 ? 'prev' : 'next'}`);
       b.type = 'button';
-      const label = dir < 0 ? 'Pacotes anteriores' : 'Mais pacotes';
+      const label = dir < 0 ? __('Pacotes anteriores') : __('Mais pacotes');
       b.dataset.tip = label;
       b.setAttribute('aria-label', label);
       b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${dir < 0 ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'}"/></svg>`;
@@ -1294,12 +1296,12 @@
     packsBlock.append(packWrap);
 
     // ---------- as abas ----------
-    const TABS = [['pointer', 'Setinha'], ['effects', 'Efeitos'], ['click', 'Clique'], ['ping', 'Ping'], ['brush', 'Pincel']];
+    const TABS = [['pointer', __('Setinha')], ['effects', __('Efeitos')], ['click', __('Clique')], ['ping', __('Ping')], ['brush', __('Pincel')]];
     const TAB_DEMO = { pointer: 'move', effects: 'trail', click: 'click', ping: 'ping', brush: 'draw' };
     const uid = `wfx${(editorCount += 1)}`;
     const tabBar = el('div', 'wfx-ed-tabs');
     tabBar.setAttribute('role', 'tablist');
-    tabBar.setAttribute('aria-label', 'Partes do ponteiro');
+    tabBar.setAttribute('aria-label', __('Partes do ponteiro'));
     const tabButtons = new Map();
     const panels = new Map();
     for (const [id, name] of TABS) {
@@ -1377,7 +1379,7 @@
       if (!edited || edited.blob || !existing) {
         const upload = edited && edited.blob ? new File([edited.blob], kind === 'cursor' ? 'setinha.png' : 'ping.png', { type: edited.blob.type }) : file;
         res = await images.upload(kind, upload);
-        if (!res || res.error) return res || { error: 'Não foi possível usar esta imagem.' };
+        if (!res || res.error) return res || { error: __('Não foi possível usar esta imagem.') };
       }
       if (edited && kind === 'cursor') return { ...res, hx: edited.hx, hy: edited.hy };
       if (edited && kind === 'ping' && edited.place) return { ...res, place: pingPlace(edited.place) };
@@ -1392,11 +1394,11 @@
       try {
         res = await editAndUpload(kind, file, existing);
       } catch (err) {
-        res = { error: (err && err.message) || 'Não foi possível usar esta imagem.' };
+        res = { error: (err && err.message) || __('Não foi possível usar esta imagem.') };
       }
       if (res === null) return; // cancelou no editor
       if (!res || res.error) {
-        status.textContent = (res && res.error) || 'Não foi possível usar esta imagem.';
+        status.textContent = (res && res.error) || __('Não foi possível usar esta imagem.');
         status.classList.add('wfx-ed-error');
         return;
       }
@@ -1414,7 +1416,7 @@
       const status = statusOf(kind);
       let file;
       try { file = await images.get(kind); } catch (err) {
-        status.textContent = (err && err.message) || 'Não foi possível abrir a imagem.';
+        status.textContent = (err && err.message) || __('Não foi possível abrir a imagem.');
         status.classList.add('wfx-ed-error');
         return true;
       }
@@ -1463,8 +1465,8 @@
     // ---------- Setinha: modelo, tamanho e contorno ----------
     const pointer = panels.get('pointer');
     const skinEntries = Object.entries(SKINS).map(([id, sk]) => [id, sk.label]);
-    if (images) skinEntries.push(['custom', 'Imagem própria']);
-    const skinBlock = block(pointer, 'Modelo');
+    if (images) skinEntries.push(['custom', __('Imagem própria')]);
+    const skinBlock = block(pointer, __('Modelo'));
     let skinOutline = null;
     const skinList = tiles(skinBlock, 'skin', skinEntries, {
       icon: (id) => (id === 'custom' ? thumb(null) : svgIcon(skinMarkup(id), 'wfx-ed-ic-skin')),
@@ -1479,17 +1481,17 @@
     });
     // A sua imagem: clicar nela (ou em Editar) abre o editor, na aba do ponto do clique; sem o
     // editor, o clique na miniatura marca a ponta aqui mesmo.
-    const skinCard = imageCard(skinBlock, { note: 'PNG, GIF, .cur ou .ani.', edit: 'Editar', swap: 'Trocar imagem', drop: 'Tirar' });
+    const skinCard = imageCard(skinBlock, { note: __('PNG, GIF, .cur ou .ani.'), edit: __('Editar'), swap: __('Trocar imagem'), drop: __('Tirar') });
     skinCard.card.classList.add('wfx-ed-imgcard-cursor');
     const hotBox = skinCard.box;
     const hotImg = skinCard.img;
-    hotImg.alt = 'A sua setinha';
+    hotImg.alt = __('A sua setinha');
     const hotMark = el('span', 'wfx-ed-hotmark');
     skinCard.wrap.append(hotMark);
     hotBox.tabIndex = 0;
     hotBox.setAttribute('role', 'button');
-    hotBox.setAttribute('aria-label', 'Editar a setinha e o ponto do clique');
-    hotBox.dataset.tip = 'Editar a setinha e o ponto do clique';
+    hotBox.setAttribute('aria-label', __('Editar a setinha e o ponto do clique'));
+    hotBox.dataset.tip = __('Editar a setinha e o ponto do clique');
     hotBox.classList.add('wfx-ed-hot');
     if (canEdit()) hotBox.classList.add('wfx-ed-editable');
     hotBox.addEventListener('keydown', (e) => {
@@ -1515,24 +1517,24 @@
     const skinStatus = skinCard.status;
     const pair = el('div', 'wfx-ed-pair');
     pointer.append(pair);
-    segmented(block(pair, 'Tamanho'), 'size', Object.entries(SIZES).map(([id, sz]) => [id, sz.label]), { onPick: () => demo('move') });
-    swatches(block(pair, 'Contorno'), 'outline', [
+    segmented(block(pair, __('Tamanho')), 'size', Object.entries(SIZES).map(([id, sz]) => [id, sz.label]), { onPick: () => demo('move') });
+    swatches(block(pair, __('Contorno')), 'outline', [
       ...Object.entries(OUTLINES).map(([id, o]) => [id, o.label, o.hex]),
       ...OUTLINE_COLORS.map((hex) => [hex, OUTLINE_NAMES[hex] || `#${hex}`, `#${hex}`]),
     ], { onPick: () => demo('move') });
 
     // ---------- Efeitos: efeito, rastro e reação à voz ----------
     const effects = panels.get('effects');
-    tiles(block(effects, 'Efeito'), 'aura', Object.entries(AURAS), { icon: (id) => svgIcon(AURA_ICONS[id] || ICONS.none), onPick: () => demo('move') });
+    tiles(block(effects, __('Efeito')), 'aura', Object.entries(AURAS), { icon: (id) => svgIcon(AURA_ICONS[id] || ICONS.none), onPick: () => demo('move') });
     const trailGlyph = { hearts: '♥', sparkles: '✦', snow: '❄', notes: '♪' };
-    tiles(block(effects, 'Rastro'), 'trail', Object.entries(TRAILS), {
+    tiles(block(effects, __('Rastro')), 'trail', Object.entries(TRAILS), {
       icon: (id) => (id === 'none' ? svgIcon(ICONS.none) : el('span', `wfx-ed-ic wfx-ed-trail wfx-ed-trail-${id}`, trailGlyph[id] || '')),
       onPick: () => demo('trail'),
     });
-    tiles(block(effects, 'Reação à voz'), 'voice', Object.entries(VOICES), { icon: (id) => svgIcon(VOICE_ICONS[id] || ICONS.none), onPick: () => demo('voice') });
+    tiles(block(effects, __('Reação à voz')), 'voice', Object.entries(VOICES), { icon: (id) => svgIcon(VOICE_ICONS[id] || ICONS.none), onPick: () => demo('voice') });
 
     // ---------- Clique ----------
-    tiles(block(panels.get('click'), 'Clique e rodinha'), 'click', Object.entries(CLICKS), { icon: (id) => svgIcon(CLICK_ICONS[id] || ICONS.none), onPick: () => demo('click') });
+    tiles(block(panels.get('click'), __('Clique e rodinha')), 'click', Object.entries(CLICKS), { icon: (id) => svgIcon(CLICK_ICONS[id] || ICONS.none), onPick: () => demo('click') });
 
     // ---------- Ping: estilo, emoji ou imagem, e o som ----------
     const pingPanel = panels.get('ping');
@@ -1550,7 +1552,7 @@
       return span;
     };
     const pingEntries = Object.entries(PINGS).filter(([id]) => id !== 'image' || images);
-    const pingStyleBlock = block(pingPanel, 'Estilo');
+    const pingStyleBlock = block(pingPanel, __('Estilo'));
     const pingList = tiles(pingStyleBlock, 'ping', pingEntries, {
       icon: (id) => glyph(id, current()),
       beforePick: (id) => {
@@ -1559,7 +1561,7 @@
       },
       onPick: () => demo('ping'),
     });
-    const emojiBlock = block(pingPanel, 'Emoji');
+    const emojiBlock = block(pingPanel, __('Emoji'));
     const emojiList = el('div', 'wfx-ed-emojis');
     const emojiButtons = [];
     for (const [id, e] of Object.entries(EMOJIS)) {
@@ -1567,16 +1569,16 @@
       b.type = 'button';
       b.dataset.key = 'emoji';
       b.dataset.value = id;
-      b.setAttribute('aria-label', `Emoji ${e}`);
+      b.setAttribute('aria-label', __('Emoji {e}', { e }));
       b.addEventListener('click', () => { set({ emoji: id }); demo('ping'); });
       emojiButtons.push(b);
       emojiList.append(b);
     }
     controls.push({ key: 'emoji', buttons: emojiButtons });
     emojiBlock.append(emojiList);
-    const pingImageBlock = block(pingPanel, 'Imagem');
-    const pingCard = imageCard(pingImageBlock, { edit: 'Editar posição e imagem', swap: 'Trocar imagem', drop: 'Tirar' });
-    pingCard.img.alt = 'A imagem do seu ping';
+    const pingImageBlock = block(pingPanel, __('Imagem'));
+    const pingCard = imageCard(pingImageBlock, { edit: __('Editar posição e imagem'), swap: __('Trocar imagem'), drop: __('Tirar') });
+    pingCard.img.alt = __('A imagem do seu ping');
     pingCard.box.classList.add('wfx-ed-imgbox-ping');
     pingCard.btnEdit.addEventListener('click', () => editCurrent('ping'));
     pingCard.btnSwap.addEventListener('click', () => pickFile('ping'));
@@ -1586,12 +1588,12 @@
       demo('ping');
     });
     const pingStatus = pingCard.status;
-    tiles(block(pingPanel, 'Som'), 'pingSound', Object.entries(PING_SOUNDS), { text: true, onPick: (id) => playPing(id) });
+    tiles(block(pingPanel, __('Som')), 'pingSound', Object.entries(PING_SOUNDS), { text: true, onPick: (id) => playPing(id) });
 
     // ---------- Pincel: estilo e espessura ----------
     const brushPanel = panels.get('brush');
-    tiles(block(brushPanel, 'Estilo'), 'brush', Object.entries(BRUSHES), { icon: (id) => svgIcon(BRUSH_ICONS[id] || BRUSH_ICONS.normal, 'wfx-ed-ic-brush'), onPick: () => demo('draw') });
-    segmented(block(brushPanel, 'Espessura'), 'width', Object.entries(WIDTHS).map(([id, w]) => [id, w.label]), { onPick: () => demo('draw') });
+    tiles(block(brushPanel, __('Estilo')), 'brush', Object.entries(BRUSHES), { icon: (id) => svgIcon(BRUSH_ICONS[id] || BRUSH_ICONS.normal, 'wfx-ed-ic-brush'), onPick: () => demo('draw') });
+    segmented(block(brushPanel, __('Espessura')), 'width', Object.entries(WIDTHS).map(([id, w]) => [id, w.label]), { onPick: () => demo('draw') });
 
     let savedTab = null;
     try { savedTab = localStorage.getItem(TAB_KEY); } catch { /* sem armazenamento */ }
@@ -1781,7 +1783,7 @@
       const { color = '#4d8dff', name = '' } = look();
       const style = current();
       const r = preview.getBoundingClientRect();
-      if (!ping(preview, `${x}px`, `${y}px`, style, color, name || 'Você', x > r.width * 0.7)) classicPing(preview, x, y, color, name || 'Você');
+      if (!ping(preview, `${x}px`, `${y}px`, style, color, name || __('Você'), x > r.width * 0.7)) classicPing(preview, x, y, color, name || __('Você'));
       playPing(style.pingSound);
     }
 

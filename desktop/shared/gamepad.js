@@ -1,40 +1,42 @@
+// No Node (servidor, testes, app), a tradução (__) vem de shared/i18n.js; no navegador ela já carregou.
+if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.js');
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.WssGamepad = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  const labels = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', '↑', '↓', '←', '→', 'Guide'];
-  const playLabels = ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3', '↑', '↓', '←', '→', 'PS'];
-  const presets = [{ id: 'xbox', name: 'Xbox' }, { id: 'playstation', name: 'PlayStation' }, { id: 'custom', name: 'GameSir / personalizado' }];
+  const labels = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', __('Back'), __('Start'), 'L3', 'R3', '↑', '↓', '←', '→', __('Guide')];
+  const playLabels = ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', __('Share'), __('Options'), 'L3', 'R3', '↑', '↓', '←', '→', 'PS'];
+  const presets = [{ id: 'xbox', name: __('Xbox') }, { id: 'playstation', name: 'PlayStation' }, { id: 'custom', name: __('GameSir / personalizado') }];
   const labelsFor = (value) => value?.layout === 'playstation' ? playLabels : labels;
   // O nome do botão físico (no mapeamento "standard" do navegador, a ordem é sempre a
   // mesma): mostrado nas listas do mapeamento no lugar de "Botão 0, Botão 1...". Em
   // controles fora do padrão a ordem é do fabricante: fica o número.
   const xboxNames = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View (Back)', 'Menu (Start)', 'L3', 'R3',
-    '↑ Cima', '↓ Baixo', '← Esquerda', '→ Direita', 'Xbox (Guide)'];
-  const playNames = ['✕ Cruz', '○ Círculo', '□ Quadrado', '△ Triângulo', 'L1', 'R1', 'L2', 'R2', 'Create (Share)', 'Options', 'L3', 'R3',
-    '↑ Cima', '↓ Baixo', '← Esquerda', '→ Direita', 'PS', 'Touchpad'];
+    '↑ Cima', __('↓ Baixo'), '← Esquerda', '→ Direita', 'Xbox (Guide)'];
+  const playNames = ['✕ Cruz', __('○ Círculo'), __('□ Quadrado'), __('△ Triângulo'), 'L1', 'R1', 'L2', 'R2', 'Create (Share)', __('Options'), 'L3', 'R3',
+    '↑ Cima', __('↓ Baixo'), '← Esquerda', '→ Direita', 'PS', __('Touchpad')];
   // "Tecla do teclado" no mapeamento (ex.: A → Espaço): o código da tecla pela posição
   // física (KeyboardEvent.code), como o teclado do controle remoto.
   const KEY_CODE = /^[A-Za-z][A-Za-z0-9]{0,23}$/;
-  const KEY_NAMES = { Space: 'Espaço', Enter: 'Enter', Escape: 'Esc', Tab: 'Tab', Backspace: 'Backspace', CapsLock: 'Caps Lock',
-    ShiftLeft: 'Shift esquerdo', ShiftRight: 'Shift direito', ControlLeft: 'Ctrl esquerdo', ControlRight: 'Ctrl direito',
-    AltLeft: 'Alt', AltRight: 'Alt Gr', MetaLeft: 'Windows', MetaRight: 'Windows direito', ArrowUp: '↑', ArrowDown: '↓',
+  const KEY_NAMES = { Space: __('Espaço'), Enter: 'Enter', Escape: __('Esc'), Tab: 'Tab', Backspace: 'Backspace', CapsLock: 'Caps Lock',
+    ShiftLeft: __('Shift esquerdo'), ShiftRight: __('Shift direito'), ControlLeft: __('Ctrl esquerdo'), ControlRight: __('Ctrl direito'),
+    AltLeft: 'Alt', AltRight: 'Alt Gr', MetaLeft: 'Windows', MetaRight: __('Windows direito'), ArrowUp: '↑', ArrowDown: '↓',
     ArrowLeft: '←', ArrowRight: '→', Insert: 'Insert', Delete: 'Delete', Home: 'Home', End: 'End', PageUp: 'Page Up',
     PageDown: 'Page Down', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: 'Ç / ;',
     Quote: "'", Backquote: '`', Comma: ',', Period: '.', Slash: '/', IntlBackslash: '\\ (ABNT)', IntlRo: '/ (ABNT)',
-    NumpadEnter: 'Enter (numérico)', NumpadAdd: '+ (numérico)', NumpadSubtract: '- (numérico)', NumpadMultiply: '* (numérico)',
-    NumpadDivide: '/ (numérico)', NumpadDecimal: ', (numérico)', ContextMenu: 'Menu' };
+    NumpadEnter: __('Enter (numérico)'), NumpadAdd: __('+ (numérico)'), NumpadSubtract: __('- (numérico)'), NumpadMultiply: __('* (numérico)'),
+    NumpadDivide: __('/ (numérico)'), NumpadDecimal: __(', (numérico)'), ContextMenu: __('Menu') };
   function keyName(code) {
     if (typeof code !== 'string' || !code) return '';
     if (KEY_NAMES[code]) return KEY_NAMES[code];
     let m = /^Key([A-Z])$/.exec(code); if (m) return m[1];
     m = /^Digit(\d)$/.exec(code); if (m) return m[1];
-    m = /^Numpad(\d)$/.exec(code); if (m) return `${m[1]} (numérico)`;
+    m = /^Numpad(\d)$/.exec(code); if (m) return __('{key} (numérico)', { key: m[1] });
     return code;
   }
   function physicalName(index, value, standard = true) {
     const names = value?.layout === 'playstation' ? playNames : xboxNames;
-    return standard && index >= 0 && index < names.length ? names[index] : `Botão ${index}`;
+    return standard && index >= 0 && index < names.length ? names[index] : __('Botão {index}', { index });
   }
   function defaultProfile(pad) {
     const id = String(pad?.id || '');

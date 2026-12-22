@@ -1,11 +1,13 @@
+// No Node (servidor, testes, app), a tradução (__) vem de shared/i18n.js; no navegador ela já carregou.
+if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.js');
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.WssVideoPolicy = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const profiles = {
-    desktop: { label: 'Tela e texto · 30 FPS', fps: 30, hint: 'detail', bitrate: 8000000 },
-    game1080: { label: 'Jogo · até 1080p60', width: 1920, height: 1080, fps: 60, hint: 'motion', bitrate: 12000000 },
-    game720: { label: 'Jogo · até 720p60', width: 1280, height: 720, fps: 60, hint: 'motion', bitrate: 6000000 },
+    desktop: { label: __('Tela e texto · 30 FPS'), fps: 30, hint: 'detail', bitrate: 8000000 },
+    game1080: { label: __('Jogo · até 1080p60'), width: 1920, height: 1080, fps: 60, hint: 'motion', bitrate: 12000000 },
+    game720: { label: __('Jogo · até 720p60'), width: 1280, height: 720, fps: 60, hint: 'motion', bitrate: 6000000 },
   };
   function normalize(value = {}) {
     if (!value || typeof value !== 'object') value = {};
@@ -25,7 +27,7 @@
     return video;
   }
   function observeCapture(track, { onChange = () => {}, onEnded = () => {} } = {}) {
-    if (!track || track.kind !== 'video' || track.readyState !== 'live') throw new Error('A fonte de vídeo já foi encerrada.');
+    if (!track || track.kind !== 'video' || track.readyState !== 'live') throw new Error(__('A fonte de vídeo já foi encerrada.'));
     let closed = false;
     const events = ['mute', 'unmute', 'ended', 'configurationchange'];
     function close() {
@@ -40,7 +42,7 @@
         frameRate: Number.isFinite(settings.frameRate) ? settings.frameRate : null };
     }
     let state = readState();
-    if (state.ended) throw new Error('A fonte de vídeo já foi encerrada.');
+    if (state.ended) throw new Error(__('A fonte de vídeo já foi encerrada.'));
     function refresh(event) {
       if (closed) return { ...state };
       const next = readState(event);
@@ -225,7 +227,7 @@
     };
   }
   function applyReceiverBuffer(receiver, targetMs = null) {
-    if (targetMs !== null && targetMs !== 0 && targetMs !== 50) throw new RangeError('Alvo de buffer experimental inválido.');
+    if (targetMs !== null && targetMs !== 0 && targetMs !== 50) throw new RangeError(__('Alvo de buffer experimental inválido.'));
     const kind = receiver?.track?.kind;
     if (!['audio', 'video'].includes(kind)) return null;
     const supported = 'jitterBufferTarget' in receiver;

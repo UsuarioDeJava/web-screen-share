@@ -20,7 +20,7 @@ const NON_UI = new Set(('Enter Escape Tab Shift Control Alt Meta Backspace Delet
   'Infinity NaN Object Array String Number Boolean Date Promise Map Set Symbol Function RegExp JSON Math Intl Proxy Reflect WeakMap WeakSet ' +
   'Bearer Basic Authorization Content Accept Origin Cookie Location Range Referer ' +
   'Arial Roboto Helvetica Inter Consolas Menlo Monaco Courier Georgia Verdana Tahoma Segoe Impact ' +
-  'YouTube OBS Discord Tailscale Windows Linux WebRTC Electron Chrome Chromium Firefox Safari Android iPhone MediaMTX Velopack Steam CasaOS GitHub Docker NVIDIA AMD Intel ' +
+  'YouTube Xbox PlayStation OBS Discord Tailscale Windows Linux WebRTC Electron Chrome Chromium Firefox Safari Android iPhone MediaMTX Velopack Steam CasaOS GitHub Docker NVIDIA AMD Intel ' +
   'GET POST PUT PATCH DELETE HEAD OPTIONS Mozilla AppleWebKit KHTML Gecko Mobile').split(' '));
 // Chamadas cujo argumento é técnico (nome de evento, seletor, chave...), em qualquer posição.
 const TECH_CALLS = new Set(['includes', 'startsWith', 'endsWith', 'indexOf', 'lastIndexOf', 'split', 'join', 'querySelector', 'querySelectorAll', 'getElementById', 'getElementsByClassName',

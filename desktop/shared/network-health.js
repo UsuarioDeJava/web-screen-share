@@ -1,3 +1,5 @@
+// No Node (servidor, testes, app), a tradução (__) vem de shared/i18n.js; no navegador ela já carregou.
+if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.js');
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.WssNetworkHealth = factory();
@@ -13,7 +15,7 @@
     return parts.every(n => n <= 255) && parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127;
   }
   function route(local, remote) {
-    if (!local && !remote) return { kind: 'unknown', label: 'Rota ainda não identificada', protocol: '', vpn: 'unknown' };
+    if (!local && !remote) return { kind: 'unknown', label: __('Rota ainda não identificada'), protocol: '', vpn: 'unknown' };
     const relay = local?.candidateType === 'relay' || remote?.candidateType === 'relay';
     const vpn = [local, remote].some(c => tailnetAddress(c?.address || c?.ip));
     const direct = [local, remote].every(c => ['host', 'srflx', 'prflx'].includes(c?.candidateType));
@@ -21,7 +23,7 @@
       .find(p => ['udp', 'tcp', 'tls', 'ssltcp'].includes(p)) || '';
     return { kind: relay ? 'turn' : direct ? 'p2p' : 'unknown', protocol, vpn: vpn ? 'possible' : 'unknown',
       label: (relay ? 'Via TURN' : direct ? 'P2P WebRTC' : 'Rota ICE incompleta') + (protocol ? ` (${protocol.toUpperCase()})` : '')
-        + (vpn ? '; faixa compatível com Tailscale/CGNAT: rota da VPN não verificada' : '; candidato ICE não comprova rede local') };
+        + (vpn ? __('; faixa compatível com Tailscale/CGNAT: rota da VPN não verificada') : __('; candidato ICE não comprova rede local')) };
   }
   function selectedPair(report) {
     if (typeof report?.get !== 'function' || typeof report?.values !== 'function') return null;
@@ -45,12 +47,12 @@
   }
   async function inspectRoute(pc, { readStats = peer => peer.getStats(), timeoutMs = 1000,
     schedule = setTimeout, cancel = clearTimeout } = {}) {
-    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 5000) throw new RangeError('Prazo de rota inválido.');
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 5000) throw new RangeError(__('Prazo de rota inválido.'));
     if (pc?.connectionState !== 'connected') return { ...route(), result: 'inactive' };
     let timer, expired = false;
     try {
       const stats = await Promise.race([Promise.resolve().then(() => readStats(pc)), new Promise((_, reject) => {
-        timer = schedule(() => { expired = true; reject(new Error('Route deadline')); }, timeoutMs);
+        timer = schedule(() => { expired = true; reject(new Error(__('Route deadline'))); }, timeoutMs);
       })]);
       if (pc.connectionState !== 'connected') return { ...route(), result: 'inactive' };
       return { ...routeFromStats(stats), result: 'observed' };

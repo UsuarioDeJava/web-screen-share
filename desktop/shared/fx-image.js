@@ -5,6 +5,8 @@
 //
 // As partes que só mexem com bytes (parseIco, parseAni, decodeDib, assembleApng) não
 // dependem da página e são testadas no Node; prepare/decodeFrames usam canvas.
+// No Node (servidor, testes, app), a tradução (__) vem de shared/i18n.js; no navegador ela já carregou.
+if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.js');
 (function () {
   'use strict';
 
@@ -24,10 +26,10 @@
 
   // Entradas do arquivo: tamanho, a ponta (só .cur) e a imagem (PNG ou bitmap do Windows).
   function parseIco(bytes) {
-    if (bytes.length < 22 || u16(bytes, 0) !== 0) fail('Esse arquivo de cursor não abriu.');
+    if (bytes.length < 22 || u16(bytes, 0) !== 0) fail(__('Esse arquivo de cursor não abriu.'));
     const type = u16(bytes, 2); // 1: ícone, 2: cursor
     const count = u16(bytes, 4);
-    if ((type !== 1 && type !== 2) || !count || count > 64 || bytes.length < 6 + count * 16) fail('Esse arquivo de cursor não abriu.');
+    if ((type !== 1 && type !== 2) || !count || count > 64 || bytes.length < 6 + count * 16) fail(__('Esse arquivo de cursor não abriu.'));
     const entries = [];
     for (let i = 0; i < count; i += 1) {
       const o = 6 + i * 16;
@@ -46,7 +48,7 @@
         data,
       });
     }
-    if (!entries.length) fail('Esse arquivo de cursor não tem imagem.');
+    if (!entries.length) fail(__('Esse arquivo de cursor não tem imagem.'));
     return entries;
   }
 
@@ -60,26 +62,26 @@
   // Bitmap do Windows (o que vem dentro do .cur/.ico) -> RGBA. 1, 4, 8, 24 e 32 bits, com a
   // máscara de transparência.
   function decodeDib(data) {
-    if (data.length < 40) fail('Imagem do cursor incompleta.');
+    if (data.length < 40) fail(__('Imagem do cursor incompleta.'));
     const header = u32(data, 0);
     const width = Math.abs(i32(data, 4));
     const height = Math.floor(Math.abs(i32(data, 8)) / 2); // vem dobrada: cor + máscara
     const bpp = u16(data, 14);
     const compression = u32(data, 16);
-    if (header < 40 || !width || !height || width > 512 || height > 512) fail('Imagem do cursor com tamanho estranho.');
-    if (![1, 4, 8, 24, 32].includes(bpp) || (compression !== 0 && compression !== 3)) fail('Esse tipo de cursor não é suportado.');
+    if (header < 40 || !width || !height || width > 512 || height > 512) fail(__('Imagem do cursor com tamanho estranho.'));
+    if (![1, 4, 8, 24, 32].includes(bpp) || (compression !== 0 && compression !== 3)) fail(__('Esse tipo de cursor não é suportado.'));
     let offset = header + (compression === 3 && header === 40 ? 12 : 0);
     let palette = null;
     if (bpp <= 8) {
       const n = u32(data, 32) || 1 << bpp;
-      if (offset + n * 4 > data.length) fail('Imagem do cursor incompleta.');
+      if (offset + n * 4 > data.length) fail(__('Imagem do cursor incompleta.'));
       palette = [];
       for (let i = 0; i < n; i += 1) palette.push([data[offset + i * 4 + 2], data[offset + i * 4 + 1], data[offset + i * 4]]);
       offset += n * 4;
     }
     const rowBytes = Math.ceil((width * bpp) / 32) * 4;
     const maskRow = Math.ceil(width / 32) * 4;
-    if (offset + rowBytes * height > data.length) fail('Imagem do cursor incompleta.');
+    if (offset + rowBytes * height > data.length) fail(__('Imagem do cursor incompleta.'));
     const maskStart = offset + rowBytes * height;
     const hasMask = maskStart + maskRow * height <= data.length;
     const rgba = new Uint8ClampedArray(width * height * 4);
@@ -136,7 +138,7 @@
 
   // Os quadros (cada um um .cur/.ico), a ordem e quanto tempo cada passo fica (ms).
   function parseAni(bytes) {
-    if (bytes.length < 12 || ascii(bytes, 0, 4) !== 'RIFF' || ascii(bytes, 8, 4) !== 'ACON') fail('Esse .ani não abriu.');
+    if (bytes.length < 12 || ascii(bytes, 0, 4) !== 'RIFF' || ascii(bytes, 8, 4) !== 'ACON') fail(__('Esse .ani não abriu.'));
     let header = null;
     let rates = null;
     let seq = null;
@@ -165,7 +167,7 @@
       }
     };
     walk(12, Math.min(bytes.length, 8 + u32(bytes, 4)), 0);
-    if (!icons.length) fail('Esse .ani não tem quadros.');
+    if (!icons.length) fail(__('Esse .ani não tem quadros.'));
     const steps = Math.min(seq ? seq.length : (header && header.steps) || icons.length, MAX_FRAMES);
     const order = [];
     const delays = [];
@@ -176,7 +178,7 @@
       order.push(frame);
       delays.push(Math.max(20, Math.round((jiffies * 1000) / 60)));
     }
-    if (!order.length) fail('Esse .ani não tem quadros.');
+    if (!order.length) fail(__('Esse .ani não tem quadros.'));
     return { icons, order, delays };
   }
 
@@ -198,7 +200,7 @@
   }
 
   function pngChunks(png) {
-    if (png.length < 8 || png[0] !== 0x89 || ascii(png, 1, 3) !== 'PNG') fail('PNG inválido.');
+    if (png.length < 8 || png[0] !== 0x89 || ascii(png, 1, 3) !== 'PNG') fail(__('PNG inválido.'));
     const list = [];
     let o = 8;
     while (o + 12 <= png.length) {
@@ -216,13 +218,13 @@
 
   // Junta PNGs do mesmo tamanho (um por quadro) num PNG animado. delays: ms de cada quadro.
   function assembleApng(pngs, delays) {
-    if (!pngs.length) fail('Sem quadros.');
+    if (!pngs.length) fail(__('Sem quadros.'));
     const parsed = pngs.map(pngChunks);
     const ihdr = parsed[0].find((c) => c.type === 'IHDR');
-    if (!ihdr) fail('PNG inválido.');
+    if (!ihdr) fail(__('PNG inválido.'));
     const key = Array.from(ihdr.data).join(',');
     if (parsed.some((chunks) => { const h = chunks.find((c) => c.type === 'IHDR'); return !h || Array.from(h.data).join(',') !== key; })) {
-      fail('Os quadros precisam ter o mesmo formato.');
+      fail(__('Os quadros precisam ter o mesmo formato.'));
     }
     const width = be32(ihdr.data, 0);
     const height = be32(ihdr.data, 4);
@@ -294,7 +296,7 @@
     return c;
   };
   const toPng = (canvas) => new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => (blob ? blob.arrayBuffer().then((b) => resolve(new Uint8Array(b)), reject) : reject(new Error('Não foi possível preparar a imagem.'))), 'image/png');
+    canvas.toBlob((blob) => (blob ? blob.arrayBuffer().then((b) => resolve(new Uint8Array(b)), reject) : reject(new Error(__('Não foi possível preparar a imagem.')))), 'image/png');
   });
   // Cabe em 128 px (sem aumentar).
   const fit = (w, h) => {
@@ -368,13 +370,13 @@
   // O arquivo escolhido -> { blob, hx, hy } (a ponta em % da imagem; 0 se o arquivo não diz).
   // kind: 'cursor' (aceita .cur e .ani) ou 'ping'.
   async function prepare(file, kind = 'cursor') {
-    if (!file || !file.size) fail('Escolha uma imagem.');
-    if (file.size > MAX_INPUT) fail('Esse arquivo é grande demais (até 12 MB).');
+    if (!file || !file.size) fail(__('Escolha uma imagem.'));
+    if (file.size > MAX_INPUT) fail(__('Esse arquivo é grande demais (até 12 MB).'));
     const bytes = new Uint8Array(await file.arrayBuffer());
     const name = String(file.name || '').toLowerCase();
     let result = null;
     if (ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'ACON') {
-      if (kind !== 'cursor') fail('Para o ping, use PNG, JPG, WebP ou GIF.');
+      if (kind !== 'cursor') fail(__('Para o ping, use PNG, JPG, WebP ou GIF.'));
       const ani = parseAni(bytes);
       const decoded = [];
       let hot = null;
@@ -386,18 +388,18 @@
       const blob = await animated(ani.order.map((i) => decoded[i]), ani.delays);
       result = { blob, hx: hot[0], hy: hot[1] };
     } else if (bytes.length > 6 && u16(bytes, 0) === 0 && (u16(bytes, 2) === 2 || (u16(bytes, 2) === 1 && /\.(ico|cur)$/.test(name)))) {
-      if (kind !== 'cursor') fail('Para o ping, use PNG, JPG, WebP ou GIF.');
+      if (kind !== 'cursor') fail(__('Para o ping, use PNG, JPG, WebP ou GIF.'));
       const entry = bestEntry(parseIco(bytes));
       const blob = await animated([await entryCanvas(entry)], [0]);
       result = { blob, hx: entry.cursor ? entry.hotX / entry.w : 0, hy: entry.cursor ? entry.hotY / entry.h : 0 };
     } else {
       const type = sniff(bytes);
-      if (!type) fail(kind === 'cursor' ? 'Use PNG, GIF, WebP, .cur ou .ani.' : 'Use PNG, JPG, WebP ou GIF.');
+      if (!type) fail(kind === 'cursor' ? __('Use PNG, GIF, WebP, .cur ou .ani.') : __('Use PNG, JPG, WebP ou GIF.'));
       let bitmap;
       try {
         bitmap = await createImageBitmap(new Blob([bytes], { type }));
       } catch {
-        fail('Não foi possível abrir esta imagem.');
+        fail(__('Não foi possível abrir esta imagem.'));
       }
       const { width, height } = bitmap;
       // Pequena e leve: vai do jeito que está (GIF/APNG/WebP animados continuam animados).
@@ -419,7 +421,7 @@
         if (bitmap.close) bitmap.close();
       }
     }
-    if (result.blob.size > MAX_BYTES) fail('A imagem ficou grande demais (até 2 MB). Tente uma com menos quadros.');
+    if (result.blob.size > MAX_BYTES) fail(__('A imagem ficou grande demais (até 2 MB). Tente uma com menos quadros.'));
     const pct = (v) => Math.max(0, Math.min(100, Math.round(v * 100)));
     return { blob: result.blob, hx: pct(result.hx), hy: pct(result.hy) };
   }
@@ -438,14 +440,14 @@
     return c;
   };
   async function load(file, kind = 'cursor', { maxSide = 2048, maxAnimated = 512 } = {}) {
-    if (!file || !file.size) fail('Escolha uma imagem.');
-    if (file.size > MAX_INPUT) fail('Esse arquivo é grande demais (até 12 MB).');
+    if (!file || !file.size) fail(__('Escolha uma imagem.'));
+    if (file.size > MAX_INPUT) fail(__('Esse arquivo é grande demais (até 12 MB).'));
     const bytes = new Uint8Array(await file.arrayBuffer());
     const name = String(file.name || '').toLowerCase();
     let frames = null;
     let hot = null;
     if (ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'ACON') {
-      if (kind !== 'cursor') fail('Use PNG, JPG, WebP ou GIF.');
+      if (kind !== 'cursor') fail(__('Use PNG, JPG, WebP ou GIF.'));
       const ani = parseAni(bytes);
       const decoded = [];
       for (const icon of ani.icons) {
@@ -455,18 +457,18 @@
       }
       frames = ani.order.map((i, k) => ({ canvas: decoded[i], duration: Math.max(20, Math.round(ani.delays[k] || 100)) }));
     } else if (bytes.length > 6 && u16(bytes, 0) === 0 && (u16(bytes, 2) === 2 || (u16(bytes, 2) === 1 && /\.(ico|cur)$/.test(name)))) {
-      if (kind !== 'cursor') fail('Use PNG, JPG, WebP ou GIF.');
+      if (kind !== 'cursor') fail(__('Use PNG, JPG, WebP ou GIF.'));
       const entry = bestEntry(parseIco(bytes));
       hot = entry.cursor ? [entry.hotX / entry.w, entry.hotY / entry.h] : null;
       frames = [{ canvas: await entryCanvas(entry), duration: 0 }];
     } else {
       const type = sniff(bytes);
-      if (!type) fail(kind === 'cursor' ? 'Use PNG, GIF, WebP, .cur ou .ani.' : 'Use PNG, JPG, WebP ou GIF.');
+      if (!type) fail(kind === 'cursor' ? __('Use PNG, GIF, WebP, .cur ou .ani.') : __('Use PNG, JPG, WebP ou GIF.'));
       const many = type === 'image/jpeg' ? null : await decodeFrames(bytes, type);
       if (many && many.length > 1) frames = many;
       else {
         let bitmap;
-        try { bitmap = await createImageBitmap(new Blob([bytes], { type })); } catch { fail('Não foi possível abrir esta imagem.'); }
+        try { bitmap = await createImageBitmap(new Blob([bytes], { type })); } catch { fail(__('Não foi possível abrir esta imagem.')); }
         const c = makeCanvas(bitmap.width, bitmap.height);
         c.getContext('2d').drawImage(bitmap, 0, 0);
         if (bitmap.close) bitmap.close();

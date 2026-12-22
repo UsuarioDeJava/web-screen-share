@@ -25,5 +25,11 @@
  ],
  "public/js/admin-diagnostics.js": [
   " Mbps"
+ ],
+ "desktop/shared/festive.js": [
+  "namorados"
+ ],
+ "desktop/shared/fx.js": [
+  "aura"
  ]
 }

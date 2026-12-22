@@ -30,7 +30,7 @@
   // ---------- de onde veio ----------
   // A última ação: o controle apertado (ou o ponto do botão direito), por um instante.
   let activator = null;
-  const CONTROL = 'button, a[href], [role=button], [role=tab], [role=menuitem], summary, label, select, input';
+  const CONTROL = __('button, a[href], [role=button], [role=tab], [role=menuitem], summary, label, select, input');
   function note(e, point) {
     const el = e.target?.closest?.(CONTROL) || null;
     activator = { el, x: point ? e.clientX : NaN, y: point ? e.clientY : NaN, at: performance.now() };

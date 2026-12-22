@@ -44,16 +44,16 @@
     arrowRight: '<path d="M5 12h14M12 5l7 7-7 7"/>',
   };
   const KINDS = {
-    photo: { title: 'Editar foto', icon: 'image', aspect: 1, circle: true, tabs: ['crop', 'adjust'], preview: 'Como fica' },
-    cursor: { title: 'Editar setinha', icon: 'pointer', aspect: null, tabs: ['crop', 'adjust', 'point'], preview: 'Tamanho real' },
-    ping: { title: 'Editar imagem do ping', icon: 'pin', aspect: null, tabs: ['place', 'crop', 'adjust'], preview: 'Como fica' },
+    photo: { title: __('Editar foto'), icon: 'image', aspect: 1, circle: true, tabs: ['crop', 'adjust'], preview: __('Como fica') },
+    cursor: { title: __('Editar setinha'), icon: 'pointer', aspect: null, tabs: ['crop', 'adjust', 'point'], preview: __('Tamanho real') },
+    ping: { title: __('Editar imagem do ping'), icon: 'pin', aspect: null, tabs: ['place', 'crop', 'adjust'], preview: __('Como fica') },
   };
-  const TABS = { crop: ['Cortar', 'crop'], adjust: ['Ajustes', 'sliders'], point: ['Clique', 'crosshair'], place: ['Posição', 'move'] };
+  const TABS = { crop: [__('Cortar'), 'crop'], adjust: [__('Ajustes'), 'sliders'], point: [__('Clique'), 'crosshair'], place: [__('Posição'), 'move'] };
   // A aba Posição: o pedaço da sala em volta do ponto que cabe no palco (px).
   const SCENE = 340;
-  const PLACE_QUICK = [['up', 'Em cima', 'arrowUp'], ['down', 'Embaixo', 'arrowDown'], ['left', 'Esquerda', 'arrowLeft'], ['right', 'Direita', 'arrowRight'], ['center', 'No ponto', 'center']];
-  const ADJUST = [['brightness', 'Brilho', 'sun'], ['contrast', 'Contraste', 'contrast'], ['saturation', 'Saturação', 'droplet']];
-  const ASPECTS = [['free', 'Livre'], ['square', '1:1'], ['original', 'Original']];
+  const PLACE_QUICK = [['up', __('Em cima'), 'arrowUp'], ['down', __('Embaixo'), 'arrowDown'], ['left', __('Esquerda'), 'arrowLeft'], ['right', __('Direita'), 'arrowRight'], ['center', __('No ponto'), 'center']];
+  const ADJUST = [['brightness', __('Brilho'), 'sun'], ['contrast', __('Contraste'), 'contrast'], ['saturation', __('Saturação'), 'droplet']];
+  const ASPECTS = [['free', __('Livre')], ['square', '1:1'], ['original', __('Original')]];
   const PAD = 28; // folga em volta da imagem no palco
   const PAD_BOTTOM = 76; // embaixo fica a barra do zoom
   const PING_PX = 44; // o ping na sala (fx.css)
@@ -101,7 +101,7 @@
       return fxi.load(file, kind, kind === 'photo' ? { maxSide: 2048, maxAnimated: 384 } : { maxSide: 1024, maxAnimated: 384 });
     }
     let bitmap;
-    try { bitmap = await createImageBitmap(file); } catch { throw new Error('Não foi possível abrir esta imagem.'); }
+    try { bitmap = await createImageBitmap(file); } catch { throw new Error(__('Não foi possível abrir esta imagem.')); }
     const c = makeCanvas(bitmap.width, bitmap.height);
     c.getContext('2d').drawImage(bitmap, 0, 0);
     if (bitmap.close) bitmap.close();
@@ -404,8 +404,8 @@
     // ---------- Posição (ping): a imagem em volta do ponto ----------
     const Fx = window.WssFx || null;
     const LIMITS = (Fx && Fx.PING_LIMITS) || { pingX: [-150, 150], pingY: [-150, 150], pingSize: [16, 160], pingRot: [-180, 180] };
-    const ANIMS = (Fx && Fx.PING_ANIMS) || { hop: 'Pular', none: 'Nenhuma' };
-    const RINGS = (Fx && Fx.PING_RINGS) || { on: 'Com anel', off: 'Sem anel' };
+    const ANIMS = (Fx && Fx.PING_ANIMS) || { hop: __('Pular'), none: __('Nenhuma') };
+    const RINGS = (Fx && Fx.PING_RINGS) || { on: __('Com anel'), off: __('Sem anel') };
     const place0 = kind !== 'ping' ? null : Fx && Fx.pingPlace ? Fx.pingPlace(opts.place)
       : { pingX: 0, pingY: -34, pingSize: 44, pingRot: 0, pingAnim: 'hop', pingRing: 'on', ...(opts.place || {}) };
     const place = place0 && { ...place0 };
@@ -422,29 +422,29 @@
     const headText = el('div', 'wie-head-text');
     const title = el('h2', 'wie-title', conf.title);
     title.id = 'wie-title';
-    const info = [file.name && file.name !== 'imagem' ? file.name : null, `${sw} × ${sh} px`, animatedSrc ? `animada, ${frames.length} quadros` : null].filter(Boolean).join(' · ');
+    const info = [file.name && file.name !== 'imagem' ? file.name : null, `${sw} × ${sh} px`, animatedSrc ? __('animada, {frames} quadros', { frames: frames.length }) : null].filter(Boolean).join(' · ');
     headText.append(title, el('p', 'wie-sub', info));
-    const btnClose = iconButton('close', 'Fechar', 'wie-x');
+    const btnClose = iconButton('close', __('Fechar'), 'wie-x');
     head.append(badge, headText, btnClose);
 
     const main = el('div', 'wie-main');
     const stageWrap = el('div', 'wie-stage-wrap');
     const canvas = el('canvas', 'wie-stage');
     canvas.tabIndex = 0;
-    canvas.setAttribute('aria-label', 'Imagem: arraste a caixa para recortar');
+    canvas.setAttribute('aria-label', __('Imagem: arraste a caixa para recortar'));
     const ctx = canvas.getContext('2d');
     const zoomBar = el('div', 'wie-zoombar');
-    const btnZoomOut = iconButton('zoomOut', 'Afastar', 'wie-zbtn');
+    const btnZoomOut = iconButton('zoomOut', __('Afastar'), 'wie-zbtn');
     const zoomRange = el('input', 'wie-range wie-zoom');
     zoomRange.type = 'range';
     zoomRange.min = '0';
     zoomRange.max = '1000';
     zoomRange.step = '1';
     zoomRange.dataset.wheelStep = '25'; // a rodinha em cima: de 2,5% em 2,5% do caminho
-    zoomRange.setAttribute('aria-label', 'Zoom');
-    const btnZoomIn = iconButton('zoomIn', 'Aproximar', 'wie-zbtn');
+    zoomRange.setAttribute('aria-label', __('Zoom'));
+    const btnZoomIn = iconButton('zoomIn', __('Aproximar'), 'wie-zbtn');
     const zoomLabel = el('span', 'wie-zlabel', '100%');
-    const btnFit = iconButton('fit', 'Ver tudo', 'wie-zbtn');
+    const btnFit = iconButton('fit', __('Ver tudo'), 'wie-zbtn');
     zoomBar.append(btnZoomOut, zoomRange, btnZoomIn, zoomLabel, btnFit);
     stageWrap.append(canvas, zoomBar);
 
@@ -486,15 +486,15 @@
         aspectButtons.set(id, b);
         seg.append(b);
       }
-      cropPanel.append(group('Proporção', seg));
+      cropPanel.append(group(__('Proporção'), seg));
     }
     const tools = el('div', 'wie-tools');
-    const btnLeft = iconButton('rotateLeft', 'Girar para a esquerda');
-    const btnRight = iconButton('rotateRight', 'Girar para a direita');
-    const btnFlipH = iconButton('flipH', 'Espelhar na horizontal');
-    const btnFlipV = iconButton('flipV', 'Espelhar na vertical');
+    const btnLeft = iconButton('rotateLeft', __('Girar para a esquerda'));
+    const btnRight = iconButton('rotateRight', __('Girar para a direita'));
+    const btnFlipH = iconButton('flipH', __('Espelhar na horizontal'));
+    const btnFlipV = iconButton('flipV', __('Espelhar na vertical'));
     tools.append(btnLeft, btnRight, el('span', 'wie-sep'), btnFlipH, btnFlipV);
-    cropPanel.append(group('Girar e espelhar', tools));
+    cropPanel.append(group(__('Girar e espelhar'), tools));
     // Um controle deslizante com o valor e o ponto do meio (endireitar e ajustes).
     // base: o valor do meio (o zerar volta para ele); com base 0, o sinal aparece.
     function slider({ label, iconName, min, max, value, unit = '', base = 0, onInput }) {
@@ -504,7 +504,7 @@
       if (iconName) name.append(svg(iconName));
       name.append(el('span', null, label));
       const val = el('span', 'wie-slider-val');
-      const reset = iconButton('reset', base === 0 ? `Zerar ${label.toLowerCase()}` : `${label} padrão`, 'wie-mini');
+      const reset = iconButton('reset', base === 0 ? __('Zerar {toLowerCase}', { toLowerCase: label.toLowerCase() }) : __('{label} padrão', { label }), 'wie-mini');
       top.append(name, val, reset);
       const range = el('input', 'wie-range');
       range.type = 'range';
@@ -529,7 +529,7 @@
       set(value, false);
       return { row, set };
     }
-    const straighten = slider({ label: 'Endireitar', min: -45, max: 45, value: 0, unit: '°', onInput: (v) => { regeometry(() => { st.angle = v; }); sync(); } });
+    const straighten = slider({ label: __('Endireitar'), min: -45, max: 45, value: 0, unit: '°', onInput: (v) => { regeometry(() => { st.angle = v; }); sync(); } });
     cropPanel.append(straighten.row);
     // O tamanho do recorte só importa na setinha e no ping (a foto sai sempre do mesmo tamanho).
     const cropSize = kind === 'photo' ? null : el('p', 'wie-note');
@@ -553,9 +553,9 @@
         b.addEventListener('click', () => { placeAt(id); canvas.focus({ preventScroll: true, focusVisible: false }); });
         quick.append(b);
       }
-      p.append(group('Lugar', quick));
-      placeUi.size = slider({ label: 'Tamanho', min: LIMITS.pingSize[0], max: LIMITS.pingSize[1], value: place.pingSize, unit: ' px', base: 44, onInput: (v) => setPlace({ pingSize: v }) });
-      placeUi.rot = slider({ label: 'Rotação', min: LIMITS.pingRot[0], max: LIMITS.pingRot[1], value: place.pingRot, unit: '°', onInput: (v) => setPlace({ pingRot: v }) });
+      p.append(group(__('Lugar'), quick));
+      placeUi.size = slider({ label: __('Tamanho'), min: LIMITS.pingSize[0], max: LIMITS.pingSize[1], value: place.pingSize, unit: ' px', base: 44, onInput: (v) => setPlace({ pingSize: v }) });
+      placeUi.rot = slider({ label: __('Rotação'), min: LIMITS.pingRot[0], max: LIMITS.pingRot[1], value: place.pingRot, unit: '°', onInput: (v) => setPlace({ pingRot: v }) });
       p.append(placeUi.size.row, placeUi.rot.row);
       const anims = el('div', 'wie-chips');
       placeUi.anims = new Map();
@@ -566,7 +566,7 @@
         placeUi.anims.set(id, b);
         anims.append(b);
       }
-      p.append(group('Animação', anims));
+      p.append(group(__('Animação'), anims));
       const rings = el('div', 'wie-seg');
       placeUi.rings = new Map();
       for (const [id, label] of Object.entries(RINGS)) {
@@ -575,17 +575,17 @@
         placeUi.rings.set(id, b);
         rings.append(b);
       }
-      p.append(group('Ponto', rings));
+      p.append(group(__('Ponto'), rings));
     }
 
     // Clique (setinha): onde fica a ponta.
     let pointCoords = null;
     if (panels.has('point')) {
       const p = panels.get('point');
-      p.append(el('p', 'wie-note wie-note-lead', 'Clique na imagem onde fica a ponta da setinha.'));
+      p.append(el('p', 'wie-note wie-note-lead', __('Clique na imagem onde fica a ponta da setinha.')));
       const quick = el('div', 'wie-quick');
-      const btnCenter = textButton('Centro', 'wie-chip', 'center');
-      const btnCorner = textButton('Canto', 'wie-chip', 'corner');
+      const btnCenter = textButton(__('Centro'), 'wie-chip', 'center');
+      const btnCorner = textButton(__('Canto'), 'wie-chip', 'corner');
       btnCenter.addEventListener('click', () => { const c = st.crop; setHot({ x: c.x + c.w / 2, y: c.y + c.h / 2 }); canvas.focus(); });
       btnCorner.addEventListener('click', () => { const c = st.crop; setHot({ x: c.x, y: c.y }); canvas.focus(); });
       quick.append(btnCenter, btnCorner);
@@ -628,11 +628,11 @@
     main.append(stageWrap, side);
 
     const foot = el('footer', 'wie-foot');
-    const btnReset = textButton('Redefinir', 'wie-ghost', 'reset');
+    const btnReset = textButton(__('Redefinir'), 'wie-ghost', 'reset');
     const error = el('p', 'wie-error');
     error.setAttribute('role', 'alert');
-    const btnCancel = textButton('Cancelar', 'wie-btn');
-    const btnApply = textButton('Aplicar', 'wie-btn wie-primary', 'check');
+    const btnCancel = textButton(__('Cancelar'), 'wie-btn');
+    const btnApply = textButton(__('Aplicar'), 'wie-btn wie-primary', 'check');
     foot.append(btnReset, error, btnCancel, btnApply);
     shell.append(head, main, foot);
     dialog.append(shell);
@@ -1019,7 +1019,7 @@
       zoomLabel.textContent = `${Math.round(view.zoom * 100)}%`;
       btnZoomOut.disabled = view.zoom <= 1.0001;
       btnZoomIn.disabled = view.zoom >= maxZoom() - 0.0001;
-      if (cropSize) cropSize.textContent = `Recorte de ${Math.round(st.crop.w)} × ${Math.round(st.crop.h)} px`;
+      if (cropSize) cropSize.textContent = __('Recorte de {round} × {round2} px', { round: Math.round(st.crop.w), round2: Math.round(st.crop.h) });
       canvas.dataset.crop = [st.crop.x, st.crop.y, st.crop.w, st.crop.h].map((v) => Math.round(v)).join(' ');
       for (const [id, b] of aspectButtons) {
         b.classList.toggle('active', st.aspect === id);
@@ -1051,8 +1051,8 @@
       for (const [id, p] of panels) p.hidden = id !== name;
       zoomBar.hidden = name === 'place';
       canvas.style.cursor = name === 'point' ? 'crosshair' : '';
-      canvas.setAttribute('aria-label', name === 'point' ? 'Imagem: clique onde fica a ponta'
-        : name === 'place' ? 'Imagem do ping: arraste para mudar o lugar' : 'Imagem: arraste a caixa para recortar');
+      canvas.setAttribute('aria-label', name === 'point' ? __('Imagem: clique onde fica a ponta')
+        : name === 'place' ? __('Imagem do ping: arraste para mudar o lugar') : __('Imagem: arraste a caixa para recortar'));
       sync();
     }
     function setAspect(id) {
@@ -1331,10 +1331,10 @@
         for (const c of outs) pngs.push(new Uint8Array(await (await toBlob(c, 'image/png')).arrayBuffer()));
         blob = new Blob([window.WssFxImage.assembleApng(pngs, frames.map((f) => f.duration))], { type: 'image/png' });
       }
-      if (!blob) throw new Error('Não foi possível preparar a imagem.');
+      if (!blob) throw new Error(__('Não foi possível preparar a imagem.'));
       const max = kind === 'photo' ? 5 * 1024 * 1024 : 2 * 1024 * 1024;
       if (blob.size > max) {
-        throw new Error(kind === 'photo' ? 'A foto ficou grande demais: recorte menos ou use uma imagem menor.' : 'A imagem ficou grande demais: use uma com menos quadros.');
+        throw new Error(kind === 'photo' ? __('A foto ficou grande demais: recorte menos ou use uma imagem menor.') : __('A imagem ficou grande demais: use uma com menos quadros.'));
       }
       return blob;
     }
@@ -1367,7 +1367,7 @@
           const point = kind === 'cursor' ? hotPercent() : { hx: null, hy: null };
           done({ blob, hx: point.hx, hy: point.hy, changed, ...(place ? { place: { ...place } } : {}) });
         } catch (err) {
-          error.textContent = (err && err.message) || 'Não foi possível preparar a imagem.';
+          error.textContent = (err && err.message) || __('Não foi possível preparar a imagem.');
           btnApply.disabled = false;
           btnApply.classList.remove('busy');
         }

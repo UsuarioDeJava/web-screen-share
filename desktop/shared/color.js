@@ -1,3 +1,5 @@
+// No Node (servidor, testes, app), a tradução (__) vem de shared/i18n.js; no navegador ela já carregou.
+if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.js');
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -71,7 +73,7 @@
     const image = new Image(); image.src = url;
     let timer;
     try {
-      await Promise.race([image.decode(), new Promise((_, reject) => { timer = setTimeout(() => { image.src = ''; reject(new Error('Tempo de leitura da foto excedido.')); }, 8000); })]);
+      await Promise.race([image.decode(), new Promise((_, reject) => { timer = setTimeout(() => { image.src = ''; reject(new Error(__('Tempo de leitura da foto excedido.'))); }, 8000); })]);
     } finally { clearTimeout(timer); }
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 48;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
