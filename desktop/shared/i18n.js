@@ -92,8 +92,12 @@
     if (typeof v === 'string' && v) return fill(v, all);
     return fill(n === 1 ? one : other, all);
   }
-  const t = (key, vars) => tr(current, key, vars);
-  const tn = (n, one, other, vars) => trn(current, n, one, other, vars);
+  // No servidor cada pedido tem a sua língua (server/lang.js); fora dele vale a escolhida.
+  let provider = null;
+  const now = () => { const l = provider && provider(); return valid(l) ? l : current; };
+  const context = (fn) => { provider = typeof fn === 'function' ? fn : null; };
+  const t = (key, vars) => tr(now(), key, vars);
+  const tn = (n, one, other, vars) => trn(now(), n, one, other, vars);
 
   // Uma frase com elementos no meio (um nome em negrito, teclas...): a tradução decide onde
   // eles entram. nodes('Respondendo a {name}', { name: <b> }) → ['Respondendo a ', <b>].
@@ -112,7 +116,7 @@
   }
 
   // A localidade para datas e números (Intl).
-  const locale = (lang = current) => (valid(lang) ? lang : SOURCE);
+  const locale = (lang = now()) => (valid(lang) ? lang : SOURCE);
   const date = (value, options, lang) => { try { return new Date(value).toLocaleString(locale(lang), options); } catch { return String(value); } };
   const number = (value, options, lang) => { try { return Number(value).toLocaleString(locale(lang), options); } catch { return String(value); } };
 
@@ -180,6 +184,8 @@
     };
     current = pick();
     document.documentElement.lang = current;
+    // O servidor responde nesta língua (server/lang.js).
+    try { if (/^https?:$/.test(root.location.protocol)) document.cookie = `wss-lang=${current}; path=/; max-age=31536000; samesite=lax`; } catch { /* sem cookies */ }
     if (current !== SOURCE && !dicts[current] && document.readyState === 'loading') {
       const src = (document.currentScript && document.currentScript.src) || '';
       const base = src.replace(/i18n\.js(?:[?#].*)?$/, '');
@@ -194,10 +200,12 @@
   // em muito lugar; __ não colide com nada).
   if (typeof root.__ !== 'function') root.__ = t;
   if (typeof root.__n !== 'function') root.__n = tn;
+  // Só marca um texto para tradução (o valor fica em português; quem mostra traduz com __).
+  if (typeof root.__k !== 'function') root.__k = (key) => key;
 
   return {
     SOURCE,
-    t, tn, tr, trn, add, use, match, locale, date, number, nodes, translateDom,
+    t, tn, tr, trn, add, use, context, match, locale, date, number, nodes, translateDom,
     lang: () => current,
     languages: () => LANGUAGES.map((l) => ({ ...l })),
     system,

@@ -3,6 +3,7 @@
 // mostra a música que está tocando. Fica num arquivo (bots.json, na pasta de dados), com
 // só o hash do token: o token mesmo aparece uma vez, na hora de criar (ou gerar outro).
 // O perfil (cor e foto) também vem da administração; a foto fica em bot-avatars/<id>.
+require('./lang'); // __ na língua de quem pediu
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -65,8 +66,8 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
     color: b.color || null, avatar: b.avatar ? b.avatar.hash : null, room: b.room || null });
   function nameProblem(name, except = null) {
     const clean = cleanName(name);
-    if (!clean) return 'Dê um nome para o bot.';
-    if (bots.some((b) => b.id !== except && nameKey(b.name) === nameKey(clean))) return 'Já existe um bot com esse nome.';
+    if (!clean) return __('Dê um nome para o bot.');
+    if (bots.some((b) => b.id !== except && nameKey(b.name) === nameKey(clean))) return __('Já existe um bot com esse nome.');
     return null;
   }
 
@@ -74,18 +75,18 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
     list: () => bots.map(publicBot),
     get: (id) => { const b = byId(id); return b ? publicBot(b) : null; },
     create(name) {
-      if (bots.length >= MAX_BOTS) return { error: `No máximo ${MAX_BOTS} bots.` };
+      if (bots.length >= MAX_BOTS) return { error: __('No máximo {MAX_BOTS} bots.', { MAX_BOTS }) };
       const problem = nameProblem(name);
       if (problem) return { error: problem };
       const token = newToken();
       const bot = { id: crypto.randomBytes(16).toString('hex'), name: cleanName(name), tokenHash: sha256(token), createdAt: now(), seenAt: null };
       bots.push(bot);
-      if (!saveNow()) { bots.pop(); return { error: 'Não foi possível salvar.' }; }
+      if (!saveNow()) { bots.pop(); return { error: __('Não foi possível salvar.') }; }
       return { bot: publicBot(bot), token };
     },
     rename(id, name) {
       const bot = byId(id);
-      if (!bot) return { error: 'Bot não encontrado.' };
+      if (!bot) return { error: __('Bot não encontrado.') };
       const problem = nameProblem(name, id);
       if (problem) return { error: problem };
       bot.name = cleanName(name);
@@ -95,7 +96,7 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
     // Token novo: o antigo para de valer na hora.
     rotate(id) {
       const bot = byId(id);
-      if (!bot) return { error: 'Bot não encontrado.' };
+      if (!bot) return { error: __('Bot não encontrado.') };
       const token = newToken();
       bot.tokenHash = sha256(token);
       saveNow();
@@ -104,8 +105,8 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
     // A cor do nome (#rrggbb, ou null pra cor automática).
     setColor(id, color) {
       const bot = byId(id);
-      if (!bot) return { error: 'Bot não encontrado.' };
-      if (color != null && !cleanColor(color)) return { error: 'Cor inválida.' };
+      if (!bot) return { error: __('Bot não encontrado.') };
+      if (color != null && !cleanColor(color)) return { error: __('Cor inválida.') };
       if (color == null) delete bot.color;
       else bot.color = cleanColor(color);
       saveNow();
@@ -113,8 +114,8 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
     },
     setRoom(id, room) {
       const bot = byId(id);
-      if (!bot) return { error: 'Bot não encontrado.' };
-      if (room != null && !cleanRoom(room)) return { error: 'Sala inválida.' };
+      if (!bot) return { error: __('Bot não encontrado.') };
+      if (room != null && !cleanRoom(room)) return { error: __('Sala inválida.') };
       if (room == null) delete bot.room;
       else bot.room = room;
       saveNow();
@@ -123,7 +124,7 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
     // A foto (os bytes e o tipo já conferido, ou null pra tirar).
     setAvatar(id, buf, type) {
       const bot = byId(id);
-      if (!bot) return { error: 'Bot não encontrado.' };
+      if (!bot) return { error: __('Bot não encontrado.') };
       if (buf == null) {
         delete bot.avatar;
         memoryAvatars.delete(id);
@@ -131,8 +132,8 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
         saveNow();
         return { bot: publicBot(bot) };
       }
-      if (!Buffer.isBuffer(buf) || !buf.length || !AVATAR_TYPES.includes(type)) return { error: 'Use uma foto PNG, JPG, WebP ou GIF.' };
-      if (buf.length > AVATAR_MAX_BYTES) return { error: 'A foto passa de 5 MB.' };
+      if (!Buffer.isBuffer(buf) || !buf.length || !AVATAR_TYPES.includes(type)) return { error: __('Use uma foto PNG, JPG, WebP ou GIF.') };
+      if (buf.length > AVATAR_MAX_BYTES) return { error: __('A foto passa de 5 MB.') };
       try {
         if (avatarDir) {
           fs.mkdirSync(avatarDir, { recursive: true });
@@ -141,7 +142,7 @@ function createBots({ file, log = console.log, now = Date.now } = {}) {
         } else memoryAvatars.set(id, buf);
       } catch (err) {
         log(`AVISO: não deu pra salvar a foto do bot (${err.message}).`);
-        return { error: 'Não foi possível salvar a foto.' };
+        return { error: __('Não foi possível salvar a foto.') };
       }
       bot.avatar = { hash: crypto.createHash('sha256').update(buf).digest('hex').slice(0, 32), type };
       saveNow();

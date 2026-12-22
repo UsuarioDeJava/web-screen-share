@@ -26,7 +26,7 @@ function sources() {
 }
 
 // ---------- código ----------
-const CALLS = { __: [0], __n: [1, 2], tr: [1], trn: [2, 3], nodes: [0] };
+const CALLS = { __: [0], __k: [0], __n: [1, 2], tr: [1], trn: [2, 3], nodes: [0], say: [1] };
 function jsKeys(src, file, add) {
   const { tokens, lineOf } = lex(src);
   for (let i = 0; i < tokens.length; i++) {

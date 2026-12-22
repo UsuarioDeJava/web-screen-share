@@ -64,7 +64,7 @@
     const sub = el('p', 'admin-sub', `Web Screen Share`);
     titles.append(title, sub);
     const actions = el('div', 'admin-head-actions');
-    if (me) actions.append(el('span', 'admin-hint', `Conta: ${me.nick}`));
+    if (me) actions.append(el('span', 'admin-hint', __('Conta: {name}', { name: me.nick })));
     actions.append(button(__('Sair'), 'btn admin-logout', onLogout));
     head.append(titles, actions);
 
@@ -461,7 +461,7 @@
         if (u.sharing) badges.append(el('span', 'admin-badge is-live', __('Transmitindo')));
         if (u.voice) badges.append(el('span', 'admin-badge is-online', __('Na voz')));
         if (u.admin) badges.append(el('span', 'admin-badge is-admin', __('Administração')));
-        if (u.since) badges.append(el('span', 'admin-badge', `desde ${when(u.since)}`));
+        if (u.since) badges.append(el('span', 'admin-badge', __('desde {when}', { when: when(u.since) })));
         name.append(badges);
         who.append(name);
         const tools = el('div', 'admin-tools');
@@ -558,8 +558,8 @@
         if (r.temp) badges.append(el('span', 'admin-badge', __('Temporária')));
         if (r.kind === 'text') badges.append(el('span', 'admin-badge', __('Canal de texto')));
         const people = r.people || 0;
-        if (r.kind !== 'text') badges.append(el('span', 'admin-badge', people === 1 ? '1 pessoa' : `${people} pessoas`));
-        if (r.bots) badges.append(el('span', 'admin-badge', r.bots === 1 ? '1 bot' : `${r.bots} bots`));
+        if (r.kind !== 'text') badges.append(el('span', 'admin-badge', __n(people, '{n} pessoa', '{n} pessoas')));
+        if (r.bots) badges.append(el('span', 'admin-badge', __n(r.bots, '{n} bot', '{n} bots')));
         info.append(badges);
         who.append(info);
         const tools = el('div', 'admin-tools');

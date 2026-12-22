@@ -42,5 +42,16 @@
   "desktop/control-receiver.js": "*",
   "desktop/ice-servers.js": "*",
   "desktop/net-path.js": "*",
-  "desktop/hang-watch.js": "*"
+  "desktop/hang-watch.js": "*",
+  "server/turn-config.js": "*",
+  "server/turn-credentials.js": "*",
+  "server/credential-limiter.js": "*",
+  "server/disk-quota.js": "*",
+  "server/socket-limits.js": "*",
+  "server/obs-http.js": "*",
+  "server/admin-sessions.js": "*",
+  "server/bot-commands.js": [
+    "ligado",
+    "desligado"
+  ]
 }

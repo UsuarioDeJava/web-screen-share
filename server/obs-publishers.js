@@ -1,3 +1,4 @@
+require('./lang'); // __ na língua de quem pediu
 const crypto = require('node:crypto');
 const PATH = /^pub_[a-f0-9]{32}$/;
 // slot: cada pessoa tem uma publicação principal (OBS, captura nativa) e uma da câmera, que
@@ -37,7 +38,7 @@ function createObsPublishers({ now = Date.now, monotonic = () => performance.now
       && crypto.timingSafeEqual(hash(token), entry.digest);
   }
   function issue({ user, identity = null, principal = null, authorized = () => true, previous = null, slot = 'main' }) {
-    if (closed || !user || typeof user.id !== 'string' || !authorized()) return { error: 'Entre novamente na sala.' };
+    if (closed || !user || typeof user.id !== 'string' || !authorized()) return { error: __('Entre novamente na sala.') };
     if (!SLOTS.includes(slot)) slot = 'main';
     const key = ownerKey(user.id, slot);
     let entry = owners.get(key);
@@ -49,9 +50,9 @@ function createObsPublishers({ now = Date.now, monotonic = () => performance.now
     if (!entry) {
       // Varrida apenas ao emitir, sem polling adicional por sessão.
       for (const candidate of entries.values()) valid(candidate);
-      if (entries.size >= maxEntries) return { error: 'Não há publicação disponível agora.' };
+      if (entries.size >= maxEntries) return { error: __('Não há publicação disponível agora.') };
       const wall = now(), mono = monotonic();
-      if (!Number.isFinite(wall) || !Number.isFinite(mono)) return { error: 'Relógio indisponível.' };
+      if (!Number.isFinite(wall) || !Number.isFinite(mono)) return { error: __('Relógio indisponível.') };
       const path = 'pub_' + crypto.randomBytes(16).toString('hex'), token = crypto.randomBytes(32).toString('hex');
       entry = { path, token, digest: hash(token), identity, identityKey: principal || Symbol('OBS publisher'), ownerId: null, ownerKey: null, slot, name: user.name,
         wall, mono, expires: wall + ttlMs, deadline: mono + ttlMs, reconnectDeadline: Infinity, authorized };

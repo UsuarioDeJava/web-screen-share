@@ -1,3 +1,4 @@
+const { say } = require('./lang');
 const { permissions, kindDevice, validState } = require('../desktop/shared/gamepad');
 const { randomUUID, randomBytes } = require('node:crypto');
 const { cleanControl } = require('../public/js/signaling');
@@ -35,7 +36,7 @@ function createControl({ io, users, ownsStream, allow, logEvent, now = Date.now,
   function details(owner) {
     const settings = { ...options(owner) };
     const people = [...grants(owner).values()].map((g) => ({
-      id: g.to, name: users.get(g.to)?.name || 'Participante', stream: g.stream, devices: g.devices,
+      id: g.to, name: users.get(g.to)?.name || __('Participante'), stream: g.stream, devices: g.devices,
       physicalConnected: g.physicalConnected === true, deviceName: g.deviceName || '',
       receiving: !settings.gamepadPaused && g.physicalConnected === true && g.sending === true && g.lastInputAt != null && now() - g.lastInputAt < 1200,
       receiverConnected: g.receiverConnected === true, receiverError: g.receiverError || '',
@@ -82,14 +83,14 @@ function createControl({ io, users, ownsStream, allow, logEvent, now = Date.now,
   function attach(socket) {
     socket.on('control:receiver-bind', (msg, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
-      if (!msg || !allow(socket, 'receiver-bind', 32, 1000)) return reply({ error: 'Receptor inválido.' });
+      if (!msg || !allow(socket, 'receiver-bind', 32, 1000)) return reply({ error: __('Receptor inválido.') });
       const owner = users.get(msg.owner), grant = owner?.controls?.get(msg.peer);
       if (!grant || grant.protocol !== 1 || grant.session !== msg.session || grant.stream !== msg.stream
         || typeof msg.token !== 'string' || msg.token.length !== 64 || grant.receiverToken !== msg.token
-        || grant.receiverId && grant.receiverId !== socket.id) return reply({ error: 'Concessão indisponível.' });
+        || grant.receiverId && grant.receiverId !== socket.id) return reply({ error: __('Concessão indisponível.') });
       let bindings = receivers.get(socket.id);
       if (!bindings) receivers.set(socket.id, bindings = new Map());
-      if (bindings.size >= 16 && !bindings.has(grant.session)) return reply({ error: 'Limite de receptores.' });
+      if (bindings.size >= 16 && !bindings.has(grant.session)) return reply({ error: __('Limite de receptores.') });
       grant.receiverId = socket.id; bindings.set(grant.session, { owner, grant });
       reply({ ok: true, session: grant.session, peer: grant.to, stream: grant.stream, devices: grant.devices });
       if(grant.feedback)io.to(socket.id).emit('control:feedback-capabilities',{from:grant.to,stream:grant.stream,session:grant.session,supported:true});
@@ -106,16 +107,16 @@ function createControl({ io, users, ownsStream, allow, logEvent, now = Date.now,
       const reply = typeof ack === 'function' ? ack : () => {};
       const owner = users.get(socket.id);
       const target = msg && users.get(msg.to);
-      if (!owner || !target || target.id === owner.id || target.kind === 'obs' || target.bot || !ownsStream(owner, msg.stream)) return reply({ error: 'Não foi possível liberar o controle.' });
-      if (target.room !== owner.room) return reply({ error: 'Essa pessoa está em outra sala.' });
-      if (!enabled()) return reply({ error: 'O controle remoto está desligado nesta sala.' });
+      if (!owner || !target || target.id === owner.id || target.kind === 'obs' || target.bot || !ownsStream(owner, msg.stream)) return reply({ error: __('Não foi possível liberar o controle.') });
+      if (target.room !== owner.room) return reply({ error: __('Essa pessoa está em outra sala.') });
+      if (!enabled()) return reply({ error: __('O controle remoto está desligado nesta sala.') });
       // Clientes antigos continuam recebendo somente teclado e mouse.
       const devices = msg.devices === undefined ? { keyboard: true, mouse: true, gamepad: false } : permissions(msg.devices);
-      if (!Object.values(devices).some(Boolean)) return reply({ error: 'Selecione pelo menos um dispositivo.' });
+      if (!Object.values(devices).some(Boolean)) return reply({ error: __('Selecione pelo menos um dispositivo.') });
       const others = [...grants(owner).values()].filter((g) => g.to !== target.id);
-      if (devices.gamepad && others.filter((g) => g.devices.gamepad).length >= options(owner).maxGamepads) return reply({ error: `Limite de ${options(owner).maxGamepads} gamepads por computador.` });
+      if (devices.gamepad && others.filter((g) => g.devices.gamepad).length >= options(owner).maxGamepads) return reply({ error: __('Limite de {options} gamepads por computador.', { options: options(owner).maxGamepads }) });
       // Teclado e mouse são dispositivos únicos do PC; evitam teclas de pessoas diferentes se misturarem.
-      if (others.some((g) => (devices.keyboard && g.devices.keyboard) || (devices.mouse && g.devices.mouse))) return reply({ error: 'Teclado ou mouse já está liberado para outra pessoa. Revogue antes de transferir.' });
+      if (others.some((g) => (devices.keyboard && g.devices.keyboard) || (devices.mouse && g.devices.mouse))) return reply({ error: __('Teclado ou mouse já está liberado para outra pessoa. Revogue antes de transferir.') });
       revoke(owner, target.id);
       // features: o que o app de quem transmite sabe fazer (veja FEATURES).
       const features = Array.isArray(msg.features) ? msg.features.filter((f) => FEATURES.includes(f)) : [];
@@ -137,8 +138,8 @@ function createControl({ io, users, ownsStream, allow, logEvent, now = Date.now,
     socket.on('control:options', (value, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
       const owner = users.get(socket.id);
-      if (!owner || !value || !Number.isInteger(value.maxGamepads) || value.maxGamepads < 1 || value.maxGamepads > 4 || typeof value.gamepadPaused !== 'boolean') return reply({ error: 'Configuração inválida.' });
-      if ([...grants(owner).values()].filter((g) => g.devices.gamepad).length > value.maxGamepads) return reply({ error: 'Revogue as permissões excedentes antes de reduzir o limite.' });
+      if (!owner || !value || !Number.isInteger(value.maxGamepads) || value.maxGamepads < 1 || value.maxGamepads > 4 || typeof value.gamepadPaused !== 'boolean') return reply({ error: __('Configuração inválida.') });
+      if ([...grants(owner).values()].filter((g) => g.devices.gamepad).length > value.maxGamepads) return reply({ error: __('Revogue as permissões excedentes antes de reduzir o limite.') });
       owner.controlOptions = { maxGamepads: value.maxGamepads, gamepadPaused: value.gamepadPaused };
       if (value.gamepadPaused) for (const g of grants(owner).values()) { g.lastInputAt = null; g.receiverConnected = false; }
       publish(owner); reply({ ok: true });
@@ -161,7 +162,7 @@ function createControl({ io, users, ownsStream, allow, logEvent, now = Date.now,
       if (!g || !g.devices.gamepad || g.stream !== msg.stream || !allow(socket, 'control-receiver', 20, 1000)) return;
       g.receiverConnected = !options(owner).gamepadPaused && msg.connected === true;
       // Mensagens internas de DLL/caminhos locais não saem do computador do proprietário.
-      g.receiverError = !options(owner).gamepadPaused && msg.failed === true ? 'O aplicativo não confirmou o controle virtual.' : '';
+      g.receiverError = !options(owner).gamepadPaused && msg.failed === true ? say(socket, 'O aplicativo não confirmou o controle virtual.') : '';
       publish(owner);
     });
     socket.on('control:revoke', (msg) => revoke(users.get(socket.id), typeof msg?.to === 'string' ? msg.to : undefined));

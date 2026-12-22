@@ -546,8 +546,7 @@
   // Aberta por um proxy reverso (ex.: Caddy numa porta "+30000") sem PUBLIC_PORT: o
   // TURN do servidor não atravessa o proxy.
   function proxyWarningText(port) {
-    return __('Página aberta por um proxy na porta {port}: o TURN do servidor não passa por ele e algumas conexões podem falhar. ', { port })
-      + __('Defina PUBLIC_PORT com a porta publicada diretamente no servidor e reinicie.');
+    return __('Página aberta por um proxy na porta {port}: o TURN do servidor não passa por ele e algumas conexões podem falhar. Defina PUBLIC_PORT com a porta publicada diretamente no servidor e reinicie.', { port });
   }
 
   // O servidor atualizou e esta página ainda é a de antes.
@@ -1106,9 +1105,14 @@
   // sua abre com a lista completa. Trocar de sala leva junto a sua transmissão e a voz.
   let currentRoom = null; // { id, name, temp }
   let roomList = []; // [{ id, name, temp, kind, live, members: [...] }]
+  // A primeira sala nasce como "Geral": sem ninguém ter mudado o nome, aparece na língua de quem vê.
+  const localRoom = (room) => (room && room.id === 'sala' && room.name === 'Geral' ? { ...room, name: __('Geral') } : room); // i18n-ok
   const isTextRoom = (id) => Boolean(id) && roomList.some((r) => r.id === id && r.kind === 'text');
   const roomChatButtons = new Map(); // sala -> o botão do chat dela na lista
   let tempRoomsAllowed = true;
+  // Os textos que o CSS desenha por cima do vídeo (::after).
+  for (const [name, text] of Object.entries({ controlling: __('Controlando · com o mouse aqui em cima, todas as teclas vão para lá'),
+    'mouse-game': __('Mouse por movimento · clique para prender o mouse'), 'mouse-locked': __('Mouse preso · Esc solta') })) document.documentElement.style.setProperty(`--txt-${name}`, JSON.stringify(text));
   const roomsEl = $('rooms');
   const roomNewForm = $('room-new');
   const roomNewName = $('room-new-name');
@@ -1117,15 +1121,16 @@
   const savedRoom = () => { try { return localStorage.getItem('wss-room') || null; } catch { return null; } };
   function applyRoom(room, list) {
     if (room && typeof room.id === 'string') {
-      currentRoom = { id: room.id, name: String(room.name || ''), temp: room.temp === true };
+      currentRoom = { id: room.id, name: String(localRoom(room).name || ''), temp: room.temp === true };
       try { localStorage.setItem('wss-room', currentRoom.id); } catch {}
     }
-    if (Array.isArray(list)) roomList = list;
+    if (Array.isArray(list)) roomList = list.map(localRoom);
     renderRooms();
     window.WssMobileHost?.changed();
   }
   socket.on('rooms:list', (list) => {
     if (!me || !Array.isArray(list)) return;
+    list = list.map(localRoom);
     roomList = list;
     const mine = list.find((r) => r.id === currentRoom?.id);
     if (mine && mine.name !== currentRoom.name) { currentRoom.name = mine.name; window.WssMobileHost?.changed(); } // renomeada
@@ -2275,7 +2280,7 @@
       ...(canShare && !captureInPicker ? [{ label: __('Qualidade'), iconEl: icon('sliders'), run: openCaptureSettings }] : []),
       { sep: true },
       watching ? { label: __('Encerrar o YouTube'), iconEl: icon('youtube'), run: () => youtubeTogether.stop() }
-        : { label: 'Assistir YouTube', iconEl: icon('youtube'), run: () => youtubeTogether?.start() },
+        : { label: __('Assistir YouTube'), iconEl: icon('youtube'), run: () => youtubeTogether?.start() },
       ...(obs ? [{ label: __('Transmitir pelo OBS'), iconEl: icon('broadcast'), run: () => openSettings('obs') }] : []),
       ...(sharing ? [{ sep: true }, { label: __('Parar transmissão'), iconEl: icon('stop'), danger: true, run: stopShare }] : []),
     ];
@@ -2349,7 +2354,7 @@
       showToast(kind === 'game'
         ? (value.stage === 'encoder' ? __('A placa de vídeo não aceitou a captura de jogo. Usando a captura da janela.')
           : __('A captura de jogo não funcionou neste jogo. Usando a captura da janela.'))
-        : `${value.stage === 'encoder' ? __('A placa de vídeo não aceitou a captura') : __('A captura nativa não iniciou')}. Usando a captura do navegador.`, 8000);
+        : value.stage === 'encoder' ? __('A placa de vídeo não aceitou a captura. Usando a captura do navegador.') : __('A captura nativa não iniciou. Usando a captura do navegador.'), 8000);
       startSharing();
       return;
     }
@@ -3013,9 +3018,9 @@
     const bad = fps < log.fps * 0.6 || decodeMs > 25 || freezes > 0 || dropped > frames * 0.05;
     if (bad || now - log.loggedAt >= 5 * 60000) {
       log.loggedAt = now;
-      appLog(`${watchName(s)}: ${Math.round(fps)} fps, ${decodeMs.toFixed(1).replace('.', ',')} ms por quadro para decodificar, `
-        + __('{dropped} quadros descartados, {freezes} travadas ({toFixed} s), {lost} pacotes perdidos ', { dropped, freezes, toFixed: freezeTime.toFixed(1).replace('.', ','), lost })
-        + __('(último minuto, {width}x{height}).', { width: video.frameWidth || '?', height: video.frameHeight || '?' }), bad ? 'warn' : 'info');
+      const one = (v) => WssI18n.number(v, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      appLog(__('{name}, último minuto em {size}: {fps} fps, {decode} ms por quadro para decodificar, quadros descartados: {dropped}, travadas: {freezes} ({freezeTime} s), pacotes perdidos: {lost}.', { name: watchName(s),
+        size: `${video.frameWidth || '?'}x${video.frameHeight || '?'}`, fps: Math.round(fps), decode: one(decodeMs), dropped, freezes, freezeTime: one(freezeTime), lost }), bad ? 'warn' : 'info');
     }
     log.last = sample;
   }
@@ -3665,7 +3670,7 @@
     base.video.addEventListener('playing', () => setStatus(s, ''));
     btnReact.addEventListener('click', () => toggleReactions(s));
     // Clique salva o print; Shift+clique copia; botão direito, as duas opções.
-    btnShot.dataset.tipSub = 'Shift: copiar';
+    btnShot.dataset.tipSub = __('Shift: copiar');
     btnShot.addEventListener('click', (e) => capture(s, { copy: e.shiftKey }));
     btnShot.addEventListener('contextmenu', (e) => imageTools?.popup(e, [
       { label: __('Salvar print'), icon: 'save', run: () => capture(s) },
@@ -3858,7 +3863,7 @@
       const value = s.muted ? 0 : Math.round(s.volume * 100);
       s.slider.value = String(value);
       s.slider.disabled = !s.hasAudio;
-      s.slider.title = `Volume: ${value}%`;
+      s.slider.dataset.tip = __('Volume: {value}%', { value });
       s.slider.style.setProperty('--fill', `${value}%`);
     }
   }
@@ -4180,20 +4185,20 @@
     const route = window.WssNetworkHealth.route(local, remote).label;
     const lines = [
       __('Conexão: {connectionState}', { connectionState: CONNECTION_LABELS[pc.connectionState] || pc.connectionState }),
-      `Rota: ${route}`,
+      __('Rota: {route}', { route }),
     ];
     if (video) {
       const codec = video.codecId && report.get(video.codecId);
       if (codec && codec.mimeType) lines.push(`Codec: ${codec.mimeType.replace(/^video\//, '')}`);
       if (video.frameWidth) lines.push(__('Resolução: {frameWidth}×{frameHeight}', { frameWidth: video.frameWidth, frameHeight: video.frameHeight }));
-      if (video.framesPerSecond != null) lines.push(`Quadros: ${Math.round(video.framesPerSecond)} fps`);
+      if (video.framesPerSecond != null) lines.push(__('Quadros: {fps} fps', { fps: Math.round(video.framesPerSecond) }));
       if (video.framesDecoded != null) lines.push(__('Decodificados: {n}', { n: video.framesDecoded }));
       if (video.framesDropped != null) lines.push(__('Descartados (total): {framesDropped}', { framesDropped: video.framesDropped }));
-      if (video.freezeCount != null) lines.push(`Congelamentos: ${video.freezeCount}`);
+      if (video.freezeCount != null) lines.push(__('Congelamentos: {n}', { n: video.freezeCount }));
       if (video.framesDecoded && video.totalDecodeTime != null) lines.push(__('Decodificação: {ms} ms/quadro', { ms: (video.totalDecodeTime * 1000 / video.framesDecoded).toFixed(1) }));
       if (s.lastBytes && video.bytesReceived >= s.lastBytes.bytes && video.timestamp > s.lastBytes.ts) {
         const kbps = ((video.bytesReceived - s.lastBytes.bytes) * 8) / (video.timestamp - s.lastBytes.ts);
-        lines.push(`Taxa: ${(kbps / 1000).toFixed(1)} Mbps`);
+        lines.push(__('Taxa: {rate} Mbps', { rate: WssI18n.number(kbps / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }));
       }
       s.lastBytes = { bytes: video.bytesReceived, ts: video.timestamp };
     }
@@ -4208,7 +4213,7 @@
     }
     const controls = controlTransport.snapshot().find(c => c.role === 'guest' && c.stream === s.id);
     if (controls) {
-      lines.push(`Comandos: ${controls.transport === 'webrtc' ? 'WebRTC' : 'via servidor (fallback)'}`);
+      lines.push(controls.transport === 'webrtc' ? __('Comandos: WebRTC') : __('Comandos: pelo servidor'));
       if (controls.transport === 'webrtc') {
         if (controls.routeLabel) lines.push(__('Rota dos comandos: {routeLabel}', { routeLabel: controls.routeLabel }));
         if (controls.commandLatency) {
@@ -4218,7 +4223,7 @@
         if (controls.commandProbeTimeouts) lines.push(__('Diagnósticos de comandos sem resposta em 5 s: {commandProbeTimeouts}', { commandProbeTimeouts: controls.commandProbeTimeouts }));
       } else if (controls.reason) lines.push(controls.reason);
     }
-    if (s.kind === 'obs') lines.push(s.obsDirect?.active?__('OBS → jogador: conexão direta'):'OBS → espectador: via servidor',...(await describeObsSource(s)));
+    if (s.kind === 'obs') lines.push(s.obsDirect?.active?__('OBS → jogador: conexão direta'):__('OBS → espectador: via servidor'),...(await describeObsSource(s)));
     if (s.pc !== pc) return __('A conexão mudou; aguardando novas estatísticas.');
     return lines.join('\n');
   }
@@ -4264,7 +4269,7 @@
     const pct = total ? (st.lost * 100) / total : 0;
     let lost = __('{total} no total ({percent}%)', { total: WssI18n.number(st.lost), percent: WssI18n.number(pct, { maximumFractionDigits: 2 }) });
     if (prev && st.lost >= prev.lost) lost = __('{now} agora, {total}', { now: st.lost - prev.lost, total: lost });
-    lines.push(`Perdas: ${lost}`);
+    lines.push(__('Perdas: {n}', { n: lost }));
     // O MediaMTX conta cada pedaço de vídeo que teve de jogar fora (o resto de um quadro
     // que perdeu um pacote), não quadros inteiros.
     if (prev && st.framesInError >= prev.framesInError) {
@@ -5398,7 +5403,10 @@
         .catch((err) => ({ error: 'failed', message: String(err?.message || err) }));
       if (d.error === 'no-folder') return { error: __('Escolha a pasta dos clipes em Configurações › Clipes e prints.') };
       if (d.error) {
-        appLog(`${who}: ${d.stalled ? __('o download parou em {mb}', { mb: mb(d.got || 0) }) : d.status ? __('o servidor não entregou o clipe (resposta {status})', { status: d.status }) : __('o download caiu ({error})', { error: d.message || d.error })}, depois de ${secs()} s.`, 'warn');
+        const failure = { who, seconds: secs(), mb: mb(d.got || 0), status: d.status, error: d.message || d.error };
+        appLog(d.stalled ? __('{who}: o download parou em {mb}, depois de {seconds} s.', failure)
+          : d.status ? __('{who}: o servidor não entregou o clipe, HTTP {status}, depois de {seconds} s.', failure)
+            : __('{who}: o download caiu depois de {seconds} s: {error}', failure), 'warn');
         return { error: d.stalled ? __('O download do clipe parou. Tente de novo.') : __('Não foi possível pegar o replay agora.') };
       }
       const seconds = Math.max(1, Math.round(d.seconds ?? r.seconds));
@@ -6080,7 +6088,7 @@
     quote.dataset.replyTo = String(reply.id);
     const name = el('span', 'chat-reply-name', reply.name);
     paintName(name, chatById.get(reply.id) || lookOf(reply.name), '75% 72%');
-    quote.append(name, el('span', 'chat-reply-text', reply.text));
+    quote.append(name, el('span', 'chat-reply-text', reply.media ? mediaText(reply.media) : reply.text));
     return quote;
   }
 
@@ -6242,9 +6250,9 @@
     const previewed = !visible && (mine || shown) && notifyPrefs.preview && onScreen() && !fullscreenTile();
     if (previewed) chatPreview(room, msg, mention);
     if (!mention && mine) notify('messages', { title: msg.name, body: messageSummary(msg), kind: 'mention', room });
-    const where = mine ? '' : ` em ${roomList.find((r) => r.id === room)?.name || __('outra sala')}`;
-    if (mention) notify('mentions', { title: __('{name} marcou você{where}', { name: msg.name, where }), body: String(msg.text || '').slice(0, 200), kind: 'mention', room },
-      visible || previewed ? null : { id: `mention:${room}:${msg.id}`, kind: 'mention', title: __('{name} marcou você{where}', { name: msg.name, where }), text: messageSummary(msg), onClick: () => openChatAt(room) });
+    const mentionTitle = () => (mine ? __('{name} marcou você', { name: msg.name }) : __('{name} marcou você em {room}', { name: msg.name, room: roomList.find((r) => r.id === room)?.name || __('outra sala') }));
+    if (mention) notify('mentions', { title: mentionTitle(), body: String(msg.text || '').slice(0, 200), kind: 'mention', room },
+      visible || previewed ? null : { id: `mention:${room}:${msg.id}`, kind: 'mention', title: mentionTitle(), text: messageSummary(msg), onClick: () => openChatAt(room) });
   });
 
   // ---------- "Jogando X": o jogo na frente (o app vê no Windows) vai para a lista ----------
@@ -6415,10 +6423,10 @@
       msg.text = edit.text;
       msg.edited = edit.edited;
     }
-    if (room === currentRoom?.id) for (const m of mobileChat) if (m.replyTo && m.replyTo.id === edit.id) m.replyTo.text = excerpt;
+    if (room === currentRoom?.id) for (const m of mobileChat) if (m.replyTo && m.replyTo.id === edit.id) { m.replyTo.text = excerpt; delete m.replyTo.media; }
     if (room === currentRoom?.id) sceneChatChanged();
     if (room !== chatRoomId()) return;
-    for (const m of chatById.values()) if (m.replyTo && m.replyTo.id === edit.id) m.replyTo.text = excerpt;
+    for (const m of chatById.values()) if (m.replyTo && m.replyTo.id === edit.id) { m.replyTo.text = excerpt; delete m.replyTo.media; }
     keepChatBottom(() => {
       const li = chatLine(edit.id);
       if (li) renderChatBody(li, chatById.get(edit.id));
@@ -7160,7 +7168,7 @@
   function chatMosaicNode(images, msg) {
     const box = el('div', `chat-mosaic n${Math.min(images.length, 4)}`);
     box.setAttribute('role', 'group');
-    box.setAttribute('aria-label', `${images.length} imagens`);
+    box.setAttribute('aria-label', __n(images.length, '{n} imagem', '{n} imagens'));
     images.forEach((image, i) => {
       const tile = chatImageNode(image, msg);
       tile.style.width = '';
@@ -7749,9 +7757,9 @@
     if (span || sh.at > 0) thumb.append(el('span', 'chat-share-at', span || mmss(sh.at)));
     const text = el('span', 'chat-share-text');
     text.append(el('b', null, sh.game || (sh.kind === 'clip' ? __('Clipe') : __('Print'))),
-      el('small', null, [`${sh.kind === 'clip' ? __('Clipe') : __('Print')} de ${sh.owner}`, span ? `trecho ${span}` : sh.at > 0 ? __('a partir de {mmss}', { mmss: mmss(sh.at) }) : len].filter(Boolean).join(' · ')));
+      el('small', null, [sh.kind === 'clip' ? __('Clipe de {name}', { name: sh.owner }) : __('Print de {name}', { name: sh.owner }), span ? __('trecho {span}', { span }) : sh.at > 0 ? __('a partir de {mmss}', { mmss: mmss(sh.at) }) : len].filter(Boolean).join(' · ')));
     b.append(thumb, text);
-    b.setAttribute('aria-label', `${sh.kind === 'clip' ? __('Assistir ao clipe') : __('Ver o print')} de ${sh.owner}${span ? `, trecho ${span}` : sh.at > 0 ? __(' a partir de {mmss}', { mmss: mmss(sh.at) }) : ''}`);
+    b.setAttribute('aria-label', [sh.kind === 'clip' ? __('Assistir ao clipe de {name}', { name: sh.owner }) : __('Ver o print de {name}', { name: sh.owner }), span ? __('trecho {span}', { span }) : sh.at > 0 ? __('a partir de {mmss}', { mmss: mmss(sh.at) }) : ''].filter(Boolean).join(', '));
     b.addEventListener('click', () => {
       if (!gallery) return;
       if (me && sh.owner === me.name && window.wssDesktop?.galleryList) { gallery.open(me.id, sh.id, sh.at || 0, sh.to || null); return; }
@@ -8215,7 +8223,7 @@
     if (!canAdjustVoice(u)) return state;
     const btn = el('button', 'user-voice-btn');
     btn.type = 'button';
-    btn.title = `${state.title}. Clique para mudar o volume`;
+    btn.dataset.tip = __('{state}. Clique para mudar o volume', { state: state.title });
     state.removeAttribute('title');
     btn.setAttribute('aria-label', __('Volume da voz de {name}', { name: u.name }));
     btn.setAttribute('aria-expanded', String(volumeOpenFor === u.id));
@@ -9993,7 +10001,7 @@
         for (const [kind, title] of [['keyboard', __('Teclado')], ['mouse', __('Mouse')], ['gamepad', __('Gamepad')]]) {
           const label = el('label'); const field = el('input'); field.type = 'checkbox'; field.checked = selected[kind];
           field.disabled = Boolean(problem) || (kind === 'gamepad' && !desktopCaps?.gamepad?.available);
-          field.setAttribute('aria-label', `${title} para ${user.name}`); fields[kind] = field;
+          field.setAttribute('aria-label', __('{device} para {name}', { device: title, name: user.name })); fields[kind] = field;
           field.addEventListener('change', () => sharingDrafts.set(user.id, Object.fromEntries(Object.entries(fields).map(([k, input]) => [k, input.checked]))));
           label.append(field, document.createTextNode(title)); choices.append(label);
         }
@@ -10223,7 +10231,7 @@
       : __('{percent}% do vídeo do OBS está se perdendo. Reduza a taxa de bits no OBS.', { percent: value.percent }), 20000);
     else if (value?.type === 'x264') showToast(__('O x264 do OBS está atrasando a imagem; no OBS, em Configurações › Saída, use Tune zerolatency.'), 20000);
     else if (value?.type === 'bframes') showToast(__('O OBS está enviando B-frames, que atrasam a imagem; no OBS, deixe os B-frames em 0.'), 20000);
-    else if (value?.type === 'keyframe') showToast(`${value.seconds ? __('O OBS envia quadro-chave a cada {seconds} s', { seconds: value.seconds }) : __('O OBS está há mais de 10 s sem enviar quadro-chave')}. Quem entra demora para ver a imagem. Use intervalo de 1 s no OBS.`, 20000);
+    else if (value?.type === 'keyframe') showToast(value.seconds ? __('O OBS envia quadro-chave a cada {seconds} s. Quem entra demora para ver a imagem. Use intervalo de 1 s no OBS.', { seconds: value.seconds }) : __('O OBS está há mais de 10 s sem enviar quadro-chave. Quem entra demora para ver a imagem. Use intervalo de 1 s no OBS.'), 20000);
   });
   desktop?.onControlBlocked?.(value => {
     const grant = controlGrants.get(value?.from);
@@ -10481,7 +10489,7 @@
     if (away(s.btnShot)) items.push({ label: __('Capturar imagem'), iconEl: icon('camera'), run: () => capture(s) });
     if (s.sceneBtn && !s.sceneBtn.hidden) items.push({ label: __('Editar a cena'), iconEl: icon('layers'), run: () => s.sceneBtn.click() });
     if (s.btnStats && !s.btnStats.hidden) items.push({ label: __('Estatísticas da conexão'), iconEl: icon('info'), checked: !s.stats.hidden, run: () => s.btnStats.click() });
-    if (s.btnPip) items.push({ label: 'Picture-in-picture', iconEl: icon('pip'), checked: document.pictureInPictureElement === s.video, run: () => s.btnPip.click() });
+    if (s.btnPip) items.push({ label: __('Picture-in-picture'), iconEl: icon('pip'), checked: document.pictureInPictureElement === s.video, run: () => s.btnPip.click() });
     if (s.qualitySelect) {
       items.push({ label: __('Qualidade'), iconEl: icon('video'), hint: s.qualitySelect.selectedOptions[0]?.textContent || '', sub: () => [...s.qualitySelect.options].map((o) => ({ label: o.textContent, checked: o.selected,
         run: () => { s.qualitySelect.value = o.value; s.qualitySelect.dispatchEvent(new Event('change')); } })) });
@@ -11181,7 +11189,7 @@
     capture: () => ({ ...captureOptions, nativeCapture: Boolean(localGame), experiments: transportExperiments.snapshot().active }),
     streams: () => [
       ...[...outgoing].map(([peer,s]) => ({ peer, direction:'envio', state:s.pc?.connectionState, route:s.diagnosticRoute, metrics:s.metrics })),
-      ...[...streams.values()].filter(s=>s.watching).map(s=>({ peer:s.id, direction:__('recepção'), state:s.pc?.connectionState, route:s.diagnosticRoute, metrics:s.videoMetrics }))
+      ...[...streams.values()].filter(s=>s.watching).map(s=>({ peer:s.id, direction:'recepção' /* valor do relato, i18n-ok */, state:s.pc?.connectionState, route:s.diagnosticRoute, metrics:s.videoMetrics }))
     ], version: () => desktop?.version || pageVersion });
   // ---------- compartilhamento de dados: a pergunta da primeira vez ----------
   // Começa desligado. Com o painel /admin ligado (alguém vê os dados), na primeira vez que

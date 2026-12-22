@@ -243,8 +243,8 @@
         check();
       }
       const ny = F.newYear(t);
-      if (ny && ny.left > 0) showPill(`${ny.year} em ${clock(ny.left)}`, false);
-      else if (ny) showPill(`Feliz ${ny.year}!`, true);
+      if (ny && ny.left > 0) showPill(__('{year} em {time}', { year: ny.year, time: clock(ny.left) }), false);
+      else if (ny) showPill(__('Feliz {year}!', { year: ny.year }), true);
       else hidePill();
       if (ny && ny.left === 0 && lastLeft !== null && lastLeft > 0) effects.fireworks(90000);
       if (ny && lastLeft === null) {

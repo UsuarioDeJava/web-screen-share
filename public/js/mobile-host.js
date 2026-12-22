@@ -231,7 +231,7 @@
     if (msg.type === 'hello') {
       // features: o que essa versão do celular sabe fazer (camera: abre a câmera pro PC).
       c.camera = Array.isArray(msg.features) && msg.features.includes('camera');
-      trail(`Celular ${c.device}: pronto${c.camera ? __(', com câmera') : ''}.`);
+      trail(c.camera ? __('Celular {name}: pronto, com câmera.', { name: c.device }) : __('Celular {name}: pronto.', { name: c.device }));
       send(client, snapshot()); send(client, { type: 'chat', history: host.chat() });
       host.camerasChanged?.();
       return;

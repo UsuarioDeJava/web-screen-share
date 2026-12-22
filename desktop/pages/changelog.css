@@ -161,7 +161,7 @@ h1 {
 .item .sub { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 5px; }
 .item .sub li { position: relative; padding-left: 16px; color: var(--muted); font-size: 13.5px; }
 .item .sub li::before { content: ""; position: absolute; left: 3px; top: 0.62em; width: 5px; height: 5px; border-radius: 50%; background: rgba(var(--c), 0.8); }
-.item.is-fix .item-title::after { content: "correção"; margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: rgb(var(--ok-rgb) / 0.14); color: var(--ok-text); font-size: 10.5px; font-weight: 700; vertical-align: 2px; letter-spacing: 0.04em; }
+.item.is-fix .item-title::after { content: var(--txt-fix, "correção"); margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: rgb(var(--ok-rgb) / 0.14); color: var(--ok-text); font-size: 10.5px; font-weight: 700; vertical-align: 2px; letter-spacing: 0.04em; }
 b, strong { color: var(--text); }
 code { padding: 1px 6px; border-radius: 5px; background: var(--hover-bg); color: var(--accent-text); font-size: 0.9em; }
 a { color: var(--accent-2-text); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); cursor: pointer; }

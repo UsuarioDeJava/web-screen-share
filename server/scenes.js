@@ -6,6 +6,7 @@
 //
 // Quem é quem: com contas, a conta (a:<id>); sem, o nick (n:<nick em minúsculas>); bot, b:<id>.
 // Um bot moderador muda o texto, a imagem, o endereço e a visibilidade das camadas (scene:layer).
+const { say } = require('./lang');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -133,15 +134,15 @@ function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEven
     socket.on('scene:open', (msg, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
       const user = users.get(socket.id);
-      if (!user) return reply({ error: 'Entre na sala primeiro.' });
-      if (!allow(socket, 'scene-open', 20, 10000)) return reply({ error: 'Aguarde um instante.' });
+      if (!user) return reply({ error: __('Entre na sala primeiro.') });
+      if (!allow(socket, 'scene-open', 20, 10000)) return reply({ error: __('Aguarde um instante.') });
       const ownerId = msg && typeof msg.owner === 'string' ? msg.owner : socket.id;
       const owner = users.get(ownerId);
-      if (!owner || owner.kind === 'obs' || owner.bot || (owner.id !== user.id && owner.room !== user.room)) return reply({ error: 'Essa pessoa não está na sala.' });
+      if (!owner || owner.kind === 'obs' || owner.bot || (owner.id !== user.id && owner.room !== user.room)) return reply({ error: __('Essa pessoa não está na sala.') });
       const key = keyOf(owner);
-      if (!canEdit(user, key)) return reply({ error: 'Só quem transmite e os moderadores dela editam a cena.' });
+      if (!canEdit(user, key)) return reply({ error: __('Só quem transmite e os moderadores dela editam a cena.') });
       const entry = entryOf(key, owner.id === user.id);
-      if (!entry) return reply({ error: 'Essa pessoa ainda não tem cena.' });
+      if (!entry) return reply({ error: __('Essa pessoa ainda não tem cena.') });
       socket.join(editRoom(key));
       (user.sceneKeys ||= new Set()).add(key);
       reply({ ok: true, key, rev: entry.rev, doc: entry.doc, owner: { id: owner.id, name: owner.name, self: owner.id === user.id, since: owner.since || null } });
@@ -153,17 +154,17 @@ function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEven
     socket.on('scene:op', (msg, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
       const user = users.get(socket.id);
-      if (!user || !msg || typeof msg.key !== 'string') return reply({ error: 'Entre na sala primeiro.' });
-      if (!allow(socket, 'scene-op', 240, 10000)) return reply({ error: 'Muitas mudanças de uma vez. Aguarde um instante.' });
-      if (!user.sceneKeys?.has(msg.key) || !canEdit(user, msg.key)) return reply({ error: 'Você não pode mais editar esta cena.', closed: true });
+      if (!user || !msg || typeof msg.key !== 'string') return reply({ error: __('Entre na sala primeiro.') });
+      if (!allow(socket, 'scene-op', 240, 10000)) return reply({ error: __('Muitas mudanças de uma vez. Aguarde um instante.') });
+      if (!user.sceneKeys?.has(msg.key) || !canEdit(user, msg.key)) return reply({ error: __('Você não pode mais editar esta cena.'), closed: true });
       const entry = entryOf(msg.key, false);
-      if (!entry) return reply({ error: 'Essa cena não existe mais.', closed: true });
+      if (!entry) return reply({ error: __('Essa cena não existe mais.'), closed: true });
       // Os moderadores: a pessoa escolhida da sala (pelo id), com a conta ou o nick dela.
       let op = msg.op;
       if (op && op.t === 'mods:add') {
         const who = typeof op.user === 'string' ? users.get(op.user) : null;
-        if (!who || who.kind === 'obs') return reply({ error: 'Essa pessoa não está mais na sala.' });
-        if (keyOf(who) === msg.key) return reply({ error: 'Quem transmite já edita a cena.' });
+        if (!who || who.kind === 'obs') return reply({ error: __('Essa pessoa não está mais na sala.') });
+        if (keyOf(who) === msg.key) return reply({ error: __('Quem transmite já edita a cena.') });
         op = { t: 'mods:add', mod: { key: keyOf(who), name: who.name } };
       }
       const owner = keyOf(user) === msg.key;
@@ -179,7 +180,7 @@ function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEven
         if (result.t === 'mods:del') {
           for (const who of people((u) => keyOf(u) === result.key && u.sceneKeys?.has(msg.key))) {
             leaveEditor(who, msg.key);
-            io.to(who.id).emit('scene:closed', { key: msg.key, reason: 'Você não é mais moderador desta cena.' });
+            { const target = io.sockets.sockets.get(who.id); target?.emit('scene:closed', { key: msg.key, reason: say(target, 'Você não é mais moderador desta cena.') }); }
           }
         }
         for (const room of new Set(people((u) => keyOf(u) === msg.key).map((u) => u.room))) refreshAccess(room);
@@ -191,19 +192,19 @@ function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEven
   // ---------- imagens ----------
   function storeAsset(buf) {
     const info = imageInfo(buf);
-    if (!info) return { error: 'Use PNG, GIF, WebP ou JPG.' };
-    if (info.width > ASSET_MAX_SIDE || info.height > ASSET_MAX_SIDE) return { error: `A imagem pode ter até ${ASSET_MAX_SIDE} px de lado.` };
+    if (!info) return { error: __('Use PNG, GIF, WebP ou JPG.') };
+    if (info.width > ASSET_MAX_SIDE || info.height > ASSET_MAX_SIDE) return { error: __('A imagem pode ter até {ASSET_MAX_SIDE} px de lado.', { ASSET_MAX_SIDE }) };
     const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 32);
     const name = `${hash}.${info.ext}`;
     try {
       fs.mkdirSync(assetsDir, { recursive: true });
       const target = path.join(assetsDir, name);
       if (!fs.existsSync(target)) {
-        if (!quota.fits(buf.length)) return { error: 'O espaço para imagens do servidor acabou. Tente mais tarde.' };
+        if (!quota.fits(buf.length)) return { error: __('O espaço para imagens do servidor acabou. Tente mais tarde.') };
         fs.writeFileSync(target, buf);
         quota.added(buf.length);
       } else { const now = new Date(); fs.utimesSync(target, now, now); }
-    } catch { return { error: 'Não foi possível guardar a imagem.' }; }
+    } catch { return { error: __('Não foi possível guardar a imagem.') }; }
     return { ok: true, url: `/scene-asset/${name}`, width: info.width, height: info.height };
   }
   function serveAsset(req, res, next) {
@@ -247,7 +248,7 @@ function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEven
     socket.on('scene:list', (_msg, ack) => {
       if (typeof ack !== 'function') return;
       const bot = users.get(socket.id);
-      if (!bot || !bot.bot) return ack({ error: 'O bot não está na sala.' });
+      if (!bot || !bot.bot) return ack({ error: __('O bot não está na sala.') });
       ack({ owners: ownersOf(bot).map((u) => {
         const { doc } = entryOf(keyOf(u), false);
         return { id: u.id, name: u.name, live: doc.active, scenes: doc.scenes.map((sc) => ({ id: sc.id, name: sc.name,
@@ -259,39 +260,39 @@ function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEven
     socket.on('scene:layer', (msg, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
       const bot = users.get(socket.id);
-      if (!bot || !bot.bot) return reply({ error: 'O bot não está na sala.' });
-      if (!msg || typeof msg !== 'object') return reply({ error: 'Mudança inválida.' });
-      if (!allow(socket, 'scene-bot', 30, 10000)) return reply({ error: 'Muitas mudanças de uma vez. Aguarde um instante.' });
+      if (!bot || !bot.bot) return reply({ error: __('O bot não está na sala.') });
+      if (!msg || typeof msg !== 'object') return reply({ error: __('Mudança inválida.') });
+      if (!allow(socket, 'scene-bot', 30, 10000)) return reply({ error: __('Muitas mudanças de uma vez. Aguarde um instante.') });
       const owner = findBy(ownersOf(bot), msg.owner);
-      if (!owner) return reply({ error: 'O bot não é moderador da cena dessa pessoa.' });
+      if (!owner) return reply({ error: __('O bot não é moderador da cena dessa pessoa.') });
       const key = keyOf(owner);
       const entry = entryOf(key, false);
       const scene = msg.scene !== undefined ? findBy(entry.doc.scenes, msg.scene) : model.liveScene(entry.doc);
-      if (!scene) return reply({ error: msg.scene !== undefined ? 'Essa cena não existe.' : 'Nenhuma cena no ar.' });
+      if (!scene) return reply({ error: msg.scene !== undefined ? __('Essa cena não existe.') : __('Nenhuma cena no ar.') });
       const layer = findBy(scene.layers, msg.layer);
-      if (!layer) return reply({ error: 'Essa camada não existe na cena.' });
+      if (!layer) return reply({ error: __('Essa camada não existe na cena.') });
       const patch = {};
       if (msg.visible !== undefined) {
-        if (typeof msg.visible !== 'boolean') return reply({ error: 'visible: true ou false.' });
+        if (typeof msg.visible !== 'boolean') return reply({ error: __('visible: true ou false.') });
         patch.visible = msg.visible;
       }
       if (msg.text !== undefined) {
-        if (layer.type !== 'text' || typeof msg.text !== 'string') return reply({ error: 'Só dá para trocar o texto de uma camada de texto.' });
+        if (layer.type !== 'text' || typeof msg.text !== 'string') return reply({ error: __('Só dá para trocar o texto de uma camada de texto.') });
         patch.text = msg.text.slice(0, model.LIMITS.text);
       }
       if (msg.src !== undefined) {
-        if (layer.type !== 'image') return reply({ error: 'Só dá para trocar a imagem de uma camada de imagem.' });
-        if (!assetExists(msg.src)) return reply({ error: 'Imagem não encontrada. Mande com scene:image primeiro.' });
+        if (layer.type !== 'image') return reply({ error: __('Só dá para trocar a imagem de uma camada de imagem.') });
+        if (!assetExists(msg.src)) return reply({ error: __('Imagem não encontrada. Mande com scene:image primeiro.') });
         patch.src = msg.src;
       }
       if (msg.url !== undefined) {
-        if (layer.type !== 'web' || typeof msg.url !== 'string') return reply({ error: 'Só dá para trocar o endereço de uma página da web.' });
+        if (layer.type !== 'web' || typeof msg.url !== 'string') return reply({ error: __('Só dá para trocar o endereço de uma página da web.') });
         patch.url = msg.url;
       }
-      if (!Object.keys(patch).length) return reply({ error: 'Diga o que mudar: text, visible, src ou url.' });
+      if (!Object.keys(patch).length) return reply({ error: __('Diga o que mudar: text, visible, src ou url.') });
       const result = model.apply(entry.doc, { t: 'layer:set', scene: scene.id, id: layer.id, patch });
       if (result.error) return reply(result);
-      if (patch.url && !result.layer.url) return reply({ error: 'Use um endereço que comece com https://.' });
+      if (patch.url && !result.layer.url) return reply({ error: __('Use um endereço que comece com https://.') });
       entry.rev += 1;
       save();
       io.to(editRoom(key)).emit('scene:op', { key, rev: entry.rev, op: result, by: bot.name });
@@ -302,10 +303,10 @@ function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEven
     socket.on('scene:image', (data, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
       const bot = users.get(socket.id);
-      if (!bot || !bot.bot) return reply({ error: 'O bot não está na sala.' });
-      if (!ownersOf(bot).length) return reply({ error: 'O bot não é moderador de nenhuma cena.' });
-      if (!Buffer.isBuffer(data) || !data.length || data.length > 2 * 1024 * 1024) return reply({ error: 'Mande a imagem como Buffer, até 2 MB.' });
-      if (!allow(socket, 'scene-bot-image', 10, 60000)) return reply({ error: 'Aguarde um instante para mandar outra imagem.' });
+      if (!bot || !bot.bot) return reply({ error: __('O bot não está na sala.') });
+      if (!ownersOf(bot).length) return reply({ error: __('O bot não é moderador de nenhuma cena.') });
+      if (!Buffer.isBuffer(data) || !data.length || data.length > 2 * 1024 * 1024) return reply({ error: __('Mande a imagem como Buffer, até 2 MB.') });
+      if (!allow(socket, 'scene-bot-image', 10, 60000)) return reply({ error: __('Aguarde um instante para mandar outra imagem.') });
       reply(storeAsset(data));
     });
   }

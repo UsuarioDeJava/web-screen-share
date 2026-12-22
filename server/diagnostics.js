@@ -1,3 +1,4 @@
+require('./lang'); // __ na língua de quem pediu
 const fs = require('node:fs');
 const path = require('node:path');
 const { snapshot, codes, detail } = require('../public/js/diagnostic-fields');
@@ -53,9 +54,9 @@ function createDiagnostics({ directory, users, allow, countSharing, version, log
       const user = users.get(socket.id);
       if (!user || !msg || typeof msg.code !== 'string' || !Object.hasOwn(codes,msg.code) ||
         (msg.code === 'manual' ? msg.confirmed !== true : !socket.data.diagnosticsEnabled))
-        return ack({error:'É necessário autorizar o envio.'});
-      if (typeof msg.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(msg.id)) return ack({error:'Relato inválido.'});
-      if (!allow(socket,'diag-report',8,60000)) return ack({error:'Limite de relatos atingido. Tente em um minuto.'});
+        return ack({error:__('É necessário autorizar o envio.')});
+      if (typeof msg.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(msg.id)) return ack({error:__('Relato inválido.')});
+      if (!allow(socket,'diag-report',8,60000)) return ack({error:__('Limite de relatos atingido. Tente em um minuto.')});
       if (!reports.some(r => r.id === msg.id)) {
         const at = Date.now();
         const observedAt=Number.isFinite(msg.at) && msg.at>at-DAY && msg.at<=at ? msg.at : at;
@@ -71,7 +72,7 @@ function createDiagnostics({ directory, users, allow, countSharing, version, log
             .map(s => ({at:s.at, snapshot:snapshot(s.snapshot)})) });
         prune(); store.changed();
       }
-      ack(await store.flush() ? {ok:true} : {error:'Falha ao salvar o relato.'});
+      ack(await store.flush() ? {ok:true} : {error:__('Falha ao salvar o relato.')});
     });
   }
   const groupKey = r => [r.code,r.snapshot.client,r.snapshot.version].join('/');

@@ -25,7 +25,7 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.
     PageDown: 'Page Down', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: 'Ç / ;',
     Quote: "'", Backquote: '`', Comma: ',', Period: '.', Slash: '/', IntlBackslash: '\\ (ABNT)', IntlRo: '/ (ABNT)',
     NumpadEnter: __('Enter (numérico)'), NumpadAdd: __('+ (numérico)'), NumpadSubtract: __('- (numérico)'), NumpadMultiply: __('* (numérico)'),
-    NumpadDivide: __('/ (numérico)'), NumpadDecimal: __(', (numérico)'), ContextMenu: __('Menu') };
+    NumpadDivide: __('/ (numérico)'), NumpadDecimal: __('Vírgula (numérico)'), ContextMenu: __('Menu') };
   function keyName(code) {
     if (typeof code !== 'string' || !code) return '';
     if (KEY_NAMES[code]) return KEY_NAMES[code];

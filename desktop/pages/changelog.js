@@ -137,6 +137,9 @@ function release(v, index, current) {
   return section;
 }
 
+// Os textos que o CSS desenha (::after).
+document.documentElement.style.setProperty('--txt-fix', JSON.stringify(__('correção')));
+
 function render(value) {
   data = value;
   // O tema da sala (vem junto com as novidades).

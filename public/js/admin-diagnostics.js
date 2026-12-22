@@ -55,7 +55,7 @@ window.WssAdminDiagnostics = function ({panels, el, button, ask, when, refresh})
   errors.append(filter,groups,detail);
   const management=card(panels.errors,__('Histórico de relatos')), retention=el('select','admin-input'), feedback=el('p','admin-hint');
   const label=el('label'); label.append(...WssI18n.nodes('Guardar por {retention}',{retention}));
-  for (const n of [1,7,30]) {const opt=el('option',null,n===1?'1 dia':n+' dias'); opt.value=n; retention.append(opt);}
+  for (const n of [1,7,30]) {const opt=el('option',null,__n(n,'{n} dia','{n} dias')); opt.value=n; retention.append(opt);}
   const clearReports=async()=>{const res=await ask('report-clear'); feedback.textContent=res.error || __('Histórico apagado.'); detail.replaceChildren(); await refresh();};
   // Segurar para apagar (motion.js); sem ele, a pergunta do navegador.
   const clearBtn=button(__('Apagar relatos'),'btn btn-danger-soft',window.WssMotion?null:async()=>{ if (confirm(__('Apagar todos os relatos deste servidor?'))) await clearReports(); });
@@ -70,12 +70,12 @@ window.WssAdminDiagnostics = function ({panels, el, button, ask, when, refresh})
   let lastRetention=7,lastGroups=[],selection=null;
   function groupList() {
     const needle=filter.value.trim().toLocaleLowerCase(WssI18n.locale());
-    const rows=lastGroups.filter(g=>[WssDiagnosticFields.codes[g.code],g.client,g.version].join(' ').toLocaleLowerCase(WssI18n.locale()).includes(needle));
+    const rows=lastGroups.filter(g=>[__(WssDiagnosticFields.codes[g.code]),__(g.client),g.version].join(' ').toLocaleLowerCase(WssI18n.locale()).includes(needle));
     groups.replaceChildren(rows.length ? table([__('Tipo'),__('Cliente / versão'),__('Ocorrências'),__('Sessões'),__('Primeira'),__('Última'),__('Investigação')],rows.map(g=>[
-      button(WssDiagnosticFields.codes[g.code],'link-btn',async()=>{
+      button(__(WssDiagnosticFields.codes[g.code]),'link-btn',async()=>{
         selection=g.key; const result=await ask('report-details',{key:g.key});
         if(selection!==g.key) return;
-        detail.replaceChildren(el('h3',null,WssDiagnosticFields.codes[g.code]));
+        detail.replaceChildren(el('h3',null,__(WssDiagnosticFields.codes[g.code])));
         if(result.error) {detail.append(el('p',null,result.error));return;}
         detail.append(review.controls(g));
         for(const r of result.reports) {

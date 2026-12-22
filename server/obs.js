@@ -1,5 +1,6 @@
 // Transmissão pelo OBS (WHIP): o OBS publica num MediaMTX local e quem assiste puxa
 // o vídeo por WHEP. Este módulo só repassa o HTTP; a mídia passa pelo TURN embutido.
+require('./lang'); // __ na língua de quem pediu
 const express = require('express');
 const { createObsHttp } = require('./obs-http');
 
@@ -10,7 +11,7 @@ const PATH_ID = /^(?:obs_(?:[0-9a-f]{2})+|pub_[0-9a-f]{32}|bot_[0-9a-f]{32}|botv
 const BOT_VOICE = /^botv_([0-9a-f]{32})$/;
 const SESSION_ID = /^[0-9a-f-]{36}$/;
 const POLL_INTERVAL_MS = 2000;
-const busyError = () => Object.assign(Error('Monitor de mídia ocupado'), { code: 'OBS_BUSY' });
+const busyError = () => Object.assign(Error('Monitor de mídia ocupado'), { code: 'OBS_BUSY' }); // i18n-ok
 
 // O MediaMTX só aceita [A-Za-z0-9_.-/] no nome do caminho; o nick (com acento,
 // espaço etc.) vai em hexadecimal e volta na hora de mostrar.
@@ -33,7 +34,7 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
   const pendingApi = new Map();
   let closed = false;
   function api(route) {
-    if (closed) return Promise.reject(Error('Monitor de mídia encerrado'));
+    if (closed) return Promise.reject(Error('Monitor de mídia encerrado')); // i18n-ok
     if (pendingApi.has(route)) return pendingApi.get(route);
     // Sem fila: os painéis não podem acumular consultas administrativas ilimitadas.
     if (pendingApi.size >= 32) return Promise.reject(busyError());
@@ -47,8 +48,8 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
   function forward(req, res, target, extraHeaders = {}) {
     forwardInner(req, res, target, extraHeaders).catch(error => {
       if (res.destroyed || res.writableEnded) return;
-      if (!res.headersSent && error.code === 'OBS_BUSY') res.set('Retry-After', '1').status(503).type('text/plain').send('Servidor de mídia ocupado');
-      else if (!res.headersSent) res.status(502).type('text/plain').send('Servidor de mídia indisponível');
+      if (!res.headersSent && error.code === 'OBS_BUSY') res.set('Retry-After', '1').status(503).type('text/plain').send(__('Servidor de mídia ocupado'));
+      else if (!res.headersSent) res.status(502).type('text/plain').send(__('Servidor de mídia indisponível'));
       else res.end();
     });
   }
@@ -76,7 +77,7 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
     const auth = authorizePublish(req, cleanName(req.params.nick));
     const nick = auth && cleanName(auth.nick);
     if (!nick) {
-      res.status((auth && auth.status) || 400).type('text/plain').send((auth && auth.error) || 'Nick inválido');
+      res.status((auth && auth.status) || 400).type('text/plain').send((auth && auth.error) || __('Nick inválido'));
       return;
     }
     forward(req, res, `/${pathIdFor(nick)}/whip`, { Link: turnLink(req) });
@@ -109,7 +110,7 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
       return;
     }
     if (!authorizeView(req)) {
-      res.status(401).type('text/plain').send('Entre com a sua conta');
+      res.status(401).type('text/plain').send(__('Entre com a sua conta.'));
       return;
     }
     forward(req, res, `/${req.params.pathId}/whep`);
@@ -154,7 +155,7 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
     // Só pergunta ao MediaMTX por transmissões no ar: senão ele registra um ERR no log
     // a cada consulta de quem ficou com o painel (i) aberto depois que ela acabou.
     if (!streams.has(pathId)) {
-      res.status(404).json({ error: 'sem transmissão' });
+      res.status(404).json({ error: __('sem transmissão') });
       return;
     }
     try {
@@ -162,8 +163,8 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
       if (!res.destroyed) res.status(result.status).json(result.body);
     } catch (error) {
       if (res.destroyed) return;
-      if (error.code === 'OBS_BUSY') return res.status(503).set('Retry-After', '1').json({ error: 'monitor de mídia ocupado' });
-      res.status(error.status === 404 ? 404 : 502).json({ error: error.status === 404 ? 'sem transmissão' : 'servidor de mídia indisponível' });
+      if (error.code === 'OBS_BUSY') return res.status(503).set('Retry-After', '1').json({ error: __('monitor de mídia ocupado') });
+      res.status(error.status === 404 ? 404 : 502).json({ error: error.status === 404 ? __('sem transmissão') : __('servidor de mídia indisponível') });
     }
   });
 
@@ -174,13 +175,13 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
     const promise = (async () => {
       const path = await api(`/v3/paths/get/${pathId}`);
       if (!path || !path.source || path.source.type !== 'webRTCSession') {
-        return { status: 404, body: { error: 'sem transmissão' } };
+        return { status: 404, body: { error: __('sem transmissão') } };
       }
-      if (typeof path.source.id !== 'string' || path.source.id.length > 128) throw Error('Sessão de mídia inválida');
+      if (typeof path.source.id !== 'string' || path.source.id.length > 128) throw Error('Sessão de mídia inválida'); // i18n-ok
       const session = await api(`/v3/webrtcsessions/get/${encodeURIComponent(path.source.id)}`);
       // Uma consulta atrasada não ressuscita a transmissão removida/recriada.
       if (!session || closed || streams.get(pathId) !== stream) {
-        return { status: 404, body: { error: 'sem transmissão' } };
+        return { status: 404, body: { error: __('sem transmissão') } };
       }
       return { status: 200, body: {
         bytes: session.inboundBytes,
@@ -202,7 +203,7 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
     let items;
     try {
       items = (await api('/v3/paths/list?itemsPerPage=1000')).items;
-      if (!Array.isArray(items)) throw Error('Lista de mídia inválida');
+      if (!Array.isArray(items)) throw Error('Lista de mídia inválida'); // i18n-ok
     } catch {
       return; // MediaMTX ainda subindo ou reiniciando
     }

@@ -11,7 +11,7 @@ window.WssDiagnosticClient = function ({ socket, member, desktop, capture, strea
   }
   function collect() {
     const links = streams().slice(0,12);
-    const snapshot = window.WssDiagnosticFields.snapshot({ client:desktop?__('App'):__('Navegador'), version:version(), platform:window.WssDiagnosticFields.platform(),
+    const snapshot = window.WssDiagnosticFields.snapshot({ client:desktop?'App':'Navegador' /* valores do relato, i18n-ok */, version:version(), platform:window.WssDiagnosticFields.platform(),
       settings:capture(), streams:links.map(s=>({...s.metrics, direction:s.direction, route:s.route, state:s.state})) });
     return { snapshot, peers:links.map(s=>s.peer) };
   }

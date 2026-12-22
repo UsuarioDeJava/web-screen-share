@@ -2,10 +2,10 @@
   const choice = (value, options) => options.includes(value) ? value : null;
   const number = value => Number.isFinite(value) && value >= 0 && value <= 1e12 ? value : null;
   const flag = value => typeof value === 'boolean' ? value : null;
-  const codes = { manual: 'Relato manual', video_stalled: 'Vídeo sem novos quadros', capture_failed: 'Falha de captura',
-    renderer_crash: 'Processo da interface encerrado', interface_stalled: 'Interface travada', script_error: 'Erro de aplicação',
+  const codes = { manual: __k('Relato manual'), video_stalled: __k('Vídeo sem novos quadros'), capture_failed: __k('Falha de captura'),
+    renderer_crash: __k('Processo da interface encerrado'), interface_stalled: __k('Interface travada'), script_error: __k('Erro de aplicação'),
     // Tela preta: conectado, mas nenhum quadro (quem assiste) ou nenhum quadro codificado (quem transmite).
-    video_black: 'Vídeo sem imagem (conectado, sem quadros)', encode_stalled: 'Transmissão sem quadros codificados' };
+    video_black: __k('Vídeo sem imagem (conectado, sem quadros)'), encode_stalled: __k('Transmissão sem quadros codificados') };
   // Nome do codificador/decodificador (ex.: "NVIDIA MFT", "libvpx", "ExternalEncoder"): só letras e pontuação simples.
   const implementation = value => typeof value === 'string' && value.trim()
     ? value.replace(/[^A-Za-z0-9 ._()+,\/-]/g, '').trim().slice(0, 80) || null : null;

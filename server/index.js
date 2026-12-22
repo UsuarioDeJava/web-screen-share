@@ -1,5 +1,6 @@
 // A tradução (__ e tr por língua) antes dos módulos que usam (alguns vêm da sala).
 require('../desktop/shared/i18n');
+const lang = require('./lang');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -32,7 +33,7 @@ const LOCAL_TURN_SECRET = process.env.LOCAL_TURN_SECRET;
 // ADMIN_PASSWORD). ACCOUNTS=on liga: só entra quem tem conta, criada no painel.
 const ACCOUNTS_ON = /^(on|true|1|yes|sim)$/i.test((process.env.ACCOUNTS || '').trim());
 const obsAuth = createObsAuth(process.env.OBS_PUBLISH_TOKEN);
-if (process.env.ROOM_COOKIE_SECURE !== undefined && !['0', '1'].includes(process.env.ROOM_COOKIE_SECURE)) throw Error('ROOM_COOKIE_SECURE deve ser 0 ou 1.');
+if (process.env.ROOM_COOKIE_SECURE !== undefined && !['0', '1'].includes(process.env.ROOM_COOKIE_SECURE)) throw Error('ROOM_COOKIE_SECURE deve ser 0 ou 1.'); // i18n-ok
 const turnIssuer = LOCAL_TURN_SECRET ? createTurnCredentials({ secret: LOCAL_TURN_SECRET,
   ttlSeconds: process.env.TURN_CREDENTIAL_TTL_SECONDS === undefined ? 3600 : Number(process.env.TURN_CREDENTIAL_TTL_SECONDS) }) : null;
 const credentialLimiter = createCredentialLimiter({
@@ -96,6 +97,7 @@ process.on('uncaughtException', (err) => {
 
 
 const app = express();
+app.use(lang.middleware);
 app.disable('x-powered-by');
 // Antes de tudo (o painel /admin troca o X-Frame-Options por DENY). HSTS só com certificado
 // de verdade (certificate é lido mais abaixo, antes do servidor abrir).
@@ -325,7 +327,7 @@ function limitCredentialRequests(req, res, next) {
     || (req.method !== 'GET' && obsAuth.enabled && obsAuth.accepts(req.get('authorization'))
       ? obsCredentialIdentity : null);
   const result = credentialLimiter.consume(addressKey(req.socket.remoteAddress), identity);
-  if (!result.allowed) return res.status(429).set('Retry-After', String(result.retryAfter)).json({ error: 'Muitas consultas de conexão. Tente novamente em instantes.' });
+  if (!result.allowed) return res.status(429).set('Retry-After', String(result.retryAfter)).json({ error: __('Muitas consultas de conexão. Tente novamente em instantes.') });
   next();
 }
 // Com contas, as credenciais do TURN só para quem tem sessão (a sala manda o token) ou para a
@@ -340,7 +342,7 @@ function iceAllowed(req) {
   return typeof publication === 'string' && obsPublishers.accepts(publication, req.get('authorization'));
 }
 const requireIceLogin = (req, res, next) => (iceAllowed(req) ? next()
-  : res.status(401).set('Cache-Control', 'no-store').json({ error: 'Entre com a sua conta.' }));
+  : res.status(401).set('Cache-Control', 'no-store').json({ error: __('Entre com a sua conta.') }));
 app.get('/ice-servers', requireIceLogin, limitCredentialRequests, (req, res) => {
   const servers = buildIceServers(req);
   // Não guardar uma escolha coletiva após entrada/saída ou expiração de amostras.
@@ -519,7 +521,7 @@ const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, title, s
   return user;
 };
 
-const relayLabel = (stream) => ({ app: 'App', game: 'Jogo', camera: 'Câmera' })[stream.source] || 'OBS';
+const relayLabel = (stream) => ({ app: 'App', game: 'Jogo', camera: 'Câmera' })[stream.source] || 'OBS'; // só no log, i18n-ok
 
 // O perfil salvo da conta (cor, estilos, foto e imagens próprias) na pessoa que entrou.
 const profileFields = (user) => ({ hue: Number.isInteger(user.hue) ? user.hue : null, color: user.color || null, style: user.style || null, look: user.look || null });
@@ -574,7 +576,9 @@ const chatLimit = () => roomConfig.get().chatHistory;
 const CHAT_MAX_LENGTH = 500;
 const CHAT_IMAGES_MAX = 10; // imagens numa mensagem só (o mosaico)
 // O que uma mensagem sem texto mostra (no "respondendo a"): a imagem, as imagens ou o cartão.
-const mediaLabel = (m) => (m.images?.length > 1 ? `${m.images.length} imagens` : m.image ? 'Imagem' : m.share ? (m.share.kind === 'clip' ? 'Clipe' : 'Print') : '');
+const mediaOf = (m) => (m.images?.length > 1 ? { kind: 'images', count: m.images.length } : m.image ? { kind: 'image' } : m.share ? { kind: m.share.kind === 'clip' ? 'clip' : 'print' } : null);
+// O texto pronto, para bots e apps de antes dos idiomas; a sala usa o media, na língua dela.
+const mediaLabel = (m) => { const media = mediaOf(m); return media ? { images: `${media.count} imagens`, image: 'Imagem', clip: 'Clipe', print: 'Print' }[media.kind] : ''; }; // i18n-ok
 const REACTIONS = ['🔥', '😂', '😮', '👏', '❤️', '💀'];
 const chats = new Map(); // sala -> mensagens (as das fixas ficam no arquivo)
 const chatOf = (room) => {
@@ -800,8 +804,8 @@ const obs = MEDIAMTX_WEBRTC_URL && MEDIAMTX_API_URL && LOCAL_TURN_SECRET
       res.set('Cache-Control', 'no-store');
       const token = /^Bearer (\S+)$/.exec(req.get('authorization') || '')?.[1];
       const bot = token && bots.verify(token);
-      if (!bot) return res.status(401).set('WWW-Authenticate', 'Bearer realm="bot"').json({ error: 'Token de bot inválido.' });
-      if (req.params.pathId && !req.params.pathId.endsWith(`_${bot.id}`)) return res.status(403).json({ error: 'Sessão de outro bot.' });
+      if (!bot) return res.status(401).set('WWW-Authenticate', 'Bearer realm="bot"').json({ error: __('Token de bot inválido.') });
+      if (req.params.pathId && !req.params.pathId.endsWith(`_${bot.id}`)) return res.status(403).json({ error: __('Sessão de outro bot.') });
       req.bot = bot;
       next();
     },
@@ -823,7 +827,7 @@ const obs = MEDIAMTX_WEBRTC_URL && MEDIAMTX_API_URL && LOCAL_TURN_SECRET
         if (refused) return res.status(refused.status).type('text/plain').send(refused.error);
         return next();
       }
-      res.status(401).set('WWW-Authenticate', 'Bearer realm="obs"').json({ error: 'Credencial individual OBS ausente ou encerrada.' });
+      res.status(401).set('WWW-Authenticate', 'Bearer realm="obs"').json({ error: __('Credencial individual OBS ausente ou encerrada.') });
     },
     onStreamUpdated(stream) {
       revokeControlFor(stream.id);
@@ -979,11 +983,11 @@ const bearer = (req) => {
 // OBS) diz quem é. O OBS pelo app usa as credenciais individuais, como sem contas.
 function authorizePublish(req, nick) {
   const settings = roomConfig.get();
-  if (!settings.obs) return { status: 403, error: 'A transmissão pelo OBS está desligada nesta sala.' };
+  if (!settings.obs) return { status: 403, error: __('A transmissão pelo OBS está desligada nesta sala.') };
   if (!accounts) return { nick };
   const account = accounts.byObsKey(bearer(req));
-  if (!account || account.root) return { status: 401, error: 'Chave do OBS errada: use o endereço e o token de Configurações > Conexão e testes.' };
-  if (settings.sharing === 'admins' && !account.admin) return { status: 403, error: 'Nesta sala só contas com administração transmitem.' };
+  if (!account || account.root) return { status: 401, error: __('Chave do OBS errada: use o endereço e o token de Configurações > Conexão e testes.') };
+  if (settings.sharing === 'admins' && !account.admin) return { status: 403, error: __('Nesta sala só contas com administração transmitem.') };
   return { nick: account.nick };
 }
 // Assistir uma transmissão do OBS: com contas, só com uma sessão aberta.
@@ -1004,8 +1008,8 @@ function accountObsOwner(nick) {
 // O painel desligou o OBS, ou (com contas) só quem tem administração transmite.
 function obsRefusal(user) {
   const settings = roomConfig.get();
-  if (!settings.obs) return { status: 403, error: 'A transmissão pelo OBS está desligada nesta sala.' };
-  if (accounts && settings.sharing === 'admins' && !(user && user.admin)) return { status: 403, error: 'Nesta sala só contas com administração transmitem.' };
+  if (!settings.obs) return { status: 403, error: __('A transmissão pelo OBS está desligada nesta sala.') };
+  if (accounts && settings.sharing === 'admins' && !(user && user.admin)) return { status: 403, error: __('Nesta sala só contas com administração transmitem.') };
   return null;
 }
 // Com contas, o painel pode deixar só quem tem administração transmitir.
@@ -1037,7 +1041,7 @@ const remoteControl = require('./control').createControl({ io, users, ownsStream
 function applySettings(changed) {
   if (changed.sharing === 'admins' && accounts) {
     for (const user of users.values()) {
-      if (user.sharing && !user.admin) io.to(user.id).emit('share:refused', { reason: 'Agora nesta sala só contas com administração transmitem.' });
+      if (user.sharing && !user.admin) { const target = io.sockets.sockets.get(user.id); target?.emit('share:refused', { reason: lang.say(target, __('Agora nesta sala só contas com administração transmitem.')) }); }
     }
     youtube.recheck();
   }
@@ -1059,8 +1063,8 @@ async function checkServices() {
     probe.once('error',()=>done(false)); probe.once('connect',()=>done(true));
   });
   const [turn,media]=await Promise.all([LOCAL_TURN_SECRET?tcp():null,obs && obsOn()?obs.ready():null]);
-  return {room:'Respondendo',turn:turn===null?'TURN externo configurado · sem teste TCP local':turn?'Porta TCP local respondendo':'Porta TCP local sem resposta',
-    obs:!obs?'Não configurado':!obsOn()?'Desativado':media?'API do MediaMTX respondendo':'API do MediaMTX sem resposta'};
+  return {room:__k('Respondendo'),turn:turn===null?__k('TURN externo configurado · sem teste TCP local'):turn?__k('Porta TCP local respondendo'):__k('Porta TCP local sem resposta'),
+    obs:!obs?__k('Não configurado'):!obsOn()?__k('Desativado'):media?__k('API do MediaMTX respondendo'):__k('API do MediaMTX sem resposta')};
 }
 const accountAuth = accounts ? createAccountAuth({ io, accounts, users, removeUser, logEvent, allow, clientAddress, onRemoved: (id) => profiles?.remove(id) }) : null;
 createAdmin({ guided,checkServices,router: adminRouter, password: process.env.ADMIN_PASSWORD, io, users, config: roomConfig, diagnostics,
@@ -1080,9 +1084,9 @@ createAdmin({ guided,checkServices,router: adminRouter, password: process.env.AD
     remove: (id) => rooms.remove(id),
     moveUser(id, room) {
       const socket = io.sockets.sockets.get(id);
-      if (!socket || !users.has(id)) return { error: 'Essa pessoa já saiu.' };
-      if (!rooms.has(room)) return { error: 'Essa sala não existe mais.' };
-      if (!rooms.canEnter(room)) return { error: 'Canais de texto não recebem pessoas.' };
+      if (!socket || !users.has(id)) return { error: __('Essa pessoa já saiu.') };
+      if (!rooms.has(room)) return { error: __('Essa sala não existe mais.') };
+      if (!rooms.canEnter(room)) return { error: __('Canais de texto não recebem pessoas.') };
       moveUser(socket, room, 'admin');
       return { ok: true };
     },
@@ -1113,7 +1117,7 @@ async function youtubeTitle(id) {
 }
 const youtube = require('./youtube').createYouTube({
   io, users, roomKey, allow, logEvent,
-  canStart: (user) => (sharingRefused(user) ? 'Nesta sala só contas com administração transmitem.' : null),
+  canStart: (user) => (sharingRefused(user) ? __('Nesta sala só contas com administração transmitem.') : null),
   fetchTitle: youtubeTitle,
 });
 app.get('/scene-asset/:file', scenes.serveAsset);
@@ -1141,7 +1145,7 @@ const diag = require('./diag').createDiag({
     people: [...users.values()].filter((u) => !u.bot && !u.kind).length,
     rooms: rooms.list().length,
     streams: [...users.values()].filter((u) => u.sharing || u.kind === 'obs').length,
-    tls: certificate ? (certificate.selfSigned ? 'autoassinado' : 'certificado') : 'sem TLS',
+    tls: certificate ? (certificate.selfSigned ? 'autoassinado' : 'certificado') : 'sem TLS' /* a página traduz, i18n-ok */,
     mediamtx: await mediamtxCheck(),
     replay: { enabled: replay.enabled, recording: replay.recording.size },
   }),
@@ -1155,23 +1159,23 @@ setInterval(() => chatImages.collect(), 10 * 60000).unref();
 async function sendChat(socket, raw, ack) {
   const reply = typeof ack === 'function' ? ack : () => {};
   const user = users.get(socket.id);
-  if (!user) return reply({ error: 'Você não está na sala.' });
+  if (!user) return reply({ error: __('Você não está na sala.') });
   const text = cleanChatText(raw && typeof raw === 'object' ? raw.text : raw);
   // Uma imagem já enviada (asset:permit 'chat'); com ela, o texto é opcional.
   const image = raw && typeof raw === 'object' && raw.image !== undefined ? chatImages.clean(raw.image) : null;
-  if (raw && typeof raw === 'object' && raw.image !== undefined && !image) return reply({ error: 'A imagem não chegou ao servidor. Mande de novo.' });
+  if (raw && typeof raw === 'object' && raw.image !== undefined && !image) return reply({ error: __('A imagem não chegou ao servidor. Mande de novo.') });
   // Várias imagens de uma vez ({ images }, até 10): uma mensagem só, em mosaico. `image` fica
   // com a primeira (quem só lê `image` vê ao menos ela) e `images` com todas.
   const many = raw && typeof raw === 'object' && raw.images !== undefined ? raw.images : null;
   const images = Array.isArray(many) && many.length >= 1 && many.length <= CHAT_IMAGES_MAX && raw.image === undefined ? many.map((m) => chatImages.clean(m)) : null;
-  if (many !== null && (!images || images.some((m) => !m))) return reply({ error: 'As imagens não chegaram ao servidor. Mande de novo.' });
+  if (many !== null && (!images || images.some((m) => !m))) return reply({ error: __('As imagens não chegaram ao servidor. Mande de novo.') });
   // Um clipe ou print da Galeria: o cartão (quem salvou, o id, o jogo e a miniatura).
   const share = raw && typeof raw === 'object' && raw.share !== undefined ? cleanShare(raw.share) : null;
-  if (raw && typeof raw === 'object' && raw.share !== undefined && !share) return reply({ error: 'Não foi possível compartilhar esse item.' });
-  if (!text && !image && !images && !share) return reply({ error: 'Mensagem vazia.' });
-  if (images && share) return reply({ error: 'Mande as imagens e o item da Galeria separados.' });
+  if (raw && typeof raw === 'object' && raw.share !== undefined && !share) return reply({ error: __('Não foi possível compartilhar esse item.') });
+  if (!text && !image && !images && !share) return reply({ error: __('Mensagem vazia.') });
+  if (images && share) return reply({ error: __('Mande as imagens e o item da Galeria separados.') });
   const room = chatRoomFor(user, raw);
-  if (!room) return reply({ error: 'Essa sala não existe mais.' });
+  if (!room) return reply({ error: __('Essa sala não existe mais.') });
   // A mensagem respondida: nas últimas ou, num canal de texto, no histórico em arquivo.
   const replyId = raw && typeof raw === 'object' ? raw.replyTo : undefined;
   const original = findChat(room, replyId) || (raw && typeof raw === 'object' && raw.private !== true ? await findArchived(room, replyId) : null);
@@ -1184,11 +1188,11 @@ async function sendChat(socket, raw, ack) {
   const wantsPrivate = raw && typeof raw === 'object' && raw.private === true;
   const privateTo = wantsPrivate ? commandCalls.get(raw.replyTo) || null : null;
   if (wantsPrivate && (!user.bot || !privateTo || privateTo.botId !== user.botId || Date.now() - privateTo.at > COMMAND_REPLY_MS)) {
-    return reply({ error: 'A resposta privada só vale para um comando deste bot, em até 15 minutos.' });
+    return reply({ error: __('A resposta privada só vale para um comando deste bot, em até 15 minutos.') });
   }
   const privateUsers = privateTo ? [...users.values()].filter((u) => authorOf(u) === privateTo.author) : null;
-  if (privateUsers && !privateUsers.length) return reply({ error: 'Quem usou o comando saiu da sala.' });
-  if (!allow(socket, 'chat', 5, 5000)) return reply({ error: 'Aguarde um instante para mandar mais mensagens.' });
+  if (privateUsers && !privateUsers.length) return reply({ error: __('Quem usou o comando saiu da sala.') });
+  if (!allow(socket, 'chat', 5, 5000)) return reply({ error: __('Aguarde um instante para mandar mais mensagens.') });
   lastChatId = Math.max(lastChatId + 1, Date.now());
   const message = { id: lastChatId, name: user.name, text, at: Date.now() };
   if (images) {
@@ -1210,7 +1214,7 @@ async function sendChat(socket, raw, ack) {
   if (Number.isInteger(user.hue)) message.hue = user.hue; // a cor fica no histórico
   if (user.color) message.color = user.color;
   if (user.bot) message.bot = true;
-  if (original) message.replyTo = { id: original.id, name: original.name, text: replyExcerpt(original.text || mediaLabel(original)) };
+  if (original) message.replyTo = { id: original.id, name: original.name, text: replyExcerpt(original.text || mediaLabel(original)), ...(original.text ? {} : { media: mediaOf(original) }) };
   chatAuthors.set(message, authorOf(user));
   keepChat(room, message);
   chatChanged(room);
@@ -1285,17 +1289,17 @@ function chatRoomFor(user, raw) {
 async function editChat(socket, raw, ack) {
   const reply = typeof ack === 'function' ? ack : () => {};
   const user = users.get(socket.id);
-  if (!user) return reply({ error: 'Você não está na sala.' });
+  if (!user) return reply({ error: __('Você não está na sala.') });
   const room = chatRoomFor(user, raw);
   const message = room ? findChat(room, raw && raw.id) : null;
   if (!message && room && rooms.isText(room)) return editArchived(socket, user, room, raw, reply);
-  if (!message) return reply({ error: 'Essa mensagem não está mais no chat.' });
-  if (chatAuthors.get(message) !== authorOf(user)) return reply({ error: 'Você só pode editar as suas mensagens.' });
-  if (message.command) return reply({ error: 'Não é possível editar um comando.' });
+  if (!message) return reply({ error: __('Essa mensagem não está mais no chat.') });
+  if (chatAuthors.get(message) !== authorOf(user)) return reply({ error: __('Você só pode editar as suas mensagens.') });
+  if (message.command) return reply({ error: __('Não é possível editar um comando.') });
   const text = cleanChatText(raw.text);
-  if (!text && !message.image && !message.share) return reply({ error: 'Mensagem vazia.' });
+  if (!text && !message.image && !message.share) return reply({ error: __('Mensagem vazia.') });
   if (text === message.text) return reply({ ok: true });
-  if (!allow(socket, 'chat-edit', 5, 5000)) return reply({ error: 'Aguarde um instante para editar de novo.' });
+  if (!allow(socket, 'chat-edit', 5, 5000)) return reply({ error: __('Aguarde um instante para editar de novo.') });
   message.text = text;
   message.edited = Date.now();
   for (const m of chatOf(room)) if (m.replyTo && m.replyTo.id === message.id) m.replyTo.text = replyExcerpt(text);
@@ -1307,15 +1311,15 @@ async function editChat(socket, raw, ack) {
 async function editArchived(socket, user, room, raw, reply) {
   const text = cleanChatText(raw && raw.text);
   const found = await findArchived(room, raw && raw.id);
-  if (!found) return reply({ error: 'Essa mensagem não está mais no chat.' });
-  if (found.author !== authorOf(user)) return reply({ error: 'Você só pode editar as suas mensagens.' });
-  if (found.command) return reply({ error: 'Não é possível editar um comando.' });
-  if (!text && !found.image && !found.share) return reply({ error: 'Mensagem vazia.' });
+  if (!found) return reply({ error: __('Essa mensagem não está mais no chat.') });
+  if (found.author !== authorOf(user)) return reply({ error: __('Você só pode editar as suas mensagens.') });
+  if (found.command) return reply({ error: __('Não é possível editar um comando.') });
+  if (!text && !found.image && !found.share) return reply({ error: __('Mensagem vazia.') });
   if (text === found.text) return reply({ ok: true });
-  if (!allow(socket, 'chat-edit', 5, 5000)) return reply({ error: 'Aguarde um instante para editar de novo.' });
+  if (!allow(socket, 'chat-edit', 5, 5000)) return reply({ error: __('Aguarde um instante para editar de novo.') });
   const edited = Date.now();
   const saved = await chatArchive.update(room, found.id, (m) => { m.text = text; m.edited = edited; return true; });
-  if (!saved) return reply({ error: 'Essa mensagem não está mais no chat.' });
+  if (!saved) return reply({ error: __('Essa mensagem não está mais no chat.') });
   emitChat(room, 'chat:edited', { id: found.id, text, edited });
   reply({ ok: true });
 }
@@ -1325,9 +1329,9 @@ async function editArchived(socket, user, room, raw, reply) {
 async function reactChat(socket, raw, ack) {
   const reply = typeof ack === 'function' ? ack : () => {};
   const user = users.get(socket.id);
-  if (!user) return reply({ error: 'Você não está na sala.' });
+  if (!user) return reply({ error: __('Você não está na sala.') });
   const emoji = cleanEmoji(raw && raw.emoji);
-  if (!emoji) return reply({ error: 'Use um emoji.' });
+  if (!emoji) return reply({ error: __('Use um emoji.') });
   const room = chatRoomFor(user, raw);
   const message = room ? findChat(room, raw.id) : null;
   let result;
@@ -1337,7 +1341,7 @@ async function reactChat(socket, raw, ack) {
     const saved = await chatArchive.update(room, raw.id, (m) => { result = applyReaction(socket, m, emoji, user.name, raw.on); return Boolean(result.changed); });
     if (!saved) result = null;
   }
-  if (!result) return reply({ error: 'Essa mensagem não está mais no chat.' });
+  if (!result) return reply({ error: __('Essa mensagem não está mais no chat.') });
   if (result.error) return reply({ error: result.error });
   if (!result.changed) return reply({ ok: true, on: result.on });
   if (message) chatChanged(room);
@@ -1351,9 +1355,9 @@ function applyReaction(socket, message, emoji, name, force) {
   const had = Boolean(entry && entry.names.includes(name));
   const on = typeof force === 'boolean' ? force : !had;
   if (on === had) return { on, changed: false };
-  if (!allow(socket, 'chat-react', 15, 5000)) return { error: 'Aguarde um instante para reagir de novo.' };
+  if (!allow(socket, 'chat-react', 15, 5000)) return { error: __('Aguarde um instante para reagir de novo.') };
   if (on && !entry) {
-    if (reactions.length >= CHAT_REACTIONS_MAX) return { error: 'Essa mensagem já tem reações demais.' };
+    if (reactions.length >= CHAT_REACTIONS_MAX) return { error: __('Essa mensagem já tem reações demais.') };
     reactions.push(entry = { emoji, names: [] });
   }
   if (on) entry.names.push(name);
@@ -1374,9 +1378,9 @@ function chatEvents(socket) {
   socket.on('chat:commands', (raw, ack) => {
     if (typeof ack !== 'function') return;
     const user = users.get(socket.id);
-    if (!user) return ack({ error: 'Você não está na sala.' });
+    if (!user) return ack({ error: __('Você não está na sala.') });
     const room = raw && raw.room !== undefined ? chatRoomFor(user, raw) : user.room;
-    if (!room) return ack({ error: 'Essa sala não existe mais.' });
+    if (!room) return ack({ error: __('Essa sala não existe mais.') });
     const commands = commandCatalog(room).map(({ to, bot, command }) => ({ ...command, bot, to }))
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.bot.localeCompare(b.bot, 'pt-BR'));
     ack({ room, commands });
@@ -1387,8 +1391,8 @@ function chatEvents(socket) {
   socket.on('chat:images', async (raw, ack) => {
     if (typeof ack !== 'function') return;
     const user = users.get(socket.id);
-    if (!user || user.bot) return ack({ error: 'Você não está na sala.' });
-    if (!allow(socket, 'chat-images', 6, 10000)) return ack({ error: 'Aguarde um instante.' });
+    if (!user || user.bot) return ack({ error: __('Você não está na sala.') });
+    if (!allow(socket, 'chat-images', 6, 10000)) return ack({ error: __('Aguarde um instante.') });
     const MAX = 300;
     const out = [];
     const only = typeof raw?.room === 'string' && rooms.get(raw.room) ? raw.room : null;
@@ -1415,12 +1419,12 @@ function chatEvents(socket) {
   socket.on('chat:history', async (raw, ack) => {
     if (typeof ack !== 'function') return;
     const user = users.get(socket.id);
-    if (!user || user.bot) return ack({ error: 'Você não está na sala.' });
+    if (!user || user.bot) return ack({ error: __('Você não está na sala.') });
     const room = raw && typeof raw.room === 'string' && rooms.has(raw.room) ? raw.room : null;
-    if (!room) return ack({ error: 'Essa sala não existe mais.' });
+    if (!room) return ack({ error: __('Essa sala não existe mais.') });
     if (!rooms.isText(room)) return ack({ room, chat: chatOf(room) });
     const before = Number.isFinite(raw.before) ? raw.before : null;
-    if (before !== null && !allow(socket, 'chat-page', 20, 10000)) return ack({ error: 'Aguarde um instante.' });
+    if (before !== null && !allow(socket, 'chat-page', 20, 10000)) return ack({ error: __('Aguarde um instante.') });
     const page = await textPage(room, before);
     ack({ room, chat: page.messages, more: page.more, ...(before !== null ? { before } : {}) });
   });
@@ -1508,7 +1512,7 @@ io.use((socket, next) => {
   const token = socket.handshake.auth && socket.handshake.auth.bot;
   if (!token) return next();
   const bot = bots.verify(token);
-  if (!bot) return next(new Error('Token de bot inválido.'));
+  if (!bot) return next(new Error(lang.say(socket, __('Token de bot inválido.'))));
   socket.data.bot = bot;
   next();
 });
@@ -1539,8 +1543,8 @@ function connectBot(socket) {
   // Os comandos do bot (a lista inteira; [] tira todos): { ok: true, commands } ou { error }.
   socket.on('bot:commands', (raw, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
-    if (!users.has(socket.id)) return reply({ error: 'O bot não está na sala.' });
-    if (!allow(socket, 'bot-commands', 5, 10000)) return reply({ error: 'Aguarde um instante para registrar os comandos de novo.' });
+    if (!users.has(socket.id)) return reply({ error: __('O bot não está na sala.') });
+    if (!allow(socket, 'bot-commands', 5, 10000)) return reply({ error: __('Aguarde um instante para registrar os comandos de novo.') });
     const res = botCommands.cleanCommands(raw);
     if (res.error) return reply({ error: res.error });
     const had = Boolean(user.commands && user.commands.length);
@@ -1551,10 +1555,10 @@ function connectBot(socket) {
   // Resposta: { ok: true, nowPlaying } (o que a sala mostra) ou { error }.
   socket.on('bot:now-playing', (info, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
-    if (!users.has(socket.id)) return reply({ error: 'O bot não está na sala.' });
-    if (!allow(socket, 'now-playing', 20, 10000)) return reply({ error: 'Muitas atualizações seguidas: no máximo 20 a cada 10 s.' });
+    if (!users.has(socket.id)) return reply({ error: __('O bot não está na sala.') });
+    if (!allow(socket, 'now-playing', 20, 10000)) return reply({ error: __('Muitas atualizações seguidas: no máximo 20 a cada 10 s.') });
     const next = info ? cleanNowPlaying(info) : null;
-    if (info && !next) return reply({ error: 'Falta o title (o nome da música).' });
+    if (info && !next) return reply({ error: __('Falta o title (o nome da música).') });
     user.nowPlaying = next;
     toRoom(user.room).emit('user:updated', publicUser(user));
     reply({ ok: true, nowPlaying: next });
@@ -1630,18 +1634,18 @@ io.on('connection', (socket) => {
   });
   socket.on('join', (payload, ack) => {
     if (typeof ack !== 'function') return;
-    if (users.has(socket.id)) return ack({ error: 'Você já está na sala.' });
+    if (users.has(socket.id)) return ack({ error: __('Você já está na sala.') });
     // Com contas, o nick é o da conta (entrou antes com auth:login ou auth:resume).
     const account = accountAuth ? accountAuth.accountOf(socket) : null;
     if (accountAuth) {
-      if (!account) return ack({ error: 'Entre com a sua conta.', auth: true });
-      if (account.root) return ack({ error: 'A conta Admin só abre a administração (/admin).', auth: true });
-      if (account.mustChange) return ack({ error: 'Crie a sua senha primeiro.', auth: true });
+      if (!account) return ack({ error: __('Entre com a sua conta.'), auth: true });
+      if (account.root) return ack({ error: __('A conta Admin só abre a administração (/admin).'), auth: true });
+      if (account.mustChange) return ack({ error: __('Crie a sua senha primeiro.'), auth: true });
     }
     const name = account ? account.nick : cleanName(payload && payload.name);
-    if (!name) return ack({ error: 'Escolha um nick.' });
+    if (!name) return ack({ error: __('Escolha um nick.') });
     const { maxUsers } = roomConfig.get();
-    if (maxUsers && users.size >= maxUsers && !(account && account.admin)) return ack({ error: `A sala está cheia (até ${maxUsers} pessoas).` });
+    if (maxUsers && users.size >= maxUsers && !(account && account.admin)) return ack({ error: __('A sala está cheia (até {maxUsers} pessoas).', { maxUsers }) });
 
     // Uma conexão por conta (sem contas: o mesmo navegador/app, pelo clientId guardado lá, com
     // o mesmo nick), como no Discord: a nova fica e a antiga sai. Cobre a queda de rede e o F5 (o socket antigo
@@ -1700,19 +1704,19 @@ io.on('connection', (socket) => {
   socket.on('room:switch', (msg, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     const user = users.get(socket.id);
-    if (!user) return reply({ error: 'Você não está na sala.' });
-    if (!msg || typeof msg.room !== 'string' || !rooms.has(msg.room)) return reply({ error: 'Essa sala não existe mais.' });
-    if (!rooms.canEnter(msg.room)) return reply({ error: 'Canais de texto não têm voz nem transmissões.' });
-    if (!allow(socket, 'room-switch', 12, 10000)) return reply({ error: 'Aguarde um instante para trocar de sala de novo.' });
+    if (!user) return reply({ error: __('Você não está na sala.') });
+    if (!msg || typeof msg.room !== 'string' || !rooms.has(msg.room)) return reply({ error: __('Essa sala não existe mais.') });
+    if (!rooms.canEnter(msg.room)) return reply({ error: __('Canais de texto não têm voz nem transmissões.') });
+    if (!allow(socket, 'room-switch', 12, 10000)) return reply({ error: __('Aguarde um instante para trocar de sala de novo.') });
     moveUser(socket, msg.room);
     reply({ ok: true, room: rooms.get(msg.room) });
   });
   socket.on('room:create', (msg, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     const user = users.get(socket.id);
-    if (!user) return reply({ error: 'Você não está na sala.' });
-    if (!roomConfig.get().tempRooms) return reply({ error: 'Criar salas está desligado neste servidor.' });
-    if (!allow(socket, 'room-create', 4, 60000)) return reply({ error: 'Aguarde um instante para criar outra sala.' });
+    if (!user) return reply({ error: __('Você não está na sala.') });
+    if (!roomConfig.get().tempRooms) return reply({ error: __('Criar salas está desligado neste servidor.') });
+    if (!allow(socket, 'room-create', 4, 60000)) return reply({ error: __('Aguarde um instante para criar outra sala.') });
     const made = rooms.createTemp(msg && msg.name, user.id, user.account ? `a:${user.account}` : addressKey(socket.handshake.address));
     if (made.error) return reply(made);
     logEvent(`${user.name} criou a sala temporária ${made.room.name}`);
@@ -1722,7 +1726,7 @@ io.on('connection', (socket) => {
   socket.on('obs:credentials', (previous, ack) => {
     if (typeof ack !== 'function') return;
     const user = users.get(socket.id);
-    if (!obs || !user || !allow(socket, 'obs-credentials', 8, 10000)) return ack({ error: 'Publicação OBS indisponível. Entre na sala e tente novamente.' });
+    if (!obs || !user || !allow(socket, 'obs-credentials', 8, 10000)) return ack({ error: __('Publicação OBS indisponível. Entre na sala e tente novamente.') });
     const refused = obsRefusal(user);
     if (refused) return ack({ error: refused.error });
     ack(obsPublishers.issue({ user, previous }));
@@ -1732,7 +1736,7 @@ io.on('connection', (socket) => {
   socket.on('obs:camera-credentials', (previous, ack) => {
     if (typeof ack !== 'function') return;
     const user = users.get(socket.id);
-    if (!obs || !user || !allow(socket, 'obs-credentials', 8, 10000)) return ack({ error: 'Câmera indisponível. Entre na sala e tente de novo.' });
+    if (!obs || !user || !allow(socket, 'obs-credentials', 8, 10000)) return ack({ error: __('Câmera indisponível. Entre na sala e tente de novo.') });
     const refused = obsRefusal(user);
     if (refused) return ack({ error: refused.error });
     ack(obsPublishers.issue({ user, previous, slot: 'camera' }));
@@ -1744,7 +1748,7 @@ io.on('connection', (socket) => {
     const user = users.get(socket.id);
     if (!user) return;
     if (sharing && !user.sharing && sharingRefused(user)) {
-      socket.emit('share:refused', { reason: 'Nesta sala só contas com administração transmitem.' });
+      socket.emit('share:refused', { reason: __('Nesta sala só contas com administração transmitem.') });
       return;
     }
     user.sharing = Boolean(sharing);
@@ -1785,16 +1789,16 @@ io.on('connection', (socket) => {
   const updateAvatar = (data, ack, charge = true) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     const user = users.get(socket.id);
-    if (!user) return reply({ error: 'Você não está na sala.' });
-    if (charge && !allow(socket, 'avatar', 6, 60000)) return reply({ error: 'Aguarde um instante para trocar a foto de novo.' });
+    if (!user) return reply({ error: __('Você não está na sala.') });
+    if (charge && !allow(socket, 'avatar', 6, 60000)) return reply({ error: __('Aguarde um instante para trocar a foto de novo.') });
     let hash = null;
     let image = null;
     if (data != null) {
       const buf = Buffer.isBuffer(data) ? data : data instanceof ArrayBuffer ? Buffer.from(data) : null;
-      if (!buf || !buf.length) return reply({ error: 'Não foi possível ler a foto.' });
-      if (buf.length > AVATAR_MAX_BYTES) return reply({ error: 'A foto passa de 5 MB.' });
+      if (!buf || !buf.length) return reply({ error: __('Não foi possível ler a foto.') });
+      if (buf.length > AVATAR_MAX_BYTES) return reply({ error: __('A foto passa de 5 MB.') });
       const type = avatarType(buf);
-      if (!type) return reply({ error: 'Use uma foto PNG, JPG, WebP ou GIF.' });
+      if (!type) return reply({ error: __('Use uma foto PNG, JPG, WebP ou GIF.') });
       hash = storeAvatar(buf, type);
       image = { buf, type };
     }
@@ -1817,21 +1821,21 @@ io.on('connection', (socket) => {
   const updateFxImage = (msg, ack, charge = true) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     const user = users.get(socket.id);
-    if (!user) return reply({ error: 'Você não está na sala.' });
+    if (!user) return reply({ error: __('Você não está na sala.') });
     const kind = msg && msg.kind;
     const own = typeof kind === 'string' && Object.hasOwn(OWN_IMAGES, kind) ? OWN_IMAGES[kind] : null;
-    if (!own) return reply({ error: 'Tipo de imagem inválido.' });
-    if (charge && !allow(socket, 'fx-image', 12, 60000)) return reply({ error: 'Aguarde um instante para trocar a imagem de novo.' });
+    if (!own) return reply({ error: __('Tipo de imagem inválido.') });
+    if (charge && !allow(socket, 'fx-image', 12, 60000)) return reply({ error: __('Aguarde um instante para trocar a imagem de novo.') });
     let hash = null;
     let image = null;
     if (msg.data != null) {
       const buf = Buffer.isBuffer(msg.data) ? msg.data : msg.data instanceof ArrayBuffer ? Buffer.from(msg.data) : null;
-      if (!buf || !buf.length) return reply({ error: 'Não foi possível ler a imagem.' });
-      if (buf.length > FX_IMAGE_MAX_BYTES) return reply({ error: 'A imagem passa de 2 MB.' });
+      if (!buf || !buf.length) return reply({ error: __('Não foi possível ler a imagem.') });
+      if (buf.length > FX_IMAGE_MAX_BYTES) return reply({ error: __('A imagem passa de 2 MB.') });
       const type = avatarType(buf);
-      if (!type) return reply({ error: 'Use PNG, GIF, WebP ou JPG.' });
+      if (!type) return reply({ error: __('Use PNG, GIF, WebP ou JPG.') });
       const size = imageSize(buf, type);
-      if (!size || size[0] > own.side || size[1] > own.side) return reply({ error: `A imagem pode ter até ${own.side} px de lado.` });
+      if (!size || size[0] > own.side || size[1] > own.side) return reply({ error: __('A imagem pode ter até {side} px de lado.', { side: own.side }) });
       hash = storeAvatar(buf, type);
       image = { buf, type };
     }
@@ -1882,18 +1886,18 @@ io.on('connection', (socket) => {
     if (typeof ack !== 'function') return;
     // Imagem de cena: só com o editor de uma cena aberto.
     if (kind === 'scene') {
-      if (!users.has(socket.id) || !scenes.editing(socket)) return ack({ error: 'Abra a cena para mandar imagens.' });
-      if (!allow(socket, 'scene-image', 20, 60000)) return ack({ error: 'Aguarde um instante para mandar outra imagem.' });
+      if (!users.has(socket.id) || !scenes.editing(socket)) return ack({ error: __('Abra a cena para mandar imagens.') });
+      if (!allow(socket, 'scene-image', 20, 60000)) return ack({ error: __('Aguarde um instante para mandar outra imagem.') });
       return ack(assetUploads.issue(socket, 'scene', (data) => scenes.storeAsset(data)));
     }
     // Imagem do chat: guarda e devolve { url, width, height } para mandar no chat:send.
     if (kind === 'chat') {
-      if (!users.has(socket.id)) return ack({ error: 'Entre na sala primeiro.' });
-      if (!allow(socket, 'chat-image', 10, 60000)) return ack({ error: 'Aguarde um instante para mandar outra imagem.' });
+      if (!users.has(socket.id)) return ack({ error: __('Entre na sala primeiro.') });
+      if (!allow(socket, 'chat-image', 10, 60000)) return ack({ error: __('Aguarde um instante para mandar outra imagem.') });
       return ack(assetUploads.issue(socket, 'chat', (data) => chatImages.store(data)));
     }
-    if (!users.has(socket.id) || !['avatar', 'cursor', 'ping', 'frame'].includes(kind)) return ack({ error: 'Upload inválido.' });
-    if (!allow(socket, kind === 'avatar' ? 'avatar' : 'fx-image', kind === 'avatar' ? 6 : 12, 60000)) return ack({ error: 'Aguarde um instante para trocar a imagem de novo.' });
+    if (!users.has(socket.id) || !['avatar', 'cursor', 'ping', 'frame'].includes(kind)) return ack({ error: __('Upload inválido.') });
+    if (!allow(socket, kind === 'avatar' ? 'avatar' : 'fx-image', kind === 'avatar' ? 6 : 12, 60000)) return ack({ error: __('Aguarde um instante para trocar a imagem de novo.') });
     ack(assetUploads.issue(socket, kind, data => {
       let result;
       const reply = value => { result = value; };

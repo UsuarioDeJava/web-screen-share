@@ -2973,7 +2973,7 @@ async function galleryProtocol(request) {
     if (range) headers['Content-Range'] = `bytes ${start}-${end}/${item.size}`;
     return new Response(Readable.toWeb(fs.createReadStream(item.path, { start, end })), { status: range ? 206 : 200, headers });
   } catch (err) {
-    log('system', `Galeria: ${err.message}`, 'warn');
+    log('system', `${__('Galeria')}: ${err.message}`, 'warn');
     return new Response(null, { status: 500, headers: cors });
   }
 }
@@ -3077,7 +3077,7 @@ ipcMain.on('desktop:drag-start', async (event, value) => {
   if (!file) return;
   const target = value.where === 'gallery' ? appWindows.get('gallery')?.webContents : event.sender;
   if (!target || target.isDestroyed()) return;
-  try { target.startDrag({ file, icon: dragIcon(file) }); } catch (err) { log('system', `Arrastar: ${err.message}`, 'warn'); }
+  try { target.startDrag({ file, icon: dragIcon(file) }); } catch (err) { log('system', __('Não foi possível arrastar o arquivo: {error}', { error: err.message }), 'warn'); }
 });
 // Configurações › Clipes e prints › Imagens: adicionar (escolhendo a pasta) e tirar.
 async function imageDirAction(value) {

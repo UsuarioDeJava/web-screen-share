@@ -271,7 +271,7 @@
         const section = el('section', 'gallery-group');
         const head = el('h4', g.moment ? 'gallery-group-head is-moment' : 'gallery-group-head');
         if (g.moment) head.append(iconEl('folder'));
-        head.append(el('span', 'gallery-group-label', g.label), el('small', null, g.items.length === 1 ? '1 item' : `${g.items.length} itens`));
+        head.append(el('span', 'gallery-group-label', g.label), el('small', null, __n(g.items.length, '{n} item', '{n} itens')));
         // Os clipes do momento juntos, no mesmo relógio.
         const clips = g.items.filter((i) => i.kind === 'clip' && !i.incoming);
         if (g.moment && clips.length >= 2) {
@@ -348,7 +348,7 @@
       b.type = 'button';
       b.dataset.id = item.id;
       const who = (item.people || []).join(', ');
-      b.setAttribute('aria-label', `${item.kind === 'clip' ? __('Clipe') : __('Print')}${who ? ` de ${who}` : ''}, ${dateTimeLabel(item.savedAt)}`);
+      b.setAttribute('aria-label', `${who ? (item.kind === 'clip' ? __('Clipe de {name}', { name: who }) : __('Print de {name}', { name: who })) : item.kind === 'clip' ? __('Clipe') : __('Print')}, ${dateTimeLabel(item.savedAt)}`);
       const thumb = el('span', 'gallery-thumb');
       if (item.thumb) {
         const img = el('img');
@@ -627,7 +627,7 @@
           };
           const r = player.range();
           shareMenu.append(option(__('Do começo'), 0), ...(at >= 1 ? [option(__('A partir de {duration}', { duration: duration(at) }), at)] : []),
-            ...(r ? [option(`Trecho ${duration(r.a)} – ${duration(r.b)}`, [Math.round(r.a * 10) / 10, Math.round(r.b * 10) / 10])] : []));
+            ...(r ? [option(__('Trecho {from} – {to}', { from: duration(r.a), to: duration(r.b) }), [Math.round(r.a * 10) / 10, Math.round(r.b * 10) / 10])] : []));
           sh.after(shareMenu);
           sh.setAttribute('aria-expanded', 'true');
           shareMenu.querySelector('button').focus();

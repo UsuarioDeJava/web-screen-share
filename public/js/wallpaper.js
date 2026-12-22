@@ -1022,7 +1022,7 @@
       r.replaceChild(ctl, pick);
       ctl.append(pick);
       const clear = iconButton('close', __('Remover'), 'wp-clear');
-      clear.setAttribute('aria-label', `Remover: ${text}`);
+      clear.setAttribute('aria-label', __('Remover: {text}', { text }));
       ctl.append(clear);
       function show() {
         const v = picked(p);

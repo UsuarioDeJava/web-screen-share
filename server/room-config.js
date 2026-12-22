@@ -1,5 +1,6 @@
 // Configurações da sala que o dono muda pelo painel de administração, na hora (sem
 // reiniciar). Ficam num arquivo (settings.json, na pasta de dados).
+require('./lang'); // __ na língua de quem pediu
 const fs = require('fs');
 const path = require('path');
 
@@ -63,25 +64,25 @@ function createRoomConfig({ file, log = console.log } = {}) {
     undo(id) {
       const entry=history.find(h=>h.id===id);
       if(!entry || history.findLast(h=>h.key===entry.key)!==entry || settings[entry.key]!==entry.after)
-        return {error:'Uma alteração mais recente impede a reversão.'};
+        return {error:__('Uma alteração mais recente impede a reversão.')};
       return this.set({[entry.key]:entry.before});
     },
     get: () => ({ ...settings }),
     // Só muda o que veio e é válido; devolve o que mudou de fato.
     set(patch) {
-      if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { error: 'Configuração inválida.' };
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { error: __('Configuração inválida.') };
       const changed = {};
       for (const [key, value] of Object.entries(patch)) {
         if (!Object.hasOwn(RULES, key)) continue;
         const clean = RULES[key](value);
-        if (clean === undefined) return { error: `Valor inválido em "${key}".` };
+        if (clean === undefined) return { error: __('Valor inválido em "{key}".', { key }) };
         if (settings[key] !== clean) changed[key] = clean;
       }
       if (Object.keys(changed).length) {
         const next = { ...settings, ...changed };
         const entries=Object.entries(changed).map(([key,after])=>({id:require('node:crypto').randomUUID(),at:Date.now(),key,before:settings[key],after}));
         const nextHistory=[...history,...entries].slice(-200);
-        if (!save({...next,history:nextHistory})) return { error: 'Não foi possível salvar as configurações no servidor.' };
+        if (!save({...next,history:nextHistory})) return { error: __('Não foi possível salvar as configurações no servidor.') };
         history=nextHistory; settings = next;
       }
       return { ok: true, settings: { ...settings }, changed };

@@ -9,6 +9,7 @@
 // (IPv6: o /64) faz uma transferência por vez e até 1 GB a cada 10 min (o que passou de
 // verdade, não o que pediu); o servidor inteiro, até MAX_ACTIVE ao mesmo tempo.
 //   createDiag({ summary() -> objeto, canUse(socket) -> boolean }) -> { routes(app), attach(socket, allow) }
+require('./lang'); // __ na língua de quem pediu
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -61,7 +62,7 @@ function createDiag({ summary = () => ({}), canUse = () => true } = {}) {
     for (const [ip, u] of usage) { u.used = u.used.filter((e) => now - e.at < WINDOW_MS); if (!u.active && !u.used.length) usage.delete(ip); }
     for (const [token, p] of permits) if (p.until < now || p.uses <= 0) permits.delete(token);
   }, 60000).unref();
-  const refuse = (res) => res.status(401).set('Cache-Control', 'no-store').json({ error: 'Entre na sala para testar a conexão.' });
+  const refuse = (res) => res.status(401).set('Cache-Control', 'no-store').json({ error: __('Entre na sala para testar a conexão.') });
 
   function routes(app) {
     app.get('/diag/ping', (_req, res) => { res.set('Cache-Control', 'no-store'); res.status(204).end(); });
@@ -86,7 +87,7 @@ function createDiag({ summary = () => ({}), canUse = () => true } = {}) {
     app.post('/diag/up', (req, res) => {
       const declared = Number(req.headers['content-length']);
       if (!Number.isFinite(declared) || declared <= 0 || declared > MAX_TRANSFER) return res.status(413).end();
-      if (!permitted(req)) { req.resume(); return refuse(res.set('Connection', 'close')); }
+      if (!permitted(req)) { req.resume(); return refuse(res.set('connection', 'close')); }
       const done = take(ipOf(req));
       if (!done) return res.status(429).set('Retry-After', '60').end();
       let got = 0;
@@ -109,22 +110,22 @@ function createDiag({ summary = () => ({}), canUse = () => true } = {}) {
   function attach(socket, allow) {
     socket.on('diag:ping', (_raw, ack) => {
       if (typeof ack !== 'function') return;
-      if (!allow(socket, 'diag-ping', 120, 60000)) return ack({ error: 'Aguarde um instante.' });
+      if (!allow(socket, 'diag-ping', 120, 60000)) return ack({ error: __('Aguarde um instante.') });
       ack({ now: Date.now() });
     });
     socket.on('diag:permit', (_raw, ack) => {
       if (typeof ack !== 'function') return;
-      if (!canUse(socket)) return ack({ error: 'Entre na sala para testar a conexão.' });
-      if (!allow(socket, 'diag-permit', 10, 60000) || permits.size >= MAX_PERMITS) return ack({ error: 'Aguarde um instante.' });
+      if (!canUse(socket)) return ack({ error: __('Entre na sala para testar a conexão.') });
+      if (!allow(socket, 'diag-permit', 10, 60000) || permits.size >= MAX_PERMITS) return ack({ error: __('Aguarde um instante.') });
       const token = crypto.randomBytes(24).toString('base64url');
       permits.set(token, { until: Date.now() + PERMIT_TTL, uses: PERMIT_USES });
       ack({ token });
     });
     socket.on('diag:server', async (_raw, ack) => {
       if (typeof ack !== 'function') return;
-      if (!canUse(socket)) return ack({ error: 'Entre na sala para testar a conexão.' });
-      if (!allow(socket, 'diag-server', 10, 60000)) return ack({ error: 'Aguarde um instante.' });
-      try { ack(await serverSummary(summary)); } catch { ack({ error: 'Não foi possível ler o servidor agora.' }); }
+      if (!canUse(socket)) return ack({ error: __('Entre na sala para testar a conexão.') });
+      if (!allow(socket, 'diag-server', 10, 60000)) return ack({ error: __('Aguarde um instante.') });
+      try { ack(await serverSummary(summary)); } catch { ack({ error: __('Não foi possível ler o servidor agora.') }); }
     });
   }
   return { routes, attach };

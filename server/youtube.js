@@ -7,6 +7,7 @@
 // Quem é quem: com contas, a conta (a:<id>); sem, o nick (n:<nick em minúsculas>). Uma
 // atividade por pessoa. Ela acaba quando o dono encerra, troca de sala ou sai; se a conexão
 // dele cair, espera um pouco a volta (graceMs) e continua tocando para os outros.
+require('./lang'); // __ na língua de quem pediu
 const crypto = require('crypto');
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
@@ -106,29 +107,29 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     const on = (event, fn) => socket.on(event, (msg, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
       const user = users.get(socket.id);
-      if (!user) return reply({ error: 'Você não está na sala.' });
-      if (user.bot || user.kind === 'obs') return reply({ error: 'Só pessoas usam o YouTube juntos.' });
-      if (!allow(socket, 'youtube', 30, 10000)) return reply({ error: 'Aguarde um instante.' });
+      if (!user) return reply({ error: __('Você não está na sala.') });
+      if (user.bot || user.kind === 'obs') return reply({ error: __('Só pessoas usam o YouTube juntos.') });
+      if (!allow(socket, 'youtube', 30, 10000)) return reply({ error: __('Aguarde um instante.') });
       if (event === 'yt:start') return fn(user, msg || {}, reply);
       const s = msg && typeof msg.id === 'string' ? sessions.get(msg.id) : null;
-      if (!s || s.room !== user.room) return reply({ error: 'Esse YouTube não está mais aberto.' });
+      if (!s || s.room !== user.room) return reply({ error: __('Esse YouTube não está mais aberto.') });
       return fn(user, msg, reply, s);
     });
     const isOwner = (user, s) => !s.away && s.owner.id === user.id;
     const canControl = (user, s) => isOwner(user, s) || s.controllers.has(keyOf(user));
-    const denied = (reply) => reply({ error: 'Só quem abriu o YouTube e quem ele escolheu controlam isso.' });
+    const denied = (reply) => reply({ error: __('Só quem abriu o YouTube e quem ele escolheu controlam isso.') });
     // Quem fez a última mudança (a sala mostra "Bia pausou").
     const did = (s, user, what) => { s.last = { by: user.id, name: user.name, what, at: now() }; };
 
     on('yt:start', (user, msg, reply) => {
       const mine = ownedBy(user);
       if (mine && mine.room === user.room) return reply({ ok: true, id: mine.id });
-      if (mine) end(mine, 'abriu em outra sala');
+      if (mine) end(mine, 'abriu em outra sala' /* log, i18n-ok */);
       const refused = canStart(user);
       if (refused) return reply({ error: refused });
-      if ([...sessions.values()].filter((s) => s.room === user.room).length >= maxPerRoom) return reply({ error: `A sala já tem ${maxPerRoom} YouTubes abertos.` });
+      if ([...sessions.values()].filter((s) => s.room === user.room).length >= maxPerRoom) return reply({ error: __('A sala já tem {maxPerRoom} YouTubes abertos.', { maxPerRoom }) });
       const first = msg.url !== undefined ? parseVideo(msg.url) : null;
-      if (msg.url !== undefined && !first) return reply({ error: 'Esse não é um link de vídeo do YouTube.' });
+      if (msg.url !== undefined && !first) return reply({ error: __('Esse não é um link de vídeo do YouTube.') });
       const s = { id: uid(), room: user.room, since: now(), owner: { id: user.id, key: keyOf(user), name: user.name },
         controllers: new Set(), video: null, playing: false, pos: 0, at: now(), queue: [], away: false, graceTimer: null, last: null };
       sessions.set(s.id, s);
@@ -138,7 +139,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
       reply({ ok: true, id: s.id });
     });
     on('yt:stop', (user, msg, reply, s) => {
-      if (!isOwner(user, s)) return reply({ error: 'Só quem abriu o YouTube encerra.' });
+      if (!isOwner(user, s)) return reply({ error: __('Só quem abriu o YouTube encerra.') });
       end(s);
       reply({ ok: true });
     });
@@ -146,9 +147,9 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     on('yt:load', (user, msg, reply, s) => {
       if (!canControl(user, s)) return denied(reply);
       const item = parseVideo(msg.url);
-      if (!item) return reply({ error: 'Esse não é um link de vídeo do YouTube.' });
+      if (!item) return reply({ error: __('Esse não é um link de vídeo do YouTube.') });
       if (msg.queue === true && s.video) {
-        if (s.queue.length >= queueMax) return reply({ error: `A fila tem no máximo ${queueMax} vídeos.` });
+        if (s.queue.length >= queueMax) return reply({ error: __('A fila tem no máximo {queueMax} vídeos.', { queueMax }) });
         const queued = { uid: uid(), id: item.id, start: item.start, title: '' };
         s.queue.push(queued);
         lookupTitle(s, queued);
@@ -158,7 +159,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
       reply({ ok: true });
     });
     on('yt:play', (user, msg, reply, s) => {
-      if (!s.video) return reply({ error: 'Escolha um vídeo primeiro.' });
+      if (!s.video) return reply({ error: __('Escolha um vídeo primeiro.') });
       if (!s.playing) {
         if (s.video.duration && s.pos >= s.video.duration - 0.5) s.pos = 0; // acabou: do começo
         s.at = now();
@@ -184,9 +185,9 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     });
     on('yt:seek', (user, msg, reply, s) => {
       if (!canControl(user, s)) return denied(reply);
-      if (!s.video) return reply({ error: 'Escolha um vídeo primeiro.' });
+      if (!s.video) return reply({ error: __('Escolha um vídeo primeiro.') });
       const to = Number(msg.pos);
-      if (!Number.isFinite(to)) return reply({ error: 'Posição inválida.' });
+      if (!Number.isFinite(to)) return reply({ error: __('Posição inválida.') });
       s.pos = Math.max(0, s.video.duration ? Math.min(to, s.video.duration) : Math.min(to, 86400));
       s.at = now();
       did(s, user, 'seek');
@@ -195,7 +196,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     });
     on('yt:next', (user, msg, reply, s) => {
       if (!canControl(user, s)) return denied(reply);
-      if (!s.queue.length) return reply({ error: 'A fila está vazia.' });
+      if (!s.queue.length) return reply({ error: __('A fila está vazia.') });
       did(s, user, 'next');
       advance(s);
       reply({ ok: true });
@@ -204,10 +205,10 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     on('yt:queue', (user, msg, reply, s) => {
       if (!canControl(user, s)) return denied(reply);
       const at = s.queue.findIndex((q) => q.uid === msg.uid);
-      if (at < 0) return reply({ error: 'Esse vídeo não está mais na fila.' });
+      if (at < 0) return reply({ error: __('Esse vídeo não está mais na fila.') });
       const [item] = s.queue.splice(at, 1);
       if (msg.op === 'play') { play(s, item); did(s, user, 'load'); }
-      else if (msg.op !== 'remove') { s.queue.splice(at, 0, item); return reply({ error: 'Operação inválida.' }); }
+      else if (msg.op !== 'remove') { s.queue.splice(at, 0, item); return reply({ error: __('Operação inválida.') }); }
       broadcast(s);
       reply({ ok: true });
     });
@@ -229,9 +230,9 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     });
     // Quem controla junto: { user: id de alguém da sala, on: true | false }. Só o dono escolhe.
     on('yt:controllers', (user, msg, reply, s) => {
-      if (!isOwner(user, s)) return reply({ error: 'Só quem abriu o YouTube escolhe quem controla.' });
+      if (!isOwner(user, s)) return reply({ error: __('Só quem abriu o YouTube escolhe quem controla.') });
       const who = users.get(msg.user);
-      if (!who || who.room !== s.room || who.bot || who.kind === 'obs' || who.id === user.id) return reply({ error: 'Essa pessoa não está na sala.' });
+      if (!who || who.room !== s.room || who.bot || who.kind === 'obs' || who.id === user.id) return reply({ error: __('Essa pessoa não está na sala.') });
       if (msg.on) s.controllers.add(keyOf(who)); else s.controllers.delete(keyOf(who));
       broadcast(s);
       reply({ ok: true });
@@ -258,7 +259,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     if (mine) {
       if (dropped && graceMs > 0) {
         mine.away = true;
-        mine.graceTimer = setTimeout(() => end(mine, 'o dono não voltou'), graceMs);
+        mine.graceTimer = setTimeout(() => end(mine, 'o dono não voltou' /* log, i18n-ok */), graceMs);
         mine.graceTimer.unref?.();
         broadcast(mine);
       } else end(mine);
@@ -267,7 +268,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
   }
   function onMove(socket, user, from) {
     const mine = [...sessions.values()].find((s) => s.owner.id === user.id && s.room === from);
-    if (mine) end(mine, 'trocou de sala');
+    if (mine) end(mine, 'trocou de sala' /* log, i18n-ok */);
     tidy(from);
     for (const s of sessions.values()) if (s.room === from && s.controllers.has(keyOf(user))) broadcast(s);
     socket.emit('yt:list', { sessions: listFor(user.room) });
@@ -275,13 +276,13 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
   // Sala vazia: as atividades de lá acabam (menos a de quem caiu e ainda pode voltar).
   function tidy(room) {
     if (people(room).length) { for (const s of sessions.values()) if (s.room === room && !s.away) broadcast(s); return; }
-    for (const s of [...sessions.values()]) if (s.room === room && !s.away) end(s, 'a sala ficou vazia');
+    for (const s of [...sessions.values()]) if (s.room === room && !s.away) end(s, 'a sala ficou vazia' /* log, i18n-ok */);
   }
   // A sala passou a deixar só a administração transmitir: as de quem não pode acabam.
   function recheck() {
     for (const s of [...sessions.values()]) {
       const owner = s.owner.id && users.get(s.owner.id);
-      if (owner && canStart(owner)) end(s, 'sem permissão para transmitir');
+      if (owner && canStart(owner)) end(s, 'sem permissão para transmitir' /* log, i18n-ok */);
     }
   }
 

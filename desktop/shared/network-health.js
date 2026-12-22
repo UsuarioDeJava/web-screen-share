@@ -22,8 +22,8 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('./i18n.
     const protocol = [local?.relayProtocol, remote?.relayProtocol, local?.protocol, remote?.protocol]
       .find(p => ['udp', 'tcp', 'tls', 'ssltcp'].includes(p)) || '';
     return { kind: relay ? 'turn' : direct ? 'p2p' : 'unknown', protocol, vpn: vpn ? 'possible' : 'unknown',
-      label: (relay ? 'Via TURN' : direct ? 'P2P WebRTC' : 'Rota ICE incompleta') + (protocol ? ` (${protocol.toUpperCase()})` : '')
-        + (vpn ? __('; faixa compatível com Tailscale/CGNAT: rota da VPN não verificada') : __('; candidato ICE não comprova rede local')) };
+      label: (relay ? 'Via TURN' : direct ? 'P2P WebRTC' : __('Rota ICE incompleta')) + (protocol ? ` (${protocol.toUpperCase()})` : '')
+        + (vpn ? `; ${__('faixa compatível com Tailscale/CGNAT: rota da VPN não verificada')}` : `; ${__('candidato ICE não comprova rede local')}`) };
   }
   function selectedPair(report) {
     if (typeof report?.get !== 'function' || typeof report?.values !== 'function') return null;

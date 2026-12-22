@@ -4,6 +4,7 @@
 // as próprias transmissões, a voz e o chat. Quem está em cada uma, quem chama sabe
 // (members). Uma fixa pode ser um canal de texto (kind: 'text'): só o chat, sem ninguém
 // dentro; todo mundo lê e escreve nele de onde estiver.
+require('./lang'); // __ na língua de quem pediu
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -30,7 +31,7 @@ function createRooms({ file = null, members = () => 0, onChange = () => {}, log 
     if (err.code !== 'ENOENT') log(`AVISO: não deu pra ler as salas (${err.message}).`);
   }
   // Precisa de uma sala de voz: é onde todo mundo entra.
-  if (!fixed.some((r) => r.kind !== 'text')) fixed.unshift(fixed.some((r) => r.id === DEFAULT_ID) ? { id: `f_${crypto.randomBytes(6).toString('hex')}`, name: 'Geral' } : { id: DEFAULT_ID, name: 'Geral' });
+  if (!fixed.some((r) => r.kind !== 'text')) fixed.unshift(fixed.some((r) => r.id === DEFAULT_ID) ? { id: `f_${crypto.randomBytes(6).toString('hex')}`, name: __k('Geral') } : { id: DEFAULT_ID, name: __k('Geral') });
 
   function save(next) {
     if (!file) return true;
@@ -45,7 +46,7 @@ function createRooms({ file = null, members = () => 0, onChange = () => {}, log 
     }
   }
   function commit(next, info) {
-    if (!save(next)) return { error: 'Não foi possível salvar as salas no servidor.' };
+    if (!save(next)) return { error: __('Não foi possível salvar as salas no servidor.') };
     fixed = next;
     onChange(info);
     return { ok: true };
@@ -78,8 +79,8 @@ function createRooms({ file = null, members = () => 0, onChange = () => {}, log 
     // Administração.
     create(rawName, kind = 'voice') {
       const name = cleanRoomName(rawName);
-      if (!name) return { error: kind === 'text' ? 'Dê um nome para o canal.' : 'Dê um nome para a sala.' };
-      if (fixed.length >= maxFixed) return { error: `No máximo ${maxFixed} salas fixas.` };
+      if (!name) return { error: kind === 'text' ? __('Dê um nome para o canal.') : __('Dê um nome para a sala.') };
+      if (fixed.length >= maxFixed) return { error: __('No máximo {maxFixed} salas fixas.', { maxFixed }) };
       const room = { id: `f_${crypto.randomBytes(6).toString('hex')}`, name };
       if (kind === 'text') room.kind = 'text';
       const done = commit([...fixed, room]);
@@ -87,16 +88,16 @@ function createRooms({ file = null, members = () => 0, onChange = () => {}, log 
     },
     rename(id, rawName) {
       const name = cleanRoomName(rawName);
-      if (!name) return { error: 'Dê um nome para a sala.' };
+      if (!name) return { error: __('Dê um nome para a sala.') };
       const t = temp.get(id);
       if (t) { t.name = name; onChange(); return { ok: true }; }
-      if (!fixed.some((r) => r.id === id)) return { error: 'Essa sala não existe mais.' };
+      if (!fixed.some((r) => r.id === id)) return { error: __('Essa sala não existe mais.') };
       return commit(fixed.map((r) => (r.id === id ? { ...r, name } : r)));
     },
     // dir: -1 (sobe) ou 1 (desce). A primeira de voz é a sala de entrada.
     move(id, dir) {
       const i = fixed.findIndex((r) => r.id === id), j = i + (dir < 0 ? -1 : 1);
-      if (i < 0 || j < 0 || j >= fixed.length) return { error: 'Não é possível mover esta sala.' };
+      if (i < 0 || j < 0 || j >= fixed.length) return { error: __('Não é possível mover esta sala.') };
       const next = fixed.slice();
       [next[i], next[j]] = [next[j], next[i]];
       return commit(next);
@@ -104,9 +105,9 @@ function createRooms({ file = null, members = () => 0, onChange = () => {}, log 
     // Quem estava nela vai pra sala de entrada (quem chama faz a mudança).
     remove(id) {
       if (temp.has(id)) { dropTemp(id); return { ok: true }; }
-      if (!fixed.some((r) => r.id === id)) return { error: 'Essa sala não existe mais.' };
-      if (fixed.length === 1) return { error: 'Precisa ter pelo menos uma sala fixa.' };
-      if (!isText(id) && fixed.filter((r) => r.kind !== 'text').length === 1) return { error: 'Precisa ter pelo menos uma sala de voz.' };
+      if (!fixed.some((r) => r.id === id)) return { error: __('Essa sala não existe mais.') };
+      if (fixed.length === 1) return { error: __('Precisa ter pelo menos uma sala fixa.') };
+      if (!isText(id) && fixed.filter((r) => r.kind !== 'text').length === 1) return { error: __('Precisa ter pelo menos uma sala de voz.') };
       return commit(fixed.filter((r) => r.id !== id), { removed: id });
     },
 
@@ -115,9 +116,9 @@ function createRooms({ file = null, members = () => 0, onChange = () => {}, log 
     // conexões ocupava todas as vagas).
     createTemp(rawName, by, owner = null, perOwner = 2) {
       const name = cleanRoomName(rawName);
-      if (!name) return { error: 'Dê um nome para a sala.' };
-      if (temp.size >= maxTemp) return { error: 'Já tem salas temporárias demais. Tente de novo daqui a pouco.' };
-      if (owner && [...temp.values()].filter((r) => r.owner === owner).length >= perOwner) return { error: 'Limite de salas temporárias atingido. Tente de novo mais tarde.' };
+      if (!name) return { error: __('Dê um nome para a sala.') };
+      if (temp.size >= maxTemp) return { error: __('Já tem salas temporárias demais. Tente de novo daqui a pouco.') };
+      if (owner && [...temp.values()].filter((r) => r.owner === owner).length >= perOwner) return { error: __('Limite de salas temporárias atingido. Tente de novo mais tarde.') };
       const room = { id: `t_${crypto.randomBytes(8).toString('hex')}`, name, temp: true, by: by || null, owner: owner || null, createdAt: Date.now(), timer: null };
       temp.set(room.id, room);
       onChange();

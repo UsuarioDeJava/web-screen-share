@@ -38,15 +38,17 @@ window.WssAdminReview=function({panels,card,table,el,button,ask,when,refresh,fmt
   let investigations=[];
   function status(g) {
     const i=investigations.find(x=>x.code===g.code && x.client===g.client);
-    if(!i || i.status!=='Corrigido') return i?.status || __('Novo');
+    if(!i || i.status!=='Corrigido') return __(i?.status || 'Novo');
     const recurrence=g.last>i.at && /^\d+(\.\d+)+$/.test(g.version) && g.version.localeCompare(i.fixed,'en',{numeric:true})>=0;
     return recurrence?__('Recorrência após correção em {version}',{version:i.fixed}):__('Corrigido em {version}',{version:i.fixed});
   }
   function controls(g) {
     const box=el('div'),select=el('select','admin-input'),version=el('input','admin-input');
     const current=investigations.find(x=>x.code===g.code && x.client===g.client);
-    for(const name of [__('Novo'),__('Em investigação'),__('Corrigido')]) select.append(el('option',null,name));
-    select.value=current?.status || __('Novo');version.value=current?.fixed || '';version.placeholder='Ex. 2.0.1';
+    // O valor vai para o servidor em português; a tela mostra traduzido.
+    for(const name of [__k('Novo'),__k('Em investigação'),__k('Corrigido')]) {const o=el('option',null,__(name));o.value=name;select.append(o);}
+    select.value=current?.status || 'Novo'; // i18n-ok
+    version.value=current?.fixed || '';version.placeholder='Ex. 2.0.1';
     box.append(label(__('Estado do erro neste cliente'),select),label(__('Versão corrigida'),version),button(__('Salvar estado'),'btn',async()=>{
       const res=await ask('report-track',{key:g.key,status:select.value,fixed:version.value});
       if(res.error) alert(res.error);await refresh();
@@ -73,7 +75,7 @@ window.WssAdminReview=function({panels,card,table,el,button,ask,when,refresh,fmt
       box.append(graph,el('p','admin-hint',__('Da esquerda para a direita: −60 s até o relato. Azul: autor. Verde: outro lado. Amarelo: servidor.')));
     }
     box.append(table([__('Horário'),__('Origem'),__('Direção / evento'),'FPS','RTT',__('Perda'),'CPU WSS'],rows.map(s=>[
-      when(s.at),s.role,s.event || s.direction,fmt(s.fps),fmt(s.rttMs,' ms'),fmt(s.fractionLost,'%',.01),fmt(s.cpu,'%')
+      when(s.at),__(s.role),s.event ? __(s.event) : s.direction,fmt(s.fps),fmt(s.rttMs,' ms'),fmt(s.fractionLost,'%',.01),fmt(s.cpu,'%')
     ])));
     steps.maxLength=600;steps.rows=2;
     box.append(label(__('Passos para reproduzir (opcional, incluídos na exportação)'),steps),button(__('Exportar diagnóstico JSON'),'btn',async()=>{
@@ -97,7 +99,7 @@ window.WssAdminReview=function({panels,card,table,el,button,ask,when,refresh,fmt
       }):'—'];
     })));
     const h=state.services;healthRows.textContent=h?__('Última verificação · {when}',{when:when(h.at)}):__('Aguardando a primeira verificação.');
-    if(h) healthRows.append(table([__('Serviço'),__('Resultado')],[[__('Sala'),h.room],['TURN',h.turn],[__('Alocação TURN a partir deste navegador'),h.relay],['OBS',h.obs]]));
+    if(h) healthRows.append(table([__('Serviço'),__('Resultado')],[[__('Sala'),__(h.room)],['TURN',__(h.turn)],[__('Alocação TURN a partir deste navegador'),__(h.relay)],['OBS',__(h.obs)]]));
     const g=state.guided;
     if(!g)return;
     for(const sel of [sender,viewer]){
@@ -105,8 +107,8 @@ window.WssAdminReview=function({panels,card,table,el,button,ask,when,refresh,fmt
       sel.replaceChildren(...people.map(p=>{const o=el('option',null,p.name);o.value=p.id;return o;}));
       if(people.some(p=>p.id===prev)) sel.value=prev;else if(sel===viewer && people.length>1) sel.selectedIndex=1;
     }
-    progress.textContent=g.status || (g.last?g.last.status+' · '+when(g.last.at):__('Nenhum teste realizado.'));
-    if(g.last) progress.append(table([__('Último teste'),__('Rota'),__('Primeiro quadro'),__('Quadros'),'FPS',__('Travamentos'),__('RTT do comando')],Object.entries(g.last.results).map(([role,m])=>[role,m.route,fmt(m.firstFrameMs,' ms'),fmt(m.frames),fmt(m.fps),fmt(m.freezes),fmt(m.rttMs,' ms')])));
+    progress.textContent=(g.status && __(g.status)) || (g.last?__(g.last.status)+' · '+when(g.last.at):__('Nenhum teste realizado.'));
+    if(g.last) progress.append(table([__('Último teste'),__('Rota'),__('Primeiro quadro'),__('Quadros'),'FPS',__('Travamentos'),__('RTT do comando')],Object.entries(g.last.results).map(([role,m])=>[__(role),m.route,fmt(m.firstFrameMs,' ms'),fmt(m.frames),fmt(m.fps),fmt(m.freezes),fmt(m.rttMs,' ms')])));
   }
   return {render,status,controls,incident};
 };

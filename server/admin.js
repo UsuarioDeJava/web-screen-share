@@ -1,3 +1,4 @@
+const { say } = require('./lang');
 const express = require('express');
 const path = require('node:path');
 const { createAdminSessions } = require('./admin-sessions');
@@ -21,12 +22,12 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
   // A página pergunta antes do login: contas (nick e senha) ou a senha do painel.
   router.get('/api/mode', (_req, res) => res.json({ accounts: Boolean(accounts), enabled, version }));
   router.use('/api', (req, res, next) => {
-    if (!enabled) return res.status(503).json({ error: 'Defina ADMIN_PASSWORD no servidor para habilitar o painel.' });
+    if (!enabled) return res.status(503).json({ error: __('Defina ADMIN_PASSWORD no servidor para habilitar o painel.') });
     // Requisições de outro site não conseguem enviar JSON com esse cabeçalho sem CORS.
     // A foto do bot vai como os bytes da imagem (só nessa rota), com o mesmo cabeçalho.
     const photo = req.path === '/bot-avatar' && req.is('application/octet-stream');
     if (req.method !== 'GET' && ((!req.is('application/json') && !photo) || req.get('X-WSS-Admin') !== '1'))
-      return res.status(403).json({ error: 'Requisição inválida.' });
+      return res.status(403).json({ error: __('Requisição inválida.') });
     next();
   }, express.json({ limit: '4kb' }));
   // Com contas: a sessão do painel é da conta (só as com administração entram).
@@ -34,23 +35,23 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     if (result.cookie) res.set('Set-Cookie', result.cookie);
     if (result.retryAfter) res.set('Retry-After', String(result.retryAfter));
     res.status(result.status).json(result.ok ? { ok: true } : {
-      error: result.status === 429 ? 'Muitas tentativas. Aguarde para tentar novamente.' : 'Painel temporariamente indisponível.' });
+      error: result.status === 429 ? __('Muitas tentativas. Aguarde para tentar novamente.') : __('Painel temporariamente indisponível.') });
   };
   const startFor = (req, account) => sessions.start({ subject: account.id, address: req.socket.remoteAddress, cookie: req.headers.cookie });
-  const NOT_ADMIN = 'Essa conta não abre a administração.';
+  const notAdmin = () => __('Essa conta não abre a administração.');
   router.post('/api/login', async (req, res, next) => {
     if (!accounts) return next();
     const str = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
     // A sessão da sala (mesmo navegador): entra direto, sem digitar de novo.
     if (req.body?.session) {
       const account = accounts.resume(str(req.body.session, 100));
-      if (!account || account.mustChange) return res.status(401).json({ error: 'Entre com o seu nick e a sua senha.' });
-      if (!account.admin) return res.status(403).json({ error: NOT_ADMIN });
+      if (!account || account.mustChange) return res.status(401).json({ error: __('Entre com o seu nick e a sua senha.') });
+      if (!account.admin) return res.status(403).json({ error: notAdmin() });
       return sendSession(res, startFor(req, account));
     }
     const result = await accounts.login(str(req.body?.nick, 100), str(req.body?.password, 200), req.socket.remoteAddress);
     if (!result.ok) return res.status(401).json({ error: result.error });
-    if (!result.account.admin) { accounts.logout(result.token); return res.status(403).json({ error: NOT_ADMIN }); }
+    if (!result.account.admin) { accounts.logout(result.token); return res.status(403).json({ error: notAdmin() }); }
     // Primeiro acesso (senha provisória): cria a senha antes de abrir o painel.
     if (result.account.mustChange) return res.json({ mustChange: true, ticket: result.token, nick: result.account.nick });
     accounts.logout(result.token);
@@ -58,10 +59,10 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     sendSession(res, startFor(req, result.account));
   });
   router.post('/api/new-password', async (req, res) => {
-    if (!accounts) return res.status(404).json({ error: 'Sem contas neste servidor.' });
+    if (!accounts) return res.status(404).json({ error: __('Sem contas neste servidor.') });
     const ticket = typeof req.body?.ticket === 'string' ? req.body.ticket.slice(0, 100) : '';
     const account = accounts.resume(ticket);
-    if (!account || !account.admin) return res.status(401).json({ error: 'Entre de novo com o seu nick e a senha provisória.' });
+    if (!account || !account.admin) return res.status(401).json({ error: __('Entre de novo com o seu nick e a senha provisória.') });
     const result = await accounts.changePassword(account.id, { next: typeof req.body?.next === 'string' ? req.body.next.slice(0, 400) : '' });
     if (!result.ok) return res.status(400).json({ error: result.error });
     logEvent(`${account.nick} criou a senha e abriu a administração`);
@@ -73,25 +74,25 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     if (result.cookie) res.set('Set-Cookie', result.cookie);
     if (result.retryAfter) res.set('Retry-After', String(result.retryAfter));
     res.status(result.status).json(result.ok ? { ok: true } : {
-      error: result.status === 429 ? 'Muitas tentativas. Aguarde para tentar novamente.' :
-        result.status === 401 ? 'Senha incorreta.' : 'Painel temporariamente indisponível.',
+      error: result.status === 429 ? __('Muitas tentativas. Aguarde para tentar novamente.') :
+        result.status === 401 ? __('Senha incorreta.') : __('Painel temporariamente indisponível.'),
     });
   });
   router.use('/api', (req, res, next) => {
-    if (!sessions.valid(req.headers.cookie)) return res.status(401).json({ error: accounts ? 'Entre com a sua conta.' : 'Entre com a senha do painel.' });
+    if (!sessions.valid(req.headers.cookie)) return res.status(401).json({ error: accounts ? __('Entre com a sua conta.') : __('Entre com a senha do painel.') });
     if (accounts) {
       // Confere a conta de novo a cada ação (pode ter perdido a administração agora há pouco).
       const subject = sessions.subject(req.headers.cookie);
       const by = subject && accounts.get(subject);
       if (!by || !by.admin) {
         if (subject) sessions.revokeSubject(subject);
-        return res.status(401).json({ error: 'Entre com a sua conta.' });
+        return res.status(401).json({ error: __('Entre com a sua conta.') });
       }
       req.by = by;
     }
     next();
   });
-  const who = (req) => (req.by ? req.by.nick : 'Administração');
+  const who = (req) => (req.by ? req.by.nick : 'Administração'); // só no log, i18n-ok
   router.post('/api/logout', (req, res) => res.set('Set-Cookie', sessions.logout(req.headers.cookie)).json({ ok: true }));
   router.get('/api/state', (req, res) => res.json({
     settings: config.get(), changes:config.history?.(), services, guided:guided?.state(),
@@ -105,7 +106,7 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
       ...(req.by.root && accounts.rootPasswordFixed?.() ? { fixedPassword: true } : {}) } } : {}),
   }));
   router.post('/api/services',async(req,res)=>{
-    const relay=['respondeu','sem confirmação'].includes(req.body?.relay)?req.body.relay:'indisponível';
+    const relay=[__k('respondeu'),__k('sem confirmação')].includes(req.body?.relay)?req.body.relay:__k('indisponível'); // o painel traduz
     pendingCheck ||= checkServices().then(data=>services={at:Date.now(),relay,...data}).finally(()=>pendingCheck=null);
     res.json(await pendingCheck);
   });
@@ -115,13 +116,13 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     if(result.ok) onSettings(result.changed);
     res.json(result);
   });
-  router.post('/api/report-export',(req,res)=>res.json(diagnostics.packet(req.body?.id) || {error:'Relato indisponível.'}));
-  router.post('/api/report-track',async(req,res)=>res.json(await diagnostics.track(req.body?.key,req.body?.status,req.body?.fixed) ? {ok:true} : {error:'Confira a versão e o grupo.'}));
+  router.post('/api/report-export',(req,res)=>res.json(diagnostics.packet(req.body?.id) || {error:__('Relato indisponível.')}));
+  router.post('/api/report-track',async(req,res)=>res.json(await diagnostics.track(req.body?.key,req.body?.status,req.body?.fixed) ? {ok:true} : {error:__('Confira a versão e o grupo.')}));
   router.post('/api/report-details', (req,res) => res.json({ reports: diagnostics.details(req.body?.key) }));
   router.post('/api/report-retention', async (req,res) => res.json(await diagnostics.configure(req.body?.days)
-    ? { ok:true } : { error:'Não foi possível salvar a retenção.' }));
+    ? { ok:true } : { error:__('Não foi possível salvar a retenção.') }));
   router.post('/api/report-clear', async (_req,res) => res.json(await diagnostics.clear()
-    ? { ok:true } : { error:'Não foi possível apagar os relatos.' }));
+    ? { ok:true } : { error:__('Não foi possível apagar os relatos.') }));
   router.post('/api/settings', (req, res) => {
     const result = config.set(req.body?.settings);
     if (!result.ok) return res.status(400).json(result);
@@ -133,15 +134,15 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
   });
   router.post('/api/kick', (req, res) => {
     const target = io.sockets.sockets.get(req.body?.id);
-    if (!target || !users.has(target.id)) return res.status(404).json({ error: 'Essa pessoa já saiu.' });
+    if (!target || !users.has(target.id)) return res.status(404).json({ error: __('Essa pessoa já saiu.') });
     logEvent(`${who(req)} desconectou ${users.get(target.id).name} da sala.`);
     removeUser(target);
-    target.emit('room:kicked', { by: req.by ? req.by.nick : 'administração' });
+    target.emit('room:kicked', { by: req.by ? req.by.nick : say(target, 'administração') });
     res.json({ ok: true });
   });
   router.post('/api/chat-clear', (req, res) => {
     const room = typeof req.body?.room === 'string' ? req.body.room : null;
-    if (room && !(rooms && rooms.name(room))) return res.status(404).json({ error: 'Essa sala não existe mais.' });
+    if (room && !(rooms && rooms.name(room))) return res.status(404).json({ error: __('Essa sala não existe mais.') });
     clearChat(room);
     logEvent(room ? `${who(req)} apagou o chat da sala ${rooms.name(room)}.` : `${who(req)} apagou o histórico do chat.`);
     res.json({ ok: true });
@@ -174,7 +175,7 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     });
     roomRoute('user-move', (body, req) => {
       const user = users.get(String(body.id || ''));
-      if (!user) return { error: 'Essa pessoa já saiu.' };
+      if (!user) return { error: __('Essa pessoa já saiu.') };
       const result = rooms.moveUser(user.id, String(body.room || ''));
       if (result.ok) logEvent(`${who(req)} levou ${user.name} para a sala ${rooms.name(body.room)}.`);
       return result;
@@ -187,13 +188,13 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     router.post('/api/bot-update', (req, res) => {
       const id = String(req.body?.id || '');
       const before = bots.get(id);
-      if (!before) return res.status(404).json({ error: 'Bot não encontrado.' });
+      if (!before) return res.status(404).json({ error: __('Bot não encontrado.') });
       let result = { bot: before };
       if (typeof req.body.name === 'string' && req.body.name !== before.name) result = bots.rename(id, req.body.name);
       if (!result.error && 'color' in req.body) result = bots.setColor(id, req.body.color);
       if (!result.error && 'room' in req.body) {
         const room = req.body.room == null || req.body.room === '' ? null : String(req.body.room);
-        if (room && !(rooms && rooms.fixedIds().includes(room))) result = { error: 'Escolha uma das salas fixas.' };
+        if (room && !(rooms && rooms.fixedIds().includes(room))) result = { error: __('Escolha uma das salas fixas.') };
         else {
           result = bots.setRoom(id, room);
           if (!result.error) botControl.room?.(id, room);
@@ -209,10 +210,10 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     // Foto: os bytes da imagem (PNG, JPG, WebP ou GIF, até 5 MB); sem corpo, tira a foto.
     router.post('/api/bot-avatar', express.raw({ type: 'application/octet-stream', limit: '5mb' }), (req, res) => {
       const id = String(req.query.id || '');
-      if (!bots.get(id)) return res.status(404).json({ error: 'Bot não encontrado.' });
+      if (!bots.get(id)) return res.status(404).json({ error: __('Bot não encontrado.') });
       const buf = Buffer.isBuffer(req.body) && req.body.length ? req.body : null;
       const type = buf && botControl.imageType(buf);
-      if (buf && !type) return res.status(400).json({ error: 'Use uma foto PNG, JPG, WebP ou GIF.' });
+      if (buf && !type) return res.status(400).json({ error: __('Use uma foto PNG, JPG, WebP ou GIF.') });
       const result = bots.setAvatar(id, buf, type);
       if (result.error) return res.status(400).json(result);
       botControl.refresh(id, {});
@@ -240,7 +241,7 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
     router.post('/api/bot-delete', (req, res) => {
       const id = String(req.body?.id || '');
       const bot = bots.get(id);
-      if (!bot || !bots.remove(id)) return res.status(404).json({ error: 'Bot não encontrado.' });
+      if (!bot || !bots.remove(id)) return res.status(404).json({ error: __('Bot não encontrado.') });
       botControl.kick(id, 'deleted');
       logEvent(`${who(req)} apagou o bot ${bot.name}.`);
       res.json({ ok: true });
@@ -255,7 +256,7 @@ function createAdmin({ router, password, io, users, config, diagnostics, removeU
         res.status(result && result.error ? 400 : 200).json(result || { ok: true });
       } catch (err) {
         logEvent(`ERRO no painel: ${err.message}`);
-        res.status(500).json({ error: 'Não deu certo. Tente de novo.' });
+        res.status(500).json({ error: __('Não deu certo. Tente de novo.') });
       }
     });
     accountRoute('account-create', (by, msg) => accountAuth.create(by, msg));

@@ -2150,7 +2150,7 @@ kbd {
    transmite manda; senão, a mira. */
 .tile.is-controlling .tile-media { cursor: var(--remote-cursor, crosshair); }
 .tile.is-controlling .tile-media::after {
-  content: "Controlando · com o mouse aqui em cima, todas as teclas vão para lá";
+  content: var(--txt-controlling, "Controlando · com o mouse aqui em cima, todas as teclas vão para lá");
   position: absolute;
   left: 50%;
   bottom: 8px;
@@ -2169,8 +2169,8 @@ kbd {
   transform: translateX(-50%);
   pointer-events: none;
 }
-.tile.is-controlling.mouse-game .tile-media::after { content: "Mouse por movimento · clique para prender o mouse"; }
-.tile.is-controlling.mouse-locked .tile-media::after { content: "Mouse preso · Esc solta"; }
+.tile.is-controlling.mouse-game .tile-media::after { content: var(--txt-mouse-game, "Mouse por movimento · clique para prender o mouse"); }
+.tile.is-controlling.mouse-locked .tile-media::after { content: var(--txt-mouse-locked, "Mouse preso · Esc solta"); }
 
 /* A transmissão "ativa" (a que você clicou): o seu mouse aparece nela. A borda acende na
    sua cor, como a janela ativa do Windows. */

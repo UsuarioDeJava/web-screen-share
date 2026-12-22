@@ -325,7 +325,7 @@
       const wireless = info.wifi;
       if (wired) s.rows.push([__('Cabo'), `${wired.description || wired.name}${wired.linkSpeed ? ` · ${wired.linkSpeed}` : ''}`]);
       if (wireless) {
-        s.rows.push(['Wi-Fi', [wireless.radio, wireless.band, wireless.channel ? `canal ${wireless.channel}` : null, Number.isFinite(wireless.signal) ? `sinal ${wireless.signal}%` : null].filter(Boolean).join(' · ')]);
+        s.rows.push(['Wi-Fi', [wireless.radio, wireless.band, wireless.channel ? __('canal {n}', { n: wireless.channel }) : null, Number.isFinite(wireless.signal) ? __('sinal {value}%', { value: wireless.signal }) : null].filter(Boolean).join(' · ')]);
         if (wireless.receiveMbps) s.rows.push([__('Wi-Fi: taxa do link'), __('{mbps} recebendo · {mbps2} enviando', { mbps: mbps(wireless.receiveMbps), mbps2: mbps(wireless.transmitMbps) })]);
         if (!wired && Number.isFinite(wireless.signal) && wireless.signal < 60) { s.status = 'warn'; s.notes.push(__('Sinal do Wi-Fi fraco: chegue mais perto do roteador ou use cabo.')); }
         if (!wired && /2[.,]4/.test(wireless.band || '') ) { s.status = 'warn'; s.notes.push(__('Wi-Fi em 2,4 GHz: use a rede de 5 GHz ou cabo para menos atraso.')); }
@@ -355,7 +355,7 @@
       s.data = { socket: sock, http: web, httpFailures: httpFail, transport, clockOffsetMs: round(offset), socketPingsLost: 12 - sockets.length };
       if (!sock && !web) { s.status = 'fail'; s.summary = __('O servidor não respondeu.'); s.notes.push(__('Confira se o servidor está ligado e se a sua internet está funcionando.')); return s; }
       s.rows.push([__('Atraso pelo socket'), sock ? __('{ms} · pior {ms2} · variação {ms3}', { ms: ms(sock.p50), ms2: ms(sock.p95), ms3: ms(sock.jitter) }) : '—']);
-      s.rows.push([__('Atraso pelo HTTP'), web ? `${ms(web.p50)} · pior ${ms(web.p95)}` : '—']);
+      s.rows.push([__('Atraso pelo HTTP'), web ? __('{ms} · pior {worst}', { ms: ms(web.p50), worst: ms(web.p95) }) : '—']);
       if (transport) s.rows.push([__('Socket'), transport === 'websocket' ? 'WebSocket' : 'polling']);
       const info = await desktopInfo();
       if (info?.tcp?.p50 != null) { s.rows.push([__('Conexão TCP'), `${ms(info.tcp.p50)} · DNS ${ms(info.dns?.ms)}`]); s.data.tcp = info.tcp; s.data.dns = info.dns; }
@@ -487,7 +487,7 @@
       if (path?.vpns?.length) s.rows.push([__('VPNs ligadas'), path.vpns.join(', ')]);
       if (path?.internet?.via === 'vpn') s.rows.push([__('Internet deste PC'), __('sai pela VPN {vpn}', { vpn: path.internet.vpn })]);
       if (path) {
-        const text = { cgnat: path.sure ? __('CGNAT da operadora') : __('CGNAT provável'), double: path.sure ? 'NAT duplo' : __('NAT duplo provável'),
+        const text = { cgnat: path.sure ? __('CGNAT da operadora') : __('CGNAT provável'), double: path.sure ? __('NAT duplo') : __('NAT duplo provável'),
           none: path.sure ? __('nenhum, o roteador tem IP público') : __('provavelmente nenhum'), vpn: __('não dá para ver com a internet pela VPN') }[nat] || __('não identificado');
         s.rows.push([__('CGNAT ou NAT duplo'), text]);
       }
@@ -541,7 +541,7 @@
       const gpu = await deps.desktop?.mediaCapabilities?.().catch(() => null);
       // O que o Chromium diz da GPU: "enabled", "disabled_software", "unavailable_off"...
       const feature = (v) => (!v ? '—' : /^enabled/.test(v) ? __('ativo') : /unavailable/.test(v) ? __('indisponível') : __('desligado'));
-      if (gpu) { s.data.gpu = gpu; if (gpu.features?.video_decode) s.rows.push([__('Vídeo na GPU'), `decodificar ${feature(gpu.features.video_decode)} · codificar ${feature(gpu.features.video_encode)}`]); }
+      if (gpu) { s.data.gpu = gpu; if (gpu.features?.video_decode) s.rows.push([__('Vídeo na GPU'), __('decodificar {decode} · codificar {encode}', { decode: feature(gpu.features.video_decode), encode: feature(gpu.features.video_encode) })]); }
       if (!c.receive.some((x) => /^(H264|AV1)$/i.test(x))) { s.status = 'fail'; s.notes.push(__('Este navegador não recebe H.264 nem AV1: transmissões do OBS e do app não vão aparecer.')); }
       if (Object.keys(c.hw).length && !hwList.length) { s.status = 'warn'; s.notes.push(__('Sem decodificação de vídeo por hardware, 1080p60 pode travar: atualize o driver da placa de vídeo.')); }
       const live = deps.relayStream?.();
@@ -551,7 +551,7 @@
         s.rows.push([__('Assistir pelo servidor: {name}', { name: live.name }), r.detail]);
         if (!r.ok) { s.status = 'warn'; s.notes.push(__('Não foi possível assistir à transmissão de {name} pelo servidor.', { name: live.name })); }
       }
-      s.summary = hwList.length ? `Hardware: ${hwList.join(', ')}.` : `Recebe ${c.receive.join(', ')}.`;
+      s.summary = hwList.length ? __('Hardware: {list}.', { list: hwList.join(', ') }) : __('Recebe {list}.', { list: c.receive.join(', ') });
       return s;
     }
     async function session() {
@@ -585,12 +585,12 @@
               : v.route === 'peer-relay' ? __('{name} por peer relay', { name: v.name }) : __('pela VPN {name}', { name: v.name });
         const what = [route, Number.isFinite(p.rttMs) && p.rttMs ? ms(p.rttMs) : null, Number.isFinite(p.mbps) ? mbps(p.mbps) : null,
           p.width ? `${p.width}x${p.height}${p.fps ? ` ${Math.round(p.fps)} fps` : ''}` : null, p.codec,
-          Number.isFinite(p.lossPct) && p.lossPct > 0 ? `perda ${pct(p.lossPct)}` : null, p.freezes ? __n(p.freezes, '{n} travada', '{n} travadas') : null,
+          Number.isFinite(p.lossPct) && p.lossPct > 0 ? __('perda {value}', { value: pct(p.lossPct) }) : null, p.freezes ? __n(p.freezes, '{n} travada', '{n} travadas') : null,
           p.limitation && p.limitation !== 'none' ? __('limitado por {limitation}', { limitation: p.limitation === 'bandwidth' ? 'banda' : p.limitation === 'cpu' ? 'processador' : p.limitation }) : null].filter(Boolean).join(' · ');
         s.rows.push([`${p.label}${p.name ? ` ${p.name}` : ''}`, what || p.state]);
-        if (p.lossPct > 2) { s.status = 'warn'; s.notes.push(`${p.name || p.label}: ${pct(p.lossPct)} de perda de pacotes.`); }
-        if (p.rttMs > 150) { s.status = 'warn'; s.notes.push(`${p.name || p.label}: atraso de ${ms(p.rttMs)}.`); }
-        if (p.route?.kind === 'turn' && /tcp|tls/.test(p.route.protocol || '')) { s.status = 'warn'; s.notes.push(`${p.name || p.label}: indo pelo TURN em TCP, com mais atraso.`); }
+        if (p.lossPct > 2) { s.status = 'warn'; s.notes.push(__('{name}: {value} de perda de pacotes.', { name: p.name || p.label, value: pct(p.lossPct) })); }
+        if (p.rttMs > 150) { s.status = 'warn'; s.notes.push(__('{name}: atraso de {ms}.', { name: p.name || p.label, ms: ms(p.rttMs) })); }
+        if (p.route?.kind === 'turn' && /tcp|tls/.test(p.route.protocol || '')) { s.status = 'warn'; s.notes.push(__('{name}: indo pelo TURN em TCP, com mais atraso.', { name: p.name || p.label })); }
         if (p.limitation === 'cpu') { s.status = 'warn'; s.notes.push(__('{label}: a qualidade está limitada pelo processador.', { label: p.name || p.label })); }
         if (v?.route === 'derp') {
           s.status = 'warn';

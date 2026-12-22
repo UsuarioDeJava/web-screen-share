@@ -1,6 +1,7 @@
 // Imagens do chat: chegam pelo upload da sala (asset-uploads.js), ficam em arquivo pelo hash
 // do conteúdo (a mesma imagem duas vezes é um arquivo só) e saem quando nenhuma mensagem usa
 // mais e já têm uma hora. A pasta tem um teto (maxBytes). A mensagem leva { url, width, height }.
+require('./lang'); // __ na língua de quem pediu
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -18,18 +19,18 @@ function createChatImages({ dir, imageInfo, inUse = () => [], maxBytes = 2048 * 
   const quota = createDiskQuota({ dir: root, maxBytes });
   function store(buf) {
     const info = imageInfo(buf);
-    if (!info || !EXT[info.type]) return { error: 'Use PNG, JPG, WebP ou GIF.' };
-    if (info.width > MAX_SIDE || info.height > MAX_SIDE) return { error: `A imagem pode ter até ${MAX_SIDE} px de lado.` };
+    if (!info || !EXT[info.type]) return { error: __('Use PNG, JPG, WebP ou GIF.') };
+    if (info.width > MAX_SIDE || info.height > MAX_SIDE) return { error: __('A imagem pode ter até {MAX_SIDE} px de lado.', { MAX_SIDE }) };
     const name = `${crypto.createHash('sha256').update(buf).digest('hex').slice(0, 32)}.${EXT[info.type]}`;
     try {
       fs.mkdirSync(root, { recursive: true });
       const target = path.join(root, name);
       if (!fs.existsSync(target)) {
-        if (!quota.fits(buf.length)) return { error: 'O espaço para imagens do servidor acabou. Tente mais tarde.' };
+        if (!quota.fits(buf.length)) return { error: __('O espaço para imagens do servidor acabou. Tente mais tarde.') };
         fs.writeFileSync(target, buf);
         quota.added(buf.length);
       } else { const now = new Date(); fs.utimesSync(target, now, now); }
-    } catch { return { error: 'Não foi possível guardar a imagem.' }; }
+    } catch { return { error: __('Não foi possível guardar a imagem.') }; }
     return { ok: true, url: `/chat-image/${name}`, width: info.width, height: info.height };
   }
   // A imagem de uma mensagem: só as que estão guardadas aqui.

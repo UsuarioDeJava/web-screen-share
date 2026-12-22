@@ -7,6 +7,7 @@
 // /gallery/<chave>/<id>/media com Range e o servidor pede ao app só aquele pedaço (até 1 MB).
 //   createGalleryRelay({ io, users, log }) -> { attach(socket, allow), serve(req, res), forget(socketId), off(socketId) }
 // A lista que demora ou não vem fica no log (é o que mostra se o app da pessoa está lento).
+require('./lang'); // __ na língua de quem pediu
 const crypto = require('node:crypto');
 
 const CHUNK = 1024 * 1024;
@@ -116,11 +117,11 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
     socket.on('gallery:list', async (raw, ack) => {
       if (typeof ack !== 'function') return;
       const viewer = users.get(socket.id);
-      if (!viewer) return ack({ error: 'Entre na sala primeiro.' });
-      if (!allow(socket, 'gallery-list', 20, 10000)) return ack({ error: 'Aguarde um instante.' });
+      if (!viewer) return ack({ error: __('Entre na sala primeiro.') });
+      if (!allow(socket, 'gallery-list', 20, 10000)) return ack({ error: __('Aguarde um instante.') });
       const ownerId = raw && typeof raw.owner === 'string' ? raw.owner : null;
       const owner = ownerId && ownerSocket(ownerId);
-      if (!owner) return ack({ error: 'Essa galeria não está disponível agora.' });
+      if (!owner) return ack({ error: __('Essa galeria não está disponível agora.') });
       // Com o índice que o app já mandou: na hora.
       if (indexes.has(ownerId)) return ack({ token: tokenFor(socket.id, ownerId), items: indexes.get(ownerId) });
       const began = Date.now();
@@ -129,7 +130,7 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
       const name = users.get(ownerId)?.name || ownerId;
       if (!reply || !Array.isArray(reply.items)) {
         log(reply ? `Galeria: o app de ${name} não conseguiu ler a pasta.` : `Galeria: o app de ${name} não mandou a lista em ${listTimeout / 1000} s.`);
-        return ack({ error: 'Não foi possível abrir essa galeria agora.' });
+        return ack({ error: __('Não foi possível abrir essa galeria agora.') });
       }
       if (Date.now() - began > 3000) log(`Galeria: o app de ${name} levou ${secs} s para mandar a lista (${reply.items.length} itens).`);
       const items = cleanList(reply.items);

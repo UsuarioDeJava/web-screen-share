@@ -47,9 +47,9 @@ const TECH_ARGS = { el: [0, 1], iconButton: [0], setIcon: [0, 1], setAttribute: 
 const UI_PROPS = new Set(['textContent', 'innerText', 'title', 'placeholder', 'alt', 'label', 'text', 'hint', 'tip', 'error', 'message', 'msg', 'name', 'subtitle', 'caption', 'description',
   'status', 'feedback', 'note', 'reason', 'warning', 'detail', 'body', 'heading', 'confirm', 'cancel', 'okLabel', 'cancelLabel', 'empty', 'tooltip', 'ariaLabel', 'value', 'summary']);
 const UI_ATTRS = new Set(['aria-label', 'title', 'placeholder', 'alt', 'data-tip', 'aria-description', 'aria-valuetext', 'aria-roledescription']);
-const DONE_CALLS = new Set(['__', '__n', 't', 'tn', 'tr', 'trn', 'L', 'Ln', 'nodes']);
+const DONE_CALLS = new Set(['__', '__k', 'say', '__n', 't', 'tn', 'tr', 'trn', 'L', 'Ln', 'nodes']);
 // Dentro destas chamadas (em qualquer nível) nada é texto de tela: relatório técnico, console.
-const NO_UI_ANCESTORS = new Set(['fault', 'debug', 'trace']);
+const NO_UI_ANCESTORS = new Set(['fault', 'debug', 'trace', 'logEvent']);
 
 // Palavra solta em minúsculas que parece português (estado, rótulo curto): revisar à mão,
 // porque pode ser um valor comparado em outro lugar.
@@ -164,6 +164,8 @@ function classify(tok, ctx, line) {
   const text = tok.type === 'str' ? tok.value : tok.value;
   if (ctx.call && DONE_CALLS.has(ctx.call) && (!ctx.method || ctx.call === 'nodes')) return ['done', ctx.call];
   if (ctx.ancestors && ctx.ancestors.some((c) => NO_UI_ANCESTORS.has(c))) return ['skip', 'relatório técnico'];
+  // O log do servidor (Docker) é de quem cuida dele: fica em português.
+  if (ctx.server && ctx.ancestors && ctx.ancestors.includes('log')) return ['skip', 'log do servidor'];
   if (!looksText(text)) {
     const plain = tok.type === 'tpl' ? text.replace(/\$\{\}/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().replace(/[^a-zà-ú ]/g, '').trim() : text;
     if (ptWord(plain)) {
@@ -196,6 +198,7 @@ function analyze(src, file) {
   const listed = file ? ALLOW[path.relative(ROOT, path.resolve(file)).split(path.sep).join('/')] : null;
   if (listed === '*') return { tokens: [], out: [] }; // arquivo de dados: nada é texto de tela
   const allow = new Set(Array.isArray(listed) ? listed : []);
+  const server = /(^|[\\/])server[\\/]/.test(file || '');
   const { tokens, lineOf } = lex(src);
   const lines = src.split('\n');
   const out = [];
@@ -207,6 +210,7 @@ function analyze(src, file) {
     if (tok.type !== 'str' && tok.type !== 'tpl') return;
     if (off.has(lineOf(tok.start))) return;
     const ctx = context(tokens, idx);
+    ctx.server = server;
     const line = lineOf(tok.start);
     const [decision, reason] = allow.has(tok.value) ? ['skip', 'permitido'] : classify(tok, ctx, lines[line - 1] || '');
     out.push({ tok, idx, line, decision, reason, ctx });

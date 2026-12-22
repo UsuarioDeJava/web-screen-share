@@ -89,8 +89,8 @@ window.WssGamepadView = {
       graph.innerHTML = '<circle cx="60" cy="60" r="54" class="gpad-grid"/><path d="M6 60h108M60 6v108" class="gpad-grid"/><circle class="gpad-dot" cx="60" cy="60" r="4"/>';
       const settings = make('div', 'gpad-stick-settings'); const inputs = [];
       for (let j = 0; j < 2; j++) {
-        const index = i * 2 + j; const label = make('label', '', j ? 'Eixo Y' : 'Eixo X');
-        const source = make('select'); source.setAttribute('aria-label', (i ? __('Direito') : __('Esquerdo')) + (j ? ' · eixo Y' : ' · eixo X'));
+        const index = i * 2 + j; const label = make('label', '', j ? __('Eixo Y') : __('Eixo X'));
+        const source = make('select'); source.setAttribute('aria-label', i ? (j ? __('Direito · eixo Y') : __('Direito · eixo X')) : (j ? __('Esquerdo · eixo Y') : __('Esquerdo · eixo X')));
         source.addEventListener('change', () => onChange(p => { p.axes[index] = Number(source.value); }));
         const invertLabel = make('label', 'gpad-invert', __('Inverter')); const invert = make('input'); invert.type = 'checkbox';
         invert.setAttribute('aria-label', i ? (j ? __('Inverter direito Y') : __('Inverter direito X')) : (j ? __('Inverter esquerdo Y') : __('Inverter esquerdo X')));

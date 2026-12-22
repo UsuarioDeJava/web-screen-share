@@ -5,6 +5,7 @@
 // MediaMTX apaga o que passa de alguns minutos.
 //   createReplay({ apiUrl, apiAuth, playbackUrl, streamPath(id) -> caminho | null, canSee(socket, id), log })
 //     -> { enabled, attach(socket, allow), serve(req, res), forget(socketId), reset() }
+require('./lang'); // __ na língua de quem pediu
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -95,7 +96,7 @@ function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () =>
     // { streams: [id da transmissão] } -> { recording: [ids] }
     socket.on('replay:want', (raw, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
-      if (!allow(socket, 'replay-want', 30, 10000)) return reply({ error: 'Aguarde um instante.' });
+      if (!allow(socket, 'replay-want', 30, 10000)) return reply({ error: __('Aguarde um instante.') });
       const ids = Array.isArray(raw?.streams) ? raw.streams.filter((id) => typeof id === 'string').slice(0, 20) : [];
       const paths = new Map();
       for (const id of ids) { const path = canSee(socket, id) && streamPath(id); if (path && PATH.test(path)) paths.set(id, path); }
@@ -108,22 +109,22 @@ function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () =>
     // de antes. É por ele que a sala alinha a voz da chamada com o vídeo.
     socket.on('replay:clip', async (raw, ack) => {
       if (typeof ack !== 'function') return;
-      if (!allow(socket, 'replay-clip', 30, 10000)) return ack({ error: 'Aguarde um instante para salvar de novo.' });
+      if (!allow(socket, 'replay-clip', 30, 10000)) return ack({ error: __('Aguarde um instante para salvar de novo.') });
       const id = typeof raw?.stream === 'string' ? raw.stream : '';
       const path = canSee(socket, id) ? streamPath(id) : null;
-      if (!path || !recording.has(path) || !wants.get(socket.id)?.has(path)) return ack({ error: 'Essa transmissão não está gravando replay.' });
+      if (!path || !recording.has(path) || !wants.get(socket.id)?.has(path)) return ack({ error: __('Essa transmissão não está gravando replay.') });
       const seconds = Math.max(2, Math.min(MAX_SECONDS, Math.round(Number(raw.seconds) || 30)));
       try {
         const span = await available(path);
         const end = span ? Math.min(span.to, Date.now()) : 0;
         // +1 ms: o começo vem em microssegundos e aqui fica em milissegundos (sem isso, cairia antes do primeiro trecho).
         const start = span ? Math.max(span.from + 1, end - seconds * 1000) : 0;
-        if (!span || end - start < 2000) return ack({ error: 'Ainda não há o bastante para um clipe. Tente daqui a pouco.' });
+        if (!span || end - start < 2000) return ack({ error: __('Ainda não há o bastante para um clipe. Tente daqui a pouco.') });
         const token = crypto.randomBytes(18).toString('base64url');
         tokens.set(token, { path, start, duration: (end - start) / 1000, expires: Date.now() + TOKEN_TTL });
         ack({ url: `/replay/${token}`, seconds: Math.round((end - start) / 1000), start, duration: (end - start) / 1000 });
       } catch {
-        ack({ error: 'Não foi possível pegar o replay agora.' });
+        ack({ error: __('Não foi possível pegar o replay agora.') });
       }
     });
   }
@@ -144,14 +145,14 @@ function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () =>
     const began = Date.now();
     const control = new AbortController();
     let idle = null;
-    const touch = () => { clearTimeout(idle); idle = setTimeout(() => control.abort(new Error(`nada andou em ${Math.round(idleTimeout / 1000)} s`)), idleTimeout); };
+    const touch = () => { clearTimeout(idle); idle = setTimeout(() => control.abort(new Error(`nada andou em ${Math.round(idleTimeout / 1000)} s`)), idleTimeout); }; // i18n-ok
     const secs = () => ((Date.now() - began) / 1000).toFixed(1);
     const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} MB`;
     touch();
     let upstream;
     try {
       upstream = await fetch(url, { headers, signal: control.signal });
-      if (!upstream.ok || !upstream.body) throw new Error(`MediaMTX respondeu ${upstream.status}`);
+      if (!upstream.ok || !upstream.body) throw new Error(`MediaMTX respondeu ${upstream.status}`); // i18n-ok
     } catch (err) {
       clearTimeout(idle);
       log(`Replay: não foi possível pegar o clipe de ${t.path}: ${control.signal.reason?.message || err.message}`, 'warn');

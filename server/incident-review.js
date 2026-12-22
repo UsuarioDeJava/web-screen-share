@@ -1,3 +1,4 @@
+require('./lang'); // __ na língua de quem pediu
 const {codes,snapshot}=require('../public/js/diagnostic-fields');
 
 function createReview(saved={}) {
@@ -20,12 +21,12 @@ function createReview(saved={}) {
   function capture(id,at,samples) {
     const within=x=>x.at<=at && x.at>=at-60000;
     const peers=new Set((traces.get(id)||[]).filter(within).flatMap(r=>r.peers||[]));
-    const result=samples.filter(within).map(s=>({at:s.at,role:'Servidor',cpu:s.processCpu}));
+    const result=samples.filter(within).map(s=>({at:s.at,role:__k('Servidor'),cpu:s.processCpu}));
     for(const [who,trace] of traces) {
       if(who!==id && !peers.has(who)) continue;
-      const role=who===id?'Autor':'Outro lado';
+      const role=who===id?__k('Autor'):__k('Outro lado');
       for(const row of trace.filter(within)) {
-        if(row.retry && (who===id || row.peer===id)) result.push({at:row.at,role,event:'Reconexão'});
+        if(row.retry && (who===id || row.peer===id)) result.push({at:row.at,role,event:__k('Reconexão')});
         row.streams?.forEach((s,i)=>{
           if(who===id || row.peers[i]===id) result.push({at:row.at,role,...s});
         });
@@ -37,10 +38,10 @@ function createReview(saved={}) {
     if(!r) return null;
     const timeline=[...(r.timeline||[])];
     if(!timeline.some(s=>s.role==='Autor' && s.direction))
-      for(const h of r.history||[]) for(const s of snapshot(h.snapshot).streams) timeline.push({at:h.at,role:'Autor',...s});
+      for(const h of r.history||[]) for(const s of snapshot(h.snapshot).streams) timeline.push({at:h.at,role:__k('Autor'),...s});
     const data=snapshot(r.snapshot);
-    for(const s of data.streams) timeline.push({at:r.observedAt,role:'Autor',...s});
-    timeline.push({at:r.observedAt,role:'Autor',event:codes[r.code]});
+    for(const s of data.streams) timeline.push({at:r.observedAt,role:__k('Autor'),...s});
+    timeline.push({at:r.observedAt,role:__k('Autor'),event:codes[r.code]});
     return {schema:1,at:r.observedAt,code:r.code,serverVersion:r.serverVersion||null,snapshot:data,timeline:timeline.sort((a,b)=>a.at-b.at)};
   }
   function state(reports) {
@@ -56,7 +57,7 @@ function createReview(saved={}) {
     return {comparisons:[...groups].map(([key,g])=>({key,total:g.total.size,affected:g.affected.size})),investigations};
   }
   function track(r,status,fixed) {
-    if(!r || !['Novo','Em investigação','Corrigido'].includes(status)) return false;
+    if(!r || ![__k('Novo'),__k('Em investigação'),__k('Corrigido')].includes(status)) return false;
     if(status==='Corrigido' && !(typeof fixed==='string' && /^\d{1,6}(?:\.\d{1,6}){1,3}$/.test(fixed))) return false;
     investigations=investigations.filter(i=>i.code!==r.code || i.client!==r.snapshot.client);
     investigations.push({at:Date.now(),code:r.code,client:r.snapshot.client,status,fixed:status==='Corrigido'?fixed:null});

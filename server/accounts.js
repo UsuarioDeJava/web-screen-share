@@ -6,6 +6,7 @@
 // A conta "Admin" (root) é criada na primeira vez. A senha dela é o ADMIN_PASSWORD, quando o
 // servidor tem um; sem ele, uma senha aleatória que aparece no log do servidor/container.
 // Ela só abre o painel: não entra na sala.
+require('./lang'); // __ na língua de quem pediu
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -58,8 +59,8 @@ async function checkPassword(password, stored) {
   return expected.length === key.length && crypto.timingSafeEqual(expected, key);
 }
 function passwordProblem(password) {
-  if (typeof password !== 'string' || password.length < MIN_PASSWORD) return `A senha precisa de pelo menos ${MIN_PASSWORD} caracteres.`;
-  if (password.length > MAX_PASSWORD) return 'Senha grande demais.';
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD) return __('A senha precisa de pelo menos {MIN_PASSWORD} caracteres.', { MIN_PASSWORD });
+  if (password.length > MAX_PASSWORD) return __('Senha grande demais.');
   return null;
 }
 
@@ -116,9 +117,9 @@ function createAccounts({ file, log = console.log, now = Date.now } = {}) {
   const publicAccount = (a) => ({ id: a.id, nick: a.nick, admin: Boolean(a.admin || a.root), root: Boolean(a.root), mustChange: Boolean(a.mustChange), createdAt: a.createdAt });
   function nickProblem(nick, except = null) {
     const clean = cleanNick(nick);
-    if (!clean) return 'Escolha um nick.';
+    if (!clean) return __('Escolha um nick.');
     const other = byNick(clean);
-    if (other && other.id !== except) return 'Já existe uma conta com esse nick.';
+    if (other && other.id !== except) return __('Já existe uma conta com esse nick.');
     return null;
   }
 
@@ -128,8 +129,8 @@ function createAccounts({ file, log = console.log, now = Date.now } = {}) {
   // no log uma vez só.
   let rootFixed = false;
   function newRoot() {
-    let nick = 'Admin';
-    for (let i = 2; byNick(nick); i += 1) nick = `Admin${i}`;
+    let nick = 'Admin'; // i18n-ok
+    for (let i = 2; byNick(nick); i += 1) nick = `Admin${i}`; // i18n-ok
     const root = { id: newId(), nick, root: true, admin: true, createdAt: now(), obsKey: newSecret(18) };
     accounts.unshift(root);
     return root;
@@ -172,7 +173,7 @@ function createAccounts({ file, log = console.log, now = Date.now } = {}) {
     const problem = nickProblem(nick) || passwordProblem(password);
     if (problem) return { error: problem };
     const account = { id: newId(), nick: cleanNick(nick), password: await hashPassword(password), admin: Boolean(admin), mustChange: true, createdAt: now(), obsKey: newSecret(18) };
-    if (nickProblem(account.nick)) return { error: 'Já existe uma conta com esse nick.' }; // criada no meio
+    if (nickProblem(account.nick)) return { error: __('Já existe uma conta com esse nick.') }; // criada no meio
     accounts.push(account);
     saveNow();
     return { ok: true, account: publicAccount(account) };
@@ -183,7 +184,7 @@ function createAccounts({ file, log = console.log, now = Date.now } = {}) {
   // o admin.js decide.
   async function update(id, { admin, password } = {}) {
     const account = byId(id);
-    if (!account) return { error: 'Essa conta não existe mais.' };
+    if (!account) return { error: __('Essa conta não existe mais.') };
     if (password !== undefined) {
       const problem = passwordProblem(password);
       if (problem) return { error: problem };
@@ -198,8 +199,8 @@ function createAccounts({ file, log = console.log, now = Date.now } = {}) {
 
   function remove(id) {
     const account = byId(id);
-    if (!account) return { error: 'Essa conta não existe mais.' };
-    if (account.root) return { error: 'A conta Admin não pode ser apagada.' };
+    if (!account) return { error: __('Essa conta não existe mais.') };
+    if (account.root) return { error: __('A conta Admin não pode ser apagada.') };
     accounts = accounts.filter((a) => a !== account);
     revokeSessions(id);
     saveNow();
@@ -208,7 +209,7 @@ function createAccounts({ file, log = console.log, now = Date.now } = {}) {
 
   function rename(id, nick) {
     const account = byId(id);
-    if (!account) return { error: 'Essa conta não existe mais.' };
+    if (!account) return { error: __('Essa conta não existe mais.') };
     const problem = nickProblem(nick, id);
     if (problem) return { error: problem };
     account.nick = cleanNick(nick);
@@ -220,12 +221,12 @@ function createAccounts({ file, log = console.log, now = Date.now } = {}) {
   // é a provisória que ela acabou de usar). As outras sessões dela caem.
   async function changePassword(id, { current, next, keepToken = null }) {
     const account = byId(id);
-    if (!account) return { error: 'Essa conta não existe mais.' };
-    if (account.root && rootFixed) return { error: 'A senha da conta Admin é o ADMIN_PASSWORD do servidor.' };
-    if (!account.mustChange && !(await checkPassword(String(current || ''), account.password))) return { error: 'A senha atual não confere.' };
+    if (!account) return { error: __('Essa conta não existe mais.') };
+    if (account.root && rootFixed) return { error: __('A senha da conta Admin é o ADMIN_PASSWORD do servidor.') };
+    if (!account.mustChange && !(await checkPassword(String(current || ''), account.password))) return { error: __('A senha atual não confere.') };
     const problem = passwordProblem(next);
     if (problem) return { error: problem };
-    if (await checkPassword(next, account.password)) return { error: 'A senha nova precisa ser diferente da atual.' };
+    if (await checkPassword(next, account.password)) return { error: __('A senha nova precisa ser diferente da atual.') };
     account.password = await hashPassword(next);
     account.mustChange = false;
     revokeSessions(id, keepToken);
@@ -244,7 +245,7 @@ function createAccounts({ file, log = console.log, now = Date.now } = {}) {
     if (map.size < 10000) return;
     for (const key of [...map.keys()]) recent(map, key, windowMs);
   }
-  const TOO_MANY = { error: 'Muitas tentativas. Espere uns minutos e tente de novo.' };
+  const TOO_MANY = { error: __('Muitas tentativas. Espere uns minutos e tente de novo.') };
   async function login(nick, password, address = '') {
     const where = addressKey(address);
     const who = nickKey(nick);
@@ -265,7 +266,7 @@ function createAccounts({ file, log = console.log, now = Date.now } = {}) {
     } finally { release(); }
     if (!ok) {
       if (who) fails.set(who, [...recent(fails, who, ACCOUNT_WINDOW_MS), now()]);
-      return { error: 'Nick ou senha errados.' };
+      return { error: __('Nick ou senha errados.') };
     }
     tries.delete(where);
     fails.delete(who);
