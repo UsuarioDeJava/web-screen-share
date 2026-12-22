@@ -23,8 +23,8 @@ function updateSaveActions(){
   const restart=needsRestart(values);
   $('save-bar').hidden=!dirty;
   $('app-save').disabled=$('save-undo').disabled=saving;
-  $('app-save').textContent=restart?'Salvar e reiniciar':'Salvar';
-  $('save-bar-text').textContent=restart?'Salvar reinicia o app e encerra a transmissão atual.':'Há alterações não salvas.';
+  $('app-save').textContent=restart?__('Salvar e reiniciar'):__('Salvar');
+  $('save-bar-text').textContent=restart?__('Salvar reinicia o app e encerra a transmissão atual.'):__('Há alterações não salvas.');
   updateRestartButton();
 }
 function undoChanges(){
@@ -43,19 +43,19 @@ let diagnosticsRunning = false;
 let diagnosticRead = null;
 let diagnosticGeneration = 0;
 let roomState = { available: false };
-const categories = { people: 'Pessoas', stream: 'Transmissões', connection: 'Conexões', error: 'Erros', system: 'Aplicativo' };
-const directions = { in: 'Recebido', out: 'Enviado', local: 'Local' };
-const levels = { info: 'Info', warn: 'Aviso', error: 'Erro' };
+const categories = { people: __('Pessoas'), stream: __('Transmissões'), connection: __('Conexões'), error: __('Erros'), system: __('Aplicativo') };
+const directions = { in: __('Recebido'), out: __('Enviado'), local: __('Local') };
+const levels = { info: __('Info'), warn: __('Aviso'), error: __('Erro') };
 function status(message, error = false) { $('status').textContent = message; $('status').classList.toggle('error', error); }
 function updateRestartButton() { $('restart').hidden = dirty || !(pendingRestart || roomState.experiments?.pendingReload); }
 
 const logNodes = new Map();
 function renderLog(reset = false) {
-  const query = $('search').value.trim().toLocaleLowerCase('pt-BR');
+  const query = $('search').value.trim().toLocaleLowerCase(WssI18n.locale());
   const rows = snapshot.rows.filter((row) => (!$('category').value || row.category === $('category').value)
     && (!$('level').value || row.level === $('level').value)
     && (!$('direction').value || row.direction === $('direction').value)
-    && (!query || row.message.toLocaleLowerCase('pt-BR').includes(query)));
+    && (!query || row.message.toLocaleLowerCase(WssI18n.locale()).includes(query)));
   const fragment = document.createDocumentFragment();
   const visibleIds = new Set(rows.map((row) => row.id));
   if (reset) { logNodes.clear(); $('log-rows').replaceChildren(); }
@@ -64,7 +64,7 @@ function renderLog(reset = false) {
     if (logNodes.has(row.id)) continue;
     const tr = document.createElement('tr');
     tr.dataset.level = row.level;
-    for (const value of [new Date(row.at).toLocaleTimeString('pt-BR', { hour12: false }), directions[row.direction], categories[row.category], levels[row.level], row.message]) {
+    for (const value of [new Date(row.at).toLocaleTimeString(WssI18n.locale(), { hour12: false }), directions[row.direction], categories[row.category], levels[row.level], row.message]) {
       const td = document.createElement('td'); td.textContent = value; tr.append(td);
     }
     fragment.append(tr);
@@ -73,7 +73,12 @@ function renderLog(reset = false) {
   $('log-rows').append(fragment);
   $('log-empty').hidden = rows.length > 0;
   $('log-count').textContent = snapshot.rows.length;
-  $('log-status').textContent = `${paused ? 'Visualização pausada. ' : ''}${snapshot.enabled ? 'Registro ativo' : 'Registro desativado'} · ${rows.length} exibidos de ${snapshot.rows.length} · limite ${snapshot.limit}${snapshot.omitted ? ` · ${snapshot.omitted} eventos omitidos por excesso de frequência` : ''}`;
+  $('log-status').textContent = [
+    `${paused ? `${__('Visualização pausada.')} ` : ''}${snapshot.enabled ? __('Registro ativo') : __('Registro desativado')}`,
+    __('{shown} exibidos de {total}', { shown: rows.length, total: snapshot.rows.length }),
+    __('limite {limit}', { limit: snapshot.limit }),
+    snapshot.omitted ? __n(snapshot.omitted, '{n} evento omitido por excesso de frequência', '{n} eventos omitidos por excesso de frequência') : null,
+  ].filter(Boolean).join(' · ');
   if ($('follow').checked && !paused) $('log-wrap').scrollTop = $('log-wrap').scrollHeight;
 }
 
@@ -156,7 +161,7 @@ async function load() {
   const value = await api.read();
   if (value.web) {
     // No navegador não há preferências do app: só a versão do servidor no topo.
-    $('version').textContent = value.version ? `Servidor ${value.version}` : '';
+    $('version').textContent = value.version ? __('Servidor {version}', { version: value.version }) : '';
     $('version').hidden = !value.version;
     initialized = true;
     return;
@@ -183,12 +188,12 @@ async function load() {
   for (const option of $('fullscreen').options) option.hidden = option.disabled = !windows && option.value !== 'native';
   pendingRestart = value.restartRequired;
   updateSaveActions();
-  $('version').textContent = `App ${value.environment.app}`;
+  $('version').textContent = __('App {app}', { app: value.environment.app });
   // Só a versão instalada se atualiza sozinha (a portátil e o código-fonte só avisam).
   if (value.update) {
     $('auto-update').checked = value.update.mode === 'install' && value.update.auto;
     $('auto-update').disabled = value.update.mode !== 'install';
-    $('auto-update').closest('.switch').title = value.update.mode === 'install' ? '' : 'Só na versão instalada';
+    $('auto-update').closest('.switch').title = value.update.mode === 'install' ? '' : __('Só na versão instalada');
   }
   if (value.tray) {
     $('tray-card').hidden = !value.tray.supported;
@@ -198,7 +203,13 @@ async function load() {
   if (value.captureDirs) renderCaptureDirs(value.captureDirs);
   if (value.imageFolders) renderImageFolders(value.imageFolders);
   if (value.games) renderGames(value.games);
-  $('environment').textContent = `Electron ${value.environment.electron} · Chromium ${value.environment.chrome}\n${value.environment.platform}\nModo ativo: ${value.active.fullscreen} · aceleração ${value.active.hardwareAcceleration ? 'habilitada' : 'desabilitada'}\nServidor ativo: ${value.activeServer || 'não configurado'}\n${value.environment.displays.join('\n')}`;
+  $('environment').textContent = [
+    `Electron ${value.environment.electron} · Chromium ${value.environment.chrome}`,
+    value.environment.platform,
+    value.active.hardwareAcceleration ? __('Modo ativo: {mode} · aceleração habilitada', { mode: value.active.fullscreen }) : __('Modo ativo: {mode} · aceleração desabilitada', { mode: value.active.fullscreen }),
+    __('Servidor ativo: {server}', { server: value.activeServer || __('não configurado') }),
+    ...value.environment.displays,
+  ].join('\n');
   snapshot = value.log;
   $('log-count').textContent = snapshot.total;
   if (activeTab === 'log') renderLog(true);
@@ -216,18 +227,18 @@ function keyRow({ id, label, binding, note = '', error = false, mouse = false, o
   const name = document.createElement('span'); name.className = 'key-name'; name.textContent = label;
   if (note) { const small = document.createElement('small'); small.className = error ? 'key-note error' : 'key-note'; small.textContent = note; name.append(small); }
   const key = document.createElement('button'); key.type = 'button'; key.className = 'key-bind'; key.disabled = !editable;
-  key.textContent = keyText(binding, text) || 'Nenhuma'; key.classList.toggle('is-empty', !binding && !text);
+  key.textContent = keyText(binding, text) || __('Nenhuma'); key.classList.toggle('is-empty', !binding && !text);
   row.append(name, key);
   if (!editable) return row;
   const clear = document.createElement('button'); clear.type = 'button'; clear.className = 'key-clear'; clear.hidden = !binding;
-  clear.dataset.tip = 'Remover'; clear.setAttribute('aria-label', `Remover a tecla de ${label}`);
+  clear.dataset.tip = __('Remover'); clear.setAttribute('aria-label', __('Remover a tecla de {label}', { label }));
   clear.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
   clear.addEventListener('click', () => onSet(null));
   row.append(clear);
   key.addEventListener('click', () => {
     if (recording?.button === key) { stopRecording(); return; }
     stopRecording();
-    key.classList.add('is-recording'); key.textContent = mouse ? 'Aperte uma tecla ou um botão do mouse…' : 'Aperte a combinação…';
+    key.classList.add('is-recording'); key.textContent = mouse ? __('Aperte uma tecla ou um botão do mouse…') : __('Aperte a combinação…');
     const done = (value) => { stop(); if (value !== undefined) onSet(value); };
     const onKey = (e) => {
       e.preventDefault(); e.stopPropagation();
@@ -246,7 +257,7 @@ function keyRow({ id, label, binding, note = '', error = false, mouse = false, o
       window.removeEventListener('mousedown', onMouse, true);
       window.removeEventListener('auxclick', onMouse, true);
       window.removeEventListener('blur', onBlur);
-      key.classList.remove('is-recording'); key.textContent = keyText(binding, text) || 'Nenhuma';
+      key.classList.remove('is-recording'); key.textContent = keyText(binding, text) || __('Nenhuma');
       if (recording?.button === key) recording = null;
     }
     recording = { button: key, stop };
@@ -262,7 +273,7 @@ function keyRow({ id, label, binding, note = '', error = false, mouse = false, o
 function renderRoomKeys() {
   const keys = roomState.keys || [];
   $('room-keys').replaceChildren(...keys.map((k) => keyRow({ id: k.id, label: k.label, binding: k.binding, mouse: k.id === 'ptt',
-    note: k.id === 'ptt' && k.binding ? 'O microfone só abre com a tecla apertada.' : '',
+    note: k.id === 'ptt' && k.binding ? __('O microfone só abre com a tecla apertada.') : '',
     onSet: (binding) => roomKeyAction({ type: 'key-set', id: k.id, binding }) })));
   $('room-keys-reset').disabled = !roomState.available || !keys.some((k) => k.binding !== k.def);
 }
@@ -279,7 +290,7 @@ $('room-keys-reset').addEventListener('click', () => roomKeyAction({ type: 'keys
 
 let shortcutRevision = -1;
 let lastShortcuts = null;
-const GLOBAL_NOTES = { share: 'Com transmissão com marcações', control: 'Durante o controle remoto', voice: 'Com você na voz', draw: 'Durante o desenho' };
+const GLOBAL_NOTES = { share: __('Com transmissão com marcações'), control: __('Durante o controle remoto'), voice: __('Com você na voz'), draw: __('Durante o desenho') };
 function renderShortcuts(value, force = false) {
   if (!value || !Number.isFinite(value.revision) || (!force && value.revision < shortcutRevision)) return;
   shortcutRevision = value.revision;
@@ -289,9 +300,9 @@ function renderShortcuts(value, force = false) {
   for (const entry of value.entries || []) {
     const problem = ['unavailable', 'release-failed'].includes(entry.status);
     if (problem) conflicts++;
-    const note = entry.status === 'unavailable' ? 'Outro programa já usa essa tecla. Escolha outra.'
-      : entry.status === 'release-failed' ? 'Não foi possível liberar. Tente registrar novamente.'
-        : entry.context === 'share' && !value.overlaySupported ? 'Marcações indisponíveis nesta plataforma'
+    const note = entry.status === 'unavailable' ? __('Outro programa já usa essa tecla. Escolha outra.')
+      : entry.status === 'release-failed' ? __('Não foi possível liberar. Tente registrar novamente.')
+        : entry.context === 'share' && !value.overlaySupported ? __('Marcações indisponíveis nesta plataforma')
           : GLOBAL_NOTES[entry.context] || '';
     rows.push(keyRow({ id: entry.id, label: entry.label, binding: entry.editable ? entry.binding : null, text: entry.editable ? '' : entry.keys,
       editable: entry.editable, note, error: problem,
@@ -302,10 +313,10 @@ function renderShortcuts(value, force = false) {
   }
   $('global-shortcuts').replaceChildren(...rows);
   $('shortcut-status').classList.remove('error');
-  $('shortcut-status').textContent = conflicts ? `${conflicts === 1 ? 'Um atalho precisa' : `${conflicts} atalhos precisam`} de atenção.` : '';
+  $('shortcut-status').textContent = conflicts ? __n(conflicts, 'Um atalho precisa de atenção.', '{n} atalhos precisam de atenção.') : '';
   $('global-keys-reset').disabled = !(value.entries || []).some((e) => e.editable && e.binding !== e.def);
   $('shortcut-draw').disabled = !value.drawAvailable;
-  $('shortcut-draw').textContent = value.drawing ? 'Encerrar desenho' : 'Ativar desenho';
+  $('shortcut-draw').textContent = value.drawing ? __('Encerrar desenho') : __('Ativar desenho');
   $('shortcut-revoke').disabled = !value.controlling;
 }
 api.onShortcuts(renderShortcuts);
@@ -340,7 +351,7 @@ $('settings-form').addEventListener('submit', async (event) => {
     dirty = false;
     await load();
     if(pendingRestart) await api.restart();
-    else status('Configurações salvas e aplicadas.');
+    else status(__('Configurações salvas e aplicadas.'));
   } catch (error) { status(error.message, true); } finally {saving=false;updateSaveActions();}
 });
 $('save-undo').addEventListener('click', undoChanges);
@@ -351,28 +362,28 @@ $('restart').addEventListener('click', async () => {
 // reinstalar e desligar a tela virtual que ficou ligada. Uma ação por vez.
 let driversLoaded = false, driversBusy = false;
 const DRIVER_WORKING = {
-  'gamepad-install': 'Baixando e instalando o driver do gamepad. Confirme o aviso do Windows, se aparecer.',
-  'gamepad-repair': 'Reinstalando o driver do gamepad. Confirme o aviso do Windows, se aparecer.',
-  'virtual-install': 'Instalando o monitor virtual. Confirme o aviso do Windows.',
-  'virtual-repair': 'Reinstalando o monitor virtual. Confirme o aviso do Windows.',
-  'virtual-off': 'Desligando o monitor virtual…',
+  'gamepad-install': __('Baixando e instalando o driver do gamepad. Confirme o aviso do Windows, se aparecer.'),
+  'gamepad-repair': __('Reinstalando o driver do gamepad. Confirme o aviso do Windows, se aparecer.'),
+  'virtual-install': __('Instalando o monitor virtual. Confirme o aviso do Windows.'),
+  'virtual-repair': __('Reinstalando o monitor virtual. Confirme o aviso do Windows.'),
+  'virtual-off': __('Desligando o monitor virtual…'),
 };
 function gamepadDriverState(g) {
-  if (g.driver === 'missing') return { tone: 'off', text: 'Não instalado', actions: ['gamepad-install'] };
-  if (g.driver === 'stopped') return { tone: 'bad', text: 'Instalado, mas parado: reinicie o PC ou reinstale', actions: ['gamepad-repair'] };
-  if (g.driver === 'unknown') return { tone: 'warn', text: 'Não foi possível verificar', actions: ['gamepad-install', 'gamepad-repair'] };
-  if (g.dll !== 'ok') return { tone: 'warn', text: 'Falta a ViGEmClient.dll', actions: ['gamepad-install'] };
-  if (g.loaded?.attempted && !g.loaded.available) return { tone: 'warn', text: 'Instalado: reinicie o app para usar', actions: ['gamepad-repair'], restart: true };
-  return { tone: 'ok', text: 'Pronto', actions: ['gamepad-repair'] };
+  if (g.driver === 'missing') return { tone: 'off', text: __('Não instalado'), actions: ['gamepad-install'] };
+  if (g.driver === 'stopped') return { tone: 'bad', text: __('Instalado, mas parado: reinicie o PC ou reinstale'), actions: ['gamepad-repair'] };
+  if (g.driver === 'unknown') return { tone: 'warn', text: __('Não foi possível verificar'), actions: ['gamepad-install', 'gamepad-repair'] };
+  if (g.dll !== 'ok') return { tone: 'warn', text: __('Falta a ViGEmClient.dll'), actions: ['gamepad-install'] };
+  if (g.loaded?.attempted && !g.loaded.available) return { tone: 'warn', text: __('Instalado: reinicie o app para usar'), actions: ['gamepad-repair'], restart: true };
+  return { tone: 'ok', text: __('Pronto'), actions: ['gamepad-repair'] };
 }
 function virtualDriverState(v) {
-  if (v.ok === false) return { tone: 'warn', text: 'Não foi possível verificar', actions: ['virtual-repair'] };
-  if (!v.installed) return { tone: 'off', text: 'Não instalado', actions: ['virtual-install'] };
-  if (v.problem) return { tone: 'bad', text: `Erro no Windows, código ${v.problem}`, actions: ['virtual-repair'] };
-  if (v.started === false || !v.ready) return { tone: 'bad', text: 'Instalado, mas não ligou: reinicie o PC ou reinstale', actions: ['virtual-repair'] };
-  if (v.streaming) return { tone: 'ok', text: 'Em uso na transmissão', actions: [] };
-  if (v.attached) return { tone: 'warn', text: `Ligado em ${v.width}×${v.height}, sem transmissão`, actions: ['virtual-off', 'virtual-repair'] };
-  return { tone: 'ok', text: 'Pronto', actions: ['virtual-repair'] };
+  if (v.ok === false) return { tone: 'warn', text: __('Não foi possível verificar'), actions: ['virtual-repair'] };
+  if (!v.installed) return { tone: 'off', text: __('Não instalado'), actions: ['virtual-install'] };
+  if (v.problem) return { tone: 'bad', text: __('Erro no Windows, código {problem}', { problem: v.problem }), actions: ['virtual-repair'] };
+  if (v.started === false || !v.ready) return { tone: 'bad', text: __('Instalado, mas não ligou: reinicie o PC ou reinstale'), actions: ['virtual-repair'] };
+  if (v.streaming) return { tone: 'ok', text: __('Em uso na transmissão'), actions: [] };
+  if (v.attached) return { tone: 'warn', text: __('Ligado em {width}×{height}, sem transmissão', { width: v.width, height: v.height }), actions: ['virtual-off', 'virtual-repair'] };
+  return { tone: 'ok', text: __('Pronto'), actions: ['virtual-repair'] };
 }
 // Cada driver no seu cartão: o do gamepad em Controle remoto, o monitor virtual em Transmitir.
 const driverCard = (name) => $(`drivers-${name}-card`);
@@ -402,10 +413,10 @@ function setDriversBusy(busy) {
 }
 async function refreshDrivers() {
   if (!api.drivers) return;
-  for (const state of document.querySelectorAll('.drivers-card .driver-state')) { state.textContent = 'Verificando…'; state.dataset.tone = 'wait'; }
+  for (const state of document.querySelectorAll('.drivers-card .driver-state')) { state.textContent = __('Verificando…'); state.dataset.tone = 'wait'; }
   setDriversBusy(true);
   try { const status = await api.drivers(); setDriversBusy(false); renderDrivers(status); }
-  catch (error) { setDriversBusy(false); for (const name of ['gamepad', 'virtual']) driverStatus(name, 'Não foi possível verificar o driver: ' + error.message); }
+  catch (error) { setDriversBusy(false); for (const name of ['gamepad', 'virtual']) driverStatus(name, __('Não foi possível verificar o driver: {error}', { error: error.message })); }
 }
 for (const card of document.querySelectorAll('.drivers-card')) {
   const name = card.dataset.driverCard;
@@ -442,19 +453,19 @@ for (const button of document.querySelectorAll('[data-driver-action]')) {
 for (const id of ['search', 'category', 'level', 'direction']) $(id).addEventListener('input', () => renderLog(true));
 $('pause').addEventListener('click', async () => {
   paused = !paused;
-  $('pause').textContent = paused ? 'Retomar visualização' : 'Pausar visualização';
+  $('pause').textContent = paused ? __('Retomar visualização') : __('Pausar visualização');
   $('pause').setAttribute('aria-pressed', paused);
   await updateLogSubscription();
   renderLog();
 });
 $('clear').addEventListener('click', async () => { await api.clearLog(); snapshot = (await api.read()).log; renderLog(); });
 $('export').addEventListener('click', async () => {
-  try { const result = await api.exportLog(); if (result.saved) status('Log exportado.'); }
+  try { const result = await api.exportLog(); if (result.saved) status(__('Log exportado.')); }
   catch (error) { status(error.message, true); }
 });
 $('open-changelog').addEventListener('click', () => api.openChangelog?.());
 $('check-update').addEventListener('click', async () => {
-  const button = $('check-update'); button.disabled = true; $('update-status').textContent = 'Verificando…';
+  const button = $('check-update'); button.disabled = true; $('update-status').textContent = __('Verificando…');
   try { const value = await api.checkUpdate(); $('update-status').textContent = value.message; }
   catch (error) { $('update-status').textContent = error.message; }
   finally { button.disabled = false; }
@@ -466,9 +477,9 @@ function renderMobileDevices(list) {
   const ul = $('mobile-devices');
   ul.replaceChildren(...(Array.isArray(list) ? list : []).map((device) => {
     const li = document.createElement('li');
-    const name = document.createElement('span'); name.textContent = device.connected ? `${device.name} · conectado` : device.name;
-    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn'; remove.textContent = 'Remover';
-    remove.setAttribute('aria-label', `Remover o celular ${device.name}`);
+    const name = document.createElement('span'); name.textContent = device.connected ? __('{name} · conectado', { name: device.name }) : device.name;
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn'; remove.textContent = __('Remover');
+    remove.setAttribute('aria-label', __('Remover o celular {name}', { name: device.name }));
     remove.addEventListener('click', async () => { remove.disabled = true; renderMobileDevices(await api.mobileRemove(device.id).catch(() => list)); });
     li.append(name, remove);
     return li;
@@ -481,8 +492,8 @@ async function refreshMobile() {
   try {
     const value = await api.mobilePairing();
     $('mobile-qr').src = value.qr; $('mobile-qr').hidden = !value.inRoom;
-    $('mobile-ip').textContent = value.ips[0] || 'sem rede';
-    $('mobile-status').textContent = value.inRoom ? '' : 'Entre na sala para parear.';
+    $('mobile-ip').textContent = value.ips[0] || __('sem rede');
+    $('mobile-status').textContent = value.inRoom ? '' : __('Entre na sala para parear.');
     renderMobileDevices(value.devices);
   } catch (error) { $('mobile-status').textContent = error.message; }
   mobileTimer = setTimeout(() => { if (activeTab === 'connection' && !document.hidden) refreshMobile(); }, 9 * 60 * 1000);
@@ -564,7 +575,7 @@ async function refreshRoom() {
   roomState = value;
   for (const node of document.querySelectorAll('.room-unavailable')) {
     node.hidden = roomState.available;
-    node.textContent = roomState.reason || 'Entre na sala para acessar estas configurações.';
+    node.textContent = roomState.reason || __('Entre na sala para acessar estas configurações.');
   }
   for (const node of document.querySelectorAll('.room-control')) node.disabled = !roomState.available;
   renderExperiments();
@@ -636,8 +647,8 @@ async function roomSet(command, key, render, statusId) {
 // Voz e vídeo: a mesma tecla de "Apertar para falar" dos Atalhos.
 function renderVoicePtt() {
   const k = (roomState.keys || []).find((key) => key.id === 'ptt');
-  $('voice-ptt').replaceChildren(...(k ? [keyRow({ id: 'voice-ptt', label: 'Tecla', binding: k.binding, mouse: true,
-    note: k.binding ? 'O microfone só abre com a tecla apertada.' : 'Sem tecla, o microfone fica aberto e a sala detecta quando você fala.',
+  $('voice-ptt').replaceChildren(...(k ? [keyRow({ id: 'voice-ptt', label: __('Tecla'), binding: k.binding, mouse: true,
+    note: k.binding ? __('O microfone só abre com a tecla apertada.') : __('Sem tecla, o microfone fica aberto e a sala detecta quando você fala.'),
     onSet: (binding) => roomSet({ type: 'key-set', id: 'ptt', binding }, 'keys', () => { renderVoicePtt(); renderRoomKeys(); }, 'voice-ptt-status') })] : []));
 }
 function renderCameraChoice() {
@@ -647,7 +658,7 @@ function renderCameraChoice() {
   $('camera-device').replaceChildren(...cam.options.map((o) => new Option(o.label, o.value)));
   $('camera-device').value = cam.value;
   $('camera-device').disabled = !roomState.available || cam.on || !cam.options.length;
-  $('camera-status').textContent = cam.on ? 'Desligue a câmera para trocar.' : '';
+  $('camera-status').textContent = cam.on ? __('Desligue a câmera para trocar.') : '';
 }
 $('camera-device').addEventListener('change', () => roomSet({ type: 'camera-set', value: $('camera-device').value }, 'camera', renderCameraChoice, 'camera-status'));
 // Transmitir › Captura: as opções do botão Transmissão do topo.
@@ -702,11 +713,11 @@ function renderGames(games) {
     const name = path.split(/[\\/]/).pop().replace(/\.exe$/i, '');
     const text = document.createElement('div'); text.className = 'game-text';
     const b = document.createElement('b'); b.textContent = name;
-    const small = document.createElement('span'); small.textContent = seen ? 'Reconhecido como jogo' : game ? 'Jogo' : 'Não é jogo';
+    const small = document.createElement('span'); small.textContent = seen ? __('Reconhecido como jogo') : game ? __('Jogo') : __('Não é jogo');
     text.append(b, small);
-    const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'btn'; toggle.textContent = game ? 'Não é jogo' : 'É jogo';
+    const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'btn'; toggle.textContent = game ? __('Não é jogo') : __('É jogo');
     toggle.addEventListener('click', () => gamesAction({ op: 'set', path, game: !game }));
-    const forget = document.createElement('button'); forget.type = 'button'; forget.className = 'btn'; forget.textContent = 'Esquecer';
+    const forget = document.createElement('button'); forget.type = 'button'; forget.className = 'btn'; forget.textContent = __('Esquecer');
     forget.addEventListener('click', () => gamesAction({ op: 'forget', path }));
     const actions = document.createElement('div'); actions.className = 'game-actions'; actions.append(toggle);
     if (!seen) actions.append(forget);
@@ -732,7 +743,7 @@ function renderClips() {
   if (clips.server) return;
   $('clip-quality').value = clips.quality;
   const mb = Math.round(((CLIP_RATES[clips.quality] || 6) + 0.128) * clips.seconds / 8 * 1.1);
-  $('clip-memory').textContent = `Cada transmissão gravando usa até ${mb} MB de memória.`;
+  $('clip-memory').textContent = __('Cada transmissão gravando usa até {mb} MB de memória.', { mb });
 }
 async function clipSettingsAction(change) {
   try {
@@ -747,7 +758,7 @@ $('clip-quality').addEventListener('change', () => clipSettingsAction({ quality:
 function renderCaptureDirs(dirs) {
   for (const kind of ['clip', 'print']) {
     const dir = dirs?.[kind] || null;
-    $(`${kind}-dir`).textContent = dir || `Escolha uma pasta para salvar os ${kind === 'clip' ? 'clipes' : 'prints'}.`;
+    $(`${kind}-dir`).textContent = dir || (kind === 'clip' ? __('Escolha uma pasta para salvar os clipes.') : __('Escolha uma pasta para salvar os prints.'));
     $(`${kind}-dir`).classList.toggle('is-empty', !dir);
   }
 }
@@ -778,8 +789,8 @@ function renderImageFolders(list) {
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'btn';
-      remove.textContent = 'Remover';
-      remove.setAttribute('aria-label', `Remover ${f.name}`);
+      remove.textContent = __('Remover');
+      remove.setAttribute('aria-label', __('Remover {name}', { name: f.name }));
       remove.addEventListener('click', async () => {
         $('image-folders-status').textContent = '';
         try { renderImageFolders(await api.imageDir({ op: 'remove', id: f.id })); } catch (error) { $('image-folders-status').textContent = cleanError(error); }
@@ -840,24 +851,24 @@ function accountMessage(id, text, ok = false) {
 // Nick repetido: o aviso vermelho vem do servidor, na hora de salvar.
 $('account-nick-save').addEventListener('click', async () => {
   const nick = $('account-nick').value.replace(/\s+/g, ' ').trim();
-  if (!nick) return accountMessage('account-nick-msg', 'Digite um nick.');
+  if (!nick) return accountMessage('account-nick-msg', __('Digite um nick.'));
   $('account-nick-save').disabled = true;
   try {
     const res = await api.roomAction({ type: 'account-nick', nick });
-    accountMessage('account-nick-msg', `Pronto: agora você é ${res && res.nick ? res.nick : nick}.`, true);
+    accountMessage('account-nick-msg', __('Pronto: agora você é {nick}.', { nick: res && res.nick ? res.nick : nick }), true);
     setTimeout(refreshRoom, 1500); // a sala entra de novo com o nick novo
   } catch (error) { accountMessage('account-nick-msg', error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); }
   $('account-nick-save').disabled = false;
 });
 $('account-pass-save').addEventListener('click', async () => {
   const next = $('account-pass-new').value;
-  if (next.length < 6) return accountMessage('account-pass-msg', 'A senha nova precisa de pelo menos 6 caracteres.');
-  if (next !== $('account-pass-new2').value) return accountMessage('account-pass-msg', 'As duas senhas novas não estão iguais.');
+  if (next.length < 6) return accountMessage('account-pass-msg', __('A senha nova precisa de pelo menos 6 caracteres.'));
+  if (next !== $('account-pass-new2').value) return accountMessage('account-pass-msg', __('As duas senhas novas não estão iguais.'));
   $('account-pass-save').disabled = true;
   try {
     await api.roomAction({ type: 'account-password', current: $('account-pass-current').value, next });
     for (const id of ['account-pass-current', 'account-pass-new', 'account-pass-new2']) $(id).value = '';
-    accountMessage('account-pass-msg', 'Senha trocada. As outras sessões da sua conta foram desconectadas.', true);
+    accountMessage('account-pass-msg', __('Senha trocada. As outras sessões da sua conta foram desconectadas.'), true);
   } catch (error) { accountMessage('account-pass-msg', error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); }
   $('account-pass-save').disabled = false;
 });
@@ -873,19 +884,19 @@ async function roomAction(command) {
   try {
     await api.roomAction(command);
     await refreshRoom();
-    status('Configuração da sala aplicada.');
+    status(__('Configuração da sala aplicada.'));
   } catch (error) { status(error.message, true); }
 }
 $('show-cursors').addEventListener('change', () => roomAction({ type: 'cursor', field: 'show', enabled: $('show-cursors').checked }));
 // Sons da sala: ligados, o volume e cada som (os pares, como entrar e sair, num botão só).
 const SOUND_GROUPS = [
-  { label: 'Alguém entra ou sai da sala', events: ['join', 'leave'] },
-  { label: 'Alguém entra ou sai da voz', events: ['voiceJoin', 'voiceLeave'] },
-  { label: 'Chega mensagem no chat', events: ['message'] },
-  { label: 'Alguém me marca', events: ['mention'] },
-  { label: 'Alguém começa a transmitir', events: ['live'] },
-  { label: 'Ligo ou desligo o microfone', events: ['mute', 'unmute'] },
-  { label: 'Alguém aponta na tela', events: ['ping'] },
+  { label: __('Alguém entra ou sai da sala'), events: ['join', 'leave'] },
+  { label: __('Alguém entra ou sai da voz'), events: ['voiceJoin', 'voiceLeave'] },
+  { label: __('Chega mensagem no chat'), events: ['message'] },
+  { label: __('Alguém me marca'), events: ['mention'] },
+  { label: __('Alguém começa a transmitir'), events: ['live'] },
+  { label: __('Ligo ou desligo o microfone'), events: ['mute', 'unmute'] },
+  { label: __('Alguém aponta na tela'), events: ['ping'] },
 ];
 const percent = (value) => `${Math.round(value * 100)}%`;
 function renderSounds() {
@@ -943,9 +954,9 @@ function renderPrefs() {
   if (!prefs) return;
   if (Array.isArray(roomState.outputs)) {
     const list = roomState.outputs;
-    $('audio-output').replaceChildren(new Option('Padrão do sistema', ''), ...list.map((o) => new Option(o.label, o.id)));
+    $('audio-output').replaceChildren(new Option(__('Padrão do sistema'), ''), ...list.map((o) => new Option(o.label, o.id)));
     // A saída escolhida desconectada continua na lista até voltar.
-    if (prefs.output && !list.some((o) => o.id === prefs.output)) $('audio-output').append(new Option('Dispositivo desconectado', prefs.output));
+    if (prefs.output && !list.some((o) => o.id === prefs.output)) $('audio-output').append(new Option(__('Dispositivo desconectado'), prefs.output));
   }
   if (Array.isArray(roomState.qualities)) $('pref-watch-quality').replaceChildren(...roomState.qualities.map((q) => new Option(q.label, q.id)));
   for (const [id, key, kind] of PREF_FIELDS) {
@@ -961,7 +972,7 @@ for (const [id, key, kind, statusId] of PREF_FIELDS) {
 function renderMics(list, current) {
   if (!Array.isArray(list)) return;
   const select = $('mic-device');
-  select.replaceChildren(new Option('Padrão do sistema', ''), ...list.map((m) => new Option(m.label, m.id)));
+  select.replaceChildren(new Option(__('Padrão do sistema'), ''), ...list.map((m) => new Option(m.label, m.id)));
   select.value = list.some((m) => m.id === current) ? current : '';
 }
 // Sem os nomes (o navegador ainda não liberou o microfone): pede ao abrir a lista.
@@ -1014,7 +1025,7 @@ function renderThemes(data) {
   const list = $('theme-list');
   if (!data) { list.replaceChildren(); applyTheme(''); return; }
   applyTheme(data.css || '', data.base);
-  const options = [{ id: null, name: 'Padrão', colors: null }, ...(data.themes || [])];
+  const options = [{ id: null, name: __('Padrão'), colors: null }, ...(data.themes || [])];
   list.replaceChildren(...options.map((theme) => {
     const item = document.createElement('div');
     item.className = 'theme-item';
@@ -1039,8 +1050,8 @@ function renderThemes(data) {
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'theme-remove room-control';
-      del.dataset.tip = 'Remover tema';
-      del.setAttribute('aria-label', `Remover o tema ${theme.name}`);
+      del.dataset.tip = __('Remover tema');
+      del.setAttribute('aria-label', __('Remover o tema {name}', { name: theme.name }));
       del.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>';
       del.addEventListener('click', () => themeAction({ type: 'theme-remove', id: theme.id }));
       item.append(del);
@@ -1090,7 +1101,7 @@ function renderWallpapers(data) {
   if (storeData) renderStore();
   const list = $('wallpaper-list');
   if (!data) { list.replaceChildren(); return; }
-  const options = [{ id: null, title: 'Nenhum', supported: true }, ...(data.items || [])];
+  const options = [{ id: null, title: __('Nenhum'), supported: true }, ...(data.items || [])];
   list.replaceChildren(...options.map((w) => {
     const pick = document.createElement('button');
     pick.type = 'button';
@@ -1112,7 +1123,7 @@ function renderWallpapers(data) {
     return pick;
   }));
   $('wallpaper-customize').disabled = !data.running;
-  if (!data.items || !data.items.length) wallpaperStatus('A pasta está vazia.');
+  if (!data.items || !data.items.length) wallpaperStatus(__('A pasta está vazia.'));
   else if (!$('wallpaper-status').classList.contains('error')) wallpaperStatus('');
 }
 async function wallpaperAction(command) {
@@ -1142,7 +1153,7 @@ window.addEventListener('focus', () => { if (!$('wallpaper-card').hidden) loadWa
 let storeData = null; // { items, errors, sources }
 let storeLoading = false;
 const storeBusy = new Set(); // "fonte|pasta" baixando
-const STORE_REASON = { scene: 'Cena: não roda aqui', application: 'Aplicativo: não roda aqui' };
+const STORE_REASON = { scene: __('Cena: não roda aqui'), application: __('Aplicativo: não roda aqui') };
 function storeStatus(text, error = false) {
   $('wallpaper-store-status').textContent = text;
   $('wallpaper-store-status').classList.toggle('error', error);
@@ -1150,7 +1161,7 @@ function storeStatus(text, error = false) {
 const sourceErrors = (data) => (data.errors || []).map((e) => `${e.source}: ${e.error}`).join(' ');
 async function loadStore(force = false) {
   storeLoading = true;
-  if (!storeData) storeStatus('Carregando a lista…');
+  if (!storeData) storeStatus(__('Carregando a lista…'));
   try {
     storeData = await api.wallpaperStore({ type: 'list', force });
     storeStatus(sourceErrors(storeData), Boolean(storeData.errors && storeData.errors.length));
@@ -1176,7 +1187,7 @@ function storeTile(w, manySources) {
   name.className = 'wallpaper-name';
   name.textContent = w.title;
   tile.append(wallpaperThumb({ id: w.id || w.dir, preview: w.preview }), name);
-  const why = !w.supported ? STORE_REASON[w.type] || 'Formato não suportado' : w.taken ? 'Já existe uma pasta com esse nome' : manySources ? w.sourceLabel : '';
+  const why = !w.supported ? STORE_REASON[w.type] || __('Formato não suportado') : w.taken ? __('Já existe uma pasta com esse nome') : manySources ? w.sourceLabel : '';
   if (why) {
     const note = document.createElement('span');
     note.className = 'wallpaper-why';
@@ -1186,16 +1197,16 @@ function storeTile(w, manySources) {
   if (!w.supported || w.taken) return tile;
   const actions = document.createElement('div');
   actions.className = 'wallpaper-store-actions';
-  if (storeBusy.has(key) || w.installing) actions.append(storeButton('Baixando…', false, () => {}, true));
-  else if (!w.installed) actions.append(storeButton('Baixar', true, () => storeInstall(w, true)));
+  if (storeBusy.has(key) || w.installing) actions.append(storeButton(__('Baixando…'), false, () => {}, true));
+  else if (!w.installed) actions.append(storeButton(__('Baixar'), true, () => storeInstall(w, true)));
   else {
-    actions.append(storeButton(current ? 'Em uso' : 'Usar', false, () => wallpaperAction({ type: 'wallpaper-use', id: w.id }), current));
-    if (w.update) actions.append(storeButton('Atualizar', true, () => storeInstall(w, false)));
+    actions.append(storeButton(current ? __('Em uso') : __('Usar'), false, () => wallpaperAction({ type: 'wallpaper-use', id: w.id }), current));
+    if (w.update) actions.append(storeButton(__('Atualizar'), true, () => storeInstall(w, false)));
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'wallpaper-store-remove';
-    del.setAttribute('aria-label', 'Remover');
-    del.dataset.tip = 'Remover';
+    del.setAttribute('aria-label', __('Remover'));
+    del.dataset.tip = __('Remover');
     del.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
     del.addEventListener('click', () => storeRemove(w));
     actions.append(del);
@@ -1207,7 +1218,7 @@ function renderStore() {
   const data = storeData || { items: [], sources: [] };
   const many = (data.sources || []).length > 1;
   $('wallpaper-store-list').replaceChildren(...(data.items || []).map((w) => storeTile(w, many)));
-  if (storeData && !(data.items || []).length && !(data.errors || []).length) storeStatus('Nenhum wallpaper nas fontes.');
+  if (storeData && !(data.items || []).length && !(data.errors || []).length) storeStatus(__('Nenhum wallpaper nas fontes.'));
   $('wallpaper-sources').replaceChildren(...(data.sources || []).map((src) => {
     const li = document.createElement('li');
     const label = document.createElement('span');
@@ -1215,8 +1226,8 @@ function renderStore() {
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'wallpaper-store-remove';
-    del.setAttribute('aria-label', `Remover ${src.label}`);
-    del.dataset.tip = 'Remover';
+    del.setAttribute('aria-label', __('Remover {label}', { label: src.label }));
+    del.dataset.tip = __('Remover');
     del.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
     del.addEventListener('click', async () => {
       try { await api.wallpaperStore({ type: 'remove-source', key: src.key }); await loadStore(); } catch (error) { storeStatus(cleanError(error), true); }
@@ -1260,13 +1271,13 @@ $('theme-import').addEventListener('click', () => { $('theme-file').value = ''; 
 $('theme-file').addEventListener('change', async () => {
   const file = $('theme-file').files && $('theme-file').files[0];
   if (!file) return;
-  if (!/\.css$/i.test(file.name) && file.type !== 'text/css') { themeStatus('Escolha um arquivo .css.', true); return; }
-  if (file.size > 512 * 1024) { themeStatus('O tema pode ter até 512 KB.', true); return; }
+  if (!/\.css$/i.test(file.name) && file.type !== 'text/css') { themeStatus(__('Escolha um arquivo .css.'), true); return; }
+  if (file.size > 512 * 1024) { themeStatus(__('O tema pode ter até 512 KB.'), true); return; }
   themeStatus('');
   const css = await file.text();
   const res = await themeAction({ type: 'theme-add', name: file.name, css });
   const added = res && res.themes && res.themes.themes.find((t) => t.id === res.themes.added);
-  if (added) themeStatus(`Tema ${added.name} aplicado.`);
+  if (added) themeStatus(__('Tema {name} aplicado.', { name: added.name }));
 });
 function renderExperiments() {
   const experiments = roomState.available ? roomState.experiments || null : null;
@@ -1279,9 +1290,9 @@ function renderExperiments() {
     input.checked = experiments?.saved?.[key] === true;
   }
   $('experimental-status').textContent = !experiments
-    ? 'Entre na sala ou atualize o servidor para configurar estes experimentos.'
-    : experiments.pendingReload ? 'Alterações salvas. Reinicie o app para aplicar.'
-      : unsupported ? 'Atualize o servidor para disponibilizar todas as opções experimentais.' : 'As opções salvas estão em uso nesta sessão.';
+    ? __('Entre na sala ou atualize o servidor para configurar estes experimentos.')
+    : experiments.pendingReload ? __('Alterações salvas. Reinicie o app para aplicar.')
+      : unsupported ? __('Atualize o servidor para disponibilizar todas as opções experimentais.') : __('As opções salvas estão em uso nesta sessão.');
 }
 for (const key of ['binaryFast', 'smallFastQueue', 'expireFastPackets', 'responsiveVideo', 'shortVideoBuffer', 'recoverDelayedVideo', 'relaySelection', 'gpuBudget']) {
   $(`experiment-${key}`).addEventListener('change', async () => {
@@ -1290,7 +1301,7 @@ for (const key of ['binaryFast', 'smallFastQueue', 'expireFastPackets', 'respons
     try {
       await api.roomAction({ type: 'experiment', key, enabled: input.checked });
       await refreshRoom();
-      status('Experimento salvo. Reinicie o app para aplicar.');
+      status(__('Experimento salvo. Reinicie o app para aplicar.'));
     } catch (error) { await refreshRoom(); status(error.message, true); }
   });
 }
@@ -1307,11 +1318,11 @@ async function usePhoto(file, existing = false) {
     if (!edited || (existing && !edited.changed)) return;
     if (edited.blob) photo = new File([edited.blob], 'foto', { type: edited.blob.type });
   }
-  if (photo.size > 5 * 1024 * 1024) return status('A foto deve ter até 5 MB.', true);
-  $('choose-photo').disabled = true; status('Enviando foto…');
+  if (photo.size > 5 * 1024 * 1024) return status(__('A foto deve ter até 5 MB.'), true);
+  $('choose-photo').disabled = true; status(__('Enviando foto…'));
   try {
     const data = await new Promise((resolve, reject) => {
-      const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(new Error('Não foi possível ler a foto.')); reader.readAsDataURL(photo);
+      const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(new Error(__('Não foi possível ler a foto.'))); reader.readAsDataURL(photo);
     });
     await roomAction({ type: 'photo', data, mime: photo.type, name: photo.name });
   } catch (error) { status(error.message, true); }
@@ -1443,17 +1454,17 @@ $('choose-frame').addEventListener('click', () => $('frame-file').click());
 $('frame-file').addEventListener('change', async (event) => {
   const file = event.target.files[0]; event.target.value = '';
   if (!file) return;
-  if (file.size > 10 * 1024 * 1024) return status('A imagem deve ter até 10 MB.', true);
-  $('choose-frame').disabled = true; status('Enviando moldura…');
+  if (file.size > 10 * 1024 * 1024) return status(__('A imagem deve ter até 10 MB.'), true);
+  $('choose-frame').disabled = true; status(__('Enviando moldura…'));
   try {
     const data = await new Promise((resolve, reject) => {
-      const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(new Error('Não foi possível ler a imagem.')); reader.readAsDataURL(file);
+      const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(new Error(__('Não foi possível ler a imagem.'))); reader.readAsDataURL(file);
     });
     const mime = file.type || { png: 'image/png', webp: 'image/webp', gif: 'image/gif' }[file.name.split('.').pop().toLowerCase()] || '';
     await api.roomAction({ type: 'frame-image', data, mime, name: file.name });
     await api.roomAction({ type: 'profile-look', look: { ...Look.normalize(roomState.look), frame: 'custom' } });
     await refreshRoom();
-    status('Moldura aplicada.');
+    status(__('Moldura aplicada.'));
   } catch (error) { status(error.message, true); }
   finally { $('choose-frame').disabled = !roomState.available; }
 });
@@ -1465,17 +1476,17 @@ $('remove-frame').addEventListener('click', async () => {
     if (look.frame === 'custom') await api.roomAction({ type: 'profile-look', look: { ...look, frame: 'none' } });
     customFrameOpen = false;
     await refreshRoom();
-    status('Moldura removida.');
+    status(__('Moldura removida.'));
   } catch (error) { await refreshRoom(); status(error.message, true); }
 });
 $('frame-template').addEventListener('click', async () => {
-  try { const result = await api.saveFrameTemplate(); if (result?.saved) status('Molde salvo.'); }
+  try { const result = await api.saveFrameTemplate(); if (result?.saved) status(__('Molde salvo.')); }
   catch (error) { status(error.message, true); }
 });
 let reportDraft = null;
 let reportBusy = false;
 function showReportDraft(result) {
-  if (!result?.id || !result.data) throw Error('Atualize o app e o servidor para enviar relatos.');
+  if (!result?.id || !result.data) throw Error(__('Atualize o app e o servidor para enviar relatos.'));
   reportDraft = result.id;
   $('report-consent').checked = result.enabled;
   $('report-preview').textContent = JSON.stringify(result.data, null, 2);
@@ -1489,7 +1500,7 @@ async function reportAction(command) {
     showReportDraft(await api.roomAction(command));
     if (command.type === 'report-send') {
       $('report-description').value = '';
-      status.textContent = 'Relato enviado ao administrador.';
+      status.textContent = __('Relato enviado ao administrador.');
     }
   } catch (error) {
     status.textContent = error.message;
@@ -1503,7 +1514,7 @@ $('report-consent').addEventListener('change', () => reportAction({ type:'report
 $('report-send').addEventListener('click', () => {
   const description = $('report-description').value.trim();
   if (description) return reportAction({ type:'report-send', id:reportDraft, description });
-  $('report-status').textContent = 'Descreva o problema antes de enviar.';
+  $('report-status').textContent = __('Descreva o problema antes de enviar.');
   $('report-description').focus();
 });
 
@@ -1511,14 +1522,14 @@ $('report-send').addEventListener('click', () => {
 // As etapas (a sala faz o teste e devolve o estado; aqui só mostra). Antes do primeiro teste,
 // cada uma diz o que mede.
 const CONN_STEPS = [
-  ['device', 'Este aparelho', 'Rede, Wi-Fi e sistema'],
-  ['server', 'Servidor', 'Atraso e estado do servidor'],
-  ['speed', 'Velocidade', 'Download, upload e atraso com a rede ocupada'],
-  ['turn', 'TURN', 'UDP, TCP e TLS'],
-  ['relay', 'Caminho pelo TURN', 'Atraso e banda passando pelo servidor'],
-  ['network', 'Rede e NAT', 'CGNAT, VPN e roteador'],
-  ['media', 'Vídeo', 'Codecs e hardware'],
-  ['session', 'Conexões agora', 'Rota, atraso e perda de cada transmissão'],
+  ['device', __('Este aparelho'), __('Rede, Wi-Fi e sistema')],
+  ['server', __('Servidor'), __('Atraso e estado do servidor')],
+  ['speed', __('Velocidade'), __('Download, upload e atraso com a rede ocupada')],
+  ['turn', 'TURN', __('UDP, TCP e TLS')],
+  ['relay', __('Caminho pelo TURN'), __('Atraso e banda passando pelo servidor')],
+  ['network', __('Rede e NAT'), __('CGNAT, VPN e roteador')],
+  ['media', __('Vídeo'), __('Codecs e hardware')],
+  ['session', __('Conexões agora'), __('Rota, atraso e perda de cada transmissão')],
 ];
 const CONN_ICON = { ok: '✓', warn: '!', fail: '✕', skip: '–', pending: '', running: '' };
 let connData = null;
@@ -1553,7 +1564,7 @@ function renderConnStep(id, title, hint, step, section) {
   const status = section?.status || step?.status || 'pending';
   details.dataset.status = status;
   details.querySelector('.conn-icon').textContent = CONN_ICON[status] ?? '';
-  details.querySelector('.conn-summary').textContent = section?.summary || step?.summary || (status === 'running' ? 'Testando…' : status === 'pending' && !connData?.running ? hint : '');
+  details.querySelector('.conn-summary').textContent = section?.summary || step?.summary || (status === 'running' ? __('Testando…') : status === 'pending' && !connData?.running ? hint : '');
   const key = section ? JSON.stringify([section.notes, section.rows]) : '';
   const body = details.querySelector('.conn-body');
   if (body.dataset.key !== key) {
@@ -1582,7 +1593,7 @@ function renderConn(data) {
   $('conn-steps').hidden = legacy;
   $('diagnostic-output').hidden = !legacy;
   if (legacy) {
-    $('diagnostic-output').textContent = data?.diagnostics || data?.reason || 'Nenhum teste executado nesta sessão.';
+    $('diagnostic-output').textContent = data?.diagnostics || data?.reason || __('Nenhum teste executado nesta sessão.');
     $('conn-actions').hidden = !data?.diagnostics;
     $('save-diagnostics').hidden = true;
     return;
@@ -1604,18 +1615,18 @@ function renderConn(data) {
     const warns = report.sections.filter((s) => s.status === 'warn');
     const fails = report.sections.filter((s) => s.status === 'fail');
     verdict.dataset.status = report.verdict;
-    verdict.textContent = fails.length ? `Problema em ${fails.map((s) => s.title).join(', ')}.`
-      : warns.length ? `${warns.length} ${warns.length === 1 ? 'ponto' : 'pontos'} de atenção: ${warns.map((s) => s.title).join(', ')}.` : 'Tudo certo com a conexão.';
+    verdict.textContent = fails.length ? __('Problema em {map}.', { map: fails.map((s) => s.title).join(', ') })
+      : warns.length ? __n(warns.length, '{n} ponto de atenção: {list}.', '{n} pontos de atenção: {list}.', { list: warns.map((s) => s.title).join(', ') }) : __('Tudo certo com a conexão.');
   }
   $('conn-actions').hidden = !report || data.running;
   $('save-diagnostics').hidden = false;
   if (report) {
     const at = new Date(report.generatedAt);
-    $('conn-when').textContent = `Teste de ${at.toLocaleDateString('pt-BR')} às ${at.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${Math.round(report.durationMs / 1000)} s`;
+    $('conn-when').textContent = __('Teste de {toLocaleDateString} às {toLocaleTimeString} · {round} s', { toLocaleDateString: at.toLocaleDateString(WssI18n.locale()), toLocaleTimeString: at.toLocaleTimeString(WssI18n.locale(), { hour: '2-digit', minute: '2-digit' }), round: Math.round(report.durationMs / 1000) });
   }
   // O botão vira a barra do teste: enche a cada etapa terminada e volta com um ✓.
   const bar = window.WssMotion?.progress($('run-diagnostics'));
-  const runText = data?.running ? 'Testando…' : report ? 'Testar de novo' : 'Testar conexão';
+  const runText = data?.running ? __('Testando…') : report ? __('Testar de novo') : __('Testar conexão');
   if (bar) bar.label(runText); else $('run-diagnostics').textContent = runText;
   if (bar && data?.running) {
     const finished = CONN_STEPS.filter(([id]) => { const st = steps.get(id); return st && !['pending', 'running'].includes(st.status); }).length;
@@ -1637,9 +1648,9 @@ async function pollDiagnostics() {
     available = data.available;
     if (!data.available) {
       renderConn(null);
-      $('conn-hint').textContent = data.reason || 'Entre na sala para testar a conexão.';
+      $('conn-hint').textContent = data.reason || __('Entre na sala para testar a conexão.');
     } else {
-      $('conn-hint').textContent = 'Leva menos de 1 minuto e usa a rede durante o teste.';
+      $('conn-hint').textContent = __('Leva menos de 1 minuto e usa a rede durante o teste.');
       // Servidor antigo: o texto do teste de antes.
       if (Array.isArray(data.steps)) diagnosticsRunning = Boolean(data.running);
       else if (data.diagnostics?.trim().endsWith('Fim do teste.')) diagnosticsRunning = false;
@@ -1659,7 +1670,7 @@ $('run-diagnostics').addEventListener('click', async () => {
 });
 $('copy-diagnostics').addEventListener('click', async () => {
   const text = connData?.text || $('diagnostic-output').textContent;
-  try { await copyText(text); status('Relatório copiado.'); window.WssMotion?.confirm($('copy-diagnostics')); }
+  try { await copyText(text); status(__('Relatório copiado.')); window.WssMotion?.confirm($('copy-diagnostics')); }
   catch (error) { status(error.message, true); }
 });
 $('save-diagnostics').addEventListener('click', () => {
@@ -1669,7 +1680,7 @@ $('save-diagnostics').addEventListener('click', () => {
   const pad = (n) => String(n).padStart(2, '0');
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
-  link.download = `teste-de-conexao-${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}.json`;
+  link.download = __('teste-de-conexao-{getFullYear}-{pad}-{pad2}-{pad3}{pad4}.json', { getFullYear: at.getFullYear(), pad: pad(at.getMonth() + 1), pad2: pad(at.getDate()), pad3: pad(at.getHours()), pad4: pad(at.getMinutes()) });
   document.body.append(link);
   link.click();
   link.remove();
@@ -1684,14 +1695,14 @@ for (const id of ['copy-trial-metrics']) {
     const condition = trial ? $('trial-condition').value : null;
     try {
       const value = await api.roomAction({ type: 'performance-report' });
-      if (!value?.report) throw Error('Atualize o servidor para copiar as métricas da sessão.');
+      if (!value?.report) throw Error(__('Atualize o servidor para copiar as métricas da sessão.'));
       if (trial && !value.report.streams?.some(stream => stream.watching && stream.state === 'connected' && stream.metrics?.frames > 0 && Number.isFinite(stream.metrics.ageMs) && stream.metrics.ageMs <= 10000)) {
-        throw Error('Assista à transmissão e aguarde a primeira amostra de vídeo.');
+        throw Error(__('Assista à transmissão e aguarde a primeira amostra de vídeo.'));
       }
       const payload = trial ? { condition, report: value.report } : value.report;
       await copyText(JSON.stringify(payload, null, 2));
-      if (trial) $('trial-result').textContent = 'Amostra copiada para ' + condition + '.';
-      else status('Métricas da sessão copiadas.');
+      if (trial) $('trial-result').textContent = __('Amostra copiada para {condition}.', { condition });
+      else status(__('Métricas da sessão copiadas.'));
     } catch (error) {
       if (trial) $('trial-result').textContent = error.message;
       else status(error.message, true);
@@ -1729,7 +1740,7 @@ async function refreshOverlay() {
     const options = (data.displays || []).map((display) => {
       const option = document.createElement('option'); option.value = String(display.id); option.textContent = display.label; return option;
     });
-    const off = document.createElement('option'); off.value = 'off'; off.textContent = 'Desligado';
+    const off = document.createElement('option'); off.value = 'off'; off.textContent = __('Desligado');
     $('obs-monitor').replaceChildren(...options, off);
     $('obs-monitor').value = data.obsDisplay || 'off';
     $('obs-monitor').disabled = !data.overlaySupported;
@@ -1741,19 +1752,19 @@ async function refreshObs() {
   $('copy-obs-url').disabled = true;
   try {
     const data = await api.readRoom('obs');
-    $('obs-status').textContent = !data.available ? data.reason : data.supported ? (data.local ? 'Use no OBS o endereço e o token abaixo.' : `Transmissão do OBS como ${data.name}.`) : 'A integração com o OBS está desativada neste servidor.';
+    $('obs-status').textContent = !data.available ? data.reason : data.supported ? (data.local ? __('Use no OBS o endereço e o token abaixo.') : __('Transmissão do OBS como {name}.', { name: data.name })) : __('A integração com o OBS está desativada neste servidor.');
     $('obs-url').value = data.url || '';
     $('obs-token').value = data.token || '';
     $('obs-token-field').hidden = !data.token;
     $('obs-token-hint').textContent = !data.available || !data.supported
       ? ''
-        : data.individual ? 'Cole este token no campo Bearer Token do OBS. Não compartilhe.'
-        : data.authRequired ? 'Use no campo Bearer Token do OBS o token fornecido pelo administrador.'
-        : 'Este servidor não exige Bearer Token.';
+        : data.individual ? __('Cole este token no campo Bearer Token do OBS. Não compartilhe.')
+        : data.authRequired ? __('Use no campo Bearer Token do OBS o token fornecido pelo administrador.')
+        : __('Este servidor não exige Bearer Token.');
     $('copy-obs-url').disabled = !data.available || !data.supported;
     $('obs-certificate').hidden = !data.certificateWarning;
     // As marcações na tela só existem no app (no navegador a opção nem aparece).
-    if (data.available && !data.overlaySupported && !api.web) $('obs-status').textContent += ' As marcações não estão disponíveis neste sistema.';
+    if (data.available && !data.overlaySupported && !api.web) $('obs-status').textContent += ` ${__('As marcações não estão disponíveis neste sistema.')}`;
     if (data.available && data.supported && !data.local) checkObsPort();
   } catch (error) { $('obs-status').textContent = error.message; }
 }
@@ -1762,7 +1773,7 @@ let obsCheckRun = 0;
 async function checkObsPort() {
   const run = ++obsCheckRun;
   const box = $('obs-check');
-  box.hidden = false; box.className = 'obs-check'; box.textContent = 'Testando a porta UDP do servidor…';
+  box.hidden = false; box.className = 'obs-check'; box.textContent = __('Testando a porta UDP do servidor…');
   try {
     const result = await api.roomAction({ type: 'obs-check' });
     if (run !== obsCheckRun) return;
@@ -1774,16 +1785,16 @@ async function checkObsPort() {
 $('obs-monitor').addEventListener('change', async () => {
   const value = $('obs-monitor').value;
   $('obs-monitor').disabled = true;
-  try { await api.roomAction({ type: 'obs-display', value }); status('Monitor das marcações salvo e aplicado.'); }
+  try { await api.roomAction({ type: 'obs-display', value }); status(__('Monitor das marcações salvo e aplicado.')); }
   catch (error) { status(error.message, true); }
   await refreshOverlay();
 });
 $('copy-obs-url').addEventListener('click', async () => {
-  try { await copyText($('obs-url').value); status('Endereço do OBS copiado.'); window.WssMotion?.confirm($('copy-obs-url')); }
+  try { await copyText($('obs-url').value); status(__('Endereço do OBS copiado.')); window.WssMotion?.confirm($('copy-obs-url')); }
   catch (error) { status(error.message, true); }
 });
 $('copy-obs-token').addEventListener('click', async () => {
-  try { await copyText($('obs-token').value); status('Token OBS copiado.'); window.WssMotion?.confirm($('copy-obs-token')); }
+  try { await copyText($('obs-token').value); status(__('Token OBS copiado.')); window.WssMotion?.confirm($('copy-obs-token')); }
   catch (error) { status(error.message, true); }
 });
 load().catch((error) => status(error.message, true));
@@ -1815,7 +1826,7 @@ function renderPicker(force = false) {
   $('cp-area').firstElementChild.style.left = `${picker.s * 100}%`;
   $('cp-area').firstElementChild.style.top = `${(1 - picker.v) * 100}%`;
   $('cp-hue').firstElementChild.style.left = `${(picker.h / 360) * 100}%`;
-  $('cp-area').setAttribute('aria-valuetext', `saturação ${Math.round(picker.s * 100)}%, brilho ${Math.round(picker.v * 100)}%`);
+  $('cp-area').setAttribute('aria-valuetext', __('saturação {round}%, brilho {round2}%', { round: Math.round(picker.s * 100), round2: Math.round(picker.v * 100) }));
   $('cp-hue').setAttribute('aria-valuenow', String(Math.round(picker.h)));
   $('cp-preview').style.background = hex;
   const typing = force ? null : document.activeElement; // não mexe no campo que você está digitando
@@ -1831,7 +1842,7 @@ function renderChips(row, colors) {
     chip.className = 'cp-chip room-control';
     chip.style.setProperty('--sw', color);
     chip.title = color.toUpperCase();
-    chip.setAttribute('aria-label', `Usar a cor ${color.toUpperCase()}`);
+    chip.setAttribute('aria-label', __('Usar a cor {toUpperCase}', { toUpperCase: color.toUpperCase() }));
     chip.classList.toggle('active', color === roomState.color);
     chip.addEventListener('click', () => { pickerFrom(color); sendColor(color, true); });
     return chip;
@@ -1864,7 +1875,7 @@ function renderColor() {
       button.className = 'room-control';
       button.dataset.color = preset;
       button.title = preset.toUpperCase();
-      button.setAttribute('aria-label', `Cor ${preset.toUpperCase()}`);
+      button.setAttribute('aria-label', __('Cor {toUpperCase}', { toUpperCase: preset.toUpperCase() }));
       button.style.setProperty('--sw', preset);
       button.style.setProperty('--ink', inkFor(preset));
       button.innerHTML = CHECK;
@@ -1875,8 +1886,8 @@ function renderColor() {
   for (const button of $('color-presets').children) button.setAttribute('aria-pressed', String(button.dataset.color === color));
   renderChips($('cp-photo'), roomState.photo ? roomState.photoColors || [] : []);
   renderChips($('cp-recent'), roomState.recent || []);
-  $('profile-color-label').textContent = color ? `Cor atual: ${color.toUpperCase()}`
-    : isAuto ? 'Cor automática.' : 'Cor personalizada.';
+  $('profile-color-label').textContent = color ? __('Cor atual: {toUpperCase}', { toUpperCase: color.toUpperCase() })
+    : isAuto ? __('Cor automática.') : __('Cor personalizada.');
   renderPicker();
 }
 
@@ -2018,7 +2029,7 @@ function fxLook() {
 function renderFx() {
   const supported = roomState.available && roomState.style !== undefined;
   $('fx-editor').hidden = !supported;
-  $('fx-status').textContent = roomState.available && !supported ? 'Atualize o servidor para escolher o estilo do ponteiro e das marcações.' : '';
+  $('fx-status').textContent = roomState.available && !supported ? __('Atualize o servidor para escolher o estilo do ponteiro e das marcações.') : '';
   if (!supported) return;
   if (!fxEditor) {
     fxEditor = window.WssFx.editor($('fx-editor'), {
@@ -2028,18 +2039,18 @@ function renderFx() {
         roomState.style = style;
         try {
           await api.roomAction({ type: 'style', style });
-          status('Estilo do mouse aplicado na sala.');
+          status(__('Estilo do mouse aplicado na sala.'));
         } catch (error) { status(error.message, true); }
       },
       // Imagens próprias (setinha e ping): a sala lê o arquivo e manda pro servidor.
       images: roomState.styleImages ? {
         upload: async (kind, file) => {
-          if (file.size > 8 * 1024 * 1024) return { error: 'Esse arquivo é grande demais (até 8 MB).' };
+          if (file.size > 8 * 1024 * 1024) return { error: __('Esse arquivo é grande demais (até 8 MB).') };
           try {
             const data = await new Promise((resolve, reject) => {
               const reader = new FileReader();
               reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
-              reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+              reader.onerror = () => reject(new Error(__('Não foi possível ler a imagem.')));
               reader.readAsDataURL(file);
             });
             const res = await api.roomAction({ type: 'fx-image', kind, data, name: file.name, mime: file.type });

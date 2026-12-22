@@ -54,7 +54,7 @@ function fillVirtual() {
     virtualRes.append(o);
   }
   for (const r of rates) {
-    const o = el('option', null, `${r} Hz`);
+    const o = el('option', null, __('{r} Hz', { r }));
     o.value = String(r);
     o.selected = r === mode.refresh;
     virtualRate.append(o);
@@ -66,18 +66,18 @@ function renderHint() {
   const screenPicked = source ? source.kind === 'screen' : true;
   if (source?.special === 'follow') {
     hint.classList.add('on');
-    hint.textContent = 'A transmissão segue o mouse entre as telas.';
+    hint.textContent = __('A transmissão segue o mouse entre as telas.');
     return;
   }
   if (source?.special === 'virtual') {
     hint.classList.add('on');
-    hint.textContent = 'Uma tela extra à direita das suas, ligada só durante a transmissão.';
+    hint.textContent = __('Uma tela extra à direita das suas, ligada só durante a transmissão.');
     return;
   }
   hint.classList.toggle('on', info.overlay && screenPicked);
-  if (!info.overlay) hint.textContent = 'As marcações de quem assiste aparecem na transmissão.';
-  else if (screenPicked) hint.textContent = 'As marcações de quem assiste também aparecem na sua tela.';
-  else hint.textContent = 'Com uma janela, as marcações aparecem só para quem assiste.';
+  if (!info.overlay) hint.textContent = __('As marcações de quem assiste aparecem na transmissão.');
+  else if (screenPicked) hint.textContent = __('As marcações de quem assiste também aparecem na sua tela.');
+  else hint.textContent = __('Com uma janela, as marcações aparecem só para quem assiste.');
 }
 
 // "Só o som deste programa": só pra janelas (e com o som ligado). Fica lembrado. Num jogo, o
@@ -174,7 +174,7 @@ function cardFor(source) {
   }
   if (source.thumbnail && entry.img.getAttribute('src') !== source.thumbnail) entry.img.src = source.thumbnail;
   entry.mark.hidden = !source.markable;
-  entry.mark.textContent = source.kind === 'game' ? 'Não é jogo' : 'É jogo';
+  entry.mark.textContent = source.kind === 'game' ? __('Não é jogo') : __('É jogo');
   return entry;
 }
 
@@ -196,7 +196,7 @@ function render() {
     if (!same) grid.replaceChildren(...order);
   }
   empty.hidden = sources.length > 0;
-  empty.textContent = loaded ? 'Nada aberto para compartilhar.' : 'Procurando telas e janelas…';
+  empty.textContent = loaded ? __('Nada aberto para compartilhar.') : __('Procurando telas e janelas…');
   if (selected && !wanted.has(selected)) select(null);
   const screens = sources.filter((s) => s.kind === 'screen' && !s.special);
   if (!selected && screens.length === 1) select(screens[0].id);
@@ -239,9 +239,9 @@ document.addEventListener('keydown', (event) => {
   if (info && info.theme && window.WssThemeTokens) window.WssThemeTokens.apply(info.theme, info.themeBase);
   // Trocar a transmissão no ar: o mesmo seletor, com outro título e botão.
   if (info && info.switching) {
-    document.getElementById('picker-title').textContent = 'Trocar transmissão';
-    document.title = 'Trocar transmissão';
-    shareBtn.textContent = 'Trocar';
+    document.getElementById('picker-title').textContent = __('Trocar transmissão');
+    document.title = __('Trocar transmissão');
+    shareBtn.textContent = __('Trocar');
   }
   fillVirtual();
   renderHint();

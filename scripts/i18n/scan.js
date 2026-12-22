@@ -35,6 +35,12 @@ const TECH_CALLS = new Set(['includes', 'startsWith', 'endsWith', 'indexOf', 'la
   'localeCompare', 'toggle', 'add', 'remove', 'replace', 'animate', 'getContext', 'toDataURL', 'toBlob', 'canPlayType', 'isTypeSupported', 'Blob', 'File', 'getComputedStyle',
   'defineProperty', 'hasOwnProperty', 'hasOwn', 'keydown', 'decode', 'encode', 'TextDecoder', 'TextEncoder', 'atob', 'btoa', 'encodeURIComponent', 'decodeURIComponent',
   'emit', 'broadcast', 'except', 'select', 'pick', 'field', 'channel', 'stopPropagation', 'mediaQuery', 'supports', 'escape', 'Intl', 'DateTimeFormat', 'NumberFormat', 'PluralRules', 'RelativeTimeFormat']);
+// Nomes comuns que só são técnicos como método (res.status, classList.add...). Chamados soltos,
+// costumam ser funções da própria tela (status('Salvo.')).
+const METHOD_ONLY = new Set(['status', 'type', 'header', 'use', 'route', 'param', 'cookie', 'send', 'add', 'remove', 'toggle', 'replace', 'update', 'select',
+  'pick', 'field', 'channel', 'track', 'mark', 'play', 'allow', 'handle', 'invoke', 'from', 'get', 'has', 'delete', 'test', 'search', 'match', 'timeout', 'dispatch',
+  'listeners', 'resolve', 'join', 'escape', 'contains', 'to', 'in', 'on', 'off', 'once', 'emit', 'broadcast', 'except', 'info', 'warn', 'debug', 'log', 'trace', 'icon', 'measure', 'decode', 'encode']);
+const techCall = (ctx) => TECH_CALLS.has(ctx.call) && !(METHOD_ONLY.has(ctx.call) && !ctx.method);
 // Chamadas cujo argumento N é técnico e o resto é texto.
 const TECH_ARGS = { el: [0, 1], iconButton: [0], setIcon: [0, 1], setAttribute: [0], emit: [0], on: [0], toggle: [0], cssVar: [0], notices: [], show: [], btn: [0, 1], button: [], div: [0], span: [0] };
 // Propriedades e atributos que mostram texto.
@@ -43,7 +49,7 @@ const UI_PROPS = new Set(['textContent', 'innerText', 'title', 'placeholder', 'a
 const UI_ATTRS = new Set(['aria-label', 'title', 'placeholder', 'alt', 'data-tip', 'aria-description', 'aria-valuetext', 'aria-roledescription']);
 const DONE_CALLS = new Set(['__', '__n', 't', 'tn', 'tr', 'trn', 'L', 'Ln', 'nodes']);
 // Dentro destas chamadas (em qualquer nível) nada é texto de tela: relatório técnico, console.
-const NO_UI_ANCESTORS = new Set(['fault', 'log', 'warn', 'debug', 'trace']);
+const NO_UI_ANCESTORS = new Set(['fault', 'log', 'debug', 'trace']);
 
 // Palavra solta em minúsculas que parece português (estado, rótulo curto): revisar à mão,
 // porque pode ser um valor comparado em outro lugar.
@@ -66,6 +72,7 @@ function looksText(raw) {
   if (/^\p{Lu}\p{Ll}+$/u.test(v)) return !NON_UI.has(v);
   if (/^\p{Lu}\p{Ll}+( [\p{Ll}\d·]+)+[.…:!?]?$/u.test(v)) return true;
   if (/…$/.test(v)) return true;
+  if (/\s/.test(v) && /\p{L}[.!?]$/u.test(v) && /\p{Ll}{3}/u.test(v) && /^\p{Lu}/u.test(v)) return true; // frase com ponto final
   return false;
 }
 
@@ -161,7 +168,7 @@ function classify(tok, ctx, line) {
     if (ptWord(plain)) {
       const pv0 = ctx.prev && ctx.prev.value, nv0 = ctx.next && ctx.next.value;
       if (['===', '!==', '==', '!='].includes(pv0) || ['===', '!==', '==', '!='].includes(nv0) || pv0 === 'case') return ['skip', 'comparação'];
-      if (ctx.call && (TECH_CALLS.has(ctx.call) && !TECH_ARGS[ctx.call])) return ['skip', `chamada ${ctx.call}`];
+      if (ctx.call && (techCall(ctx) && !TECH_ARGS[ctx.call])) return ['skip', `chamada ${ctx.call}`];
       return ['manual', 'palavra'];
     }
     return ['skip', 'não parece texto'];
@@ -177,7 +184,7 @@ function classify(tok, ctx, line) {
     const tech = TECH_ARGS[ctx.call];
     if (tech && tech.includes(ctx.argIndex)) return ['skip', `${ctx.call} arg ${ctx.argIndex}`];
     if (ctx.call === 'setAttribute' && ctx.argIndex === 1) return ['wrap', 'atributo'];
-    if (TECH_CALLS.has(ctx.call) && !tech) return ['skip', `chamada ${ctx.call}`];
+    if (techCall(ctx) && !tech) return ['skip', `chamada ${ctx.call}`];
   }
   if (tok.type === 'tpl' && /<\/?[a-z][^>]*>/i.test(text)) return ['manual', 'template com HTML'];
   if (tok.type === 'tpl' && /===?\s*1\s*\?/.test(text)) return ['manual', 'plural'];

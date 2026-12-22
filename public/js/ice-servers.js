@@ -39,7 +39,7 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('../../d
         const seconds = header && /^\d+$/.test(header) ? Math.min(300, Number(header)) : 60;
         return { value, until: started + seconds * 1000, wallUntil: wallStarted + seconds * 1000, seconds };
       }), timeout]).then(result => {
-        if (result.seconds > 0 && (now() >= result.until || wallNow() >= result.wallUntil)) throw new Error('Consulta ICE antiga.');
+        if (result.seconds > 0 && (now() >= result.until || wallNow() >= result.wallUntil)) throw new Error('Consulta ICE antiga.'); // i18n-ok
         cached = copy(result.value); until = result.until; wallUntil = result.wallUntil; cachedAt = started; cachedWallAt = wallStarted;
         return cached;
       }).catch(() => {

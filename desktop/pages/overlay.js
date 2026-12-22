@@ -150,7 +150,7 @@ const board = document.getElementById('board');
 const hud = document.getElementById('hud');
 const colorsEl = document.getElementById('colors');
 // Sua cor da sala, vermelho, amarelo, verde e branco.
-const PALETTE = [{ hue: null, name: 'Sua cor' }, { hue: 0, name: 'Vermelho' }, { hue: 50, name: 'Amarelo' }, { hue: 140, name: 'Verde' }, { hue: -1, name: 'Branco' }];
+const PALETTE = [{ hue: null, name: __('Sua cor') }, { hue: 0, name: __('Vermelho') }, { hue: 50, name: __('Amarelo') }, { hue: 140, name: __('Verde') }, { hue: -1, name: __('Branco') }];
 const own = []; // seus traços: ficam até desfazer, limpar ou sair do modo
 let myHue = 200;
 let myColor = null; // a sua cor exata, se a sala mandou
@@ -425,8 +425,8 @@ function control({ on, name, paused, shortcut, shortcutKeys }) {
   if (shortcutKeys) document.querySelector('#control-keys kbd').textContent = shortcutKeys;
   controlBanner.classList.toggle('paused', Boolean(paused));
   document.getElementById('control-text').textContent = !on ? ''
-    : paused ? `Você está no mouse: ${text(name)} espera você parar ·`
-      : `${text(name)} está controlando o seu mouse e teclado ·`;
+    : paused ? __('Você está no mouse: {text} espera você parar ·', { text: text(name) })
+      : __('{text} está controlando o seu mouse e teclado ·', { text: text(name) });
   document.getElementById('control-keys').hidden = shortcut === false || !shortcutKeys;
   document.getElementById('control-list').hidden = shortcut !== false && Boolean(shortcutKeys);
 }

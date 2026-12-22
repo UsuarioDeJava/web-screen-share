@@ -6,18 +6,19 @@ window.WssAdminReview=function({panels,card,table,el,button,ask,when,refresh,fmt
   const health=card(panels.server,__('Estado dos serviços')), healthRows=el('div');
   const getIce=createIceServers({fetch:window.fetch.bind(window)});
   async function testRelay() {
-    if(!window.RTCPeerConnection) return __('indisponível');
+    // Valores do protocolo (o servidor confere e traduz ao mostrar). i18n-ok
+    if(!window.RTCPeerConnection) return 'indisponível'; // i18n-ok
     const iceServers=(await getIce()).filter(s=>[].concat(s.urls).some(url=>/^turns?:/i.test(url)));
-    if(!iceServers.length) return __('indisponível');
+    if(!iceServers.length) return 'indisponível'; // i18n-ok
     const pc=new RTCPeerConnection({iceServers,iceTransportPolicy:'relay'});
     let timer;
     try {
       pc.createDataChannel('verificar');
       const result=new Promise(resolve=>{
-        timer=setTimeout(()=>resolve('sem confirmação'),5000);
+        timer=setTimeout(()=>resolve('sem confirmação'),5000); // i18n-ok
         pc.onicecandidate=e=>{
-          if(e.candidate?.type==='relay') resolve('respondeu');
-          else if(!e.candidate) resolve('sem confirmação');
+          if(e.candidate?.type==='relay') resolve('respondeu'); // i18n-ok
+          else if(!e.candidate) resolve('sem confirmação'); // i18n-ok
         };
       });
       await pc.setLocalDescription(await pc.createOffer());
@@ -25,7 +26,7 @@ window.WssAdminReview=function({panels,card,table,el,button,ask,when,refresh,fmt
     } finally { clearTimeout(timer);pc.close(); }
   }
   health.append(button(__('Verificar agora'),'btn',async()=>{
-    const relay=await testRelay().catch(()=>__('indisponível'));
+    const relay=await testRelay().catch(()=>'indisponível'); // i18n-ok
     const res=await ask('services',{relay});if(res.error) alert(res.error);await refresh();
   }),healthRows);
   const guided=card(panels.streams,__('Teste entre dois PCs')), sender=el('select','admin-input'), viewer=el('select','admin-input'), progress=el('div');

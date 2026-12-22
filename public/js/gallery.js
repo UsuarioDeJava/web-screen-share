@@ -742,7 +742,7 @@
       // O botão vira a barra enquanto corta.
       const bar = window.WssMotion?.progress(b);
       if (bar) bar.set(null); else b.hidden = true;
-      status('Cortando…');
+      status(__('Cortando…'));
       // O player solta o arquivo antes de trocar.
       if (player) { player.destroy(); player = null; }
       media.replaceChildren();
@@ -755,7 +755,7 @@
       stale = false;
       await load();
       if (state.items.some((i) => i.id === item.id)) view(item.id);
-      status(`Cortado: ${duration(res.seconds)}, ${bytes(res.size)}.`);
+      status(__('Cortado: {duration}, {bytes}.', { duration: duration(res.seconds), bytes: bytes(res.size) }));
     }
     // O clipe de outra pessoa: só o trecho, vindo do PC dela por pedaços.
     async function saveRange(item) {
@@ -763,7 +763,7 @@
       if (!r || !window.WssMp4Trim) return;
       const b = rangeAction;
       b.disabled = true;
-      status('Salvando o trecho…');
+      status(__('Salvando o trecho…'));
       try {
         const url = mediaUrl(item);
         const read = async (offset, length) => {
@@ -787,7 +787,7 @@
         if (host.saveClip) {
           const thumb = await player?.thumb();
           const saved = await host.saveClip({ name, blob, game: item.game || '', people: item.people || [], seconds: res.duration, thumb });
-          status(saved?.message || 'Trecho salvo nos seus clipes.');
+          status(saved?.message || __('Trecho salvo nos seus clipes.'));
         } else {
           const link = el('a');
           link.href = URL.createObjectURL(blob);
@@ -796,10 +796,10 @@
           link.click();
           link.remove();
           setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-          status(`Trecho baixado: ${duration(res.duration)}, ${bytes(blob.size)}.`);
+          status(__('Trecho baixado: {duration}, {bytes}.', { duration: duration(res.duration), bytes: bytes(blob.size) }));
         }
       } catch (err) {
-        status(err?.message === 'read' ? `Não foi possível ler o clipe. Talvez ${ownerName()} tenha saído da sala.` : err?.message || 'Não foi possível salvar o trecho.');
+        status(err?.message === 'read' ? __('Não foi possível ler o clipe. Talvez {ownerName} tenha saído da sala.', { ownerName: ownerName() }) : err?.message || __('Não foi possível salvar o trecho.'));
       }
       b.disabled = false;
     }

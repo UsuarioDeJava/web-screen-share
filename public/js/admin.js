@@ -623,15 +623,15 @@
       form.append(row);
       return control;
     };
-    const roomName = field('Nome do servidor', input({ maxLength: 40, placeholder: 'Web Screen Share' }), 'Aparece na tela de entrada e em cima da lista de salas.');
-    const notice = field('Recado na tela de entrada', input({ maxLength: 200, placeholder: me ? __('Exemplo: peça a sua conta ao administrador') : __('Bem-vindos à sala') }));
+    const roomName = field(__('Nome do servidor'), input({ maxLength: 40, placeholder: 'Web Screen Share' }), __('Aparece na tela de entrada e em cima da lista de salas.'));
+    const notice = field(__('Recado na tela de entrada'), input({ maxLength: 200, placeholder: me ? __('Exemplo: peça a sua conta ao administrador') : __('Bem-vindos à sala') }));
     const sharing = el('select', 'admin-input');
     for (const [value, label] of [['all', __('Todo mundo')], ['admins', __('Só contas com administração')]]) {
       const o = el('option', null, label);
       o.value = value;
       sharing.append(o);
     }
-    if (me) field('Quem pode transmitir', sharing, 'Vale para transmissões pela sala, pelo app e pelo OBS.');
+    if (me) field(__('Quem pode transmitir'), sharing, __('Vale para transmissões pela sala, pelo app e pelo OBS.'));
     const check = (label, hint) => {
       const row = el('label', 'admin-check');
       const box = input({ type: 'checkbox' });
@@ -647,8 +647,8 @@
     // O texto depende de o servidor ter o OBS (preenchido no render).
     const obsHint = el('small', 'admin-hint admin-check-hint');
     form.append(obsHint);
-    const maxUsers = field('Limite de pessoas no servidor', input({ type: 'number', min: 0, max: 500, step: 1 }), '0: sem limite (somando todas as salas).');
-    const chatHistory = field('Mensagens guardadas no chat', input({ type: 'number', min: 0, max: 1000, step: 1 }), 'Nas salas de voz, quem entra vê as últimas mensagens. Com 0, o chat não guarda nada. Os canais de texto guardam tudo.');
+    const maxUsers = field(__('Limite de pessoas no servidor'), input({ type: 'number', min: 0, max: 500, step: 1 }), __('0: sem limite (somando todas as salas).'));
+    const chatHistory = field(__('Mensagens guardadas no chat'), input({ type: 'number', min: 0, max: 1000, step: 1 }), __('Nas salas de voz, quem entra vê as últimas mensagens. Com 0, o chat não guarda nada. Os canais de texto guardam tudo.'));
     const actions = el('div', 'admin-actions');
     const save = button(__('Salvar'), 'btn btn-primary');
     const clear = button(__('Apagar o chat de todas as salas'), 'btn btn-danger-soft');

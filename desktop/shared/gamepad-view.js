@@ -178,14 +178,14 @@ window.WssGamepadView = {
           buttonNodes.forEach((node,i)=>{
             node.source.replaceChildren();
             const add=(text,value)=>{const option=make('option','',text);option.value=value;node.source.append(option);};
-            add('Nenhum · não envia','none:-1');
-            add('Tecla do teclado…','key:0');
+            add(__('Nenhum · não envia'),'none:-1');
+            add(__('Tecla do teclado…'),'key:0');
             // Nome do botão físico (A, B, LB, ✕ Cruz...) no mapeamento padrão; fora dele, o número.
             const standard=!pad||pad.mapping==='standard';
             const name=(b)=>window.WssGamepad.physicalName(b,profile,standard);
-            if(i===6||i===7)add('Automático · '+name(profile.buttons[i]),'mapped:'+i);
+            if(i===6||i===7)add(__('Automático · {button}',{button:name(profile.buttons[i])}),'mapped:'+i);
             for(let b=0;b<(pad?.buttons.length||17);b++)add(name(b),'button:'+b);
-            if(i===6||i===7)for(let a=0;a<(pad?.axes.length||0);a++)add('Eixo '+a+' · analógico','axis:'+a);
+            if(i===6||i===7)for(let a=0;a<(pad?.axes.length||0);a++)add(__('Eixo {n} · analógico',{n:a}),'axis:'+a);
             const t=profile.triggers[i-6];
             node.code=profile.keys.find(k=>k.output===i)?.code||'';
             const blocked=!node.code&&(i===6||i===7 ? t.type==='none' : profile.buttons[i]<0);

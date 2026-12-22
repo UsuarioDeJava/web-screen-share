@@ -8,17 +8,17 @@
   document.documentElement.setAttribute('data-web', '');
   for (const node of document.querySelectorAll('[data-app-only]')) node.hidden = true;
   const saved = document.getElementById('profile-saved-hint');
-  if (saved) saved.textContent = 'PNG, JPG, WebP ou GIF, até 5 MB.';
+  if (saved) saved.textContent = __('PNG, JPG, WebP ou GIF, até 5 MB.');
 
   const room = window.parent !== window ? window.parent : null;
   const roomApi = () => {
     const api = room && room.wssRoomSettings;
-    if (!api) throw new Error('Abra as configurações pela sala.');
+    if (!api) throw new Error(__('Abra as configurações pela sala.'));
     return api;
   };
   // Como o IPC do app: só dados vão e voltam (cópias, sem objetos da outra página).
   const copy = (value) => (value === undefined ? value : structuredClone(value));
-  const onlyInApp = () => Promise.reject(new Error('Isso só existe no aplicativo.'));
+  const onlyInApp = () => Promise.reject(new Error(__('Isso só existe no aplicativo.')));
 
   let sectionHandler = null;
   let pendingSection = null;

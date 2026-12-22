@@ -1,35 +1,40 @@
 {
- "public/js/app.js": [
-  "${}_foto",
-  "captura",
-  "direta",
-  "envio",
-  "foto",
-  "imagem",
-  "parou",
-  "print",
-  "teste"
- ],
- "public/js/gallery.js": [
-  "imagem",
-  "print",
-  "demorou"
- ],
- "public/js/image-tools.js": [],
- "public/js/diagnostic-fields.js": "*",
- "public/js/scene-render.js": [
-  "print"
- ],
- "public/js/guided-test.js": [
-  "teste"
- ],
- "public/js/admin-diagnostics.js": [
-  " Mbps"
- ],
- "desktop/shared/festive.js": [
-  "namorados"
- ],
- "desktop/shared/fx.js": [
-  "aura"
- ]
+  "public/js/app.js": [
+    "${}_foto",
+    "captura",
+    "direta",
+    "envio",
+    "foto",
+    "imagem",
+    "parou",
+    "print",
+    "teste"
+  ],
+  "public/js/gallery.js": [
+    "imagem",
+    "print",
+    "demorou"
+  ],
+  "public/js/image-tools.js": [],
+  "public/js/diagnostic-fields.js": "*",
+  "public/js/scene-render.js": [
+    "print"
+  ],
+  "public/js/guided-test.js": [
+    "teste"
+  ],
+  "public/js/admin-diagnostics.js": [
+    " Mbps"
+  ],
+  "desktop/shared/festive.js": [
+    "namorados"
+  ],
+  "desktop/shared/fx.js": [
+    "aura"
+  ],
+  "desktop/pages/settings.js": [
+    "print",
+    "imagem"
+  ],
+  "desktop/shared/i18n.js": "*"
 }

@@ -508,21 +508,21 @@
       // Os avisos: só o que atrapalha agora, com a causa quando ela é conhecida.
       const cause = nat === 'cgnat' ? 'cgnat' : nat === 'double' ? 'double' : null;
       if (derp) {
-        warn(cause === 'cgnat' ? 'O Tailscale vai pelo DERP até o servidor por causa do CGNAT da operadora: peça um IP público à operadora.'
-          : cause === 'double' ? 'O Tailscale vai pelo DERP até o servidor por causa do NAT duplo: coloque o modem da operadora em modo bridge.'
-            : 'O Tailscale vai pelo DERP até o servidor, com mais atraso: libere UDP no roteador ou ative o UPnP.');
+        warn(cause === 'cgnat' ? __('O Tailscale vai pelo DERP até o servidor por causa do CGNAT da operadora: peça um IP público à operadora.')
+          : cause === 'double' ? __('O Tailscale vai pelo DERP até o servidor por causa do NAT duplo: coloque o modem da operadora em modo bridge.')
+            : __('O Tailscale vai pelo DERP até o servidor, com mais atraso: libere UDP no roteador ou ative o UPnP.'));
       } else if (hardNat) {
-        warn(cause === 'cgnat' ? 'O CGNAT da operadora muda a porta a cada destino e a ligação direta entre PCs quase sempre falha: peça um IP público à operadora.'
-          : cause === 'double' ? 'Com NAT duplo, a porta muda a cada destino e a ligação direta entre PCs quase sempre falha: coloque o modem da operadora em modo bridge.'
-            : 'O roteador muda a porta a cada destino: a ligação direta entre PCs quase sempre falha.');
+        warn(cause === 'cgnat' ? __('O CGNAT da operadora muda a porta a cada destino e a ligação direta entre PCs quase sempre falha: peça um IP público à operadora.')
+          : cause === 'double' ? __('Com NAT duplo, a porta muda a cada destino e a ligação direta entre PCs quase sempre falha: coloque o modem da operadora em modo bridge.')
+            : __('O roteador muda a porta a cada destino: a ligação direta entre PCs quase sempre falha.'));
       }
-      if (ts?.UDP === false) warn('UDP bloqueado nesta rede: tudo vai por TCP, com mais atraso.');
+      if (ts?.UDP === false) warn(__('UDP bloqueado nesta rede: tudo vai por TCP, com mais atraso.'));
       if (cand?.nat === 'unknown' && !path?.server?.vpn && servers.some((x) => [].concat(x.urls).some((u) => /^(stun|turn):/.test(u)))) {
-        warn('O endereço público não foi descoberto: a ligação direta entre PCs deve falhar e tudo vai pelo TURN.');
+        warn(__('O endereço público não foi descoberto: a ligação direta entre PCs deve falhar e tudo vai pelo TURN.'));
       }
       s.summary = derp ? __('Tailscale pelo DERP.')
         : nat === 'cgnat' ? (path.sure ? __('A operadora usa CGNAT.') : __('Provável CGNAT da operadora.'))
-          : nat === 'double' ? (path.sure ? 'NAT duplo.' : __('Provável NAT duplo.'))
+          : nat === 'double' ? (path.sure ? __('NAT duplo.') : __('Provável NAT duplo.'))
             : !cand ? __('Rede local lida.') : { none: __('Sem NAT até o servidor.'), nat: __('Atrás de NAT, com endereço público.'), found: __('Endereço público descoberto.') }[cand.nat] || __('Sem endereço público.');
       return s;
     }

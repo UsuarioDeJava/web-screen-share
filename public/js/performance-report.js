@@ -22,7 +22,7 @@
   function build({ at = Date.now(), version, platform, capture = {}, streams = [], controls = [], hardware, experiments } = {}) {
     return { schema: 1, collectedAt: new Date(at).toISOString(), version: text(version),
       platform: /^Win/i.test(platform || '') ? 'Windows' : /^Linux/i.test(platform || '') ? 'Linux' : /^Mac/i.test(platform || '') ? 'macOS' : 'unknown',
-      scope: 'Current local snapshots and command RTT samples; not input-to-photon. Compare clocks only within the same PC.',
+      scope: 'Current local snapshots and command RTT samples; not input-to-photon. Compare clocks only within the same PC.', // i18n-ok
       experiments: experiments ? Object.fromEntries(['active', 'saved'].map(group => [group,
         Object.fromEntries(['binaryFast', 'smallFastQueue', 'expireFastPackets', 'responsiveVideo', 'shortVideoBuffer', 'recoverDelayedVideo', 'relaySelection', 'gpuBudget'].map(key => [key,
           typeof experiments[group]?.[key] === 'boolean' ? experiments[group][key] : null]))])) : null,

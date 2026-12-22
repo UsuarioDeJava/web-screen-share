@@ -3,17 +3,17 @@
 const text = document.getElementById('text');
 const bar = document.getElementById('bar');
 const params = new URLSearchParams(window.location.search);
-if (params.get('version')) document.getElementById('version').textContent = `versão ${params.get('version')}`;
+if (params.get('version')) document.getElementById('version').textContent = __('versão {get}', { get: params.get('version') });
 
 function render(state) {
   if (!state || typeof state !== 'object') return;
   const version = typeof state.version === 'string' ? state.version : '';
   const texts = {
-    install: `Instalando a versão ${version}…`,
-    updated: `Atualizado para a versão ${version}`,
-    open: 'Abrindo…',
+    install: __('Instalando a versão {version}…', { version }),
+    updated: __('Atualizado para a versão {version}', { version }),
+    open: __('Abrindo…'),
   };
-  text.textContent = texts[state.step] || 'Abrindo…';
+  text.textContent = texts[state.step] || __('Abrindo…');
   bar.hidden = !['install', 'open'].includes(state.step);
   bar.classList.add('busy');
 }

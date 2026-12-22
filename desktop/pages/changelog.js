@@ -35,14 +35,14 @@ const TOPICS = [
   [/celular|mobile|android|apk/i, '139 224 255', ['M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z', 'M12 18h.01']],
   [/ideia|sugir|sugest/i, '245 176 65', ['M9 18h6M10 22h4', 'M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V17h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z']],
   [/microfone|\bvoz\b|áudio|som\b/i, '47 194 255', ['M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z', 'M19 10v2a7 7 0 0 1-14 0v-2M12 19v3']],
-  [/tocando agora|música|onda/i, '255 92 160', ['M9 18V5l12-2v13', 'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z']],
+  [/tocando agora|música|onda/i, '255 92 160', ['M9 18V5l12-2v13', __('M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z')]],
   [/segurança|senha|\bcontas?\b|certificado|docker|contêiner|privilégio/i, '255 214 102', ['M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z']],
   [/galeria|clipes?\b|prints?\b/i, '255 170 120', ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'M9 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M21 15l-3.1-3.1a2 2 0 0 0-2.8 0L6 21']],
   [/(^|[^a-zà-ÿ])bots?(?![a-zà-ÿ])/i, '160 140 255', ['M12 8V4H8', 'M4 8h16v12H4z', 'M2 14h2M20 14h2M9 13v2M15 13v2']],
   [/chat|mensage/i, '120 200 255', ['M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z']],
   [/jogo|gamepad|controle/i, '255 176 65', ['M6 11h4M8 9v4M15 12h.01M18 10h.01', 'M17.3 5H6.7a4 4 0 0 0-4 3.6C2.6 9.4 2 14.5 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.4-1.4A2 2 0 0 1 9.8 16h4.4a2 2 0 0 1 1.4.6L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.5-.6-6.6-.7-7.4A4 4 0 0 0 17.3 5z']],
   [/instala|atualiza|versão|release|janela de início|driver/i, '107 160 255', ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5M12 15V3']],
-  [/lista|pessoas|alfinete|painel|fixa/i, '150 170 255', ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8']],
+  [/lista|pessoas|alfinete|painel|fixa/i, '150 170 255', ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', __('M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8')]],
   [/foto|avatar|tema|cor\b|visual|anima|fundo/i, '255 140 90', ['M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-2a2 2 0 0 0-1.5 3.3A2 2 0 0 1 12 22z', 'M7.5 10.5h.01M12 7.5h.01M16.5 10.5h.01']],
   [/tela|transmiss|captura|seletor|prévia|obs\b|repasse|quadros?\b/i, '139 123 255', ['M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M8 21h8M12 17v4']],
 ];
@@ -94,7 +94,7 @@ function item(entry, index) {
     // O resto começa com letra maiúscula ("**Câmera:** agora…" vira "Câmera" + "Agora…").
     if (parts[0] && !parts[0].bold && !parts[0].code && !parts[0].href) {
       const rest = parts[0].text.replace(/^\s*[:：]?\s*/, '');
-      parts[0] = { text: rest.charAt(0).toLocaleUpperCase('pt-BR') + rest.slice(1) };
+      parts[0] = { text: rest.charAt(0).toLocaleUpperCase(WssI18n.locale()) + rest.slice(1) };
     }
   }
   if (parts.length) body.append(inline(el('p'), parts));
@@ -107,10 +107,11 @@ function item(entry, index) {
   return li;
 }
 
-const monthDate = (iso) => {
+const monthDate = (iso, year = true) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
   if (!m) return '';
-  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' });
+  const options = year ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' };
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString(WssI18n.locale(), options).replace(/\.$/, '');
 };
 const anchor = (version) => `v-${version.replace(/\./g, '-')}`;
 
@@ -121,7 +122,7 @@ function release(v, index, current) {
   const head = el('div', 'release-head');
   head.append(el('span', 'ver', v.version));
   if (v.date) head.append(el('span', 'date', monthDate(v.date)));
-  if (v.version === current) head.append(el('span', 'badge badge-now', 'Esta versão'));
+  if (v.version === current) head.append(el('span', 'badge badge-now', __('Esta versão')));
   section.append(head);
   let n = 0;
   for (const block of v.blocks) {
@@ -144,29 +145,30 @@ function render(value) {
   const total = value.total || 0;
   // O topo: o que é esta tela (atualizou ou está vendo tudo).
   if (value.mode === 'update' && value.from) {
-    $('eyebrow').textContent = 'Atualizado';
-    $('title').textContent = `Novidades da versão ${value.current}`;
-    $('subtitle').replaceChildren('Você estava na ', el('b', null, value.from), versions.length > 1
-      ? `: estas são as ${versions.length} versões que saíram desde então.` : '. Veja o que mudou:');
+    $('eyebrow').textContent = __('Atualizado');
+    $('title').textContent = __('Novidades da versão {current}', { current: value.current });
+    $('subtitle').replaceChildren(...(versions.length > 1
+      ? WssI18n.nodes('Você estava na {from}: estas são as {versions} versões que saíram desde então.', { from: el('b', null, value.from), versions: versions.length })
+      : WssI18n.nodes('Você estava na {from}. Veja o que mudou:', { from: el('b', null, value.from) })));
   } else {
-    $('eyebrow').textContent = 'Novidades';
-    $('title').textContent = 'Tudo o que mudou no app';
-    $('subtitle').replaceChildren('Você está na ', el('b', null, value.current), '. Da mais nova para a mais antiga.');
+    $('eyebrow').textContent = __('Novidades');
+    $('title').textContent = __('Tudo o que mudou no app');
+    $('subtitle').replaceChildren(...WssI18n.nodes('Você está na {current}. Da mais nova para a mais antiga.', { current: el('b', null, value.current) }));
   }
-  const stat = (n, label) => { const s = el('span', 'stat'); s.append(el('b', null, String(n)), label); return s; };
-  $('stats').replaceChildren(stat(versions.length, versions.length === 1 ? 'versão' : 'versões'), stat(total, total === 1 ? 'novidade' : 'novidades'));
+  const stat = (n, label) => { const s = el('span', 'stat'); s.append(el('b', null, WssI18n.number(n)), label); return s; };
+  $('stats').replaceChildren(stat(versions.length, __n(versions.length, 'versão', 'versões')), stat(total, __n(total, 'novidade', 'novidades')));
 
   feed.replaceChildren();
-  rail.replaceChildren(el('p', 'rail-label', 'Versões'));
+  rail.replaceChildren(el('p', 'rail-label', __('Versões')));
   if (!versions.length) {
-    feed.append(el('p', 'empty', 'Não achei as notas desta versão.'));
+    feed.append(el('p', 'empty', __('Não achei as notas desta versão.')));
     return;
   }
   versions.forEach((v, i) => {
     feed.append(release(v, i, value.current));
     const button = el('button');
     button.type = 'button';
-    button.append(document.createTextNode(v.version), el('small', null, v.date ? monthDate(v.date).replace(/ de \d{4}$/, '').replace(/\.$/, '') : ''));
+    button.append(document.createTextNode(v.version), el('small', null, v.date ? monthDate(v.date, false) : ''));
     if (v.version === value.current) button.classList.add('is-new');
     button.addEventListener('click', () => { $(anchor(v.version))?.scrollIntoView({ block: 'start' }); });
     button.dataset.version = v.version;
@@ -175,7 +177,7 @@ function render(value) {
   // Atualizou: no fim, o histórico inteiro.
   if (value.mode === 'update' && !showingAll && (value.allCount || 0) > versions.length) {
     const more = el('div', 'more');
-    const button = el('button', 'btn', `Ver todas as versões (${value.allCount})`);
+    const button = el('button', 'btn', __('Ver todas as versões ({allCount})', { allCount: value.allCount }));
     button.type = 'button';
     button.addEventListener('click', async () => {
       showingAll = true;
@@ -239,10 +241,10 @@ $('idea').addEventListener('submit', async (event) => {
   const status = $('idea-status');
   const send = $('idea-send');
   send.disabled = true;
-  const result = await api.idea($('idea-text').value, $('idea-credit').value).catch(() => ({ ok: false, error: 'Não foi possível abrir o navegador.' }));
+  const result = await api.idea($('idea-text').value, $('idea-credit').value).catch(() => ({ ok: false, error: __('Não foi possível abrir o navegador.') }));
   send.disabled = false;
   status.classList.toggle('bad', !result.ok);
-  status.textContent = result.ok ? 'Abrimos o GitHub no navegador: é só conferir e clicar em "Create". Valeu pela ideia!' : (result.error || 'Não deu certo.');
+  status.textContent = result.ok ? __('Abrimos o GitHub no navegador: é só conferir e clicar em "Create". Valeu pela ideia!') : (result.error || __('Não deu certo.'));
 });
 
 api.onMode(async (mode) => {
