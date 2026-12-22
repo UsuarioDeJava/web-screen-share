@@ -94,6 +94,22 @@
   const t = (key, vars) => tr(current, key, vars);
   const tn = (n, one, other, vars) => trn(current, n, one, other, vars);
 
+  // Uma frase com elementos no meio (um nome em negrito, teclas...): a tradução decide onde
+  // eles entram. nodes('Respondendo a {name}', { name: <b> }) → ['Respondendo a ', <b>].
+  // Um valor pode ser texto, um nó ou uma lista de nós.
+  function nodes(key, vars = {}) {
+    const text = vars && typeof vars === 'object' ? t(key, Object.fromEntries(Object.entries(vars).filter(([, v]) => typeof v === 'string' || typeof v === 'number'))) : t(key);
+    const out = [];
+    for (const [k, part] of text.split(/\{(\w+)\}/).entries()) {
+      if (k % 2 === 0) { if (part) out.push(part); continue; }
+      const v = vars[part];
+      if (Array.isArray(v)) out.push(...v);
+      else if (v && typeof v === 'object') out.push(v);
+      else out.push(`{${part}}`);
+    }
+    return out;
+  }
+
   // A localidade para datas e números (Intl).
   const locale = (lang = current) => (valid(lang) ? lang : SOURCE);
   const date = (value, options, lang) => { try { return new Date(value).toLocaleString(locale(lang), options); } catch { return String(value); } };
@@ -180,7 +196,7 @@
 
   return {
     SOURCE,
-    t, tn, tr, trn, add, use, match, locale, date, number, translateDom,
+    t, tn, tr, trn, add, use, match, locale, date, number, nodes, translateDom,
     lang: () => current,
     languages: () => LANGUAGES.map((l) => ({ ...l })),
     system,

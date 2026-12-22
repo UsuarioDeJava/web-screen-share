@@ -6,7 +6,11 @@
 // marque a linha com // i18n-ok.
 'use strict';
 const fs = require('fs');
+const path = require('path');
 const { lex } = require('./lex');
+// Textos que parecem português mas são dados (tipos, rotas, nomes de arquivo...), por arquivo.
+const ROOT = path.resolve(__dirname, '..', '..');
+const ALLOW = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'allow.json'), 'utf8')); } catch { return {}; } })();
 
 const ACCENT = /[áàâãéêíóôõúüçÁÀÂÃÉÊÍÓÔÕÚÇ]/;
 const PT_WORDS = /(^|[^\p{L}])(o|a|os|as|de|do|da|dos|das|em|no|na|nos|nas|para|pra|com|sem|não|você|que|um|uma|se|ao|aos|pelo|pela|mais|já|ou|e|é|está|foi|ser|ter|tem|sua|seu|suas|seus|este|esta|isso|aqui|agora|ainda|também|todos|todas|nada|cada|outro|outra|quem|como|quando|onde|até|por|nem|só)(?=$|[^\p{L}])/iu;
@@ -25,7 +29,7 @@ const TECH_CALLS = new Set(['includes', 'startsWith', 'endsWith', 'indexOf', 'la
   'test', 'exec', 'match', 'matchAll', 'search', 'URL', 'URLSearchParams', 'Symbol', 'RegExp', 'icon', 'svg', 'setIcon0', 'play', 'allow', 'debug', 'log', 'warn', 'info', 'trace',
   'handle', 'invoke', 'send', 'sendSync', 'exposeInMainWorld', 'executeJavaScript', 'appendSwitch', 'getPath', 'mark', 'measure', 'cssVar', 'matchMedia', 'Worker', 'importScripts',
   'postMessage', 'openDevTools', 'loadFile', 'loadURL', 'webContents', 'ipcMain', 'emitWithAck', 'timeout', 'Event', 'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'PointerEvent',
-  'dispatch', 'track', 'listeners', 'Buffer', 'from', 'createHash', 'createHmac', 'digest', 'update', 'readFile', 'readFileSync', 'writeFile', 'writeFileSync', 'existsSync', 'mkdirSync',
+  'fault', 'dispatch', 'track', 'listeners', 'Buffer', 'from', 'createHash', 'createHmac', 'digest', 'update', 'readFile', 'readFileSync', 'writeFile', 'writeFileSync', 'existsSync', 'mkdirSync',
   'join', 'resolve', 'basename', 'extname', 'dirname', 'spawn', 'execFile', 'execFileSync', 'exec', 'execSync', 'stat', 'statSync', 'unlink', 'rename', 'readdir', 'readdirSync',
   'createReadStream', 'createWriteStream', 'setHeader', 'header', 'type', 'status', 'use', 'route', 'param', 'sendFile', 'redirect', 'cookie', 'replaceAll', 'padStart', 'padEnd',
   'localeCompare', 'toggle', 'add', 'remove', 'replace', 'animate', 'getContext', 'toDataURL', 'toBlob', 'canPlayType', 'isTypeSupported', 'Blob', 'File', 'getComputedStyle',
@@ -37,7 +41,9 @@ const TECH_ARGS = { el: [0, 1], iconButton: [0], setIcon: [0, 1], setAttribute: 
 const UI_PROPS = new Set(['textContent', 'innerText', 'title', 'placeholder', 'alt', 'label', 'text', 'hint', 'tip', 'error', 'message', 'msg', 'name', 'subtitle', 'caption', 'description',
   'status', 'feedback', 'note', 'reason', 'warning', 'detail', 'body', 'heading', 'confirm', 'cancel', 'okLabel', 'cancelLabel', 'empty', 'tooltip', 'ariaLabel', 'value', 'summary']);
 const UI_ATTRS = new Set(['aria-label', 'title', 'placeholder', 'alt', 'data-tip', 'aria-description', 'aria-valuetext', 'aria-roledescription']);
-const DONE_CALLS = new Set(['__', '__n', 't', 'tn', 'tr', 'trn', 'L', 'Ln']);
+const DONE_CALLS = new Set(['__', '__n', 't', 'tn', 'tr', 'trn', 'L', 'Ln', 'nodes']);
+// Dentro destas chamadas (em qualquer nível) nada é texto de tela: relatório técnico, console.
+const NO_UI_ANCESTORS = new Set(['fault', 'log', 'warn', 'debug', 'trace']);
 
 function looksText(raw) {
   const v = raw.replace(/\$\{\}/g, ' ').replace(/\s+/g, ' ').trim();
@@ -97,8 +103,42 @@ function context(tokens, idx) {
     }
   }
   if (opener >= 0 && tokens[opener].value === '{') ctx.prop = propKey;
+  // As chamadas em volta, de dentro para fora (atravessando templates).
+  ctx.ancestors = [];
+  let k = opener, owner = me.parent;
+  for (let guard = 0; guard < 60; guard++) {
+    if (k < 0) {
+      if (owner < 0) break;
+      k = owner; owner = tokens[owner].parent; // o template que contém: continua de fora dele
+      const c = context.lite(tokens, k);
+      if (c.call) ctx.ancestors.push(c.call);
+      k = c.opener; owner = c.parent;
+      continue;
+    }
+    const c = context.lite(tokens, k);
+    if (tokens[k].value === '(' && c.callee) ctx.ancestors.push(c.callee);
+    k = c.opener; owner = c.parent;
+  }
   return ctx;
 }
+// O que abre em volta de um token (só o necessário para subir), e o nome antes de um '('.
+context.lite = (tokens, idx) => {
+  const me = tokens[idx];
+  const same = (k) => tokens[k] && tokens[k].parent === me.parent;
+  const prevIdx = (k) => { for (let j = k - 1; j >= 0; j--) if (same(j)) return j; return -1; };
+  let callee = null;
+  if (me.type === 'punct' && me.value === '(') { const b = tokens[prevIdx(idx)]; if (b && b.type === 'name') callee = b.value; }
+  let depth = 0, opener = -1;
+  for (let j = prevIdx(idx); j >= 0; j = prevIdx(j)) {
+    const tk = tokens[j];
+    if (tk.type !== 'punct') continue;
+    if (tk.value === ')' || tk.value === ']' || tk.value === '}') depth++;
+    else if (tk.value === '(' || tk.value === '[' || tk.value === '{') { if (depth === 0) { opener = j; break; } depth--; }
+  }
+  let call = null;
+  if (opener >= 0 && tokens[opener].value === '(') { const b = tokens[prevIdx(opener)]; if (b && b.type === 'name') call = b.value; }
+  return { opener, parent: me.parent, callee, call };
+};
 
 // Palavra solta em minúsculas que parece português (estado, rótulo curto): revisar à mão,
 // porque pode ser um valor comparado em outro lugar.
@@ -112,7 +152,8 @@ function ptWord(v) {
 function classify(tok, ctx, line) {
   if (/i18n-ok/.test(line)) return ['skip', 'marcado i18n-ok'];
   const text = tok.type === 'str' ? tok.value : tok.value;
-  if (ctx.call && DONE_CALLS.has(ctx.call) && !ctx.method) return ['done', ctx.call];
+  if (ctx.call && DONE_CALLS.has(ctx.call) && (!ctx.method || ctx.call === 'nodes')) return ['done', ctx.call];
+  if (ctx.ancestors && ctx.ancestors.some((c) => NO_UI_ANCESTORS.has(c))) return ['skip', 'relatório técnico'];
   if (!looksText(text)) {
     if (tok.type === 'str' && ptWord(text)) {
       const pv0 = ctx.prev && ctx.prev.value, nv0 = ctx.next && ctx.next.value;
@@ -125,7 +166,7 @@ function classify(tok, ctx, line) {
   const pv = ctx.prev && ctx.prev.value, nv = ctx.next && ctx.next.value;
   if (['===', '!==', '==', '!='].includes(pv) || ['===', '!==', '==', '!='].includes(nv)) return ['skip', 'comparação'];
   if (pv === 'case') return ['skip', 'case'];
-  if (nv === ':' && ctx.opener && ctx.opener.value === '{') return ['skip', 'chave de objeto'];
+  if (nv === ':' && ctx.opener && ctx.opener.value === '{' && (pv === '{' || pv === ',')) return ['skip', 'chave de objeto'];
   if (nv === 'in') return ['skip', 'in'];
   if (pv === 'import' || pv === 'from') return ['skip', 'import'];
   if (ctx.call) {
@@ -140,7 +181,8 @@ function classify(tok, ctx, line) {
   return ['wrap', ctx.call ? `${ctx.call}(${ctx.argIndex})` : ctx.prop ? `${ctx.prop}:` : pv === '=' && ctx.prev2 ? `${ctx.prev2.value} =` : pv || ''];
 }
 
-function analyze(src) {
+function analyze(src, file) {
+  const allow = new Set(file ? ALLOW[path.relative(ROOT, path.resolve(file)).split(path.sep).join('/')] || [] : []);
   const { tokens, lineOf } = lex(src);
   const lines = src.split('\n');
   const out = [];
@@ -148,7 +190,7 @@ function analyze(src) {
     if (tok.type !== 'str' && tok.type !== 'tpl') return;
     const ctx = context(tokens, idx);
     const line = lineOf(tok.start);
-    const [decision, reason] = classify(tok, ctx, lines[line - 1] || '');
+    const [decision, reason] = allow.has(tok.value) ? ['skip', 'permitido'] : classify(tok, ctx, lines[line - 1] || '');
     out.push({ tok, idx, line, decision, reason, ctx });
   });
   return { tokens, out };
@@ -206,10 +248,10 @@ function apply(src, findings) {
   return { out, redo: edits.filter((f) => f.redo).length };
 }
 
-function applyAll(src) {
+function applyAll(src, file) {
   let out = src;
   for (let round = 0; round < 6; round++) {
-    const { out: findings } = analyze(out);
+    const { out: findings } = analyze(out, file);
     const todo = findings.filter((f) => f.decision === 'wrap');
     if (!todo.length) break;
     const r = apply(out, findings);
@@ -225,8 +267,8 @@ if (require.main === module) {
   const all = args.includes('--all');
   for (const file of args.filter((a) => !a.startsWith('--'))) {
     let src = fs.readFileSync(file, 'utf8');
-    if (doApply) { src = applyAll(src); fs.writeFileSync(file, src); }
-    const { out } = analyze(src);
+    if (doApply) { src = applyAll(src, file); fs.writeFileSync(file, src); }
+    const { out } = analyze(src, file);
     for (const f of out) {
       if (f.decision === 'skip' && !all) continue;
       if (f.decision === 'done' && !all) continue;

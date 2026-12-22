@@ -75,12 +75,12 @@
   const REACTIONS = ['🔥', '😂', '😮', '👏', '❤️', '💀'];
 
   const CONNECTION_LABELS = {
-    new: 'iniciando',
-    connecting: 'conectando',
-    connected: 'conectado',
-    disconnected: 'instável',
-    failed: 'falhou',
-    closed: 'encerrada',
+    new: __('iniciando'),
+    connecting: __('conectando'),
+    connected: __('conectado'),
+    disconnected: __('instável'),
+    failed: __('falhou'),
+    closed: __('encerrada'),
   };
 
   const $ = (id) => document.getElementById(id);
@@ -154,7 +154,8 @@
   const btnVoiceLeave = $('btn-voice-leave');
   const sounds = window.RoomSounds;
 
-  const socket = io({ autoConnect: false });
+  // A língua vai junto: os avisos e erros do servidor voltam nela.
+  const socket = io({ autoConnect: false, query: { lang: WssI18n.lang() } });
   let stopRelayProbe = null;
   // Identifica esta aba entre reconexões do socket, pro servidor derrubar o
   // socket antigo ("fantasma") em vez de duplicar a pessoa na sala.
@@ -170,7 +171,7 @@
     return id;
   })();
   const getIceServers = window.createIceServers({ fetch: window.fetch.bind(window),
-    onRateLimit: seconds => showToast(`O servidor limitou as consultas de conexão. Aguarde ${seconds} s antes de tentar novamente.`) });
+    onRateLimit: seconds => showToast(__('O servidor limitou as consultas de conexão. Aguarde {seconds} s antes de tentar novamente.', { seconds })) });
   const canShare = Boolean(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
   // iOS ignora video.volume (é sempre 1); lá só o botão de mutar funciona.
   const canSetVolume = (() => {
@@ -496,10 +497,10 @@
   function setPageVersion(version) {
     if (pageVersion || !version) return;
     pageVersion = version;
-    const label = version === 'dev' ? 'versão de desenvolvimento' : `versão ${version}`;
+    const label = version === 'dev' ? __('versão de desenvolvimento') : __('versão {version}', { version });
     loginVersionEl.textContent = label;
     sidebarVersionEl.textContent = label;
-    window.wssServerVersion = version === 'dev' ? 'em desenvolvimento' : version; // topo das Configurações
+    window.wssServerVersion = version === 'dev' ? __('em desenvolvimento') : version; // topo das Configurações
   }
 
   function showCertificateWarning(cert) {
@@ -507,12 +508,15 @@
     const expires = new Date(cert.expiresAt);
     const days = Math.ceil((expires.getTime() - Date.now()) / 86400000);
     if (days > CERT_WARNING_DAYS) return;
-    const date = expires.toLocaleDateString('pt-BR');
-    const name = cert.names[0] ? ` (${cert.names[0]})` : '';
-    const when = days <= 0
-      ? `venceu em ${date}`
-      : `vence ${days === 1 ? 'amanhã' : `em ${days} dias`}, em ${date}`;
-    const text = `O certificado HTTPS deste servidor${name} ${when}. Para renovar, execute "tailscale cert" no servidor e reinicie o app.`;
+    const date = expires.toLocaleDateString(WssI18n.locale());
+    const host = cert.names[0] || '';
+    const text = days <= 0
+      ? (host ? __('O certificado HTTPS deste servidor ({host}) venceu em {date}. Para renovar, execute "tailscale cert" no servidor e reinicie o app.', { host, date })
+        : __('O certificado HTTPS deste servidor venceu em {date}. Para renovar, execute "tailscale cert" no servidor e reinicie o app.', { date }))
+      : host ? __n(days, 'O certificado HTTPS deste servidor ({host}) vence amanhã, em {date}. Para renovar, execute "tailscale cert" no servidor e reinicie o app.',
+        'O certificado HTTPS deste servidor ({host}) vence em {n} dias, em {date}. Para renovar, execute "tailscale cert" no servidor e reinicie o app.', { host, date })
+        : __n(days, 'O certificado HTTPS deste servidor vence amanhã, em {date}. Para renovar, execute "tailscale cert" no servidor e reinicie o app.',
+          'O certificado HTTPS deste servidor vence em {n} dias, em {date}. Para renovar, execute "tailscale cert" no servidor e reinicie o app.', { date });
     loginCertEl.textContent = text;
     loginCertEl.classList.toggle('is-expired', days <= 0);
     loginCertEl.hidden = false;
@@ -542,14 +546,14 @@
   // Aberta por um proxy reverso (ex.: Caddy numa porta "+30000") sem PUBLIC_PORT: o
   // TURN do servidor não atravessa o proxy.
   function proxyWarningText(port) {
-    return `Página aberta por um proxy na porta ${port}: o TURN do servidor não passa por ele e algumas conexões podem falhar. `
-      + 'Defina PUBLIC_PORT com a porta publicada diretamente no servidor e reinicie.';
+    return __('Página aberta por um proxy na porta {port}: o TURN do servidor não passa por ele e algumas conexões podem falhar. ', { port })
+      + __('Defina PUBLIC_PORT com a porta publicada diretamente no servidor e reinicie.');
   }
 
   // O servidor atualizou e esta página ainda é a de antes.
   function showServerUpdate(version) {
-    stickyNotice(`server:${version}`, { id: 'server-update', kind: 'update', text: 'Nova versão disponível. Recarregue a página.',
-      actions: [{ label: 'Recarregar', primary: true, run: () => { window.location.reload(); return false; } }] });
+    stickyNotice(`server:${version}`, { id: 'server-update', kind: 'update', text: __('Nova versão disponível. Recarregue a página.'),
+      actions: [{ label: __('Recarregar'), primary: true, run: () => { window.location.reload(); return false; } }] });
   }
 
   function showLogin(error) {
@@ -558,7 +562,7 @@
     loginForm.hidden = false;
     newpassForm.hidden = true;
     loginBtn.disabled = false;
-    loginBtn.textContent = 'Entrar';
+    loginBtn.textContent = __('Entrar');
     loginError.textContent = error || '';
     if (accountsMode && nickInput.value) passwordInput.focus();
     else nickInput.focus();
@@ -591,8 +595,8 @@
     if (accountsMode) return;
     accountsMode = true;
     passwordInput.hidden = false;
-    $('login-sub').textContent = 'Entre com a sua conta.';
-    $('login-hint').textContent = 'Peça uma conta ao administrador do servidor.';
+    $('login-sub').textContent = __('Entre com a sua conta.');
+    $('login-hint').textContent = __('Peça uma conta ao administrador do servidor.');
     $('ptab-account').hidden = false;
     if (session && socket.connected) resumeSession();
   }
@@ -638,14 +642,14 @@
         window.open(adminUrl(), '_blank', 'noopener');
         socket.emit('auth:logout');
         forgetAccount();
-        showLogin('A conta Admin só acessa a administração, que foi aberta no navegador.');
+        showLogin(__('A conta Admin só acessa a administração, que foi aberta no navegador.'));
       } else location.assign(adminUrl());
       return;
     }
     if (enter || wantedName) {
       wantedName = account.nick;
       loginBtn.disabled = true;
-      loginBtn.textContent = 'Entrando…';
+      loginBtn.textContent = __('Entrando…');
       join();
     }
   }
@@ -655,7 +659,7 @@
       if (!res || res.error) {
         const wasIn = Boolean(me) || Boolean(wantedName);
         forgetAccount();
-        if (wasIn || !loginEl.hidden) showLogin(wasIn ? (res && res.error) || 'Entre de novo.' : '');
+        if (wasIn || !loginEl.hidden) showLogin(wasIn ? (res && res.error) || __('Entre de novo.') : '');
         return;
       }
       account = res.account;
@@ -695,12 +699,12 @@
     event.preventDefault();
     const next = $('newpass').value;
     const error = $('newpass-error');
-    if (next.length < 6) { error.textContent = 'A senha precisa de pelo menos 6 caracteres.'; return; }
-    if (next !== $('newpass2').value) { error.textContent = 'As duas senhas não estão iguais.'; return; }
+    if (next.length < 6) { error.textContent = __('A senha precisa de pelo menos 6 caracteres.'); return; }
+    if (next !== $('newpass2').value) { error.textContent = __('As duas senhas não estão iguais.'); return; }
     $('newpass-btn').disabled = true;
     socket.emit('auth:password', { next }, (res) => {
       $('newpass-btn').disabled = false;
-      if (!res || res.error) { error.textContent = (res && res.error) || 'Não foi possível salvar a senha.'; return; }
+      if (!res || res.error) { error.textContent = (res && res.error) || __('Não foi possível salvar a senha.'); return; }
       account = res.account;
       afterAuth(true);
     });
@@ -724,7 +728,7 @@
     stopSharing();
     forgetAccount();
     if (me) leaveRoomLocally();
-    if (wasIn) showLogin((msg && msg.reason) || 'A sua sessão acabou: entre de novo.');
+    if (wasIn) showLogin((msg && msg.reason) || __('A sua sessão acabou: entre de novo.'));
   });
   socket.on('room:kicked', (msg) => {
     leaveVoice();
@@ -734,7 +738,7 @@
     saveSession(null);
     account = null;
     if (me) leaveRoomLocally();
-    showLogin(`Você foi desconectado da sala${msg && msg.by ? ` por ${msg.by}` : ''}.`);
+    showLogin(__('Você foi desconectado da sala{v0}.', { v0: msg && msg.by ? ` por ${msg.by}` : '' }));
   });
   socket.on('room:settings', (next) => {
     if (!next) return;
@@ -743,7 +747,7 @@
   });
   socket.on('share:refused', (msg) => {
     stopSharing();
-    showToast((msg && msg.reason) || 'Você não pode transmitir nesta sala.');
+    showToast((msg && msg.reason) || __('Você não pode transmitir nesta sala.'));
   });
 
   // Trocou de nick: sai e entra de novo com o nick novo (pros outros, sai um e entra o
@@ -773,7 +777,7 @@
         passwordInput.hidden = false;
         sounds.unlock();
         loginBtn.disabled = true;
-        loginBtn.textContent = 'Entrando…';
+        loginBtn.textContent = __('Entrando…');
         loginError.textContent = '';
         if (socket.connected) resumeSession(); else socket.connect();
         return;
@@ -781,19 +785,19 @@
     }
     const name = nickInput.value.replace(/\s+/g, ' ').trim();
     if (!name) {
-      loginError.textContent = 'Digite um nick.';
+      loginError.textContent = __('Digite um nick.');
       return;
     }
     // Com contas, a senha vai junto.
     const password = passwordInput.value;
     if (accountsMode && !password) {
-      loginError.textContent = 'Digite a senha.';
+      loginError.textContent = __('Digite a senha.');
       passwordInput.focus();
       return;
     }
     sounds.unlock(); // o navegador só libera som depois de um clique
     loginBtn.disabled = true;
-    loginBtn.textContent = socket.connected ? 'Entrando…' : 'Conectando ao servidor…';
+    loginBtn.textContent = socket.connected ? __('Entrando…') : __('Conectando ao servidor…');
     loginError.textContent = '';
     try {
       if (!serverStatus.version) await loadServerStatus();
@@ -801,7 +805,7 @@
         if (!socket.connected) socket.connect();
         socket.emit('auth:login', { nick: name, password }, (res) => {
           if (!res || res.error) {
-            showLogin((res && res.error) || 'Não foi possível entrar.');
+            showLogin((res && res.error) || __('Não foi possível entrar.'));
             passwordInput.select();
             return;
           }
@@ -815,7 +819,7 @@
       wantedName = name;
       try { localStorage.setItem('wss-nick', name); } catch {}
       if (socket.connected) join(); else socket.connect();
-    } catch (error) { showLogin(error.message || 'Não foi possível entrar.'); }
+    } catch (error) { showLogin(error.message || __('Não foi possível entrar.')); }
   });
 
   // O relógio do servidor: 5 idas e voltas, vale a mais rápida (a hora de lá é a do meio
@@ -848,7 +852,7 @@
         // Com contas: sem sessão (expirou), ou a conta ainda precisa de senha nova.
         if (res && res.auth && account && account.mustChange) { showNewPass(); return; }
         if (res && res.auth && account && account.root) { afterAuth(false); return; }
-        showLogin((res && res.error) || 'Não foi possível entrar na sala.');
+        showLogin((res && res.error) || __('Não foi possível entrar na sala.'));
         return;
       }
       me = { id: res.me.id, name: res.me.name, admin: Boolean(res.me.admin) };
@@ -894,7 +898,7 @@
       window.WssFestiveRoom?.start({ check: festiveFrame });
       reporting.joined();
       maybeAskConsent();
-      if(obsIdentitySupported && desktop?.obsLocal) configureLocalObs().catch(e=>showToast('Entrada OBS local indisponível: '+e.message));
+      if(obsIdentitySupported && desktop?.obsLocal) configureLocalObs().catch(e=>showToast(__('Entrada OBS local indisponível: {message}', { message: e.message })));
       renewCamera();
       presenceSent = ''; syncPresence(true);
       setTimeout(sendGamepadLimit, 500);
@@ -1004,7 +1008,7 @@
 
   function setConnection(ok) {
     connDot.className = ok ? 'dot ok' : 'dot err';
-    connText.textContent = ok ? 'Conectado' : 'Reconectando…';
+    connText.textContent = ok ? __('Conectado') : __('Reconectando…');
     // A lista de pessoas fica escondida no computador: o aviso aparece no topo também.
     topbarConn.hidden = ok;
   }
@@ -1026,9 +1030,9 @@
     stopSharing();
   });
   function showReplaced() {
-    showLogin(accountsMode ? 'A sua conta entrou na sala em outro lugar.' : 'Você entrou na sala em outro lugar.');
+    showLogin(accountsMode ? __('A sua conta entrou na sala em outro lugar.') : __('Você entrou na sala em outro lugar.'));
     if (accountsMode && session) passwordInput.hidden = true;
-    loginBtn.textContent = 'Entrar aqui';
+    loginBtn.textContent = __('Entrar aqui');
   }
 
   socket.on('disconnect', (reason) => {
@@ -1053,7 +1057,7 @@
     // Quem entra pelo OBS já chega transmitindo.
     if (user.sharing) addStreamTile(user);
     renderUsers();
-    if (user.kind === 'obs') announceLive(user.name, user.bot || user.source === 'app' ? '' : user.source === 'game' ? ' um jogo' : user.source === 'camera' ? ' pela câmera' : ' pelo OBS');
+    if (user.kind === 'obs') announceLive(user.name, user.bot || user.source === 'app' ? '' : user.source === 'game' ? 'game' : user.source === 'camera' ? 'camera' : 'obs');
     else announceJoin(user.name);
   });
 
@@ -1175,9 +1179,9 @@
     loadRoomChat(snap.chat || []);
     window.WssMobileHost?.chatReset?.();
     const name = currentRoom.name;
-    if (snap.how === 'created') chatNote(`Sala ${name} criada: chame a galera.`);
-    else if (snap.how === 'removed') { chatNote(`A sala em que você estava foi apagada. Você está na ${name}.`); showToast(`Você foi para a sala ${name}.`); }
-    else if (snap.how === 'admin') showToast(`A administração moveu você para a sala ${name}.`);
+    if (snap.how === 'created') chatNote(__('Sala {name} criada: chame a galera.', { name }));
+    else if (snap.how === 'removed') { chatNote(__('A sala em que você estava foi apagada. Você está na {name}.', { name })); showToast(__('Você foi para a sala {name}.', { name })); }
+    else if (snap.how === 'admin') showToast(__('A administração moveu você para a sala {name}.', { name }));
     sounds.play('join');
     renderAll();
   });
@@ -1192,7 +1196,7 @@
   function openRoomForm(open) {
     roomNewForm.hidden = !open;
     if (!open) return;
-    roomNewName.value = me ? `Sala do ${me.name}`.slice(0, 32) : '';
+    roomNewName.value = me ? __('Sala do {name}', { name: me.name }).slice(0, 32) : '';
     roomsEl.scrollTop = roomsEl.scrollHeight;
     roomNewName.focus();
     roomNewName.select();
@@ -1226,7 +1230,7 @@
     const head = el('button', current ? 'room-head is-current' : 'room-head');
     head.type = 'button';
     if (!current) {
-      head.title = `Entrar na sala ${r.name}`;
+      head.title = __('Entrar na sala {name}', { name: r.name });
       head.addEventListener('click', () => switchRoom(r.id));
     } else {
       // No celular a lista vira a faixa de cima: a sala atual abre o menu das salas. Com um
@@ -1237,15 +1241,15 @@
     mark.classList.add('room-icon');
     if (r.temp) {
       mark.classList.add('is-temp');
-      mark.dataset.tip = 'Temporária';
-      mark.dataset.tipSub = 'Some quando todo mundo sair';
-      mark.setAttribute('aria-label', 'Sala temporária');
+      mark.dataset.tip = __('Temporária');
+      mark.dataset.tipSub = __('Some quando todo mundo sair');
+      mark.setAttribute('aria-label', __('Sala temporária'));
       mark.setAttribute('role', 'img');
     }
     head.append(mark, el('span', 'room-name-text', r.name));
     if (r.live) {
       const live = el('span', 'room-live', String(r.live));
-      live.title = r.live === 1 ? '1 transmissão ao vivo' : `${r.live} transmissões ao vivo`;
+      live.title = __n(r.live, '{n} transmissão ao vivo', '{n} transmissões ao vivo');
       head.append(live);
     }
     // A linha da sala: entrar (ou o menu, no celular), o chat dela e quantos estão lá.
@@ -1267,13 +1271,13 @@
       if (currentRoom.temp) {
         const mark = icon('hourglass');
         mark.classList.add('room-icon', 'is-temp');
-        mark.dataset.tip = 'Temporária';
-        mark.dataset.tipSub = 'Some quando todo mundo sair';
+        mark.dataset.tip = __('Temporária');
+        mark.dataset.tipSub = __('Some quando todo mundo sair');
         roomTitle.append(mark);
       }
       roomTitle.append(el('span', 'room-title-text', currentRoom.name), icon('chevronDown'));
       document.title = `${currentRoom.name} · ${roomSettings.roomName || 'Web Screen Share'}`;
-    } else roomTitle.textContent = 'Transmissões';
+    } else roomTitle.textContent = __('Transmissões');
     const all = roomList.length ? roomList : currentRoom ? [{ ...currentRoom, members: [], live: 0 }] : [];
     const list = all.filter((r) => r.kind !== 'text');
     const texts = all.filter((r) => r.kind === 'text');
@@ -1290,9 +1294,9 @@
           const li = el('li', 'room-member');
           li.append(memberFace(m), el('span', 'room-member-name', m.name));
           if (m.bot) li.append(el('span', 'tag tag-bot', 'BOT'));
-          if (m.live) { const dot = el('span', 'room-member-live'); dot.title = 'Ao vivo'; li.append(dot); }
-          if (m.voice) { const v = icon(m.voice.deafened ? 'headphonesOff' : m.voice.muted ? 'micOff' : 'headphones'); v.classList.add('room-member-voice'); v.title = 'Na voz'; li.append(v); }
-          li.title = `Entrar na sala ${r.name}`;
+          if (m.live) { const dot = el('span', 'room-member-live'); dot.title = __('Ao vivo'); li.append(dot); }
+          if (m.voice) { const v = icon(m.voice.deafened ? 'headphonesOff' : m.voice.muted ? 'micOff' : 'headphones'); v.classList.add('room-member-voice'); v.title = __('Na voz'); li.append(v); }
+          li.title = __('Entrar na sala {name}', { name: r.name });
           li.addEventListener('click', () => switchRoom(r.id));
           ul.append(li);
         }
@@ -1312,7 +1316,7 @@
   // Os canais de texto: # nome e as não lidas; clicar abre o canal no meio da tela.
   function textChannelsBlock(texts) {
     const block = el('section', 'room text-channels');
-    block.append(el('h3', 'text-channels-title', 'Canais de texto'));
+    block.append(el('h3', 'text-channels-title', __('Canais de texto')));
     for (const r of texts) {
       const item = el('button', textView === r.id ? 'text-channel is-open' : 'text-channel');
       item.type = 'button';
@@ -1345,7 +1349,7 @@
       mark.classList.add('room-icon');
       if (r.temp) mark.classList.add('is-temp');
       item.append(mark, el('span', 'room-name-text', r.name));
-      if (r.temp) item.append(el('span', 'room-menu-temp', 'temporária'));
+      if (r.temp) item.append(el('span', 'room-menu-temp', __('temporária')));
       if (r.live) item.append(el('span', 'room-live', String(r.live)));
       item.append(el('span', 'room-count', String(r.members.length)));
       if (r.kind === 'text') {
@@ -1365,9 +1369,9 @@
       const name = el('input');
       name.maxLength = 32;
       name.autocomplete = 'off';
-      name.placeholder = 'Nova sala temporária';
-      name.setAttribute('aria-label', 'Nome da sala nova');
-      const go = el('button', 'btn btn-primary', 'Criar');
+      name.placeholder = __('Nova sala temporária');
+      name.setAttribute('aria-label', __('Nome da sala nova'));
+      const go = el('button', 'btn btn-primary', __('Criar'));
       go.type = 'submit';
       form.append(name, go);
       form.addEventListener('submit', (e) => {
@@ -1462,14 +1466,14 @@
       const photo = avatar(u.name);
       if (u.voice) photo.dataset.voiceId = u.id;
       face.append(photo);
-      if (entry.live) face.append(el('span', 'live-mark', 'AO VIVO'));
+      if (entry.live) face.append(el('span', 'live-mark', __('AO VIVO')));
       const nick = el('span', 'user-name', u.name);
       paintNick(nick, u.name);
       const label = el('span', 'user-text');
       label.append(nick);
       if (u.playing) {
         const playing = el('span', 'user-playing');
-        playing.append(icon('gamepad'), el('span', null, `Jogando ${u.playing}`));
+        playing.append(icon('gamepad'), el('span', null, __('Jogando {playing}', { playing: u.playing })));
         label.append(playing);
       }
       // YouTube juntos aberto por essa pessoa: o vídeo e, se você fechou o quadro, Assistir.
@@ -1480,9 +1484,9 @@
         label.append(line);
       }
       const tags = [];
-      if (u.id === myId) tags.push(el('span', 'user-you', 'você'));
+      if (u.id === myId) tags.push(el('span', 'user-you', __('você')));
       if (u.bot || entry.botStream) tags.push(el('span', 'tag tag-bot', 'BOT'));
-      if (entry.obs) tags.push(el('span', 'tag tag-obs', entry.obs === 'OBS' && u.kind === 'obs' && !u.ownerId ? 'OBS · sem vínculo' : entry.obs));
+      if (entry.obs) tags.push(el('span', 'tag tag-obs', entry.obs === 'OBS' && u.kind === 'obs' && !u.ownerId ? __('OBS · sem vínculo') : entry.obs));
       const tiles = entry.streamIds.map((id) => streams.get(id)).filter(Boolean);
       const watched = tiles.find((s) => s.watching);
       const unwatched = tiles.filter((s) => !s.watching);
@@ -1491,17 +1495,17 @@
       if (yt?.hidden) {
         const btn = el('button', 'watch-btn');
         btn.type = 'button';
-        btn.setAttribute('aria-label', `Assistir o YouTube de ${u.name}`);
-        btn.append(icon('eye'), 'Assistir');
+        btn.setAttribute('aria-label', __('Assistir o YouTube de {name}', { name: u.name }));
+        btn.append(icon('eye'), __('Assistir'));
         btn.addEventListener('click', (e) => { e.stopPropagation(); youtubeTogether.show(yt.id); });
         tags.push(btn);
       }
       if (unwatched.length || selfHidden) {
         const btn = el('button', 'watch-btn');
         btn.type = 'button';
-        btn.title = u.id === myId ? 'Ver a sua própria transmissão' : `Assistir a tela de ${u.name}`;
+        btn.title = u.id === myId ? __('Ver a sua própria transmissão') : __('Assistir a tela de {name}', { name: u.name });
         btn.setAttribute('aria-label', btn.title);
-        btn.append(icon('eye'), 'Assistir');
+        btn.append(icon('eye'), __('Assistir'));
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
           resume();
@@ -1523,14 +1527,14 @@
         const g = el('button', 'icon-btn user-gallery-btn');
         g.type = 'button';
         g.append(icon('gallery'));
-        g.dataset.tip = own ? 'Sua galeria' : 'Galeria';
-        g.setAttribute('aria-label', own ? 'Abrir a sua galeria' : `Ver a galeria de ${u.name}`);
+        g.dataset.tip = own ? __('Sua galeria') : __('Galeria');
+        g.setAttribute('aria-label', own ? __('Abrir a sua galeria') : __('Ver a galeria de {name}', { name: u.name }));
         g.addEventListener('click', (e) => { e.stopPropagation(); gallery.open(u.id); });
         li.append(g);
       }
       if (tiles.length || selfHidden) {
         li.tabIndex = 0;
-        li.title = watched ? `Ir para a tela de ${u.name}` : u.id === myId ? 'Ver a sua própria transmissão' : `Assistir a tela de ${u.name}`;
+        li.title = watched ? __('Ir para a tela de {name}', { name: u.name }) : u.id === myId ? __('Ver a sua própria transmissão') : __('Assistir a tela de {name}', { name: u.name });
         const go = () => (watched ? focusTile(watched.id) : resume());
         li.addEventListener('click', go);
         li.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
@@ -1543,14 +1547,14 @@
     }));
     syncGalleryButton();
     const live = list.filter((entry) => entry.live).length;
-    liveCountEl.textContent = live ? `${live} ao vivo` : '';
+    liveCountEl.textContent = live ? __('{live} ao vivo', { live }) : '';
     peopleCountEl.textContent = list.length;
     controlTargetsShown = myControlStream();
     const unwatched = [...streams.values()].some((s) => !s.watching && !s.mine);
     btnPeople.classList.toggle('has-unwatched', unwatched);
     btnPeople.title = unwatched
-      ? 'Pessoas na sala · há transmissões que você não está assistindo'
-      : 'Pessoas na sala';
+      ? __('Pessoas na sala · há transmissões que você não está assistindo')
+      : __('Pessoas na sala');
     renderVoice();
     syncObsOverlay();
     renderNowPlaying();
@@ -1723,7 +1727,7 @@
   function setNowPlayingPinned(on, save = true) {
     nowPlayingEl.classList.toggle('np-pinned', on);
     npPin.setAttribute('aria-pressed', String(on));
-    const label = on ? 'Deixar fechar sozinho' : 'Deixar aberto';
+    const label = on ? __('Deixar fechar sozinho') : __('Deixar aberto');
     npPin.title = label;
     npPin.setAttribute('aria-label', label);
     if (save) try { localStorage.setItem('wss-np-float-pinned', on ? '1' : '0'); } catch {}
@@ -1824,7 +1828,7 @@
   let liveSince = 0;
   let liveTicker = null;
   const shareChevron = btnShareMore.firstElementChild;
-  const liveText = () => `Ao vivo · ${formatUptime(Date.now() - (shareStartedAt || liveSince))}`;
+  const liveText = () => __('Ao vivo · {formatUptime}', { formatUptime: formatUptime(Date.now() - (shareStartedAt || liveSince)) });
   function renderShareButton() {
     const sharing = canShare && Boolean(localStream || localGame);
     if (sharing && !liveSince) liveSince = Date.now();
@@ -1834,8 +1838,8 @@
       btnShare.hidden = true;
       shareHint.hidden = false;
       shareHint.textContent = window.isSecureContext
-        ? 'Este navegador não permite compartilhar a tela.'
-        : 'Compartilhar a tela exige HTTPS.';
+        ? __('Este navegador não permite compartilhar a tela.')
+        : __('Compartilhar a tela exige HTTPS.');
       btnShareMore.hidden = false;
       btnShareMore.className = 'btn share-more alone';
       btnShareMore.replaceChildren(icon('more'));
@@ -1843,7 +1847,7 @@
       syncShareTip();
       return;
     }
-    const label = sharing ? 'Ao vivo' : 'Compartilhar tela';
+    const label = sharing ? __('Ao vivo') : __('Compartilhar tela');
     const shareIcon = sharing ? el('span', 'live-dot') : icon('share');
     const shareWas = btnShare.dataset.state;
     btnShare.dataset.state = sharing ? 'on' : 'off';
@@ -1892,16 +1896,16 @@
     emptyEl.hidden = count > 0;
     if (count) return;
     if ([...streams.values()].some((s) => !s.watching && !s.mine)) {
-      emptyTitle.textContent = 'Você não está assistindo nenhuma transmissão';
-      emptyHint.textContent = 'Há transmissões no ar. Clique em Assistir na lista de pessoas.';
+      emptyTitle.textContent = __('Você não está assistindo nenhuma transmissão');
+      emptyHint.textContent = __('Há transmissões no ar. Clique em Assistir na lista de pessoas.');
     } else if ((localStream && selfHiddenNow()) || [...streams.values()].some((s) => s.mine)) {
       const obs = [...streams.values()].some((s) => s.mine && !users.get(s.id)?.source);
-      emptyTitle.textContent = obs && !localStream ? 'A sua transmissão do OBS está no ar' : 'A sua transmissão está no ar';
-      emptyHint.textContent = 'Para ver, clique em Assistir ao lado do seu nome.';
+      emptyTitle.textContent = obs && !localStream ? __('A sua transmissão do OBS está no ar') : __('A sua transmissão está no ar');
+      emptyHint.textContent = __('Para ver, clique em Assistir ao lado do seu nome.');
     } else {
       emptyTitle.textContent = defaultEmptyTitle;
       if (canShare) emptyHint.innerHTML = defaultEmptyHint;
-      else emptyHint.textContent = 'As transmissões aparecem aqui.';
+      else emptyHint.textContent = __('As transmissões aparecem aqui.');
     }
   }
 
@@ -1953,7 +1957,7 @@
       if (on && !s.tile.hidden) pinned = s;
       if (s.pinShown !== on) {
         s.pinShown = on;
-        setIcon(s.btnPin, on ? 'pinOff' : 'pin', on ? 'Desafixar' : 'Fixar em destaque');
+        setIcon(s.btnPin, on ? 'pinOff' : 'pin', on ? __('Desafixar') : __('Fixar em destaque'));
         s.btnPin.classList.toggle('active', on);
         s.btnPin.setAttribute('aria-pressed', String(on));
       }
@@ -2008,7 +2012,7 @@
   // A etiqueta de uma transmissão pelo repasse do app (o servidor diz de onde vem): nenhuma
   // na captura nativa (é a transmissão da pessoa), "Jogo", "Câmera" ou "OBS".
   function relayTag(u) {
-    return u.source === 'app' ? null : u.source === 'game' ? 'Jogo' : u.source === 'camera' ? 'Câmera' : 'OBS';
+    return u.source === 'app' ? null : u.source === 'game' ? __('Jogo') : u.source === 'camera' ? __('Câmera') : 'OBS';
   }
 
   function createTile(name, label, kind, bot = false, source = null) {
@@ -2031,14 +2035,14 @@
     const grip = el('div', 'tile-grip');
     grip.tabIndex = 0;
     grip.setAttribute('role', 'button');
-    grip.setAttribute('aria-label', 'Mover a transmissão');
+    grip.setAttribute('aria-label', __('Mover a transmissão'));
     who.append(avatar(name), el('span', 'tile-name', label));
     const tag = kind === 'obs' && !bot ? relayTag({ source }) : null;
     if (kind === 'obs' && bot) who.append(el('span', 'tag tag-bot', 'BOT'));
     else if (tag) who.append(el('span', 'tag tag-obs', tag));
     const uptime = el('span', 'tile-uptime');
-    uptime.title = 'Tempo ao vivo';
-    who.append(el('span', 'live-badge', 'AO VIVO'), uptime);
+    uptime.title = __('Tempo ao vivo');
+    who.append(el('span', 'live-badge', __('AO VIVO')), uptime);
     bar.append(who, grip);
     // Em tela cheia, monitor com G-SYNC/FreeSync acompanha a quantidade de quadros que o
     // app desenha: com só o vídeo mudando (uns 30 por segundo), o monitor inteiro caía pra
@@ -2067,24 +2071,24 @@
       return;
     }
     if (!selfTile) {
-      const base = createTile(me ? me.name : wantedName, 'Você');
+      const base = createTile(me ? me.name : wantedName, __('Você'));
       base.tile.classList.add('tile-self');
       base.video.muted = true;
       const meta = el('div', 'tile-meta');
       const viewers = el('span', 'tile-viewers');
       meta.append(viewers);
-      if (!localStream.getAudioTracks().length) meta.append(el('span', 'tag', 'sem áudio'));
-      const overlayTag = el('span', 'tag tag-overlay', 'na sua tela');
-      overlayTag.title = 'As marcações também aparecem na sua tela';
+      if (!localStream.getAudioTracks().length) meta.append(el('span', 'tag', __('sem áudio')));
+      const overlayTag = el('span', 'tag tag-overlay', __('na sua tela'));
+      overlayTag.title = __('As marcações também aparecem na sua tela');
       overlayTag.hidden = true;
       meta.prepend(overlayTag);
       base.bar.append(meta);
       // × como nas outras transmissões: esconde a prévia (volta pelo Assistir na lista).
-      const btnClose = iconButton('close', 'Parar de assistir');
+      const btnClose = iconButton('close', __('Parar de assistir'));
       btnClose.classList.add('close-btn');
       btnClose.addEventListener('click', () => setSelfPreview(false));
       base.bar.append(btnClose);
-      const replayTag = el('span', 'tag-replay', 'Replay');
+      const replayTag = el('span', 'tag-replay', __('Replay'));
       replayTag.hidden = !clipRecorders.has('own:web');
       base.bar.querySelector('.tile-who').append(replayTag);
       selfTile = { ...base, viewers, overlayTag, btnClose, replayTag };
@@ -2106,10 +2110,10 @@
     } else if (captureOptions.preview || localVirtual) {
       if (selfTile.video.srcObject !== localStream) { selfTile.video.srcObject = localStream; selfTile.video.play().catch(() => {}); }
       selfTile.video.hidden = false;
-      setStatus(selfTile, captureState?.muted ? 'Captura temporariamente pausada; aguardando a fonte.' : '');
+      setStatus(selfTile, captureState?.muted ? __('Captura temporariamente pausada; aguardando a fonte.') : '');
     } else {
       selfTile.video.pause(); selfTile.video.srcObject = null; selfTile.video.hidden = true;
-      setStatus(selfTile, 'Prévia desativada; a transmissão continua.');
+      setStatus(selfTile, __('Prévia desativada; a transmissão continua.'));
     }
     const names = [...outgoing.entries()]
       .filter(([, o]) => o.pc.connectionState === 'connected')
@@ -2118,7 +2122,7 @@
       .map((u) => u.name);
     selfTile.overlayTag.hidden = !desktopOverlay;
     selfTile.viewers.replaceChildren(icon('eye'), String(names.length));
-    selfTile.viewers.title = names.length ? `Assistindo: ${names.join(', ')}` : 'Ninguém assistindo ainda';
+    selfTile.viewers.title = names.length ? `Assistindo: ${names.join(', ')}` : __('Ninguém assistindo ainda');
   }
 
   function setSelfPreview(show) {
@@ -2141,7 +2145,7 @@
     return { active: Boolean(localStream), pending: capturePending, options: { ...captureOptions },
       capacity: { enabled: transportExperiments.snapshot().active.gpuBudget && captureOptions.adaptive, ...gpuCapacity.snapshot() },
       actual: { width: settings.width, height: settings.height, frameRate: settings.frameRate }, sourceState: captureState && { ...captureState }, hardware: captureHardware,
-      senders: [...outgoing.entries()].map(([id, o]) => ({ id, name: users.get(id)?.name || 'Participante',
+      senders: [...outgoing.entries()].map(([id, o]) => ({ id, name: users.get(id)?.name || __('Participante'),
         state: o.pc.connectionState, quality: o.quality, codecPreference: o.codecPreference || 'auto', encoderCapabilities: o.encoderCapabilities || null,
         policy: o.policy || null, metrics: o.metrics || null,
         adaptation: { factor: o.rate.factor, bitrateCeiling: o.rate.maxBitrate ?? null, intervalMs: o.rate.intervalMs || 2000, strategy: o.rate.strategy || 'legacy' },
@@ -2162,39 +2166,40 @@
     if (!captureDialog.open) return;
     const state = captureSnapshot(), lines = [];
     if (captureHardware) {
-      lines.push(`Recursos gráficos do app: encode ${captureHardware.features?.video_encode || 'não informado'}; decode ${captureHardware.features?.video_decode || 'não informado'}.`);
-      lines.push('Disponibilidade gráfica não comprova uso do encoder por hardware nesta transmissão.', '');
+      lines.push(__('Recursos gráficos do app: encode {v0}; decode {v1}.', { v0: captureHardware.features?.video_encode || __('não informado'), v1: captureHardware.features?.video_decode || __('não informado') }));
+      lines.push(__('Disponibilidade gráfica não comprova uso do encoder por hardware nesta transmissão.'), '');
       for (const device of captureHardware.telemetry?.devices || []) {
-        lines.push(`GPU${device.active ? ' ativa' : ''}: ${device.encoderSessions ?? '?'} sessões de encoder no driver (todos os apps); uso do encoder ${device.encoderUtilization ?? '?'}%; VRAM livre ${device.memoryFreeMiB ?? '?'} / ${device.memoryTotalMiB ?? '?'} MiB.`);
+        lines.push(__('GPU{v0}: {v1} sessões de encoder no driver (todos os apps); uso do encoder {v2}%; VRAM livre {v3} / {v4} MiB.', { v0: device.active ? ' ativa' : '', v1: device.encoderSessions ?? '?', v2: device.encoderUtilization ?? '?', v3: device.memoryFreeMiB ?? '?', v4: device.memoryTotalMiB ?? '?' }));
       }
-      lines.push('Limite máximo de sessões do driver: desconhecido; sessões não são unidades físicas de encoder.');
+      lines.push(__('Limite máximo de sessões do driver: desconhecido; sessões não são unidades físicas de encoder.'));
     }
     if (captureCodecEstimates) {
-      lines.push('Capacidades estimadas:');
+      lines.push(__('Capacidades estimadas:'));
       for (const [codec, capability] of Object.entries(captureCodecEstimates)) {
-        lines.push(`${codec.toUpperCase()}: ${capability.supported ? 'suportado' : 'não indicado'}; eficiente ${capability.powerEfficient === true ? 'sim' : capability.powerEfficient === false ? 'não' : 'desconhecido'}`);
+        lines.push(__('{codec}: {support}; eficiente: {efficient}', { codec: codec.toUpperCase(), support: capability.supported ? __('suportado') : __('não indicado'),
+          efficient: capability.powerEfficient === true ? __('sim') : capability.powerEfficient === false ? __('não') : __('desconhecido') }));
       }
       lines.push('');
     }
     if (state.active) {
       lines.push(`Captura: ${state.actual.width || '?'}×${state.actual.height || '?'} · ${state.actual.frameRate?.toFixed(1) || '?'} FPS`);
-      if (state.sourceState?.muted) lines.push('Fonte temporariamente indisponível.');
+      if (state.sourceState?.muted) lines.push(__('Fonte temporariamente indisponível.'));
       const ceiling = state.senders.reduce((total, o) => total + (o.policy?.maxBitrate || 0), 0);
-      lines.push(`${state.senders.length} conexão(ões) de vídeo · teto somado ${(ceiling / 1e6).toFixed(1)} Mbps, sem overhead`);
-      lines.push('Conexões não comprovam quantas sessões físicas de encoder a GPU utiliza.');
+      lines.push(__('{senders} conexão(ões) de vídeo · teto somado {v1} Mbps, sem overhead', { senders: state.senders.length, v1: (ceiling / 1e6).toFixed(1) }));
+      lines.push(__('Conexões não comprovam quantas sessões físicas de encoder a GPU utiliza.'));
       if (state.capacity.enabled) {
-        const reason = { unknown: 'aguardando medições válidas', 'driver-pressure': 'pressão medida na GPU',
-          'encoder-pressure': 'encoder sobrecarregado', healthy: 'carga normal' }[state.capacity.reason];
-        lines.push(`Limite experimental de GPU: nível ${state.capacity.level}/3 (${reason}).`);
+        const reason = { unknown: __('aguardando medições válidas'), 'driver-pressure': __('pressão medida na GPU'),
+          'encoder-pressure': __('encoder sobrecarregado'), healthy: __('carga normal') }[state.capacity.reason];
+        lines.push(__('Limite experimental de GPU: nível {level}/3 ({reason}).', { level: state.capacity.level, reason }));
       }
       for (const sender of state.senders) {
         lines.push('', `${sender.name}: ${sender.state}`);
-        lines.push(`Preferência de codec: ${sender.codecPreference.toUpperCase()} (capacidades estimadas; confirme o codec efetivo abaixo)`);
+        lines.push(__('Preferência de codec: {toUpperCase} (capacidades estimadas; confirme o codec efetivo abaixo)', { toUpperCase: sender.codecPreference.toUpperCase() }));
         if (sender.metrics) lines.push(...videoMetricLines(sender.metrics, true));
-        else lines.push('Aguardando estatísticas do encoder.');
+        else lines.push(__('Aguardando estatísticas do encoder.'));
         if (sender.error) lines.push(sender.error);
       }
-    } else lines.push(capturePending ? 'Aguardando escolha da fonte…' : 'Nenhuma transmissão ativa.');
+    } else lines.push(capturePending ? __('Aguardando escolha da fonte…') : __('Nenhuma transmissão ativa.'));
     $('capture-status').textContent = lines.join('\n');
   }
   function saveCaptureSettings() {
@@ -2264,15 +2269,15 @@
     // No app, o OBS fica nas Configurações.
     const obs = obsOn && !document.documentElement.hasAttribute('data-wss-settings-unified');
     return [
-      ...(sharing ? [{ label: 'Trocar transmissão', icon: 'swap', disabled: Boolean(localGame?.switching), run: switchSharing }] : []),
+      ...(sharing ? [{ label: __('Trocar transmissão'), icon: 'swap', disabled: Boolean(localGame?.switching), run: switchSharing }] : []),
       ...(sceneTopOn ? [sceneMenuItem()] : []),
-      ...(canShare ? [{ label: 'Controle', iconEl: icon('gamepad'), badge: sharingState.counts.connected || 0, run: openSharingDetails }] : []),
-      ...(canShare && !captureInPicker ? [{ label: 'Qualidade', iconEl: icon('sliders'), run: openCaptureSettings }] : []),
+      ...(canShare ? [{ label: __('Controle'), iconEl: icon('gamepad'), badge: sharingState.counts.connected || 0, run: openSharingDetails }] : []),
+      ...(canShare && !captureInPicker ? [{ label: __('Qualidade'), iconEl: icon('sliders'), run: openCaptureSettings }] : []),
       { sep: true },
-      watching ? { label: 'Encerrar o YouTube', iconEl: icon('youtube'), run: () => youtubeTogether.stop() }
+      watching ? { label: __('Encerrar o YouTube'), iconEl: icon('youtube'), run: () => youtubeTogether.stop() }
         : { label: 'Assistir YouTube', iconEl: icon('youtube'), run: () => youtubeTogether?.start() },
-      ...(obs ? [{ label: 'Transmitir pelo OBS', iconEl: icon('broadcast'), run: () => openSettings('obs') }] : []),
-      ...(sharing ? [{ sep: true }, { label: 'Parar transmissão', iconEl: icon('stop'), danger: true, run: stopShare }] : []),
+      ...(obs ? [{ label: __('Transmitir pelo OBS'), iconEl: icon('broadcast'), run: () => openSettings('obs') }] : []),
+      ...(sharing ? [{ sep: true }, { label: __('Parar transmissão'), iconEl: icon('stop'), danger: true, run: stopShare }] : []),
     ];
   }
   function openShareMenu(e) {
@@ -2330,9 +2335,9 @@
       if (localStream) stopSharing();
       localGame = { token: value.token, name: value.name || '', kind: value.kind || 'game', live: false,
         virtual: value.virtual === true, follow: value.follow === true, title: typeof value.title === 'string' ? value.title : '' };
-      if (localGame.kind === 'game') showToast('Ligando a captura de jogo…');
-      else if (localGame.virtual) showToast('Monitor virtual ligado à direita das suas telas.', 9000);
-      else if (localGame.follow) showToast('Captura Ativa: a transmissão segue o mouse entre as telas.', 7000);
+      if (localGame.kind === 'game') showToast(__('Ligando a captura de jogo…'));
+      else if (localGame.virtual) showToast(__('Monitor virtual ligado à direita das suas telas.'), 9000);
+      else if (localGame.follow) showToast(__('Captura Ativa: a transmissão segue o mouse entre as telas.'), 7000);
       renderShareButton();
       return;
     }
@@ -2342,9 +2347,9 @@
       syncPresence();
       renderShareButton();
       showToast(kind === 'game'
-        ? (value.stage === 'encoder' ? 'A placa de vídeo não aceitou a captura de jogo. Usando a captura da janela.'
-          : 'A captura de jogo não funcionou neste jogo. Usando a captura da janela.')
-        : `${value.stage === 'encoder' ? 'A placa de vídeo não aceitou a captura' : 'A captura nativa não iniciou'}. Usando a captura do navegador.`, 8000);
+        ? (value.stage === 'encoder' ? __('A placa de vídeo não aceitou a captura de jogo. Usando a captura da janela.')
+          : __('A captura de jogo não funcionou neste jogo. Usando a captura da janela.'))
+        : `${value.stage === 'encoder' ? __('A placa de vídeo não aceitou a captura') : __('A captura nativa não iniciou')}. Usando a captura do navegador.`, 8000);
       startSharing();
       return;
     }
@@ -2363,13 +2368,13 @@
     }
     if (value.type === 'switch-failed') {
       localGame.switching = false;
-      showToast('Não foi possível trocar a transmissão; a anterior continua no ar.', 7000);
+      showToast(__('Não foi possível trocar a transmissão; a anterior continua no ar.'), 7000);
       return;
     }
     if (value.type === 'live') {
       localGame.live = true;
       syncPresence();
-      if (localGame.kind === 'game') showToast('Captura de jogo ao vivo.');
+      if (localGame.kind === 'game') showToast(__('Captura de jogo ao vivo.'));
       startDesktopOverlay();
     } else if (['ended', 'error', 'stopped'].includes(value.type)) {
       const { kind, live } = localGame;
@@ -2377,15 +2382,15 @@
       syncPresence();
       if (live) stopDesktopOverlay();
       renderShareButton();
-      if (value.type === 'ended') showToast(kind === 'game' ? 'O jogo foi fechado. Transmissão encerrada.' : kind === 'window' ? 'A janela foi fechada. Transmissão encerrada.' : 'Transmissão encerrada.');
-      else if (value.type === 'error') showToast(`A transmissão parou: ${value.error || 'erro desconhecido'}.`, 8000);
+      if (value.type === 'ended') showToast(kind === 'game' ? __('O jogo foi fechado. Transmissão encerrada.') : kind === 'window' ? __('A janela foi fechada. Transmissão encerrada.') : __('Transmissão encerrada.'));
+      else if (value.type === 'error') showToast(__('A transmissão parou: {v0}.', { v0: value.error || __('erro desconhecido') }), 8000);
     }
   });
 
   async function startSharing() {
     if (capturePending || captureProbePending || localStream || localGame || !me) return;
     if (!shareAllowed()) {
-      showToast('Nesta sala, só administradores transmitem.');
+      showToast(__('Nesta sala, só administradores transmitem.'));
       return;
     }
     capturePending = true;
@@ -2419,20 +2424,20 @@
         selfBrowserSurface: 'exclude',
       });
       const track = stream.getVideoTracks()[0];
-      if (!track) throw new Error('A fonte escolhida não forneceu vídeo.');
+      if (!track) throw new Error(__('A fonte escolhida não forneceu vídeo.'));
       options = { ...captureOptions }; // mudou o perfil com o seletor aberto (engrenagem): vale o novo
       track.contentHint = options.priority === 'auto' ? Video.profiles[options.profile].hint : options.priority;
       // Restrições max/exact não são permitidas na chamada inicial getDisplayMedia.
       // Depois da escolha, tenta limitar a captura; o sender também aplica os tetos.
       try { await track.applyConstraints(Video.captureConstraints(options)); }
-      catch { showToast('A fonte não aceitou os limites de captura. O app vai limitar o envio.'); }
-      if (track.readyState !== 'live') throw new Error('A fonte foi encerrada antes de a transmissão começar.');
+      catch { showToast(__('A fonte não aceitou os limites de captura. O app vai limitar o envio.')); }
+      if (track.readyState !== 'live') throw new Error(__('A fonte foi encerrada antes de a transmissão começar.'));
     } catch (err) {
       stream?.getTracks().forEach(t => t.stop());
       // Cancelar a escolha não é erro (no app de desktop, o cancelamento chega assim).
       const cancelled = err.name === 'NotAllowedError' || err.name === 'AbortError'
         || (window.wssDesktop && /invalid capture constraints/i.test(err.message));
-      if (!cancelled) { reporting.fault('capture_failed', undefined, undefined, `${err.name || 'Erro'}: ${err.message || ''}`); showToast(`Não foi possível compartilhar a tela: ${err.message}`); }
+      if (!cancelled) { reporting.fault('capture_failed', undefined, undefined, `${err.name || 'Erro'}: ${err.message || ''}`); showToast(__('Não foi possível compartilhar a tela: {message}', { message: err.message })); }
       return null;
     }
     return { stream, options };
@@ -2449,7 +2454,7 @@
     localStream = stream;
     activeCapture = options;
     shareStartedAt = Date.now();
-    if (!watchCapture(stream)) { stopSharing(); showToast('A fonte foi encerrada antes de a transmissão começar.'); return; }
+    if (!watchCapture(stream)) { stopSharing(); showToast(__('A fonte foi encerrada antes de a transmissão começar.')); return; }
     users.get(me.id).sharing = true;
     socket.emit('share', true, shareStartedAt + serverOffset);
     renderSelfTile();
@@ -2521,7 +2526,7 @@
     captureMonitor?.close(); captureMonitor = null; captureState = null;
     localStream = stream;
     activeCapture = options;
-    if (!watchCapture(stream)) { stopSharing(); showToast('A fonte nova foi encerrada antes de entrar na transmissão.'); return; }
+    if (!watchCapture(stream)) { stopSharing(); showToast(__('A fonte nova foi encerrada antes de entrar na transmissão.')); return; }
     const audio = stream.getAudioTracks()[0] || null;
     for (const [viewerId, o] of [...outgoing]) {
       if (await swapTracks(o, video, audio)) continue;
@@ -2555,7 +2560,7 @@
     const status = await desktop.windowAudio().catch(() => null);
     if (!status || !status.wanted) return;
     if (!status.ok) {
-      showToast('Não foi possível capturar só o som do programa. Usando o som do PC.');
+      showToast(__('Não foi possível capturar só o som do programa. Usando o som do PC.'));
       return;
     }
     let ctx = null;
@@ -2578,7 +2583,7 @@
       if (unsubscribe) unsubscribe();
       if (ctx) ctx.close().catch(() => {});
       desktop.windowAudioStop?.();
-      showToast('Não foi possível capturar só o som do programa. Usando o som do PC.');
+      showToast(__('Não foi possível capturar só o som do programa. Usando o som do PC.'));
     }
   }
   function closeRoomAudio(entry) {
@@ -2648,7 +2653,7 @@
         const transceiver = pc.getTransceivers().find(t => t.sender === sender);
         if (transceiver?.setCodecPreferences && codecPreference !== 'auto') {
           try { transceiver.setCodecPreferences(Video.preferCodecs(RTCRtpSender.getCapabilities('video').codecs, codecPreference)); }
-          catch { o.qualityError = 'Preferência de codec indisponível; usando negociação automática.'; }
+          catch { o.qualityError = __('Preferência de codec indisponível; usando negociação automática.'); }
         }
       }
     }
@@ -2713,7 +2718,7 @@
             }
             o.policy = policy; o.appliedPolicy = key; o.qualityError = null;
           } catch (error) {
-            o.qualityError = `O navegador não aplicou o perfil de envio: ${error.name || 'erro'}.`;
+            o.qualityError = __('O navegador não aplicou o perfil de envio: {v0}.', { v0: error.name || __('erro') });
           }
         }
       } while (revision !== o.policyRevision && !o.closed);
@@ -2891,14 +2896,14 @@
   function onIncomingState(s, pc) {
     if (s.pc !== pc) return;
     if ((pc.connectionState === 'failed' || pc.connectionState === 'disconnected') && s.decodeLog?.pc === pc) {
-      const last = s.decodeLog.lastFrameAt ? `, último quadro há ${Math.round((Date.now() - s.decodeLog.lastFrameAt) / 1000)} s` : '';
-      appLog(`${watchName(s)}: conexão ${pc.connectionState === 'failed' ? 'caiu' : 'instável'}${last}.`, 'warn');
+      const last = s.decodeLog.lastFrameAt ? __(', último quadro há {round} s', { round: Math.round((Date.now() - s.decodeLog.lastFrameAt) / 1000) }) : '';
+      appLog(__('{watchName}: conexão {v1}{last}.', { watchName: watchName(s), v1: pc.connectionState === 'failed' ? __('caiu') : __('instável'), last }), 'warn');
     }
     if (pc.connectionState === 'failed') {
-      setStatus(s, 'A conexão falhou. Tentando de novo…', true);
+      setStatus(s, __('A conexão falhou. Tentando de novo…'), true);
       scheduleRetry(s);
     } else if (pc.connectionState === 'disconnected') {
-      setStatus(s, 'Conexão instável…', true);
+      setStatus(s, __('Conexão instável…'), true);
     } else if (pc.connectionState === 'connected' && !s.video.paused) {
       setStatus(s, '');
     }
@@ -2939,19 +2944,19 @@
           lowLatency: transportExperiments.videoOptions.recoverDelayedVideo && recoveryAllowed && s.kind !== 'obs'
             && (controlling === s.id || s.quality === 'jogo720' || s.quality === 'jogo1080') });
         // Conectado e chegando vídeo, mas ainda sem um quadro-chave pra começar a imagem.
-        if (s.healthStats.waitingKeyframe && !s.waitingKeyframe) { s.waitingKeyframe = true; setStatus(s, 'Esperando a imagem…', true); }
+        if (s.healthStats.waitingKeyframe && !s.waitingKeyframe) { s.waitingKeyframe = true; setStatus(s, __('Esperando a imagem…'), true); }
         else if (!s.healthStats.waitingKeyframe && s.waitingKeyframe) { s.waitingKeyframe = false; setStatus(s, ''); }
         if ((s.healthStats.stalled || s.healthStats.latencyRecovery) && recoveryAllowed) {
           s.lastHealthRecovery = Date.now();
           if (s.healthStats.latencyRecovery) {
             s.latencyRecoveries = (s.latencyRecoveries || 0) + 1;
             console.info('Rede recuperada com atraso persistente no vídeo de jogo; renovando somente a conexão de mídia.');
-            setStatus(s, 'Atualizando a conexão para reduzir o atraso…', true);
+            setStatus(s, __('Atualizando a conexão para reduzir o atraso…'), true);
             scheduleRetry(s, 0);
           } else {
             reporting.fault('video_stalled');
             console.warn('Vídeo recebe dados sem decodificar novos quadros; reconectando a transmissão.');
-            setStatus(s, 'Vídeo sem novos quadros. Reconectando…', true);
+            setStatus(s, __('Vídeo sem novos quadros. Reconectando…'), true);
             scheduleRetry(s, 1000);
           }
         }
@@ -2967,10 +2972,10 @@
   // vídeo é decodificado pela placa ou pelo processador e, de tempos em tempos (ou logo, se
   // algo piora), quantos quadros por segundo e quanto tempo cada quadro leva pra decodificar.
   const appLog = (message, level = 'info') => { try { window.wssDesktop?.activity?.({ category: 'stream', direction: 'in', level, message }); } catch {} };
-  const watchName = (s) => `${s.mine ? 'Prévia da sua transmissão' : `Transmissão de ${s.name || 'alguém'}`}${s.kind === 'obs' && !users.get(s.id)?.source ? ' (OBS)' : ''}`;
+  const watchName = (s) => `${s.mine ? __('Prévia da sua transmissão') : __('Transmissão de {v0}', { v0: s.name || __('alguém') })}${s.kind === 'obs' && !users.get(s.id)?.source ? ' (OBS)' : ''}`;
   // O Chromium só informa o decodificador com o microfone ou a câmera em uso (na voz, por exemplo).
   const decoderName = (video) => (video.decoderImplementation ? `decodificador ${video.decoderImplementation}`
-    + `${video.powerEfficientDecoder === true ? ' (placa de vídeo)' : video.powerEfficientDecoder === false ? ' (processador)' : ''}` : '');
+    + `${video.powerEfficientDecoder === true ? __(' (placa de vídeo)') : video.powerEfficientDecoder === false ? ' (processador)' : ''}` : '');
   function logDecoding(s, pc, video, codec) {
     if (!window.wssDesktop?.activity) return;
     const now = Date.now();
@@ -3006,7 +3011,7 @@
       log.loggedAt = now;
       appLog(`${watchName(s)}: ${Math.round(fps)} fps, ${decodeMs.toFixed(1).replace('.', ',')} ms por quadro para decodificar, `
         + `${dropped} quadros descartados, ${freezes} travadas (${freezeTime.toFixed(1).replace('.', ',')} s), ${lost} pacotes perdidos `
-        + `(último minuto, ${video.frameWidth || '?'}x${video.frameHeight || '?'}).`, bad ? 'warn' : 'info');
+        + __('(último minuto, {v0}x{v1}).', { v0: video.frameWidth || '?', v1: video.frameHeight || '?' }), bad ? 'warn' : 'info');
     }
     log.last = sample;
   }
@@ -3029,7 +3034,7 @@
       + `${video ? `${video.packetsSent || 0} pacotes enviados` : 'sem envio de vídeo'}; captura ${set.width || '?'}x${set.height || '?'} a ${Math.round(set.frameRate || 0)} fps, `
       + `faixa ${track ? track.readyState : 'ausente'}${track && track.muted ? ' (muda)' : ''}.`);
   }
-  const AV1_UNDECODABLE = 'Sem imagem: o vídeo AV1 chega, mas não decodifica.';
+  const AV1_UNDECODABLE = __('Sem imagem: o vídeo AV1 chega, mas não decodifica.');
   function checkBlackVideo(s, pc, video, codec) {
     if (s.blackPc !== pc) { s.blackPc = pc; s.blackSince = Date.now(); s.blackReported = false; }
     if (s.blackReported || (video && video.framesDecoded > 0) || s.video.videoWidth > 0 || Date.now() - s.blackSince < SILENT_AFTER) return;
@@ -3042,7 +3047,7 @@
 
   // ---------- assistir uma transmissão do OBS (WHEP) ----------
 
-  const OBS_CODEC_ERROR = 'Sem codec em comum com a transmissão do OBS. Confira o suporte a AV1 e H.264 em Conexão e testes.';
+  const OBS_CODEC_ERROR = __('Sem codec em comum com a transmissão do OBS. Confira o suporte a AV1 e H.264 em Conexão e testes.');
 
   // Sem trickle: manda a oferta já com os candidatos (o caminho é sempre pelo TURN
   // do servidor, que responde rápido), com um limite pra não travar se demorar.
@@ -3162,7 +3167,7 @@
       if (!current()) return;
       await desktop.obsDirect({ type: 'answer', session, sdp: pc.localDescription.sdp });
     } catch {
-      if (current()) { setStatus(s, 'A prévia não conectou. Tentando de novo…', true); scheduleRetry(s); }
+      if (current()) { setStatus(s, __('A prévia não conectou. Tentando de novo…'), true); scheduleRetry(s); }
     }
   }
 
@@ -3218,7 +3223,7 @@
     } catch (err) {
       if (!current()) return;
       console.warn('Falha ao assistir a transmissão do OBS', err);
-      setStatus(s, 'Não foi possível conectar. Tentando de novo…', true);
+      setStatus(s, __('Não foi possível conectar. Tentando de novo…'), true);
       scheduleRetry(s);
     }
   }
@@ -3234,20 +3239,20 @@
     return endpoint;
   }
   async function getObsPublication() {
-    if (!me) throw Error('Entre na sala para configurar o OBS.');
+    if (!me) throw Error(__('Entre na sala para configurar o OBS.'));
     if (!obsIdentitySupported) return { url: `${location.origin}/obs/${encodeURIComponent(me.name)}`, token: null, individual: false };
     const owner = me.id, generation = obsCredentialGeneration;
     if (obsCredentialOwner === owner && obsCredentials?.expiresAt > Date.now() + serverOffset + 1000) return obsCredentials;
     if (obsCredentialRequest?.owner === owner && obsCredentialRequest.generation === generation) return obsCredentialRequest.promise;
     const promise = new Promise((resolve, reject) => {
       let settled = false;
-      const timer = setTimeout(() => { settled = true; reject(Error('O servidor não respondeu à configuração OBS.')); }, 5000);
+      const timer = setTimeout(() => { settled = true; reject(Error(__('O servidor não respondeu à configuração OBS.'))); }, 5000);
       socket.emit('obs:credentials', obsCredentials ? { path: obsCredentials.path, token: obsCredentials.token } : null, result => {
         if (settled) return;
         settled = true; clearTimeout(timer);
-        if (!me || me.id !== owner || !socket.connected || generation !== obsCredentialGeneration) return reject(Error('A conexão com a sala mudou.'));
+        if (!me || me.id !== owner || !socket.connected || generation !== obsCredentialGeneration) return reject(Error(__('A conexão com a sala mudou.')));
         if (!result || result.error || !/^pub_[a-f0-9]{32}$/.test(result.path) || !/^[a-f0-9]{64}$/.test(result.token)
-          || result.url !== '/obs-publish/' + result.path.slice(4)) return reject(Error(result?.error || 'Credencial OBS inválida.'));
+          || result.url !== '/obs-publish/' + result.path.slice(4)) return reject(Error(result?.error || __('Credencial OBS inválida.')));
         obsCredentials = { ...result, url: new URL(result.url, location.origin).href, individual: true };
         try { sessionStorage.setItem('wss-obs-publication', JSON.stringify({ path: result.path, token: result.token, expiresAt: result.expiresAt })); } catch {}
         obsCredentialOwner = owner; resolve(obsCredentials);
@@ -3301,8 +3306,8 @@
     return {
       ok,
       text: ok
-        ? `Porta ${port}/UDP do servidor acessível.`
-        : `A porta ${port}/UDP do servidor não respondeu. O OBS precisa dela para enviar o vídeo. Publique a porta ${port} → 3478/UDP no servidor.`,
+        ? __('Porta {port}/UDP do servidor acessível.', { port })
+        : __('A porta {port}/UDP do servidor não respondeu. O OBS precisa dela para enviar o vídeo. Publique a porta {port2} → 3478/UDP no servidor.', { port, port2: port }),
     };
   }
 
@@ -3325,7 +3330,7 @@
     const local = pair && report.get(pair.localCandidateId);
     const remote = pair && report.get(pair.remoteCandidateId);
     const describe = (c) => c && `${c.candidateType} ${c.address || c.ip}:${c.port}${c.relayProtocol ? ` via ${c.relayProtocol}` : ''}`;
-    return local ? `${describe(local)} → ${describe(remote)}` : 'sem par escolhido';
+    return local ? `${describe(local)} → ${describe(remote)}` : __('sem par escolhido');
   }
 
   async function testWhep(stream, iceServers, timeoutMs) {
@@ -3346,7 +3351,7 @@
       location = res.headers.get('Location');
       const video = /m=video [1-9]/.test(body) ? (body.match(/a=rtpmap:\d+ ([A-Za-z0-9]+)\/90000/) || [])[1] : null;
       await pc.setRemoteDescription({ type: 'answer', sdp: body });
-      if (!video) return { ok: false, detail: 'o servidor não aceitou nenhum codec de vídeo deste navegador' };
+      if (!video) return { ok: false, detail: __('o servidor não aceitou nenhum codec de vídeo deste navegador') };
       const connected = await new Promise((resolve) => {
         const check = () => {
           if (pc.connectionState === 'connected') resolve(true);
@@ -3355,7 +3360,7 @@
         pc.addEventListener('connectionstatechange', check);
         setTimeout(() => resolve(pc.connectionState === 'connected'), timeoutMs);
       });
-      if (!connected) return { ok: false, detail: `não conectou (estado: ${pc.connectionState}, ICE: ${pc.iceConnectionState}); codec ${video}` };
+      if (!connected) return { ok: false, detail: __('não conectou (estado: {connectionState}, ICE: {iceConnectionState}); codec {video}', { connectionState: pc.connectionState, iceConnectionState: pc.iceConnectionState, video }) };
       await wait(2500);
       let bytes = 0;
       let frames = 0;
@@ -3381,8 +3386,8 @@
   const connTest = () => (connectionTest ||= window.WssConnectionTest.create({
     socket, version: pageVersion, origin: location.origin, getIceServers, authHeaders, desktop,
     connections: () => [
-      ...[...outgoing.entries()].map(([viewerId, o]) => ({ label: 'Enviando para', name: users.get(viewerId)?.name || null, pc: o.pc })),
-      ...[...streams.values()].filter((s) => s.watching && s.pc).map((s) => (s.mine ? { label: 'Sua transmissão', name: null, pc: s.pc } : { label: 'Assistindo', name: s.name || 'alguém', pc: s.pc })),
+      ...[...outgoing.entries()].map(([viewerId, o]) => ({ label: __('Enviando para'), name: users.get(viewerId)?.name || null, pc: o.pc })),
+      ...[...streams.values()].filter((s) => s.watching && s.pc).map((s) => (s.mine ? { label: __('Sua transmissão'), name: null, pc: s.pc } : { label: __('Assistindo'), name: s.name || __('alguém'), pc: s.pc })),
     ],
     controls: async () => [...controlTransport.snapshot(), ...(await desktop?.receiverSnapshot?.() || [])],
     sessionReport: () => performanceReport(),
@@ -3403,7 +3408,7 @@
         if (!pc || !target || typeof pc.getStats!=='function') return;
         let timer;
         try {
-          const report = await Promise.race([peerStats.read(pc), new Promise((_, reject) => { timer = setTimeout(() => reject(Error('Stats timeout')), 2000); })]);
+          const report = await Promise.race([peerStats.read(pc), new Promise((_, reject) => { timer = setTimeout(() => reject(Error(__('Stats timeout'))), 2000); })]);
           // Primeira consulta pode preceder o monitor periódico. Aproveita os
           // campos já expostos pelo RTC; taxas sem baseline continuam null.
           const age = Date.now() - target.metrics?.sampledAt;
@@ -3425,7 +3430,7 @@
     if (streams.has(user.id)) return;
     const isObs = user.kind === 'obs';
     const isMine = isObs && me && user.ownerId === me.id;
-    const base = createTile(user.name, isMine ? 'Você' : user.name, user.kind, Boolean(user.bot), user.source || null);
+    const base = createTile(user.name, isMine ? __('Você') : user.name, user.kind, Boolean(user.bot), user.source || null);
     const key = streamKey(user);
     // Toda transmissão nova começa tocando sem som (inclusive a sua do OBS, cujo som
     // voltaria pro OBS pelo áudio do PC); uma que voltou fica como você deixou. A sua do
@@ -3470,8 +3475,8 @@
     // A qualidade vem do próprio OBS (um vídeo só, igual pra todo mundo).
     const qualitySelect = isObs ? null : el('select');
     if (qualitySelect) {
-      qualitySelect.title = 'Qualidade';
-      qualitySelect.setAttribute('aria-label', 'Qualidade');
+      qualitySelect.title = __('Qualidade');
+      qualitySelect.setAttribute('aria-label', __('Qualidade'));
       for (const [key, preset] of Object.entries(PRESETS)) {
         const opt = el('option', null, preset.label);
         opt.value = key;
@@ -3479,35 +3484,35 @@
         qualitySelect.append(opt);
       }
     }
-    const btnStats = iconButton('info', 'Estatísticas da conexão');
+    const btnStats = iconButton('info', __('Estatísticas da conexão'));
     btnStats.classList.add('stats-btn');
-    const btnPin = iconButton('pin', 'Fixar em destaque');
+    const btnPin = iconButton('pin', __('Fixar em destaque'));
     btnPin.classList.add('pin-btn');
-    const btnFull = iconButton('maximize', 'Tela cheia');
+    const btnFull = iconButton('maximize', __('Tela cheia'));
     btnFull.classList.add('full-btn');
-    const btnClose = iconButton('close', 'Parar de assistir');
+    const btnClose = iconButton('close', __('Parar de assistir'));
     btnClose.classList.add('close-btn');
-    const btnMore = iconButton('more', 'Mais opções');
+    const btnMore = iconButton('more', __('Mais opções'));
     btnMore.classList.add('more-btn');
     btnMore.setAttribute('aria-haspopup', 'menu');
     if (forcedPreview) { btnClose.hidden = true; s.forcedPreview = true; }
     // Replay desta transmissão (com o Replay do topo ligado).
-    const btnReplay = isMine ? null : iconButton('rec', 'Gravar replay');
+    const btnReplay = isMine ? null : iconButton('rec', __('Gravar replay'));
     if (btnReplay) { btnReplay.classList.add('replay-tile-btn'); btnReplay.hidden = true; btnReplay.setAttribute('aria-pressed', 'false'); }
 
     // Janelinha por cima de tudo, pra continuar vendo enquanto usa outro programa.
     const btnPip = document.pictureInPictureEnabled && base.video.requestPictureInPicture
-      ? iconButton('pip', 'Picture-in-picture: janelinha por cima de tudo')
+      ? iconButton('pip', __('Picture-in-picture: janelinha por cima de tudo'))
       : null;
     if (btnPip) btnPip.classList.add('pip-btn');
     // Controle remoto: só aparece quando quem transmite deixou você mexer.
-    const btnControl = isMine ? null : iconButton('gamepad', `Controlar o mouse e o teclado de ${user.name}`);
+    const btnControl = isMine ? null : iconButton('gamepad', __('Controlar o mouse e o teclado de {name}', { name: user.name }));
     // Controlando: esconde tudo que fica por cima da transmissão (pra clicar em qualquer
     // canto da tela de lá). Volta pelo botão na barra de baixo ou Ctrl+Shift+H.
-    const btnHudHide = btnControl ? iconButton('eyeOff', 'Ocultar botões') : null;
+    const btnHudHide = btnControl ? iconButton('eyeOff', __('Ocultar botões')) : null;
     // Mouse automático, por coordenada ou por movimento, escolhido em cada transmissão.
-    const btnMouse = btnControl ? iconButton('mouse', 'Mouse automático') : null;
-    const btnSens = btnControl ? iconButton('gauge', 'Sensibilidade do mouse') : null;
+    const btnMouse = btnControl ? iconButton('mouse', __('Mouse automático')) : null;
+    const btnSens = btnControl ? iconButton('gauge', __('Sensibilidade do mouse')) : null;
     if (btnMouse) {
       btnMouse.classList.add('mouse-btn');
       btnSens.classList.add('sens-btn');
@@ -3527,7 +3532,7 @@
     base.media.append(stats);
 
     const audio = el('div', 'tile-audio');
-    const btnMute = iconButton('volume', 'Silenciar');
+    const btnMute = iconButton('volume', __('Silenciar'));
     audio.append(btnMute);
     let slider = null;
     if (canSetVolume) {
@@ -3535,21 +3540,21 @@
       slider.type = 'range';
       slider.min = '0';
       slider.max = '100';
-      slider.setAttribute('aria-label', `Volume de ${user.name}`);
+      slider.setAttribute('aria-label', __('Volume de {name}', { name: user.name }));
       audio.append(slider);
     }
     const actions = el('div', 'tile-actions');
-    const btnReact = iconButton('smile', 'Reagir');
+    const btnReact = iconButton('smile', __('Reagir'));
     btnReact.classList.add('react-btn');
-    const btnShot = iconButton('camera', 'Capturar imagem');
+    const btnShot = iconButton('camera', __('Capturar imagem'));
     btnShot.classList.add('shot-btn');
-    const btnClip = iconButton('clip', 'Salvar clipe');
+    const btnClip = iconButton('clip', __('Salvar clipe'));
     btnClip.classList.add('clip-btn');
     btnClip.hidden = true;
     btnClip.addEventListener('click', () => saveClip(s));
     if (btnReplay) btnReplay.addEventListener('click', () => toggleStreamReplay(s));
     // Gravando replay: na barra de baixo, fora do vídeo.
-    const replayTag = el('span', 'tag-replay', 'Replay');
+    const replayTag = el('span', 'tag-replay', __('Replay'));
     replayTag.hidden = true;
     base.bar.querySelector('.tile-who').append(replayTag);
     actions.append(btnReact, btnShot);
@@ -3558,7 +3563,7 @@
     // Com permissão de controle: o modo do mouse e a sensibilidade ao lado de Controlar.
     if (btnMouse) actions.append(btnMouse, btnSens);
     if (btnControl) actions.append(btnControl);
-    const btnHudShow = btnControl ? iconButton('eye', 'Mostrar botões') : null;
+    const btnHudShow = btnControl ? iconButton('eye', __('Mostrar botões')) : null;
     if (btnHudShow) {
       btnHudShow.classList.add('hud-show-btn');
       btnHudShow.hidden = true;
@@ -3659,8 +3664,8 @@
     btnShot.dataset.tipSub = 'Shift: copiar';
     btnShot.addEventListener('click', (e) => capture(s, { copy: e.shiftKey }));
     btnShot.addEventListener('contextmenu', (e) => imageTools?.popup(e, [
-      { label: 'Salvar print', icon: 'save', run: () => capture(s) },
-      ...(imageTools.canCopy() ? [{ label: 'Copiar print', icon: 'copy', run: () => capture(s, { copy: true }) }] : []),
+      { label: __('Salvar print'), icon: 'save', run: () => capture(s) },
+      ...(imageTools.canCopy() ? [{ label: __('Copiar print'), icon: 'copy', run: () => capture(s, { copy: true }) }] : []),
     ]));
     if (btnPip) {
       btnPip.addEventListener('click', () => togglePip(s));
@@ -3677,8 +3682,8 @@
     }
 
     if (isMine && window.wssDesktop) {
-      s.overlayTag = el('span', 'tag tag-overlay', 'na sua tela');
-      s.overlayTag.title = 'As marcações também aparecem na sua tela';
+      s.overlayTag = el('span', 'tag tag-overlay', __('na sua tela'));
+      s.overlayTag.title = __('As marcações também aparecem na sua tela');
       s.overlayTag.hidden = true;
       base.bar.firstElementChild.append(s.overlayTag);
     }
@@ -3745,7 +3750,7 @@
     s.prefs.watching = true;
     // Na bandeja, congela (a menos que o celular esteja assistindo: WSS Mobile).
     if (backgrounded && !s.mine && !window.WssMobileHost?.watching(s.id)) { s.frozen = true; return; }
-    setStatus(s, 'Conectando…', true);
+    setStatus(s, __('Conectando…'), true);
     const attempt = s.attempt;
     if (s.kind === 'obs') {
       // A própria câmera: a prévia vem direto dela (sem passar pelo repasse nem pelo servidor).
@@ -3830,7 +3835,7 @@
       s.muted = true;
       renderAudio(s);
       s.video.play().catch(() => {});
-      showToast('O navegador bloqueou o som. Clique no alto-falante para ativar.');
+      showToast(__('O navegador bloqueou o som. Clique no alto-falante para ativar.'));
     });
   }
 
@@ -3842,8 +3847,8 @@
     s.video.volume = s.volume;
     s.audio.classList.toggle('no-audio', !s.hasAudio);
     s.btnMute.disabled = !s.hasAudio;
-    if (!s.hasAudio) setIcon(s.btnMute, 'volumeX', 'Esta transmissão não tem áudio');
-    else setIcon(s.btnMute, silent ? 'volumeX' : 'volume', s.muted ? 'Ativar som' : 'Silenciar');
+    if (!s.hasAudio) setIcon(s.btnMute, 'volumeX', __('Esta transmissão não tem áudio'));
+    else setIcon(s.btnMute, silent ? 'volumeX' : 'volume', s.muted ? __('Ativar som') : __('Silenciar'));
     s.btnMute.classList.toggle('is-muted', silent);
     if (s.slider) {
       const value = s.muted ? 0 : Math.round(s.volume * 100);
@@ -3885,7 +3890,7 @@
     appEl.classList.toggle('sidebar-docked', sidebarDocked);
     btnSidebarPin.classList.toggle('docked', sidebarDocked);
     btnSidebarPin.setAttribute('aria-pressed', String(sidebarDocked));
-    const label = sidebarDocked ? 'Desfixar a lista' : 'Fixar a lista do lado';
+    const label = sidebarDocked ? __('Desfixar a lista') : __('Fixar a lista do lado');
     btnSidebarPin.title = label;
     btnSidebarPin.setAttribute('aria-label', label);
     btnPeople.setAttribute('aria-expanded', String(sidebarDocked || appEl.classList.contains('show-sidebar')));
@@ -4124,7 +4129,7 @@
       if (busy || document.hidden || !s.statsOpen || s.statsGeneration !== generation) return;
       busy = true;
       try {
-        const text = await describeStats(s).catch(() => 'Estatísticas indisponíveis.');
+        const text = await describeStats(s).catch(() => __('Estatísticas indisponíveis.'));
         if (document.hidden || !s.statsOpen || s.statsGeneration !== generation) return;
         s.stats.textContent = text;
       } finally { busy = false; }
@@ -4152,9 +4157,9 @@
   }
   async function collectStatsDescription(s) {
     const pc = s.pc;
-    if (!pc) return 'Sem conexão.';
+    if (!pc) return __('Sem conexão.');
     const report = await peerStats.read(pc);
-    if (s.pc !== pc) return 'A conexão mudou; aguardando novas estatísticas.';
+    if (s.pc !== pc) return __('A conexão mudou; aguardando novas estatísticas.');
     let video = null;
     let pair = null;
     report.forEach((r) => {
@@ -4170,18 +4175,18 @@
     const remote = pair && report.get(pair.remoteCandidateId);
     const route = window.WssNetworkHealth.route(local, remote).label;
     const lines = [
-      `Conexão: ${CONNECTION_LABELS[pc.connectionState] || pc.connectionState}`,
+      __('Conexão: {connectionState}', { connectionState: CONNECTION_LABELS[pc.connectionState] || pc.connectionState }),
       `Rota: ${route}`,
     ];
     if (video) {
       const codec = video.codecId && report.get(video.codecId);
       if (codec && codec.mimeType) lines.push(`Codec: ${codec.mimeType.replace(/^video\//, '')}`);
-      if (video.frameWidth) lines.push(`Resolução: ${video.frameWidth}×${video.frameHeight}`);
+      if (video.frameWidth) lines.push(__('Resolução: {frameWidth}×{frameHeight}', { frameWidth: video.frameWidth, frameHeight: video.frameHeight }));
       if (video.framesPerSecond != null) lines.push(`Quadros: ${Math.round(video.framesPerSecond)} fps`);
       if (video.framesDecoded != null) lines.push(`Decodificados: ${video.framesDecoded}`);
       if (video.framesDropped != null) lines.push(`Descartados (total): ${video.framesDropped}`);
       if (video.freezeCount != null) lines.push(`Congelamentos: ${video.freezeCount}`);
-      if (video.framesDecoded && video.totalDecodeTime != null) lines.push(`Decodificação: ${(video.totalDecodeTime * 1000 / video.framesDecoded).toFixed(1)} ms/quadro`);
+      if (video.framesDecoded && video.totalDecodeTime != null) lines.push(__('Decodificação: {v0} ms/quadro', { v0: (video.totalDecodeTime * 1000 / video.framesDecoded).toFixed(1) }));
       if (s.lastBytes && video.bytesReceived >= s.lastBytes.bytes && video.timestamp > s.lastBytes.ts) {
         const kbps = ((video.bytesReceived - s.lastBytes.bytes) * 8) / (video.timestamp - s.lastBytes.ts);
         lines.push(`Taxa: ${(kbps / 1000).toFixed(1)} Mbps`);
@@ -4193,46 +4198,46 @@
     if (s.videoMetrics) lines.push(...videoMetricLines(s.videoMetrics, false));
     const codecKey = s.videoMetrics?.codec?.split('/')[1]?.toLowerCase();
     const decodeCapability = s.decoderCapabilities?.[codecKey];
-    if (decodeCapability) lines.push(`Capacidade estimada de decodificação eficiente: ${decodeCapability.powerEfficient === true ? 'sim' : decodeCapability.powerEfficient === false ? 'não' : 'não informada'} (não comprova o decoder em uso)`);
+    if (decodeCapability) lines.push(__('Capacidade estimada de decodificação eficiente: {v0} (não comprova o decoder em uso)', { v0: decodeCapability.powerEfficient === true ? 'sim' : decodeCapability.powerEfficient === false ? __('não') : __('não informada') }));
     if (pair && pair.currentRoundTripTime != null) {
-      lines.push(`RTT da conexão de mídia: ${Math.round(pair.currentRoundTripTime * 1000)} ms (não mede atraso da imagem)`);
+      lines.push(__('RTT da conexão de mídia: {round} ms (não mede atraso da imagem)', { round: Math.round(pair.currentRoundTripTime * 1000) }));
     }
     const controls = controlTransport.snapshot().find(c => c.role === 'guest' && c.stream === s.id);
     if (controls) {
       lines.push(`Comandos: ${controls.transport === 'webrtc' ? 'WebRTC' : 'via servidor (fallback)'}`);
       if (controls.transport === 'webrtc') {
-        if (controls.routeLabel) lines.push(`Rota dos comandos: ${controls.routeLabel}`);
+        if (controls.routeLabel) lines.push(__('Rota dos comandos: {routeLabel}', { routeLabel: controls.routeLabel }));
         if (controls.commandLatency) {
           const p = controls.commandLatency;
-          lines.push(`RTT do DataChannel: p50 ${p.p50.toFixed(1)} / p95 ${p.p95.toFixed(1)} / p99 ${p.p99.toFixed(1)} ms (${p.count} amostras; sem execução nativa)`);
+          lines.push(__('RTT do DataChannel: p50 {toFixed} / p95 {toFixed2} / p99 {toFixed3} ms ({count} amostras; sem execução nativa)', { toFixed: p.p50.toFixed(1), toFixed2: p.p95.toFixed(1), toFixed3: p.p99.toFixed(1), count: p.count }));
         }
-        if (controls.commandProbeTimeouts) lines.push(`Diagnósticos de comandos sem resposta em 5 s: ${controls.commandProbeTimeouts}`);
+        if (controls.commandProbeTimeouts) lines.push(__('Diagnósticos de comandos sem resposta em 5 s: {commandProbeTimeouts}', { commandProbeTimeouts: controls.commandProbeTimeouts }));
       } else if (controls.reason) lines.push(controls.reason);
     }
-    if (s.kind === 'obs') lines.push(s.obsDirect?.active?'OBS → jogador: conexão direta':'OBS → espectador: via servidor',...(await describeObsSource(s)));
-    if (s.pc !== pc) return 'A conexão mudou; aguardando novas estatísticas.';
+    if (s.kind === 'obs') lines.push(s.obsDirect?.active?__('OBS → jogador: conexão direta'):'OBS → espectador: via servidor',...(await describeObsSource(s)));
+    if (s.pc !== pc) return __('A conexão mudou; aguardando novas estatísticas.');
     return lines.join('\n');
   }
 
   function videoMetricLines(metrics, outbound) {
     const lines = [];
-    const name = outbound ? 'Encoder' : 'Decoder';
+    const name = outbound ? __('Encoder') : __('Decoder');
     if (metrics.codec) lines.push(`Codec: ${metrics.codec.replace(/^video\//, '')}`);
-    lines.push(`${name}: ${metrics.implementation || 'implementação não informada'}`);
-    lines.push(`Aceleração por hardware: ${metrics.powerEfficient === true ? 'indicada pelo navegador' : metrics.powerEfficient === false ? 'não indicada pelo navegador' : 'não informada'}`);
-    if (metrics.width && metrics.height) lines.push(`Vídeo: ${metrics.width}×${metrics.height}${metrics.fps != null ? ` · ${metrics.fps.toFixed(1)} FPS` : ''}`);
-    if (outbound && metrics.sourceFps != null) lines.push(`Entrada no encoder: ${metrics.sourceFps.toFixed(1)} FPS`);
-    if (metrics.bitrate != null) lines.push(`${outbound ? 'Enviando' : 'Recebendo'}: ${(metrics.bitrate / 1e6).toFixed(2)} Mbps`);
-    const values = outbound ? [['Codificação', metrics.encodeMs], ['Fila de envio por pacote', metrics.sendQueueMs]]
-      : [['Decodificação', metrics.decodeMs], ['Jitter buffer por quadro', metrics.jitterBufferMs], ['Alvo informado pelo navegador', metrics.jitterTargetMs],
-        ['Mínimo estimado pela rede', metrics.jitterMinimumMs], ['Processamento de recepção', metrics.processingMs]];
+    lines.push(`${name}: ${metrics.implementation || __('implementação não informada')}`);
+    lines.push(__('Aceleração por hardware: {v0}', { v0: metrics.powerEfficient === true ? __('indicada pelo navegador') : metrics.powerEfficient === false ? __('não indicada pelo navegador') : __('não informada') }));
+    if (metrics.width && metrics.height) lines.push(__('Vídeo: {width}×{height}{v2}', { width: metrics.width, height: metrics.height, v2: metrics.fps != null ? ` · ${metrics.fps.toFixed(1)} FPS` : '' }));
+    if (outbound && metrics.sourceFps != null) lines.push(__('Entrada no encoder: {toFixed} FPS', { toFixed: metrics.sourceFps.toFixed(1) }));
+    if (metrics.bitrate != null) lines.push(`${outbound ? __('Enviando') : __('Recebendo')}: ${(metrics.bitrate / 1e6).toFixed(2)} Mbps`);
+    const values = outbound ? [[__('Codificação'), metrics.encodeMs], [__('Fila de envio por pacote'), metrics.sendQueueMs]]
+      : [[__('Decodificação'), metrics.decodeMs], [__('Jitter buffer por quadro'), metrics.jitterBufferMs], [__('Alvo informado pelo navegador'), metrics.jitterTargetMs],
+        [__('Mínimo estimado pela rede'), metrics.jitterMinimumMs], [__('Processamento de recepção'), metrics.processingMs]];
     for (const [label, value] of values) if (value != null) lines.push(`${label}: ${value.toFixed(2)} ms (intervalo recente)`);
     if (!outbound) {
       if (metrics.framesDropped != null) lines.push(`Quadros descartados: ${metrics.framesDropped} (intervalo recente)`);
       if (metrics.freezes != null) lines.push(`Congelamentos registrados: ${metrics.freezes} (intervalo recente)`);
-      if (metrics.freezeMs != null) lines.push(`Tempo em congelamentos registrados: ${(metrics.freezeMs / 1000).toFixed(2)} s (intervalo recente)`);
+      if (metrics.freezeMs != null) lines.push(__('Tempo em congelamentos registrados: {v0} s (intervalo recente)', { v0: (metrics.freezeMs / 1000).toFixed(2) }));
     }
-    if (metrics.qualityLimitation) lines.push(`Limitação informada: ${metrics.qualityLimitation}`);
+    if (metrics.qualityLimitation) lines.push(__('Limitação informada: {qualityLimitation}', { qualityLimitation: metrics.qualityLimitation }));
     return lines;
   }
 
@@ -4250,18 +4255,18 @@
     const now = performance.now();
     const prev = s.lastObs;
     s.lastObs = { ...st, at: now };
-    const lines = ['', 'Do OBS até o servidor:'];
+    const lines = ['', __('Do OBS até o servidor:')];
     const total = st.packets + st.lost;
     const pct = total ? (st.lost * 100) / total : 0;
-    let lost = `${st.lost.toLocaleString('pt-BR')} no total (${pct.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%)`;
+    let lost = __('{total} no total ({percent}%)', { total: WssI18n.number(st.lost), percent: WssI18n.number(pct, { maximumFractionDigits: 2 }) });
     if (prev && st.lost >= prev.lost) lost = `${st.lost - prev.lost} agora, ${lost}`;
     lines.push(`Perdas: ${lost}`);
     // O MediaMTX conta cada pedaço de vídeo que teve de jogar fora (o resto de um quadro
     // que perdeu um pacote), não quadros inteiros.
     if (prev && st.framesInError >= prev.framesInError) {
-      lines.push(`Descartados: ${st.framesInError - prev.framesInError} agora, ${st.framesInError} no total`);
+      lines.push(__('Descartados: {framesInError} agora, {framesInError2} no total', { framesInError: st.framesInError - prev.framesInError, framesInError2: st.framesInError }));
     } else {
-      lines.push(`Descartados: ${st.framesInError} no total`);
+      lines.push(__('Descartados: {framesInError} no total', { framesInError: st.framesInError }));
     }
     if (prev && st.bytes >= prev.bytes && now > prev.at) {
       const mbps = ((st.bytes - prev.bytes) * 8) / ((now - prev.at) * 1000);
@@ -4417,7 +4422,7 @@
     const can = canEditScene(owner);
     // Fica no menu do quadro ("Editar a cena").
     if (!target.sceneBtn && can) {
-      target.sceneBtn = iconButton('layers', 'Editar a cena');
+      target.sceneBtn = iconButton('layers', __('Editar a cena'));
       target.sceneBtn.addEventListener('click', () => openSceneEditor(sceneOwnerOf(target)));
     }
     if (target.sceneBtn) target.sceneBtn.hidden = !can;
@@ -4489,10 +4494,10 @@
   // A Cena do menu da setinha: a sua; sendo moderador de alguém, escolhe de quem.
   function sceneMenuItem() {
     const owners = [...sceneAccess].map((id) => users.get(id)).filter(Boolean);
-    if (!owners.length) return { label: 'Cena', iconEl: icon('layers'), run: () => openSceneEditor(null) };
-    return { label: 'Cena', iconEl: icon('layers'), sub: () => [
-      { label: 'Sua cena', run: () => openSceneEditor(null) },
-      ...owners.map((u) => ({ label: `Cena de ${u.name}`, run: () => openSceneEditor(u.id) })),
+    if (!owners.length) return { label: __('Cena'), iconEl: icon('layers'), run: () => openSceneEditor(null) };
+    return { label: __('Cena'), iconEl: icon('layers'), sub: () => [
+      { label: __('Sua cena'), run: () => openSceneEditor(null) },
+      ...owners.map((u) => ({ label: __('Cena de {name}', { name: u.name }), run: () => openSceneEditor(u.id) })),
     ] };
   }
   socket.on('scene:live', (msg) => {
@@ -4937,7 +4942,7 @@
       const thumb = await frameThumb(canvas);
       storeCaptures('print', [{ name, blob, info, thumb }])
         .then((r) => { if (r && !r.canceled && !r.error) flyToGallery(s, canvas); })
-        .catch(() => showToast('Não foi possível salvar o print; confira a pasta em Configurações › Clipes e prints.'));
+        .catch(() => showToast(__('Não foi possível salvar o print; confira a pasta em Configurações › Clipes e prints.')));
     }, jpg ? 'image/jpeg' : 'image/png', 0.92);
   }
 
@@ -5062,7 +5067,7 @@
       const rec = clipRecorders.get(`own:${s.id}`);
       const st = rec?.stats();
       if (st && st.since >= 8 && st.fragments === 0) {
-        appLog(`Replay de ${s.name}: a sua tela não chegou ao gravador; conectando de novo (${JSON.stringify(st)}).`, 'warn');
+        appLog(__('Replay de {name}: a sua tela não chegou ao gravador; conectando de novo ({stringify}).', { name: s.name, stringify: JSON.stringify(st) }), 'warn');
         rec.stop();
         clipRecorders.delete(`own:${s.id}`);
         stopOwnFeed(s.id);
@@ -5076,7 +5081,7 @@
       const sameTracks = target && window.WssClip.tracks(target.media) === rec.tracks;
       if (target?.media === rec.stream && rec.alive() && sameTracks) continue;
       // Recomeçar perde o que estava guardado: fica no log o motivo.
-      if (target) appLog(`Replay de ${target.name}: o gravador recomeçou (${!rec.alive() ? rec.why() || 'parou' : !sameTracks ? 'as faixas mudaram' : 'a transmissão mudou'}).`, rec.alive() ? 'info' : 'warn');
+      if (target) appLog(__('Replay de {name}: o gravador recomeçou ({v1}).', { name: target.name, v1: !rec.alive() ? rec.why() || __('parou') : !sameTracks ? __('as faixas mudaram') : __('a transmissão mudou') }), rec.alive() ? 'info' : 'warn');
       rec.stop();
       clipRecorders.delete(id);
     }
@@ -5084,7 +5089,7 @@
       if (clipRecorders.has(id)) continue;
       const rec = window.WssClip.start(target.media, { seconds: replay.seconds, videoBitsPerSecond: CLIP_QUALITY[replay.quality] });
       if (rec) clipRecorders.set(id, rec);
-      else appLog(`Replay de ${target.name}: não foi possível começar a gravar.`, 'warn');
+      else appLog(__('Replay de {name}: não foi possível começar a gravar.', { name: target.name }), 'warn');
     }
     renderReplay();
   }
@@ -5118,7 +5123,7 @@
         if (s.btnReplay.getAttribute('aria-pressed') !== String(on)) {
           s.btnReplay.classList.toggle('active', on);
           s.btnReplay.setAttribute('aria-pressed', String(on));
-          setIcon(s.btnReplay, 'rec', on ? 'Parar de gravar replay' : 'Gravar replay');
+          setIcon(s.btnReplay, 'rec', on ? __('Parar de gravar replay') : __('Gravar replay'));
         }
       }
       const rec = isRecording(s.id) || ownRec;
@@ -5130,7 +5135,7 @@
   function setReplay(changes) {
     if ('on' in changes) replay.on = Boolean(changes.on);
     // No app, sem a pasta dos clipes não dá para salvar: avisa logo ao ligar.
-    if (changes.on && window.wssDesktop?.captureFolders) window.wssDesktop.captureFolders().then((f) => { if (f && !f.clip) showToast('Escolha a pasta dos clipes em Configurações › Clipes e prints para salvar.'); }).catch(() => {});
+    if (changes.on && window.wssDesktop?.captureFolders) window.wssDesktop.captureFolders().then((f) => { if (f && !f.clip) showToast(__('Escolha a pasta dos clipes em Configurações › Clipes e prints para salvar.')); }).catch(() => {});
     if ('own' in changes) replay.own = Boolean(changes.own);
     saveReplay();
     syncClips();
@@ -5142,11 +5147,11 @@
   }
   function setClipSettings({ seconds, quality }) {
     if (seconds !== undefined) {
-      if (!CLIP_SECONDS.includes(seconds)) throw new Error('Duração inválida.');
+      if (!CLIP_SECONDS.includes(seconds)) throw new Error(__('Duração inválida.'));
       replay.seconds = seconds;
     }
     if (quality !== undefined) {
-      if (!Object.hasOwn(CLIP_QUALITY, quality)) throw new Error('Qualidade inválida.');
+      if (!Object.hasOwn(CLIP_QUALITY, quality)) throw new Error(__('Qualidade inválida.'));
       replay.quality = quality;
     }
     saveReplay();
@@ -5191,7 +5196,7 @@
     if (topbarOverflows()) topbarEl.classList.add('is-tighter');
     if (topbarOverflows()) topbarEl.classList.add('is-tightest');
     // Só a bolinha: o nome vai para o balão.
-    if (topbarEl.classList.contains('is-tighter')) replayBtn.dataset.tip = 'Replay'; else delete replayBtn.dataset.tip;
+    if (topbarEl.classList.contains('is-tighter')) replayBtn.dataset.tip = __('Replay'); else delete replayBtn.dataset.tip;
     syncShareTip();
   }
   let fitQueued = false;
@@ -5218,7 +5223,7 @@
       // Sem pasta, o app não salva: avisa e, com a sala na frente, abre onde escolher (o
       // clipe avisa no aviso dele).
       if (result?.error === 'no-folder') {
-        if (kind !== 'clip') showToast(`Escolha a pasta dos ${kind === 'clip' ? 'clipes' : 'prints'} em Configurações › Clipes e prints.`);
+        if (kind !== 'clip') showToast(__('Escolha a pasta dos prints em Configurações › Clipes e prints.'));
         if (document.hasFocus()) openSettings('clips');
         return { canceled: true, noFolder: true };
       }
@@ -5272,7 +5277,7 @@
   function clipTitle(id, own = false) {
     if (id.startsWith('own:') && !users.has(id.slice(4))) return myClipTitle();
     const u = users.get(id.startsWith('own:') ? id.slice(4) : id);
-    if (u?.source === 'camera') return 'Camera';
+    if (u?.source === 'camera') return __('Camera');
     if (u?.title) return u.title;
     if (own && u?.source) return myClipTitle();
     const person = u?.kind === 'obs' ? users.get(u.ownerId) : u;
@@ -5291,7 +5296,7 @@
     });
   }
   // Pelo servidor, a sua tela pela captura do navegador (direto de PC para PC) não passa por ele.
-  const OWN_BROWSER_NOTE = 'O replay da sua tela funciona com a captura do app.';
+  const OWN_BROWSER_NOTE = __('O replay da sua tela funciona com a captura do app.');
   const ownBrowserOnly = () => !LOCAL_REPLAY && replay.on && replay.own && liveVideo(localStream) && !ownRelayStreams().length;
   // O tamanho do MP4 pelos primeiros bytes: o MP4 do replay traz o índice antes do vídeo, e a
   // caixa do vídeo (mdat) diz onde termina. null: falta chegar mais; 0: não dá para saber.
@@ -5364,16 +5369,16 @@
   async function serverClip(id, onProgress = () => {}, thumb = null, { offset = null } = {}) {
     const target = replayTargets().get(id);
     const r = await new Promise((resolve) => socket.timeout(15000).emit('replay:clip', { stream: id, seconds: replay.seconds },
-      (err, value) => resolve(err ? { error: 'Não foi possível pegar o replay agora.' } : value || {})));
+      (err, value) => resolve(err ? { error: __('Não foi possível pegar o replay agora.') } : value || {})));
     if (r.error) return { error: r.error };
     let voiceWav = null;
     if (offset !== null && voiceClip && Number.isFinite(r.start) && Number.isFinite(r.duration)) {
       // O que foi falado no instante t chegou aqui voiceLagMs depois.
-      const v = voiceClip.clip(r.start - offset + voiceLagMs, r.duration, { comment: `Início do vídeo: ${new Date(r.start).toISOString()}` });
+      const v = voiceClip.clip(r.start - offset + voiceLagMs, r.duration, { comment: __('Início do vídeo: {toISOString}', { toISOString: new Date(r.start).toISOString() }) });
       voiceWav = v ? v.blob : null;
     }
     // No log do app, cada clipe com o tamanho e o tempo: é o que mostra onde está a demora.
-    const who = `Clipe de ${target?.name || id}`;
+    const who = __('Clipe de {id}', { id: target?.name || id });
     const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
     const began = performance.now();
     const secs = () => ((performance.now() - began) / 1000).toFixed(1);
@@ -5384,36 +5389,37 @@
     if (window.wssDesktop?.clipDownload) {
       const d = await window.wssDesktop.clipDownload({ id, url: new URL(r.url, location.href).href }, (got, total) => { if (total) onProgress(Math.min(1, got / total)); })
         .catch((err) => ({ error: 'failed', message: String(err?.message || err) }));
-      if (d.error === 'no-folder') return { error: 'Escolha a pasta dos clipes em Configurações › Clipes e prints.' };
+      if (d.error === 'no-folder') return { error: __('Escolha a pasta dos clipes em Configurações › Clipes e prints.') };
       if (d.error) {
-        appLog(`${who}: ${d.stalled ? `o download parou em ${mb(d.got || 0)}` : d.status ? `o servidor não entregou o clipe (resposta ${d.status})` : `o download caiu (${d.message || d.error})`}, depois de ${secs()} s.`, 'warn');
-        return { error: d.stalled ? 'O download do clipe parou. Tente de novo.' : 'Não foi possível pegar o replay agora.' };
+        appLog(`${who}: ${d.stalled ? __('o download parou em {mb}', { mb: mb(d.got || 0) }) : d.status ? __('o servidor não entregou o clipe (resposta {status})', { status: d.status }) : __('o download caiu ({error})', { error: d.message || d.error })}, depois de ${secs()} s.`, 'warn');
+        return { error: d.stalled ? __('O download do clipe parou. Tente de novo.') : __('Não foi possível pegar o replay agora.') };
       }
       const seconds = Math.max(1, Math.round(d.seconds ?? r.seconds));
-      appLog(`${who}: ${mb(d.size)}, ${seconds} s de vídeo${rate(d.size, d.seconds ?? r.seconds)}, baixados em ${d.took.toFixed(1)} s, ${(d.size / 1048576 / Math.max(d.took, 0.001)).toFixed(1)} MB/s (o servidor respondeu em ${d.answered.toFixed(1)} s).`);
+      appLog(__('{who}: {mb}, {seconds} s de vídeo{rate}, baixados em {toFixed} s, {v5} MB/s (o servidor respondeu em {toFixed2} s).', { who, mb: mb(d.size), seconds, rate: rate(d.size, d.seconds ?? r.seconds), toFixed: d.took.toFixed(1), v5: (d.size / 1048576 / Math.max(d.took, 0.001)).toFixed(1), toFixed2: d.answered.toFixed(1) }));
       onProgress(1);
       return { name: clipFileName(game, target?.name), file: d.file, size: d.size, seconds, target: target?.s, game, voice: voiceWav,
         info: { game, people: target?.name ? [target.name] : [], seconds, ...(Number.isFinite(r.start) ? { start: r.start } : {}) }, thumb: thumb || await frameThumb(target?.s?.video) };
     }
     const res = await fetch(r.url, { cache: 'no-store' }).catch(() => null);
     if (!res || !res.ok) {
-      appLog(`${who}: o servidor não entregou o clipe (${res ? `resposta ${res.status}` : 'sem resposta'}, ${secs()} s).`, 'warn');
-      return { error: 'Não foi possível pegar o replay agora.' };
+      appLog(__('{who}: o servidor não entregou o clipe ({v1}, {secs} s).', { who, v1: res ? `resposta ${res.status}` : __('sem resposta'), secs: secs() }), 'warn');
+      return { error: __('Não foi possível pegar o replay agora.') };
     }
     const answered = secs();
     let blob;
     try { blob = new Blob([await readClip(res, onProgress)], { type: 'video/mp4' }); }
     catch (err) {
-      const part = `${mb(err.got || 0)}${err.total ? ` de ${mb(err.total)}` : ''}`;
-      appLog(`${who}: o download ${err.stalled ? 'parou' : 'caiu'} em ${part}, depois de ${secs()} s.`, 'warn');
-      return { error: err.stalled ? 'O download do clipe parou. Tente de novo.' : 'A conexão caiu no meio do clipe. Tente de novo.' };
+      const part = err.total ? __('{got} de {total}', { got: mb(err.got || 0), total: mb(err.total) }) : mb(err.got || 0);
+      appLog(err.stalled ? __('{who}: o download parou em {part}, depois de {seconds} s.', { who, part, seconds: secs() })
+        : __('{who}: o download caiu em {part}, depois de {seconds} s.', { who, part, seconds: secs() }), 'warn');
+      return { error: err.stalled ? __('O download do clipe parou. Tente de novo.') : __('A conexão caiu no meio do clipe. Tente de novo.') };
     }
     const took = (performance.now() - began) / 1000;
     onProgress(1);
     // A duração de verdade do arquivo (a gravação começa no primeiro quadro-chave).
     const real = await mediaDuration(blob);
     const seconds = Math.max(1, Math.round(real ?? r.seconds));
-    appLog(`${who}: ${mb(blob.size)}, ${seconds} s de vídeo${rate(blob.size, real ?? r.seconds)}, baixados em ${took.toFixed(1)} s, ${(blob.size / 1048576 / Math.max(took, 0.001)).toFixed(1)} MB/s (o servidor respondeu em ${answered} s).`);
+    appLog(__('{who}: {mb}, {seconds} s de vídeo{rate}, baixados em {toFixed} s, {v5} MB/s (o servidor respondeu em {answered} s).', { who, mb: mb(blob.size), seconds, rate: rate(blob.size, real ?? r.seconds), toFixed: took.toFixed(1), v5: (blob.size / 1048576 / Math.max(took, 0.001)).toFixed(1), answered }));
     return { name: clipFileName(game, target?.name), blob, seconds, target: target?.s, game, voice: voiceWav,
       info: { game, people: target?.name ? [target.name] : [], seconds, ...(Number.isFinite(r.start) ? { start: r.start } : {}) }, thumb: thumb || await frameThumb(target?.s?.video) };
   }
@@ -5429,7 +5435,7 @@
     window.wssDesktop?.clipStatus?.({ state, text, ...(progress != null ? { progress } : {}) });
   }
   async function saveClips(ids, { quiet = false, group = false } = {}) {
-    const saving = ids.length > 1 ? `Salvando ${ids.length} clipes…` : 'Salvando clipe…';
+    const saving = __n(ids.length, 'Salvando clipe…', 'Salvando {n} clipes…');
     // A porcentagem: a média do que já chegou de cada clipe, até 95; o resto, gravar na pasta.
     const got = new Map();
     let shown = -1;
@@ -5469,15 +5475,15 @@
     let waiting = ids.length;
     async function store(files) {
       if (stop) return;
-      if (!quiet && waiting === 0) { now = { text: 'Gravando na pasta…', progress: 97 }; clipStatus('saving', now.text, { progress: 97 }); }
+      if (!quiet && waiting === 0) { now = { text: __('Gravando na pasta…'), progress: 97 }; clipStatus('saving', now.text, { progress: 97 }); }
       let result;
       try { result = await storeCaptures('clip', files, folder, { notify: waiting === 0 }); }
-      catch (err) { appLog(`Clipe: não foi possível gravar na pasta (${err?.message || err}).`, 'warn'); stop = 'Não foi possível salvar o clipe. Confira a pasta em Configurações › Clipes e prints.'; return; }
-      if (result?.noFolder) { stop = 'Escolha a pasta dos clipes em Configurações › Clipes e prints.'; return; }
+      catch (err) { appLog(__('Clipe: não foi possível gravar na pasta ({err}).', { err: err?.message || err }), 'warn'); stop = __('Não foi possível salvar o clipe. Confira a pasta em Configurações › Clipes e prints.'); return; }
+      if (result?.noFolder) { stop = __('Escolha a pasta dos clipes em Configurações › Clipes e prints.'); return; }
       // Antes, isso fechava o aviso sem dizer nada.
       if (!result || result.canceled || !result.saved?.length) {
-        appLog(`Clipe: o app não gravou o arquivo (${String(JSON.stringify(result ?? null)).slice(0, 200)}).`, 'warn');
-        stop = 'Não foi possível salvar o clipe. Tente de novo.';
+        appLog(__('Clipe: o app não gravou o arquivo ({String}).', { String: String(JSON.stringify(result ?? null)).slice(0, 200) }), 'warn');
+        stop = __('Não foi possível salvar o clipe. Tente de novo.');
         return;
       }
       saved.push(...files);
@@ -5495,11 +5501,11 @@
           }
         }
         await Promise.all(ids.map(async (id) => {
-          const r = await serverClip(id, (part) => downloaded(id, part), thumbs.get(id), { offset: voiceForClip(Boolean(replayTargets().get(id)?.own)) ? offset : null }).catch(() => ({ error: 'Não foi possível pegar o replay agora.' }));
+          const r = await serverClip(id, (part) => downloaded(id, part), thumbs.get(id), { offset: voiceForClip(Boolean(replayTargets().get(id)?.own)) ? offset : null }).catch(() => ({ error: __('Não foi possível pegar o replay agora.') }));
           waiting -= 1;
           if (r.error) {
             problem = problem || r.error;
-            appLog(`Clipe de ${replayTargets().get(id)?.name || id}: ${r.error}`, 'warn');
+            appLog(__('Clipe de {replayTargets}: {error}', { replayTargets: replayTargets().get(id)?.name || id, error: r.error }), 'warn');
           } else await store([r]);
           // Salvo, a Galeria já está lendo a pasta: o cartão cinza dá lugar ao arquivo.
           tracks.get(id)?.end();
@@ -5510,7 +5516,7 @@
           const rec = clipRecorders.get(id);
           const result = rec?.clip();
           if (!result || result.seconds < 2) {
-            if (rec) appLog(`Replay de ${replayTargets().get(id)?.name || id}: ainda sem clipe (${JSON.stringify(rec.stats())}).`, 'warn');
+            if (rec) appLog(__('Replay de {replayTargets}: ainda sem clipe ({stringify}).', { replayTargets: replayTargets().get(id)?.name || id, stringify: JSON.stringify(rec.stats()) }), 'warn');
             continue;
           }
           const target = replayTargets().get(id);
@@ -5523,21 +5529,29 @@
       }
       if (quiet) return;
       if (stop) { clipStatus('error', stop); return; }
-      if (!saved.length) { clipStatus('error', problem || 'Ainda não há o bastante para um clipe. Tente daqui a pouco.'); return; }
-      const where = folder ? ` em ${folder}` : '';
-      const open = window.wssDesktop?.galleryList && gallery && me ? [{ label: 'Abrir galeria', run: () => { gallery.open(me.id); } }] : [];
+      if (!saved.length) { clipStatus('error', problem || __('Ainda não há o bastante para um clipe. Tente daqui a pouco.')); return; }
+      const open = window.wssDesktop?.galleryList && gallery && me ? [{ label: __('Abrir galeria'), run: () => { gallery.open(me.id); } }] : [];
       // Pelo servidor, um que não veio: diz quantos (sem isso, parecia que todos tinham salvo).
       const missing = LOCAL_REPLAY ? 0 : ids.length - saved.length;
       if (missing) {
-        clipStatus('error', `${saved.length} de ${ids.length} clipes salvos${where}; não foi possível pegar ${missing === 1 ? 'o outro' : `os outros ${missing}`}.`, { actions: open });
+        const part = folder ? __('{saved} de {total} clipes salvos em {folder}.', { saved: saved.length, total: ids.length, folder })
+          : __('{saved} de {total} clipes salvos.', { saved: saved.length, total: ids.length });
+        clipStatus('error', `${part} ${__n(missing, 'Não foi possível pegar o outro.', 'Não foi possível pegar os outros {n}.')}`, { actions: open });
         return;
       }
-      const voz = saved.some((f) => f.voice) ? ' com a voz da chamada' : '';
-      clipStatus('saved', saved.length === 1 ? `Clipe de ${saved[0].seconds} s salvo${voz}${where}.` : `${saved.length} clipes salvos${voz}${where}.`, { actions: open });
+      const voice = saved.some((f) => f.voice);
+      const seconds = saved[0].seconds;
+      const n = saved.length;
+      const text = n === 1
+        ? (voice ? (folder ? __('Clipe de {seconds} s salvo com a voz da chamada em {folder}.', { seconds, folder }) : __('Clipe de {seconds} s salvo com a voz da chamada.', { seconds }))
+          : (folder ? __('Clipe de {seconds} s salvo em {folder}.', { seconds, folder }) : __('Clipe de {seconds} s salvo.', { seconds })))
+        : (voice ? (folder ? __n(n, '{n} clipe salvo com a voz da chamada em {folder}.', '{n} clipes salvos com a voz da chamada em {folder}.', { folder }) : __n(n, '{n} clipe salvo com a voz da chamada.', '{n} clipes salvos com a voz da chamada.'))
+          : (folder ? __n(n, '{n} clipe salvo em {folder}.', '{n} clipes salvos em {folder}.', { folder }) : __n(n, '{n} clipe salvo.', '{n} clipes salvos.')));
+      clipStatus('saved', text, { actions: open });
     } catch (err) {
       // Um erro que ninguém esperava: diz e fica no log (antes, o aviso ficava parado).
-      appLog(`Clipe: erro ao salvar (${err?.message || err}).`, 'error');
-      if (!quiet) clipStatus('error', 'Não foi possível salvar o clipe. Tente de novo.');
+      appLog(__('Clipe: erro ao salvar ({err}).', { err: err?.message || err }), 'error');
+      if (!quiet) clipStatus('error', __('Não foi possível salvar o clipe. Tente de novo.'));
     } finally {
       clearInterval(beat);
       for (const t of tracks.values()) t?.end();
@@ -5546,10 +5560,10 @@
   function saveClip(s) {
     if (!replaySupported) return;
     syncClips();
-    if (!replay.on) { clipStatus('error', 'Ligue o Replay no topo das transmissões para gravar clipes.'); return; }
+    if (!replay.on) { clipStatus('error', __('Ligue o Replay no topo das transmissões para gravar clipes.')); return; }
     const own = s.mine && LOCAL_REPLAY ? [...clipRecorders.keys()].find((id) => id === `own:${s.id}`) : null;
     if (!isRecording(s.id) && !own) {
-      clipStatus('error', s.mine ? 'Ligue a gravação da sua tela no Replay, no topo das transmissões.' : 'Ligue o replay desta transmissão no botão de gravação do quadro.');
+      clipStatus('error', s.mine ? __('Ligue a gravação da sua tela no Replay, no topo das transmissões.') : __('Ligue o replay desta transmissão no botão de gravação do quadro.'));
       return;
     }
     saveClips([own || s.id]);
@@ -5558,13 +5572,13 @@
     if (!replaySupported) return;
     syncClips();
     const ids = recordingIds().filter((id) => (LOCAL_REPLAY ? id.startsWith('own:') : streams.get(id)?.mine));
-    if (!ids.length) { clipStatus('error', ownBrowserOnly() ? OWN_BROWSER_NOTE : 'Ligue a gravação da sua tela no Replay, no topo das transmissões.'); return; }
+    if (!ids.length) { clipStatus('error', ownBrowserOnly() ? OWN_BROWSER_NOTE : __('Ligue a gravação da sua tela no Replay, no topo das transmissões.')); return; }
     saveClips(ids);
   }
   function saveAllClips() {
     if (!replaySupported) return;
     syncClips();
-    if (!recordingIds().length) { clipStatus('error', ownBrowserOnly() ? OWN_BROWSER_NOTE : 'Ligue o replay de uma transmissão para salvar clipes.'); return; }
+    if (!recordingIds().length) { clipStatus('error', ownBrowserOnly() ? OWN_BROWSER_NOTE : __('Ligue o replay de uma transmissão para salvar clipes.')); return; }
     saveClips(recordingIds(), { group: true });
   }
 
@@ -5657,7 +5671,7 @@
     appEl.classList.toggle('text-view', Boolean(textView));
     appEl.classList.toggle('stage-tiles', on && stageTiles > 0);
     const closeBtn = $('btn-chat-close');
-    const label = textView ? 'Fechar o canal' : 'Fechar chat';
+    const label = textView ? __('Fechar o canal') : __('Fechar chat');
     closeBtn.setAttribute('aria-label', label);
     closeBtn.dataset.tip = label;
     if (mode === stageWas) return;
@@ -5694,7 +5708,7 @@
     appEl.classList.toggle('show-chat', open);
     btnChat.classList.toggle('active', open);
     btnChat.setAttribute('aria-expanded', String(open));
-    btnChat.setAttribute('aria-label', open ? 'Desligar o chat' : 'Ligar o chat');
+    btnChat.setAttribute('aria-label', open ? __('Desligar o chat') : __('Ligar o chat'));
     try { localStorage.setItem('wss-chat', open ? '1' : '0'); } catch {}
     setChatShown(open && peek && !chatDocked, CHAT_PEEK_MS);
     renderRoomChatButtons();
@@ -5740,7 +5754,7 @@
     appEl.classList.toggle('chat-docked', chatDocked);
     btnChatPin.classList.toggle('docked', chatDocked);
     btnChatPin.setAttribute('aria-pressed', String(chatDocked));
-    const label = chatDocked ? 'Desfixar o chat' : 'Fixar o chat do lado';
+    const label = chatDocked ? __('Desfixar o chat') : __('Fixar o chat do lado');
     btnChatPin.title = label;
     btnChatPin.setAttribute('aria-label', label);
   }
@@ -5872,8 +5886,8 @@
     const btn = el('button', 'icon-btn room-chat');
     btn.type = 'button';
     btn.append(icon('chat'), el('span', 'room-unread'));
-    btn.dataset.tip = 'Chat';
-    btn.setAttribute('aria-label', `Chat da sala ${r.name}`);
+    btn.dataset.tip = __('Chat');
+    btn.setAttribute('aria-label', __('Chat da sala {name}', { name: r.name }));
     btn.addEventListener('click', (e) => { e.stopPropagation(); toggleRoomChat(r.id); });
     roomChatButtons.set(r.id, btn);
     return btn;
@@ -5886,11 +5900,11 @@
     const name = room ? room.name : currentRoom?.name;
     if (room && room.kind === 'text') {
       chatTitle.textContent = `# ${name}`;
-      chatInput.placeholder = `Mensagem para #${name}`;
+      chatInput.placeholder = __('Mensagem para #{name}', { name });
       return;
     }
-    chatTitle.textContent = roomList.length > 1 && name ? `Chat · ${name}` : 'Chat';
-    chatInput.placeholder = chatRoom && name ? `Mensagem para ${name}` : 'Mensagem';
+    chatTitle.textContent = roomList.length > 1 && name ? __('Chat · {name}', { name }) : __('Chat');
+    chatInput.placeholder = chatRoom && name ? __('Mensagem para {name}', { name }) : __('Mensagem');
   }
 
   // Mostra no painel o chat de uma sala (a sua: o histórico que já está aqui; outra: pede).
@@ -5924,7 +5938,7 @@
     if (!text || (!chatMore && !chatList.querySelector('.chat-msg'))) return;
     const name = roomList.find((r) => r.id === chatRoomId())?.name || '';
     chatTop.classList.toggle('is-loading', chatMore);
-    chatTop.replaceChildren(chatMore ? el('span', 'chat-top-loading') : el('span', 'chat-top-start', `Início de #${name}`));
+    chatTop.replaceChildren(chatMore ? el('span', 'chat-top-loading') : el('span', 'chat-top-start', __('Início de #{name}', { name })));
     chatList.prepend(chatTop);
   }
   function loadMoreChat() {
@@ -6027,7 +6041,7 @@
     if (last < text.length) appendMentions(node, text.slice(last), pattern);
   }
 
-  const chatTime = (at) => new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const chatTime = (at) => new Date(at).toLocaleTimeString(WssI18n.locale(), { hour: '2-digit', minute: '2-digit' });
 
   function scrollChat() {
     chatList.scrollTop = chatList.scrollHeight;
@@ -6076,7 +6090,7 @@
     if (msg.images?.length > 1) body.after(chatMosaicNode(msg.images, msg));
     else if (msg.image) body.after(chatImageNode(msg.image, msg));
     if (msg.share) body.after(shareCardNode(msg.share));
-    if (msg.edited) body.append(el('span', 'chat-edited', 'editado'));
+    if (msg.edited) body.append(el('span', 'chat-edited', __('editado')));
     li.classList.toggle('mention', mentionsMe(msg));
   }
 
@@ -6122,7 +6136,7 @@
       paintName(name, msg, '75% 72%');
       meta.append(avatar(msg.name), name);
       if (msg.bot) meta.append(el('span', 'tag tag-bot', 'BOT'));
-      if (msg.private) meta.append(el('span', 'chat-private', 'Só você vê'));
+      if (msg.private) meta.append(el('span', 'chat-private', __('Só você vê')));
       meta.append(el('time', 'chat-time', chatTime(msg.at)));
       li.append(meta);
     } else {
@@ -6221,9 +6235,9 @@
     const previewed = !visible && (mine || shown) && notifyPrefs.preview && onScreen() && !fullscreenTile();
     if (previewed) chatPreview(room, msg, mention);
     if (!mention && mine) notify('messages', { title: msg.name, body: messageSummary(msg), kind: 'mention', room });
-    const where = mine ? '' : ` em ${roomList.find((r) => r.id === room)?.name || 'outra sala'}`;
-    if (mention) notify('mentions', { title: `${msg.name} marcou você${where}`, body: String(msg.text || '').slice(0, 200), kind: 'mention', room },
-      visible || previewed ? null : { id: `mention:${room}:${msg.id}`, kind: 'mention', title: `${msg.name} marcou você${where}`, text: messageSummary(msg), onClick: () => openChatAt(room) });
+    const where = mine ? '' : ` em ${roomList.find((r) => r.id === room)?.name || __('outra sala')}`;
+    if (mention) notify('mentions', { title: __('{name} marcou você{where}', { name: msg.name, where }), body: String(msg.text || '').slice(0, 200), kind: 'mention', room },
+      visible || previewed ? null : { id: `mention:${room}:${msg.id}`, kind: 'mention', title: __('{name} marcou você{where}', { name: msg.name, where }), text: messageSummary(msg), onClick: () => openChatAt(room) });
   });
 
   // ---------- "Jogando X": o jogo na frente (o app vê no Windows) vai para a lista ----------
@@ -6290,7 +6304,7 @@
   function setPrefs(change = {}) {
     const before = userPrefs;
     const next = cleanPrefs({ ...userPrefs, ...change });
-    for (const key of Object.keys(change)) if (!(key in PREF_DEFAULTS) || next[key] !== change[key]) throw new Error('Configuração inválida.');
+    for (const key of Object.keys(change)) if (!(key in PREF_DEFAULTS) || next[key] !== change[key]) throw new Error(__('Configuração inválida.'));
     userPrefs = next;
     try { localStorage.setItem('wss-prefs', JSON.stringify(userPrefs)); } catch {}
     const changed = (key) => before[key] !== userPrefs[key];
@@ -6349,7 +6363,7 @@
   // A prévia do chat fechado: as últimas mensagens de cada sala num aviso que some sozinho
   // (fica com o mouse em cima); clicar abre o chat nela.
   const previewLines = new Map(); // sala -> { lines, count, mention }
-  const messageSummary = (msg) => String(msg.text || (msg.images?.length > 1 ? `${msg.images.length} imagens` : msg.image ? 'Imagem' : msg.share ? (msg.share.kind === 'clip' ? 'Clipe' : 'Print') : '')).slice(0, 200);
+  const messageSummary = (msg) => String(msg.text || (msg.images?.length > 1 ? __n(msg.images.length, '{n} imagem', '{n} imagens') : msg.image ? __('Imagem') : msg.share ? (msg.share.kind === 'clip' ? __('Clipe') : __('Print')) : '')).slice(0, 200);
   function openChatAt(room) {
     if (isTextRoom(room)) { openTextChannel(room); return; }
     if (textView) closeTextChannel();
@@ -6364,7 +6378,7 @@
     last.count += 1;
     last.mention = last.mention || mention;
     previewLines.set(room, last);
-    const other = room !== currentRoom?.id ? roomList.find((r) => r.id === room)?.name || 'Outra sala' : '';
+    const other = room !== currentRoom?.id ? roomList.find((r) => r.id === room)?.name || __('Outra sala') : '';
     const many = last.count > 1 ? `${last.count} mensagens novas` : '';
     notices.show({ id, kind: last.mention ? 'mention' : 'chat', title: [other, many].filter(Boolean).join(' · '), lines: last.lines,
       onClick: () => openChatAt(room), onClose: () => { if (!notices.get(id)) previewLines.delete(room); } });
@@ -6375,7 +6389,7 @@
     if (room && chatVisible()) notices.close(`chat:${room}`);
   }
   function setNotify(key, on) {
-    if (!Object.hasOwn(NOTIFY_DEFAULTS, key)) throw new Error('Aviso inválido.');
+    if (!Object.hasOwn(NOTIFY_DEFAULTS, key)) throw new Error(__('Aviso inválido.'));
     notifyPrefs = { ...notifyPrefs, [key]: Boolean(on) };
     try { localStorage.setItem('wss-notify', JSON.stringify(notifyPrefs)); } catch {}
     return { ...notifyPrefs };
@@ -6452,9 +6466,9 @@
       return;
     }
     if (compose.mode === 'reply') {
-      chatComposeText.replaceChildren('Respondendo a ', el('b', null, compose.msg.name));
+      chatComposeText.replaceChildren(...WssI18n.nodes('Respondendo a {name}', { name: el('b', null, compose.msg.name) }));
     } else {
-      chatComposeText.textContent = 'Editando mensagem';
+      chatComposeText.textContent = __('Editando mensagem');
       chatInput.value = compose.msg.text;
     }
     chatInput.focus();
@@ -6479,9 +6493,9 @@
 
   // As ações aparecem em cima da mensagem com o mouse (no celular, tocando nela).
   const chatActions = el('div', 'chat-actions');
-  const btnMsgReact = iconButton('smilePlus', 'Reagir');
-  const btnMsgReply = iconButton('reply', 'Responder');
-  const btnMsgEdit = iconButton('edit', 'Editar');
+  const btnMsgReact = iconButton('smilePlus', __('Reagir'));
+  const btnMsgReply = iconButton('reply', __('Responder'));
+  const btnMsgEdit = iconButton('edit', __('Editar'));
   chatActions.append(btnMsgReact, btnMsgReply, btnMsgEdit);
   let actionsFor = null;
 
@@ -6593,7 +6607,7 @@
           const name = foldName(u.name);
           return name.startsWith(q) || (!q.includes(' ') && name.split(/[\s._-]+/).some((w) => w.startsWith(q)));
         })
-        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+        .sort((a, b) => a.name.localeCompare(b.name, WssI18n.locale()))
         .slice(0, 8);
     }
     function render() {
@@ -6783,11 +6797,11 @@
       const q = foldName(state.partial.replace(/^"/, '').replace(/^@/, ''));
       let next = [];
       if (option && (option.choices || option.type === 'boolean')) {
-        const choices = option.choices || [{ name: 'sim' }, { name: 'não' }];
+        const choices = option.choices || [{ name: 'sim' }, { name: __('não') }];
         next = choices.filter((c) => foldName(c.name).includes(q)).map((c) => ({ label: c.name, insert: c.name }));
       } else if (option && option.type === 'user') {
         next = people().filter((u) => u.kind !== 'obs').filter((u) => foldName(u.name).startsWith(q))
-          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).slice(0, 8).map((u) => ({ label: u.name, insert: u.name, user: true }));
+          .sort((a, b) => a.name.localeCompare(b.name, WssI18n.locale())).slice(0, 8).map((u) => ({ label: u.name, insert: u.name, user: true }));
       }
       const last = state.index === command.options.length - 1;
       for (const f of next) {
@@ -6890,18 +6904,18 @@
     const list = [...(files || [])].filter(Boolean);
     if (!list.length || !me) return;
     const images = list.filter((f) => CHAT_IMAGE_TYPES.includes(f.type));
-    if (!images.length) { showChatError('Use PNG, JPG, WebP ou GIF.'); return; }
+    if (!images.length) { showChatError(__('Use PNG, JPG, WebP ou GIF.')); return; }
     const room = CHAT_ATTACH_MAX - chatAttachments.length;
     const wasEmpty = !chatAttachments.length;
     for (const file of images.slice(0, Math.max(0, room))) {
-      const att = { blob: file, url: URL.createObjectURL(file), name: file.name || 'Imagem colada' };
+      const att = { blob: file, url: URL.createObjectURL(file), name: file.name || __('Imagem colada') };
       att.node = chatTrayItem(att);
       chatAttachments.push(att);
       chatTray.insertBefore(att.node, chatTrayAdd);
       if (!wasEmpty && !motionOff()) att.node.animate([{ opacity: 0, transform: 'scale(0.86)' }, { opacity: 1, transform: 'none' }], { duration: 190, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
     }
-    if (images.length > room) showChatError(`Até ${CHAT_ATTACH_MAX} imagens por envio.`);
-    else if (images.length < list.length) showChatError('Use PNG, JPG, WebP ou GIF.');
+    if (images.length > room) showChatError(__('Até {CHAT_ATTACH_MAX} imagens por envio.', { CHAT_ATTACH_MAX }));
+    else if (images.length < list.length) showChatError(__('Use PNG, JPG, WebP ou GIF.'));
     paintChatTray(wasEmpty);
     chatTray.scrollLeft = chatTray.scrollWidth;
     chatInput.focus();
@@ -6919,7 +6933,7 @@
     open.append(img);
     if (editable) {
       open.type = 'button';
-      open.setAttribute('aria-label', `Editar ${att.name}`);
+      open.setAttribute('aria-label', __('Editar {name}', { name: att.name }));
       const pencil = icon('edit');
       pencil.classList.add('chat-tray-pencil');
       open.append(pencil);
@@ -6927,8 +6941,8 @@
     }
     const remove = el('button', 'chat-tray-remove');
     remove.type = 'button';
-    remove.setAttribute('aria-label', `Tirar ${att.name}`);
-    remove.dataset.tip = 'Tirar';
+    remove.setAttribute('aria-label', __('Tirar {name}', { name: att.name }));
+    remove.dataset.tip = __('Tirar');
     remove.append(icon('close'));
     remove.addEventListener('click', () => { removeChatAttachments([att]); chatInput.focus(); });
     item.append(open, remove);
@@ -6999,7 +7013,7 @@
   // Grande demais: diminui (o maior lado até 2560 px) em WebP. O GIF vai como está (animado).
   async function prepareChatImage(blob) {
     if (blob.type === 'image/gif') {
-      if (blob.size > CHAT_IMAGE_MAX) throw new Error('O GIF pode ter até 8 MB.');
+      if (blob.size > CHAT_IMAGE_MAX) throw new Error(__('O GIF pode ter até 8 MB.'));
       return blob;
     }
     const bitmap = await createImageBitmap(blob);
@@ -7012,7 +7026,7 @@
     canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close?.();
     const out = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9));
-    if (!out || out.size > CHAT_IMAGE_MAX) throw new Error('A imagem é grande demais.');
+    if (!out || out.size > CHAT_IMAGE_MAX) throw new Error(__('A imagem é grande demais.'));
     return out;
   }
   let chatImageSending = false;
@@ -7041,7 +7055,7 @@
       if (chatInput.value.trim() === text) chatInput.value = '';
       if (mode) setCompose(null);
     } catch (error) {
-      showChatError(error.message || 'Não foi possível mandar a imagem.');
+      showChatError(error.message || __('Não foi possível mandar a imagem.'));
     } finally {
       for (const att of batch) att.node.classList.remove('is-uploading');
       chatImageSending = false;
@@ -7079,7 +7093,7 @@
     button.imageData = { ...image, author: msg?.name || '', at: msg?.at || 0 };
     button.addEventListener('contextmenu', (e) => imageTools?.menu(e, chatImageItem(button.imageData), { view: () => openChatImage(button) }));
     dragOut(button, () => chatImageItem(button.imageData));
-    button.setAttribute('aria-label', 'Ver a imagem');
+    button.setAttribute('aria-label', __('Ver a imagem'));
     const ratio = image.width / image.height;
     const width = Math.round(Math.min(260, image.width, 200 * ratio));
     button.style.width = `${width}px`;
@@ -7119,12 +7133,12 @@
     };
     if (userPrefs.chatImages === 'click') {
       button.classList.add('is-hidden');
-      button.append(el('span', 'chat-image-veil', gif ? 'GIF' : 'Imagem'));
-      button.setAttribute('aria-label', 'Mostrar a imagem');
+      button.append(el('span', 'chat-image-veil', gif ? 'GIF' : __('Imagem')));
+      button.setAttribute('aria-label', __('Mostrar a imagem'));
       button.addEventListener('click', () => {
         if (button.classList.contains('is-hidden')) {
           button.classList.remove('is-hidden'); button.querySelector('.chat-image-veil')?.remove();
-          button.setAttribute('aria-label', 'Ver a imagem'); show();
+          button.setAttribute('aria-label', __('Ver a imagem')); show();
         } else openChatImage(button);
       });
     } else {
@@ -7147,7 +7161,7 @@
       if (i >= 4) tile.classList.add('is-extra');
       if (i === 3 && images.length > 4) {
         tile.append(el('span', 'chat-mosaic-more', `+${images.length - 4}`));
-        if (!tile.classList.contains('is-hidden')) tile.setAttribute('aria-label', `Ver as ${images.length} imagens`);
+        if (!tile.classList.contains('is-hidden')) tile.setAttribute('aria-label', __('Ver as {images} imagens', { images: images.length }));
       }
       box.append(tile);
     });
@@ -7184,10 +7198,10 @@
     });
   }
   // A imagem para o menu e o visualizador: quem mandou, quando, e o nome do arquivo ao salvar.
-  const fullDate = (t) => { const d = new Date(t); return `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; };
+  const fullDate = (t) => { const d = new Date(t); return `${d.toLocaleDateString(WssI18n.locale())} ${d.toLocaleTimeString(WssI18n.locale(), { hour: '2-digit', minute: '2-digit' })}`; };
   function chatImageItem(d) {
     return { url: d.url, width: d.width, height: d.height, noun: 'imagem', title: d.author || '', subtitle: d.at ? fullDate(d.at) : '',
-      stem: window.wssClipNames.file('', d.author || 'Imagem', new Date(d.at || Date.now())).replace(/\.mp4$/i, '') };
+      stem: window.wssClipNames.file('', d.author || __('Imagem'), new Date(d.at || Date.now())).replace(/\.mp4$/i, '') };
   }
   // Abrir uma imagem do chat: o visualizador passa pelas outras da mesma conversa (← e →).
   function openChatImage(button) {
@@ -7209,7 +7223,7 @@
   const mediaDay = (t) => {
     const d = new Date(t); const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const days = Math.round((start(new Date()) - start(d)) / 86400000);
-    return days === 0 ? 'Hoje' : days === 1 ? 'Ontem' : d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+    return days === 0 ? __('Hoje') : days === 1 ? __('Ontem') : d.toLocaleDateString(WssI18n.locale(), { day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
   };
   function setChatMedia(on) {
     chatMediaOpen = on;
@@ -7222,15 +7236,15 @@
   }
   function loadChatMedia() {
     const ask = ++chatMediaAsk;
-    if (!chatMedia.childElementCount) chatMedia.replaceChildren(el('p', 'chat-media-empty', 'Carregando…'));
+    if (!chatMedia.childElementCount) chatMedia.replaceChildren(el('p', 'chat-media-empty', __('Carregando…')));
     socket.timeout(10000).emit('chat:images', { room: chatRoomId() }, (err, res) => {
       if (ask !== chatMediaAsk || !chatMediaOpen) return;
-      if (err || !res || res.error || !Array.isArray(res.images)) { chatMedia.replaceChildren(el('p', 'chat-media-empty', 'Não foi possível carregar as imagens. Tente de novo.')); return; }
+      if (err || !res || res.error || !Array.isArray(res.images)) { chatMedia.replaceChildren(el('p', 'chat-media-empty', __('Não foi possível carregar as imagens. Tente de novo.'))); return; }
       renderChatMedia(res.images);
     });
   }
   function renderChatMedia(list) {
-    if (!list.length) { chatMedia.replaceChildren(el('p', 'chat-media-empty', 'Nenhuma imagem nesta conversa.')); return; }
+    if (!list.length) { chatMedia.replaceChildren(el('p', 'chat-media-empty', __('Nenhuma imagem nesta conversa.'))); return; }
     const items = list.map((img) => chatImageItem({ url: img.url, width: img.width, height: img.height, author: img.name, at: img.at }));
     const thumbs = [];
     const open = (i) => imageViewer?.open(items, i, { thumb: (k) => thumbs[k] });
@@ -7242,8 +7256,8 @@
       if (label !== day) { day = label; grid = el('div', 'chat-media-grid'); parts.push(el('h4', 'chat-media-day', label), grid); }
       const b = el('button', 'chat-media-item');
       b.type = 'button';
-      b.setAttribute('aria-label', `Imagem de ${img.name}, ${fullDate(img.at)}`);
-      b.dataset.tip = `${img.name} · ${new Date(img.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+      b.setAttribute('aria-label', __('Imagem de {name}, {fullDate}', { name: img.name, fullDate: fullDate(img.at) }));
+      b.dataset.tip = `${img.name} · ${new Date(img.at).toLocaleTimeString(WssI18n.locale(), { hour: '2-digit', minute: '2-digit' })}`;
       const pic = el('img');
       pic.alt = '';
       pic.loading = 'lazy';
@@ -7307,7 +7321,7 @@
       return;
     }
     if (Date.now() < quietUntil) return;
-    chatNote(`${name} entrou na sala`);
+    chatNote(__('{name} entrou na sala', { name }));
     sounds.play('join');
   }
 
@@ -7316,19 +7330,20 @@
     pendingLeaves.set(name, setTimeout(() => {
       pendingLeaves.delete(name);
       if (!me) return;
-      chatNote(`${name} saiu da sala`);
+      chatNote(__('{name} saiu da sala', { name }));
       sounds.play('leave');
     }, 6000));
   }
 
   function announceLive(name, how) {
     if (Date.now() < quietUntil || Date.now() - (rejoinedAt.get(name) || 0) < 15000) return;
-    chatNote(`${name} começou a transmitir${how}`);
+    chatNote(how === 'game' ? __('{name} começou a transmitir um jogo', { name }) : how === 'camera' ? __('{name} começou a transmitir pela câmera', { name })
+      : how === 'obs' ? __('{name} começou a transmitir pelo OBS', { name }) : __('{name} começou a transmitir', { name }));
     if (!(me && name === me.name)) sounds.play('live');
     if (me && name !== me.name && Date.now() - (liveNotified.get(name) || 0) > 120000) {
       liveNotified.set(name, Date.now());
-      notify('live', { title: `${name} começou a transmitir`, body: currentRoom?.name || '', kind: 'live' },
-        { id: `live:${name}`, kind: 'live', title: `${name} começou a transmitir`, text: currentRoom?.name || '' });
+      notify('live', { title: __('{name} começou a transmitir', { name }), body: currentRoom?.name || '', kind: 'live' },
+        { id: `live:${name}`, kind: 'live', title: __('{name} começou a transmitir', { name }), text: currentRoom?.name || '' });
     }
   }
 
@@ -7341,8 +7356,8 @@
   const fsForm = el('form', 'fs-chat-form');
   const fsInput = el('input');
   fsInput.maxLength = 500;
-  fsInput.placeholder = 'Mensagem';
-  fsInput.setAttribute('aria-label', 'Mensagem');
+  fsInput.placeholder = __('Mensagem');
+  fsInput.setAttribute('aria-label', __('Mensagem'));
   fsInput.autocomplete = 'off';
   fsForm.hidden = true;
   fsForm.append(fsInput);
@@ -7355,7 +7370,7 @@
     const li = el('li', 'fs-chat-line');
     const who = el('b', null, msg.name);
     paintName(who, msg, '80% 72%');
-    li.append(who, msg.text || (msg.images?.length > 1 ? `🖼 ${msg.images.length} imagens` : msg.image ? '🖼 Imagem' : msg.share ? (msg.share.kind === 'clip' ? '🎬 Clipe' : '🖼 Print') : ''));
+    li.append(who, msg.text || (msg.images?.length > 1 ? `🖼 ${__n(msg.images.length, '{n} imagem', '{n} imagens')}` : msg.image ? `🖼 ${__('Imagem')}` : msg.share ? (msg.share.kind === 'clip' ? `🎬 ${__('Clipe')}` : `🖼 ${__('Print')}`) : ''));
     fsFeed.append(li);
     while (fsFeed.childElementCount > 5) fsFeed.firstElementChild.remove();
     setTimeout(() => li.classList.add('fade'), 8000);
@@ -7408,18 +7423,18 @@
   // Ficam neste navegador ou app (wss-keys): { id: "Ctrl+KeyV" | null (desligado) }; sem a
   // chave, vale o padrão. Os fixos (reagir com 1 a 6, Enter, ?, Alt + clique) não mudam.
   const ROOM_KEYS = [
-    { id: 'voice', label: 'Entrar na voz ou alternar o microfone', def: 'KeyV' },
-    { id: 'ptt', label: 'Apertar para falar', def: null },
-    { id: 'chat', label: 'Abrir ou fechar o chat', def: 'KeyC' },
-    { id: 'mute', label: 'Ativar ou desativar o som', def: 'KeyM' },
-    { id: 'fullscreen', label: 'Tela cheia', def: 'KeyF' },
-    { id: 'pin', label: 'Fixar em destaque', def: 'KeyP' },
-    { id: 'capture', label: 'Capturar imagem da transmissão', def: 'KeyS' },
-    { id: 'copyShot', label: 'Copiar imagem da transmissão', def: 'Shift+KeyS' },
-    { id: 'clip', label: 'Salvar clipe', def: 'KeyR' },
+    { id: 'voice', label: __('Entrar na voz ou alternar o microfone'), def: 'KeyV' },
+    { id: 'ptt', label: __('Apertar para falar'), def: null },
+    { id: 'chat', label: __('Abrir ou fechar o chat'), def: 'KeyC' },
+    { id: 'mute', label: __('Ativar ou desativar o som'), def: 'KeyM' },
+    { id: 'fullscreen', label: __('Tela cheia'), def: 'KeyF' },
+    { id: 'pin', label: __('Fixar em destaque'), def: 'KeyP' },
+    { id: 'capture', label: __('Capturar imagem da transmissão'), def: 'KeyS' },
+    { id: 'copyShot', label: __('Copiar imagem da transmissão'), def: 'Shift+KeyS' },
+    { id: 'clip', label: __('Salvar clipe'), def: 'KeyR' },
   ];
-  const FIXED_KEYS = { Digit1: 'Reagir', Digit2: 'Reagir', Digit3: 'Reagir', Digit4: 'Reagir', Digit5: 'Reagir', Digit6: 'Reagir',
-    Enter: 'Escrever no chat em tela cheia', 'Shift+Slash': 'Lista de atalhos', 'Shift+IntlRo': 'Lista de atalhos' };
+  const FIXED_KEYS = { Digit1: __('Reagir'), Digit2: __('Reagir'), Digit3: __('Reagir'), Digit4: __('Reagir'), Digit5: __('Reagir'), Digit6: __('Reagir'),
+    Enter: __('Escrever no chat em tela cheia'), 'Shift+Slash': __('Lista de atalhos'), 'Shift+IntlRo': __('Lista de atalhos') };
   const Keys = window.WssKeys;
   let keyBindings = {};
   try { keyBindings = JSON.parse(localStorage.getItem('wss-keys') || '{}') || {}; } catch {}
@@ -7439,14 +7454,14 @@
   // binding null: desligado. Erro (sem salvar) se a tecla já for de outro atalho.
   function setKey(id, binding) {
     const entry = ROOM_KEYS.find((k) => k.id === id);
-    if (!entry) throw new Error('Atalho inválido.');
-    if (binding !== null && !Keys?.valid(binding)) throw new Error('Tecla inválida.');
-    if (binding && Keys.parse(binding).mouse && id !== 'ptt') throw new Error('Botão do mouse só serve para apertar para falar.');
+    if (!entry) throw new Error(__('Atalho inválido.'));
+    if (binding !== null && !Keys?.valid(binding)) throw new Error(__('Tecla inválida.'));
+    if (binding && Keys.parse(binding).mouse && id !== 'ptt') throw new Error(__('Botão do mouse só serve para apertar para falar.'));
     if (binding) {
       const fixed = FIXED_KEYS[binding];
-      if (fixed) throw new Error(`Essa tecla já é de ${fixed}.`);
+      if (fixed) throw new Error(__('Essa tecla já é de {fixed}.', { fixed }));
       const other = ROOM_KEYS.find((k) => k.id !== id && bindingOf(k.id) === binding);
-      if (other) throw new Error(`Essa tecla já é de ${other.label}.`);
+      if (other) throw new Error(__('Essa tecla já é de {label}.', { label: other.label }));
     }
     keyBindings[id] = binding;
     saveKeys();
@@ -7593,7 +7608,7 @@
     try {
       if (!desktop) {
         const perm = await navigator.permissions?.query({ name: 'microphone' }).catch(() => null);
-        if (perm && perm.state !== 'granted') throw new Error('sem permissão');
+        if (perm && perm.state !== 'granted') throw new Error(__('sem permissão'));
       }
       const stream = await getMic();
       if (clipMic !== mine) { stream.getTracks().forEach((t) => t.stop()); return; }
@@ -7666,15 +7681,15 @@
     const thumb = await frameThumb(await createImageBitmap(blob).catch(() => null));
     const info = { game: frame.game || '', people: frame.people || [], width: frame.width, height: frame.height };
     const res = await storeCaptures('print', [{ name, blob, info, thumb }]);
-    if (res?.canceled) throw new Error('Escolha a pasta dos prints em Configurações › Clipes e prints.');
-    return { message: 'Quadro salvo nos prints' };
+    if (res?.canceled) throw new Error(__('Escolha a pasta dos prints em Configurações › Clipes e prints.'));
+    return { message: __('Quadro salvo nos prints') };
   }
   // O trecho do clipe de outra pessoa (a Galeria corta): vai para a sua pasta dos clipes.
   async function saveGalleryClip(clip) {
     const info = { game: clip.game || '', people: clip.people || [], seconds: clip.seconds };
     const res = await storeCaptures('clip', [{ name: clip.name, blob: clip.blob, info, thumb: clip.thumb || null }]);
-    if (res?.canceled) throw new Error('Escolha a pasta dos clipes em Configurações › Clipes e prints.');
-    return { message: 'Trecho salvo nos seus clipes.' };
+    if (res?.canceled) throw new Error(__('Escolha a pasta dos clipes em Configurações › Clipes e prints.'));
+    return { message: __('Trecho salvo nos seus clipes.') };
   }
   gallery = window.WssGallery?.create({ socket, me: () => me, users: () => users, button: $('btn-gallery'), showToast, openSettings, share: shareGalleryItem, sendImage: sendGalleryImage,
     busy: () => capturePending || captureProbePending,
@@ -7698,7 +7713,7 @@
     } catch {}
     const share = { owner: owner.name, id: item.id, kind: item.kind, game: item.game || '', seconds: item.seconds ?? undefined, savedAt: item.savedAt, people: item.people || [],
       ...(owner.at > 0 || owner.to > 0 ? { at: owner.at || 0 } : {}), ...(owner.to > 0 ? { to: owner.to } : {}), ...(thumb ? { thumb } : {}) };
-    const res = await new Promise((resolve) => socket.timeout(10000).emit('chat:send', { text: '', share, ...(chatRoom ? { room: chatRoom } : {}) }, (err, value) => resolve(err ? { error: 'Não foi possível compartilhar.' } : value)));
+    const res = await new Promise((resolve) => socket.timeout(10000).emit('chat:send', { text: '', share, ...(chatRoom ? { room: chatRoom } : {}) }, (err, value) => resolve(err ? { error: __('Não foi possível compartilhar.') } : value)));
     if (res?.error) throw new Error(res.error);
     return true;
   }
@@ -7707,7 +7722,7 @@
     const image = await sendImageAsset('chat', await prepareChatImage(blob));
     if (image.error) throw new Error(image.error);
     const res = await new Promise((resolve) => socket.timeout(10000).emit('chat:send', { text: '', image: { url: image.url, width: image.width, height: image.height }, ...(chatRoom ? { room: chatRoom } : {}) },
-      (err, value) => resolve(err ? { error: 'Não foi possível enviar no chat. Tente de novo.' } : value)));
+      (err, value) => resolve(err ? { error: __('Não foi possível enviar no chat. Tente de novo.') } : value)));
     if (res?.error) throw new Error(res.error);
     return true;
   }
@@ -7726,15 +7741,15 @@
     const span = sh.to > 0 ? `${mmss(sh.at || 0)}–${mmss(sh.to)}` : '';
     if (span || sh.at > 0) thumb.append(el('span', 'chat-share-at', span || mmss(sh.at)));
     const text = el('span', 'chat-share-text');
-    text.append(el('b', null, sh.game || (sh.kind === 'clip' ? 'Clipe' : 'Print')),
-      el('small', null, [`${sh.kind === 'clip' ? 'Clipe' : 'Print'} de ${sh.owner}`, span ? `trecho ${span}` : sh.at > 0 ? `a partir de ${mmss(sh.at)}` : len].filter(Boolean).join(' · ')));
+    text.append(el('b', null, sh.game || (sh.kind === 'clip' ? __('Clipe') : __('Print'))),
+      el('small', null, [`${sh.kind === 'clip' ? __('Clipe') : __('Print')} de ${sh.owner}`, span ? `trecho ${span}` : sh.at > 0 ? __('a partir de {mmss}', { mmss: mmss(sh.at) }) : len].filter(Boolean).join(' · ')));
     b.append(thumb, text);
-    b.setAttribute('aria-label', `${sh.kind === 'clip' ? 'Assistir ao clipe' : 'Ver o print'} de ${sh.owner}${span ? `, trecho ${span}` : sh.at > 0 ? ` a partir de ${mmss(sh.at)}` : ''}`);
+    b.setAttribute('aria-label', `${sh.kind === 'clip' ? __('Assistir ao clipe') : __('Ver o print')} de ${sh.owner}${span ? `, trecho ${span}` : sh.at > 0 ? __(' a partir de {mmss}', { mmss: mmss(sh.at) }) : ''}`);
     b.addEventListener('click', () => {
       if (!gallery) return;
       if (me && sh.owner === me.name && window.wssDesktop?.galleryList) { gallery.open(me.id, sh.id, sh.at || 0, sh.to || null); return; }
       socket.timeout(5000).emit('gallery:find', { name: sh.owner }, (err, res) => {
-        if (err || !res?.owner) { showToast(`${sh.owner} não está na sala agora.`); return; }
+        if (err || !res?.owner) { showToast(__('{owner} não está na sala agora.', { owner: sh.owner })); return; }
         gallery.open(res.owner, sh.id, sh.at || 0, sh.to || null);
       });
     });
@@ -7817,7 +7832,7 @@
   async function joinVoice({ auto = false } = {}) {
     if (voice.joined || voice.joining || !me) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showToast('O microfone exige HTTPS.');
+      showToast(__('O microfone exige HTTPS.'));
       return;
     }
     voice.joining = true;
@@ -7830,10 +7845,10 @@
       if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
         voice.joining = false;
         renderVoice();
-        showToast('Permissão do microfone negada. Libere no cadeado ao lado do endereço.');
+        showToast(__('Permissão do microfone negada. Libere no cadeado ao lado do endereço.'));
         return;
       }
-      showToast('Nenhum microfone encontrado. Você entrou na voz só para ouvir.');
+      showToast(__('Nenhum microfone encontrado. Você entrou na voz só para ouvir.'));
     }
     voice.joining = false;
     if (!me) {
@@ -7862,7 +7877,7 @@
     // Entrou sozinho (trocou de sala): diz como silenciar.
     if (auto && !voice.noMic) {
       const key = bindingOf('voice');
-      showToast(key && Keys ? `Você entrou na voz. ${Keys.label(key, keyLayout)} liga e desliga o microfone.` : 'Você entrou na voz.');
+      showToast(key && Keys ? __('Você entrou na voz. {label} liga e desliga o microfone.', { label: Keys.label(key, keyLayout) }) : __('Você entrou na voz.'));
     }
   }
 
@@ -8172,7 +8187,7 @@
     const node = icon(state.deafened ? 'headphonesOff' : state.muted ? 'micOff' : 'mic');
     node.classList.add(className);
     node.classList.toggle('is-off', off);
-    node.title = state.deafened ? 'Na voz, sem ouvir nem falar' : state.muted ? 'Na voz, com o microfone desligado' : 'Na voz';
+    node.title = state.deafened ? __('Na voz, sem ouvir nem falar') : state.muted ? __('Na voz, com o microfone desligado') : __('Na voz');
     return node;
   }
 
@@ -8195,7 +8210,7 @@
     btn.type = 'button';
     btn.title = `${state.title}. Clique para mudar o volume`;
     state.removeAttribute('title');
-    btn.setAttribute('aria-label', `Volume da voz de ${u.name}`);
+    btn.setAttribute('aria-label', __('Volume da voz de {name}', { name: u.name }));
     btn.setAttribute('aria-expanded', String(volumeOpenFor === u.id));
     btn.append(state);
     btn.addEventListener('click', (e) => {
@@ -8212,7 +8227,7 @@
     slider.type = 'range';
     slider.min = '0';
     slider.max = '100';
-    slider.setAttribute('aria-label', `Volume da voz de ${u.name}`);
+    slider.setAttribute('aria-label', __('Volume da voz de {name}', { name: u.name }));
     const value = el('span', 'user-volume-value');
     const show = (volume) => {
       slider.value = String(Math.round(volume * 100));
@@ -8251,15 +8266,15 @@
     btnVoice.hidden = voice.joined;
     voiceControls.hidden = !voice.joined;
     btnVoice.disabled = voice.joining || !me;
-    btnVoice.replaceChildren(icon('headphones'), el('span', 'btn-label', voice.joining ? 'Entrando…' : 'Voz'));
-    btnVoice.setAttribute('aria-label', 'Entrar no chat de voz');
+    btnVoice.replaceChildren(icon('headphones'), el('span', 'btn-label', voice.joining ? __('Entrando…') : __('Voz')));
+    btnVoice.setAttribute('aria-label', __('Entrar no chat de voz'));
     const on = micEnabled();
-    setIcon(btnMic, on ? 'mic' : 'micOff', voice.noMic ? 'Sem microfone' : on ? 'Desligar microfone' : 'Ligar microfone');
+    setIcon(btnMic, on ? 'mic' : 'micOff', voice.noMic ? __('Sem microfone') : on ? __('Desligar microfone') : __('Ligar microfone'));
     btnMic.classList.toggle('is-off', !on);
     btnMic.disabled = voice.noMic;
-    setIcon(btnDeafen, voice.deafened ? 'headphonesOff' : 'headphones', voice.deafened ? 'Ativar áudio da voz' : 'Silenciar a voz');
+    setIcon(btnDeafen, voice.deafened ? 'headphonesOff' : 'headphones', voice.deafened ? __('Ativar áudio da voz') : __('Silenciar a voz'));
     btnDeafen.classList.toggle('is-off', voice.deafened);
-    setIcon(btnVoiceLeave, 'phoneOff', 'Sair da voz');
+    setIcon(btnVoiceLeave, 'phoneOff', __('Sair da voz'));
     $('voice-bar').classList.toggle('is-joined', voice.joined);
 
     voicePeople.hidden = !members.length;
@@ -8270,8 +8285,8 @@
     });
     if (members.length > 4) faces.push(el('span', 'voice-more', `+${members.length - 4}`));
     voicePeople.replaceChildren(...faces);
-    voicePeople.title = members.length ? `Na voz: ${members.map((u) => u.name).join(', ')}` : '';
-    voicePeople.setAttribute('aria-label', voicePeople.title || 'Ninguém na voz');
+    voicePeople.title = members.length ? __('Na voz: {map}', { map: members.map((u) => u.name).join(', ') }) : '';
+    voicePeople.setAttribute('aria-label', voicePeople.title || __('Ninguém na voz'));
     if (!voice.joined && speakingPainted) pollSpeaking();
     speakingTicker.sync();
     window.WssMobileHost?.changed();
@@ -8301,7 +8316,7 @@
     const url = face && /url\("?([^")]+)"?\)/.exec(face.style.backgroundImage || '')?.[1];
     if (!url || !imageTools) return;
     const name = face.dataset.name || face.closest('[data-name]')?.dataset.name || '';
-    const item = { url, noun: 'foto', title: name, subtitle: 'Foto de perfil', stem: `${window.wssClipNames.clean(name) || 'Foto'}_foto` };
+    const item = { url, noun: 'foto', title: name, subtitle: __('Foto de perfil'), stem: `${window.wssClipNames.clean(name) || __('Foto')}_foto` };
     imageTools.menu(e, item, { view: () => imageViewer?.open([item], 0) });
   });
 
@@ -8318,9 +8333,9 @@
     if (!settingsLayer) {
       settingsLayer = document.createElement('dialog');
       settingsLayer.className = 'settings-layer';
-      settingsLayer.setAttribute('aria-label', 'Configurações');
+      settingsLayer.setAttribute('aria-label', __('Configurações'));
       const frame = document.createElement('iframe');
-      frame.title = 'Configurações';
+      frame.title = __('Configurações');
       frame.src = '/settings/settings.html';
       settingsLayer.append(frame);
       // Esc com o foco fora da página das Configurações (raro): fecha igual.
@@ -8475,7 +8490,7 @@
       const hint = $('revoke-keys-hint');
       if (hint) {
         hint.hidden = !keys?.revoke;
-        if (keys?.revoke) hint.replaceChildren(' ', ...kbds(keys.revoke), ' revoga tudo na hora.');
+        if (keys?.revoke) hint.replaceChildren(' ', ...WssI18n.nodes('{keys} revoga tudo na hora.', { keys: kbds(keys.revoke) }));
       }
     });
     $('btn-server').hidden = false;
@@ -8484,7 +8499,7 @@
       stopSharing();
       desktop.changeServer();
     });
-    sidebarVersionEl.title = `App de desktop ${desktop.version}`;
+    sidebarVersionEl.title = __('App de desktop {version}', { version: desktop.version });
   } else {
     $('desktop-download').hidden = isTouch;
   }
@@ -8515,23 +8530,23 @@
     const busy = Boolean(u) && ((u.state === 'downloading' && !u.background) || u.state === 'installing');
     const later = pending && (appUpdateLater() === laterKey(u) || appUpdateHidden === laterKey(u));
     $('btn-app-update-link').hidden = !later;
-    $('btn-app-update-link').textContent = u?.state === 'ready' ? 'Reiniciar e atualizar' : 'Atualizar o app';
+    $('btn-app-update-link').textContent = u?.state === 'ready' ? __('Reiniciar e atualizar') : __('Atualizar o app');
     if (!(pending || busy) || later) { notices.close('app-update'); return; }
     let text;
     let action = null;
     if (u.state === 'ready') {
-      text = `A versão ${u.version} está pronta. Reinicie para aplicar.`;
-      action = 'Reiniciar';
+      text = __('A versão {version} está pronta. Reinicie para aplicar.', { version: u.version });
+      action = __('Reiniciar');
     } else if (u.state === 'available') {
-      text = `Versão ${u.version} disponível. Você está na ${u.current}.`;
-      action = u.mode === 'install' ? 'Atualizar' : 'Baixar';
+      text = __('Versão {version} disponível. Você está na {current}.', { version: u.version, current: u.current });
+      action = u.mode === 'install' ? __('Atualizar') : __('Baixar');
     } else if (u.state === 'downloading') {
-      text = `Baixando a versão ${u.version}… ${u.percent || 0}%`;
+      text = __('Baixando a versão {version}… {v1}%', { version: u.version, v1: u.percent || 0 });
     } else if (u.state === 'installing') {
-      text = `Instalando a versão ${u.version}. O app será reiniciado.`;
+      text = __('Instalando a versão {version}. O app será reiniciado.', { version: u.version });
     } else {
-      text = `Não foi possível atualizar automaticamente. Baixe a versão ${u.version}.`;
-      action = 'Baixar';
+      text = __('Não foi possível atualizar automaticamente. Baixe a versão {version}.', { version: u.version });
+      action = __('Baixar');
     }
     const opts = {
       kind: u.state === 'error' ? 'error' : 'update',
@@ -8551,11 +8566,13 @@
 
   function runAppUpdate() {
     if (!appUpdate) return;
-    const busyWith = localStream ? 'transmitindo' : voice.joined ? 'na voz' : null;
+    const busyWith = localStream ? 'share' : voice.joined ? 'voice' : null;
     if (busyWith && appUpdate.state === 'ready'
-      && !window.confirm(`Você está ${busyWith}. O app será reiniciado para aplicar a versão nova. Reiniciar agora?`)) return;
+      && !window.confirm(busyWith === 'share' ? __('Você está transmitindo. O app será reiniciado para aplicar a versão nova. Reiniciar agora?')
+        : __('Você está na voz. O app será reiniciado para aplicar a versão nova. Reiniciar agora?'))) return;
     if (busyWith && appUpdate.state === 'available' && appUpdate.mode === 'install'
-      && !window.confirm(`Você está ${busyWith}. O app será reiniciado depois do download. Atualizar agora?`)) return;
+      && !window.confirm(busyWith === 'share' ? __('Você está transmitindo. O app será reiniciado depois do download. Atualizar agora?')
+        : __('Você está na voz. O app será reiniciado depois do download. Atualizar agora?'))) return;
     try { sessionStorage.removeItem(APP_UPDATE_LATER); } catch {}
     appUpdateHidden = false;
     desktop.update().catch(() => {});
@@ -8566,7 +8583,7 @@
   const btnCheckUpdate = $('btn-check-update');
   async function checkUpdatesNow() {
     btnCheckUpdate.disabled = true;
-    btnCheckUpdate.textContent = 'Verificando…';
+    btnCheckUpdate.textContent = __('Verificando…');
     let serverNew = false;
     try {
       const res = await fetch('/version', { cache: 'no-store' });
@@ -8576,28 +8593,28 @@
     } catch {}
     const found = (await desktop.checkUpdate().catch(() => null)) || { result: 'error' };
     btnCheckUpdate.disabled = false;
-    btnCheckUpdate.textContent = 'Verificar atualização';
+    btnCheckUpdate.textContent = __('Verificar atualização');
     let text;
     if (found.result === 'available') {
       try { sessionStorage.removeItem(APP_UPDATE_LATER); } catch {} // mesmo se tinha fechado o aviso
       appUpdateHidden = false;
       renderAppUpdate();
-      text = `Versão ${found.version} disponível.`;
+      text = __('Versão {version} disponível.', { version: found.version });
     } else if (found.result === 'ready') {
       try { sessionStorage.removeItem(APP_UPDATE_LATER); } catch {}
       appUpdateHidden = false;
       renderAppUpdate();
-      text = `A versão ${found.version} está pronta para instalar.`;
+      text = __('A versão {version} está pronta para instalar.', { version: found.version });
     } else if (found.result === 'busy') {
-      text = 'A versão nova já está sendo baixada.';
+      text = __('A versão nova já está sendo baixada.');
     } else if (found.result === 'current') {
-      text = `O app está atualizado: versão ${found.current}.`;
+      text = __('O app está atualizado: versão {current}.', { current: found.current });
     } else if (found.result === 'off') {
-      text = 'Atualização automática indisponível ao rodar pelo código-fonte.';
+      text = __('Atualização automática indisponível ao rodar pelo código-fonte.');
     } else {
-      text = 'Não foi possível verificar atualizações.';
+      text = __('Não foi possível verificar atualizações.');
     }
-    if (serverNew) text += ' O servidor também tem versão nova: recarregue a página.';
+    if (serverNew) text += ` ${__('O servidor também tem versão nova: recarregue a página.')}`;
     showToast(text);
     return text;
   }
@@ -8708,7 +8725,7 @@
   async function preparePhoto(file) {
     const gif = file.type === 'image/gif' || (!file.type && /\.gif$/i.test(file.name));
     if (gif) {
-      if (file.size > PHOTO_MAX_BYTES) throw new Error('Esse GIF passa de 5 MB. Escolha um menor.');
+      if (file.size > PHOTO_MAX_BYTES) throw new Error(__('Esse GIF passa de 5 MB. Escolha um menor.'));
       return file; // do jeito que veio, animado
     }
     // PNG animado (o editor de imagem faz assim as fotos animadas): vai como veio.
@@ -8719,13 +8736,13 @@
       }
     }
     if (!/^image\/(png|jpeg|webp)$/.test(file.type) && !/\.(png|jpe?g|webp)$/i.test(file.name)) {
-      throw new Error('Use uma foto PNG, JPG, WebP ou GIF.');
+      throw new Error(__('Use uma foto PNG, JPG, WebP ou GIF.'));
     }
     let bitmap;
     try {
       bitmap = await createImageBitmap(file);
     } catch {
-      throw new Error('Não foi possível abrir esta imagem.');
+      throw new Error(__('Não foi possível abrir esta imagem.'));
     }
     const side = Math.min(bitmap.width, bitmap.height);
     const canvas = document.createElement('canvas');
@@ -8734,38 +8751,38 @@
     canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 256, 256);
     if (bitmap.close) bitmap.close();
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9));
-    if (!blob) throw new Error('Não foi possível preparar a foto.');
+    if (!blob) throw new Error(__('Não foi possível preparar a foto.'));
     return blob;
   }
 
   let assetUploadHttp = false;
   async function sendImageAsset(kind, blob) {
-    if (!me || !socket.connected) return { error: 'Entre na sala primeiro.' };
+    if (!me || !socket.connected) return { error: __('Entre na sala primeiro.') };
     const owner = me;
     if (blob && assetUploadHttp) {
       const permit = await new Promise(resolve => {
-        const timer = setTimeout(() => resolve({ error: 'Não foi possível autorizar o upload.' }), 10000);
+        const timer = setTimeout(() => resolve({ error: __('Não foi possível autorizar o upload.') }), 10000);
         socket.emit('asset:permit', kind, reply => { clearTimeout(timer); resolve(reply || {}); });
       });
       if (permit.error) return permit;
-      if (owner !== me || !socket.connected) return { error: 'A sessão mudou durante o upload.' };
-      if (permit.url !== '/asset-upload' || !/^[a-f0-9]{64}$/.test(permit.token || '')) return { error: 'Autorização de upload inválida.' };
+      if (owner !== me || !socket.connected) return { error: __('A sessão mudou durante o upload.') };
+      if (permit.url !== '/asset-upload' || !/^[a-f0-9]{64}$/.test(permit.token || '')) return { error: __('Autorização de upload inválida.') };
       const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 60000);
       try {
         const response = await fetch(permit.url, { method: 'POST', cache: 'no-store', signal: controller.signal,
           headers: { 'Content-Type': 'application/octet-stream', Authorization: 'Bearer ' + permit.token }, body: blob });
         const result = await response.json();
-        if (owner !== me || !socket.connected) return { error: 'A sessão mudou durante o upload.' };
-        return response.ok ? result : { error: result.error || 'Não foi possível enviar a imagem.' };
-      } catch { return { error: 'Não foi possível enviar a imagem. Tente novamente.' }; }
+        if (owner !== me || !socket.connected) return { error: __('A sessão mudou durante o upload.') };
+        return response.ok ? result : { error: result.error || __('Não foi possível enviar a imagem.') };
+      } catch { return { error: __('Não foi possível enviar a imagem. Tente novamente.') }; }
       finally { clearTimeout(timer); }
     }
     // Servidor antigo: caminho anterior. Remoções pequenas também ficam no socket.
     const data = blob ? await blob.arrayBuffer() : null;
-    if (owner !== me || !socket.connected) return { error: 'A sessão mudou durante o upload.' };
+    if (owner !== me || !socket.connected) return { error: __('A sessão mudou durante o upload.') };
     return new Promise(resolve => {
-      const timer = setTimeout(() => resolve({ error: 'O servidor não respondeu (ele já foi atualizado?).' }), 60000);
-      const reply = value => { clearTimeout(timer); resolve(owner === me ? value || { error: 'Não foi possível enviar a imagem.' } : { error: 'A sessão mudou durante o upload.' }); };
+      const timer = setTimeout(() => resolve({ error: __('O servidor não respondeu (ele já foi atualizado?).') }), 60000);
+      const reply = value => { clearTimeout(timer); resolve(owner === me ? value || { error: __('Não foi possível enviar a imagem.') } : { error: __('A sessão mudou durante o upload.') }); };
       if (kind === 'avatar') socket.emit('avatar', data, reply);
       else socket.emit('fx:image', { kind, data }, reply);
     });
@@ -8773,7 +8790,7 @@
 
   // Manda a foto (ou null pra tirar) pro servidor.
   async function sendPhoto(blob) {
-    if (!me) return { error: 'Entre na sala primeiro.' };
+    if (!me) return { error: __('Entre na sala primeiro.') };
     const res = await sendImageAsset('avatar', blob);
     if (res.ok && me && users.has(me.id)) {
       const self = users.get(me.id);
@@ -8814,7 +8831,7 @@
   // Entrou na sala: a foto salva vai junto, sem precisar escolher de novo (e as imagens
   // próprias da setinha e do ping também).
   async function restoreProfilePhoto() {
-    const labels = { cursor: 'Imagem do ponteiro', ping: 'Imagem do ping', frame: 'Moldura da foto' };
+    const labels = { cursor: __('Imagem do ponteiro'), ping: __('Imagem do ping'), frame: __('Moldura da foto') };
     for (const kind of ['cursor', 'ping', 'frame']) {
       photoStore.get(`fx-${kind}`).then(async (saved) => {
         if (!saved || !me) return;
@@ -8825,13 +8842,13 @@
     const blob = await photoStore.get();
     if (!blob || !me) return;
     const res = await sendPhoto(blob);
-    if (res.error) showToast(`Foto de perfil: ${res.error}`);
+    if (res.error) showToast(__('Foto de perfil: {error}', { error: res.error }));
   }
 
   // Imagens próprias do estilo (a setinha e o ping): manda (ou tira, com null) e guarda o
   // endereço que o servidor deu.
   async function sendFxImage(kind, blob) {
-    if (!me) return { error: 'Entre na sala primeiro.' };
+    if (!me) return { error: __('Entre na sala primeiro.') };
     const res = await sendImageAsset(kind, blob);
     if (res.ok) {
       myImages[kind] = AVATAR_PATH.test(res.url || '') ? res.url : null;
@@ -8849,16 +8866,16 @@
 
   // Escolheu um arquivo no editor: prepara (lê .cur/.ani, reduz...), manda e guarda.
   async function uploadFxImage(kind, file) {
-    if (!window.WssFxImage) return { error: 'Recarregue a página para usar imagens próprias.' };
+    if (!window.WssFxImage) return { error: __('Recarregue a página para usar imagens próprias.') };
     let prepared;
     try {
       prepared = await window.WssFxImage.prepare(file, kind);
     } catch (err) {
-      return { error: err.message || 'Não foi possível usar esta imagem.' };
+      return { error: err.message || __('Não foi possível usar esta imagem.') };
     }
     const res = await sendFxImage(kind, prepared.blob);
     if (res.error) return res;
-    if (!(await photoStore.set(prepared.blob, `fx-${kind}`))) showToast('Imagem aplicada, mas não foi possível salvá-la neste dispositivo.');
+    if (!(await photoStore.set(prepared.blob, `fx-${kind}`))) showToast(__('Imagem aplicada, mas não foi possível salvá-la neste dispositivo.'));
     return { ok: true, url: myImages[kind], hx: prepared.hx, hy: prepared.hy };
   }
 
@@ -8873,14 +8890,14 @@
   async function prepareFrame(file) {
     const gif = file.type === 'image/gif' || (!file.type && /\.gif$/i.test(file.name));
     if (!gif && !/^image\/(png|webp)$/.test(file.type) && !/\.(png|webp)$/i.test(file.name)) {
-      throw new Error('Use PNG, WebP ou GIF com fundo transparente.');
+      throw new Error(__('Use PNG, WebP ou GIF com fundo transparente.'));
     }
     let bitmap;
-    try { bitmap = await createImageBitmap(file); } catch { throw new Error('Não foi possível abrir esta imagem.'); }
+    try { bitmap = await createImageBitmap(file); } catch { throw new Error(__('Não foi possível abrir esta imagem.')); }
     try {
       if (gif) {
-        if (file.size > FRAME_MAX_BYTES) throw new Error('O GIF passa de 2 MB.');
-        if (bitmap.width > 512 || bitmap.height > 512) throw new Error('O GIF pode ter até 512 × 512 px.');
+        if (file.size > FRAME_MAX_BYTES) throw new Error(__('O GIF passa de 2 MB.'));
+        if (bitmap.width > 512 || bitmap.height > 512) throw new Error(__('O GIF pode ter até 512 × 512 px.'));
         return file;
       }
       const canvas = document.createElement('canvas');
@@ -8890,17 +8907,17 @@
       const w = bitmap.width * scale, h = bitmap.height * scale;
       canvas.getContext('2d').drawImage(bitmap, (256 - w) / 2, (256 - h) / 2, w, h);
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.92));
-      if (!blob) throw new Error('Não foi possível preparar a imagem.');
+      if (!blob) throw new Error(__('Não foi possível preparar a imagem.'));
       return blob;
     } finally { if (bitmap.close) bitmap.close(); }
   }
 
   async function uploadFrameImage(file) {
     let blob;
-    try { blob = await prepareFrame(file); } catch (err) { return { error: err.message || 'Não foi possível usar esta imagem.' }; }
+    try { blob = await prepareFrame(file); } catch (err) { return { error: err.message || __('Não foi possível usar esta imagem.') }; }
     const res = await sendFxImage('frame', blob);
     if (res.error) return res;
-    if (!(await photoStore.set(blob, 'fx-frame'))) showToast('Moldura aplicada, mas não foi possível salvá-la neste dispositivo.');
+    if (!(await photoStore.set(blob, 'fx-frame'))) showToast(__('Moldura aplicada, mas não foi possível salvá-la neste dispositivo.'));
     return { ok: true, url: myImages.frame };
   }
 
@@ -9040,7 +9057,7 @@
   function changeNick(nick) {
     return new Promise((resolve) => {
       socket.emit('auth:nick', { nick }, (res) => {
-        if (!res || res.error) { resolve({ error: (res && res.error) || 'Não foi possível trocar o nick.' }); return; }
+        if (!res || res.error) { resolve({ error: (res && res.error) || __('Não foi possível trocar o nick.') }); return; }
         const renamed = account && res.account.nick !== account.nick;
         account = res.account;
         if (renamed) rejoin();
@@ -9051,7 +9068,7 @@
   function changePassword(current, next) {
     return new Promise((resolve) => {
       socket.emit('auth:password', { current, next }, (res) => {
-        if (!res || res.error) { resolve({ error: (res && res.error) || 'Não foi possível trocar a senha.' }); return; }
+        if (!res || res.error) { resolve({ error: (res && res.error) || __('Não foi possível trocar a senha.') }); return; }
         account = res.account;
         resolve({ ok: true });
       });
@@ -9059,24 +9076,24 @@
   }
   $('account-nick-save').addEventListener('click', async () => {
     const nick = $('account-nick').value.replace(/\s+/g, ' ').trim();
-    if (!nick) { accountMessage('account-nick-msg', 'Digite um nick.'); return; }
+    if (!nick) { accountMessage('account-nick-msg', __('Digite um nick.')); return; }
     $('account-nick-save').disabled = true;
     const res = await changeNick(nick);
     $('account-nick-save').disabled = false;
     if (res.error) accountMessage('account-nick-msg', res.error);
-    else accountMessage('account-nick-msg', `Pronto: agora você é ${res.nick}.`, true);
+    else accountMessage('account-nick-msg', __('Pronto: agora você é {nick}.', { nick: res.nick }), true);
   });
   $('account-pass-save').addEventListener('click', async () => {
     const current = $('account-pass-current').value;
     const next = $('account-pass-new').value;
-    if (next.length < 6) { accountMessage('account-pass-msg', 'A senha nova precisa de pelo menos 6 caracteres.'); return; }
-    if (next !== $('account-pass-new2').value) { accountMessage('account-pass-msg', 'As duas senhas novas não estão iguais.'); return; }
+    if (next.length < 6) { accountMessage('account-pass-msg', __('A senha nova precisa de pelo menos 6 caracteres.')); return; }
+    if (next !== $('account-pass-new2').value) { accountMessage('account-pass-msg', __('As duas senhas novas não estão iguais.')); return; }
     $('account-pass-save').disabled = true;
     const res = await changePassword(current, next);
     $('account-pass-save').disabled = false;
     if (res.error) { accountMessage('account-pass-msg', res.error); return; }
     for (const id of ['account-pass-current', 'account-pass-new', 'account-pass-new2']) $(id).value = '';
-    accountMessage('account-pass-msg', 'Senha trocada. As outras sessões da sua conta foram desconectadas.', true);
+    accountMessage('account-pass-msg', __('Senha trocada. As outras sessões da sua conta foram desconectadas.'), true);
   });
 
   // A sua cor ou foto mudou: a cor dos rabiscos no app, o seu mouse e a janela do perfil.
@@ -9114,7 +9131,7 @@
     area.firstElementChild.style.left = `${picker.s * 100}%`;
     area.firstElementChild.style.top = `${(1 - picker.v) * 100}%`;
     hue.firstElementChild.style.left = `${(picker.h / 360) * 100}%`;
-    area.setAttribute('aria-valuetext', `saturação ${Math.round(picker.s * 100)}%, brilho ${Math.round(picker.v * 100)}%`);
+    area.setAttribute('aria-valuetext', __('saturação {round}%, brilho {round2}%', { round: Math.round(picker.s * 100), round2: Math.round(picker.v * 100) }));
     hue.setAttribute('aria-valuenow', String(Math.round(picker.h)));
     $('cp-preview').style.background = hex;
     // Não mexe no campo que você está digitando.
@@ -9134,7 +9151,7 @@
       chip.type = 'button';
       chip.style.setProperty('--sw', color);
       chip.title = color.toUpperCase();
-      chip.setAttribute('aria-label', `Usar a cor ${color.toUpperCase()}`);
+      chip.setAttribute('aria-label', __('Usar a cor {toUpperCase}', { toUpperCase: color.toUpperCase() }));
       chip.classList.toggle('active', color === myColor);
       chip.addEventListener('click', () => {
         pickerFrom(color);
@@ -9213,7 +9230,7 @@
       btn.title = color.toUpperCase();
       btn.style.setProperty('--sw', color);
       btn.style.setProperty('--ink', inkFor({ color }));
-      btn.setAttribute('aria-label', `Cor ${color.toUpperCase()}`);
+      btn.setAttribute('aria-label', __('Cor {toUpperCase}', { toUpperCase: color.toUpperCase() }));
       btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
       btn.addEventListener('click', () => {
         pickerFrom(color);
@@ -9347,18 +9364,18 @@
     const btn = $('btn-photo');
     error.hidden = true;
     btn.disabled = true;
-    btn.textContent = 'Enviando…';
+    btn.textContent = __('Enviando…');
     try {
       const blob = await preparePhoto(file);
       const res = await sendPhoto(blob);
       if (res.error) throw new Error(res.error);
-      if (!(await photoStore.set(blob))) showToast('Foto aplicada, mas o navegador não permitiu salvá-la.');
+      if (!(await photoStore.set(blob))) showToast(__('Foto aplicada, mas o navegador não permitiu salvá-la.'));
     } catch (err) {
-      error.textContent = err.message || 'Não foi possível usar esta foto.';
+      error.textContent = err.message || __('Não foi possível usar esta foto.');
       error.hidden = false;
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Escolher foto';
+      btn.textContent = __('Escolher foto');
       renderProfileDialog();
     }
   });
@@ -9377,7 +9394,7 @@
   });
   meAvatarEl.setAttribute('role', 'button');
   meAvatarEl.tabIndex = 0;
-  meAvatarEl.title = 'Seu perfil: foto e cor';
+  meAvatarEl.title = __('Seu perfil: foto e cor');
   meAvatarEl.addEventListener('click', openProfile);
   meAvatarEl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -9385,7 +9402,7 @@
       openProfile();
     }
   });
-  meNameEl.title = 'Seu perfil: foto e cor';
+  meNameEl.title = __('Seu perfil: foto e cor');
   meNameEl.addEventListener('click', openProfile);
 
   // ---------- mouse de quem assiste e controle remoto ----------
@@ -9483,8 +9500,8 @@
     const on = cursorOnFor(s);
     const live = on && activeStream === s.id;
     setIcon(s.btnCursorShare, on ? 'pointer' : 'pointerOff', !on
-      ? 'Mostrar meu ponteiro nesta transmissão'
-      : 'Ocultar meu ponteiro nesta transmissão');
+      ? __('Mostrar meu ponteiro nesta transmissão')
+      : __('Ocultar meu ponteiro nesta transmissão'));
     s.btnCursorShare.classList.toggle('cursor-off', !on);
     s.btnCursorShare.classList.toggle('active', live);
     s.btnCursorShare.setAttribute('aria-pressed', String(on));
@@ -9501,7 +9518,7 @@
         s.cursorHint = el('div', 'cursor-hint');
         s.media.append(s.cursorHint);
       }
-      s.cursorHint.textContent = 'Clique na transmissão para mostrar o seu ponteiro';
+      s.cursorHint.textContent = __('Clique na transmissão para mostrar o seu ponteiro');
       s.cursorHint.classList.add('show');
       s.hintTimer = setTimeout(() => hideCursorHint(s), 2200);
     }, 450);
@@ -9932,12 +9949,12 @@
   let sharingRequest = null, sharingRevision = 0;
 
   function sharingStatus(person) {
-    if (!person?.devices.gamepad) return 'Sem permissão de gamepad';
-    if (sharingState.options.gamepadPaused) return 'Gamepads pausados pelo proprietário';
-    if (!person.physicalConnected) return 'Aguardando conectar o controle físico';
-    if (person.receiverError) return 'Falha ao conectar o controle virtual';
-    if (!person.receiverConnected) return 'Controle físico conectado · aguardando o aplicativo receptor';
-    return person.receiving ? 'Conectado · recebendo comandos' : 'Conectado · envio pausado';
+    if (!person?.devices.gamepad) return __('Sem permissão de gamepad');
+    if (sharingState.options.gamepadPaused) return __('Gamepads pausados pelo proprietário');
+    if (!person.physicalConnected) return __('Aguardando conectar o controle físico');
+    if (person.receiverError) return __('Falha ao conectar o controle virtual');
+    if (!person.receiverConnected) return __('Controle físico conectado · aguardando o aplicativo receptor');
+    return person.receiving ? __('Conectado · recebendo comandos') : __('Conectado · envio pausado');
   }
   function renderSharingDetails() {
     const counts = sharingState.counts;
@@ -9947,10 +9964,10 @@
     $('sharing-receiving').textContent = String(counts.receiving);
     $('sharing-allowed').textContent = `${counts.allowed} / ${sharingState.options.maxGamepads}`;
     if (!sharingDialog.open) return;
-    const problem = !canGrantControl() ? 'Liberar dispositivos exige o app no Windows com as marcações ativadas.'
-      : !myControlStream() ? 'Transmita a tela ou uma janela para liberar dispositivos.' : '';
-    $('sharing-note').textContent = problem || (sharingState.options.gamepadPaused ? 'Gamepads pausados. As permissões foram mantidas.' : '');
-    $('sharing-physical').textContent = counts.physical === 1 ? '1 controle físico conectado.' : `${counts.physical} controles físicos conectados.`;
+    const problem = !canGrantControl() ? __('Liberar dispositivos exige o app no Windows com as marcações ativadas.')
+      : !myControlStream() ? __('Transmita a tela ou uma janela para liberar dispositivos.') : '';
+    $('sharing-note').textContent = problem || (sharingState.options.gamepadPaused ? __('Gamepads pausados. As permissões foram mantidas.') : '');
+    $('sharing-physical').textContent = __n(counts.physical, '{n} controle físico conectado.', '{n} controles físicos conectados.');
     if (!sharingOptionsDirty) {
       $('sharing-limit').value = String(sharingState.options.maxGamepads);
     }
@@ -9966,22 +9983,22 @@
         const status = el('p', 'sharing-person-status'); const device = el('p', 'sharing-device-name');
         const fields = {}; const choices = el('div', 'control-devices');
         const selected = sharingDrafts.get(user.id) || state?.devices || { keyboard: false, mouse: false, gamepad: false };
-        for (const [kind, title] of [['keyboard', 'Teclado'], ['mouse', 'Mouse'], ['gamepad', 'Gamepad']]) {
+        for (const [kind, title] of [['keyboard', __('Teclado')], ['mouse', __('Mouse')], ['gamepad', __('Gamepad')]]) {
           const label = el('label'); const field = el('input'); field.type = 'checkbox'; field.checked = selected[kind];
           field.disabled = Boolean(problem) || (kind === 'gamepad' && !desktopCaps?.gamepad?.available);
           field.setAttribute('aria-label', `${title} para ${user.name}`); fields[kind] = field;
           field.addEventListener('change', () => sharingDrafts.set(user.id, Object.fromEntries(Object.entries(fields).map(([k, input]) => [k, input.checked]))));
           label.append(field, document.createTextNode(title)); choices.append(label);
         }
-        const actions = el('div', 'sharing-person-actions'); const apply = el('button', 'btn', state ? 'Aplicar permissões' : 'Permitir'); apply.type = 'button'; apply.disabled = Boolean(problem);
+        const actions = el('div', 'sharing-person-actions'); const apply = el('button', 'btn', state ? __('Aplicar permissões') : __('Permitir')); apply.type = 'button'; apply.disabled = Boolean(problem);
         apply.addEventListener('click', () => {
           apply.disabled = true;
-          grantControl(user, (res) => { apply.disabled = Boolean(problem); if (!res.error) sharingDrafts.delete(user.id); $('sharing-feedback').textContent = res.error || `Permissões de ${user.name} aplicadas.`; refreshSharingDetails(); }, Object.fromEntries(Object.entries(fields).map(([k, input]) => [k, input.checked])));
+          grantControl(user, (res) => { apply.disabled = Boolean(problem); if (!res.error) sharingDrafts.delete(user.id); $('sharing-feedback').textContent = res.error || __('Permissões de {name} aplicadas.', { name: user.name }); refreshSharingDetails(); }, Object.fromEntries(Object.entries(fields).map(([k, input]) => [k, input.checked])));
         }); actions.append(apply);
-        if (state) { const revoke = el('button', 'btn btn-danger', 'Revogar'); revoke.type = 'button'; revoke.title = 'Revogar todos os dispositivos desta pessoa'; revoke.addEventListener('click', () => { sharingDrafts.delete(user.id); revokeControl(user.id); }); actions.append(revoke); }
+        if (state) { const revoke = el('button', 'btn btn-danger', __('Revogar')); revoke.type = 'button'; revoke.title = __('Revogar todos os dispositivos desta pessoa'); revoke.addEventListener('click', () => { sharingDrafts.delete(user.id); revokeControl(user.id); }); actions.append(revoke); }
         li.append(heading, status, device, choices, actions); sharingNodes.set(user.id, { status, device }); return li;
       }));
-      if (!people.length) $('sharing-people').append(el('li', 'control-empty', 'Nenhum outro participante na sala.'));
+      if (!people.length) $('sharing-people').append(el('li', 'control-empty', __('Nenhum outro participante na sala.')));
     }
     for (const person of people) {
       const state = granted.get(person.id); const nodes = sharingNodes.get(person.id);
@@ -10008,7 +10025,7 @@
       if (sharingRequest !== request) return;
       sharingRequest = null;
       if (request.revision !== sharingRevision) return;
-      if (error) { if (sharingDialog.open) $('sharing-feedback').textContent = 'Não foi possível consultar os detalhes. Verifique a conexão e atualize o servidor.'; return; }
+      if (error) { if (sharingDialog.open) $('sharing-feedback').textContent = __('Não foi possível consultar os detalhes. Verifique a conexão e atualize o servidor.'); return; }
       acceptSharingDetails(state);
     });
   }
@@ -10027,7 +10044,7 @@
   $('sharing-limit').addEventListener('change', () => {
     sharingOptionsDirty = true;
     socket.timeout(2500).emit('control:options', { gamepadPaused: false, maxGamepads: Number($('sharing-limit').value) }, (error, res) => {
-      $('sharing-feedback').textContent = error ? 'Não foi possível salvar. Verifique a conexão.' : res?.error || '';
+      $('sharing-feedback').textContent = error ? __('Não foi possível salvar. Verifique a conexão.') : res?.error || '';
       if (!error && res?.ok) { sharingOptionsDirty = false; refreshSharingDetails(); }
     });
   });
@@ -10066,11 +10083,11 @@
     const list = $('control-list');
     const stream = myControlStream();
     let problem = '';
-    if (typeof desktop.caps !== 'function') problem = 'Atualize o app para usar o controle remoto.';
-    else if (!canGrantControl()) problem = 'O controle remoto exige o app no Windows.';
-    else if (!stream) problem = 'Transmita a tela ou uma janela para liberar o controle.';
+    if (typeof desktop.caps !== 'function') problem = __('Atualize o app para usar o controle remoto.');
+    else if (!canGrantControl()) problem = __('O controle remoto exige o app no Windows.');
+    else if (!stream) problem = __('Transmita a tela ou uma janela para liberar o controle.');
     note.hidden = !problem;
-    note.textContent = problem || (desktopCaps?.gamepad?.available ? 'Até quatro gamepads. Teclado e mouse: uma pessoa por vez.' : desktopCaps?.gamepad?.reason || 'Atualize o app para receber gamepads.');
+    note.textContent = problem || (desktopCaps?.gamepad?.available ? __('Até quatro gamepads. Teclado e mouse: uma pessoa por vez.') : desktopCaps?.gamepad?.reason || __('Atualize o app para receber gamepads.'));
     note.hidden = false;
     note.className = problem ? 'obs-check is-bad' : 'obs-check';
     const people = [...users.values()].filter((u) => u.kind !== 'obs' && !u.bot && me && u.id !== me.id) // bots não controlam
@@ -10083,22 +10100,22 @@
       const selected = controlGrants.get(u.id)?.devices || { keyboard: false, mouse: false, gamepad: false };
       const choices = el('div', 'control-devices');
       const fields = {};
-      for (const [key, label] of [['keyboard', 'Teclado'], ['mouse', 'Mouse'], ['gamepad', 'Gamepad']]) {
+      for (const [key, label] of [['keyboard', __('Teclado')], ['mouse', __('Mouse')], ['gamepad', __('Gamepad')]]) {
         const wrap = el('label'); const input = el('input'); input.type = 'checkbox'; input.checked = selected[key];
         input.disabled = Boolean(problem) || (stream===myObsStreamId() && !obsOverlay && !(desktopOverlay && localGame?.live) && key!=='gamepad') || (key === 'gamepad' && !desktopCaps?.gamepad?.available);
         fields[key] = input; wrap.append(input, document.createTextNode(label)); choices.append(wrap);
       }
       li.append(choices);
-      const btn = el('button', 'btn', active ? 'Aplicar' : 'Permitir'); btn.type = 'button'; btn.disabled = Boolean(problem);
+      const btn = el('button', 'btn', active ? __('Aplicar') : __('Permitir')); btn.type = 'button'; btn.disabled = Boolean(problem);
       btn.addEventListener('click', () => grantControl(u, () => {}, Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.checked]))));
       li.append(btn);
       if (active) {
-        const revoke = el('button', 'btn btn-danger', 'Revogar'); revoke.type = 'button';
+        const revoke = el('button', 'btn btn-danger', __('Revogar')); revoke.type = 'button';
         revoke.addEventListener('click', () => revokeControl(u.id)); li.append(revoke);
       }
       return li;
     }));
-    if (!people.length) list.replaceChildren(el('li', 'control-empty', 'Ninguém mais na sala.'));
+    if (!people.length) list.replaceChildren(el('li', 'control-empty', __('Ninguém mais na sala.')));
   }
 
   // Na lista da sala, em cada pessoa: deixar ela controlar o seu PC. Só aparece no app,
@@ -10111,7 +10128,7 @@
     const active = controlGrants.has(u.id);
     if (!active && !(canGrantControl() && myControlStream())) return null;
     const btn = el('button', 'grant-btn' + (active ? ' active' : '')); btn.type = 'button'; btn.append(icon('gamepad'));
-    btn.title = 'Escolher permissões de teclado, mouse e gamepad para ' + u.name; btn.setAttribute('aria-label', btn.title);
+    btn.title = __('Escolher permissões de teclado, mouse e gamepad para {name}', { name: u.name }); btn.setAttribute('aria-label', btn.title);
     // O 🎮 abre o painel de permissões (só existe no app, igual nos dois).
     btn.addEventListener('click', (e) => { e.stopPropagation(); openControlPanel(); });
     return btn;
@@ -10140,15 +10157,15 @@
 
   function grantControl(user, done = () => {}, devices = { keyboard: true, mouse: true, gamepad: false }) {
     const stream = myControlStream();
-    if (!stream) return done({ error: 'Não há transmissão disponível para controle.' });
+    if (!stream) return done({ error: __('Não há transmissão disponível para controle.') });
     if(stream===myObsStreamId() && !obsOverlay && !(desktopOverlay && localGame?.live) && (devices.keyboard || devices.mouse))
-      return done({error:'Ative as marcações para liberar teclado ou mouse. O gamepad pode ser liberado sozinho.'});
+      return done({error:__('Ative as marcações para liberar teclado ou mouse. O gamepad pode ser liberado sozinho.')});
     const protocol = desktop?.controlReset && desktop?.controlPulse ? 1 : 0;
     const features = Array.isArray(desktop?.controlFeatures) ? desktop.controlFeatures.slice(0, 8) : [];
     socket.emit('control:grant', { stream, to: user.id, devices, protocol, features }, (res) => {
       if (!res || res.error) {
-        showToast((res && res.error) || 'Não foi possível liberar o controle.');
-        done({ error: res?.error || 'Não foi possível liberar o controle.' });
+        showToast((res && res.error) || __('Não foi possível liberar o controle.'));
+        done({ error: res?.error || __('Não foi possível liberar o controle.') });
         return;
       }
       controlGrants.set(user.id, { to: user.id, name: user.name, stream, devices: res.devices || devices, session: res.session });
@@ -10158,10 +10175,10 @@
         desktop.hostControl({owner:me.id,peer:user.id,session:res.session,stream,token:res.receiverToken,
           options:transportExperiments.options}).catch(error=>{
           if(controlGrants.get(user.id)?.session!==res.session)return;
-          revokeControl(user.id);showToast(error.message||'Receptor de comandos indisponível.');
+          revokeControl(user.id);showToast(error.message||__('Receptor de comandos indisponível.'));
         });
       } else if (res.protocol === 1) controlTransport.host({ session: res.session, peer: user.id, stream, devices: res.devices || devices });
-      chatNote(`${user.name} recebeu as permissões selecionadas.`);
+      chatNote(__('{name} recebeu as permissões selecionadas.', { name: user.name }));
       renderUsers(); // acende o 🎮 na lista (e atualiza o painel, se estiver aberto)
       done({ ok: true });
     });
@@ -10180,32 +10197,32 @@
     syncHostControl(); renderUsers();
     socket.emit('control:revoke', typeof to === 'string' ? { to } : {});
   }
-  desktop?.onGamepadError?.((reason) => showToast(reason || 'Falha no gamepad virtual.'));
+  desktop?.onGamepadError?.((reason) => showToast(reason || __('Falha no gamepad virtual.')));
   desktop?.onInputError?.((reason) => {
     if (desktopCaps) desktopCaps = { ...desktopCaps, control: false };
-    showToast(reason || 'Falha no teclado/mouse remoto.'); checkControlTargets();
+    showToast(reason || __('Falha no teclado/mouse remoto.')); checkControlTargets();
   });
 
   if (desktop && typeof desktop.onControlRevoke === 'function') desktop.onControlRevoke(revokeControl);
   // O app repassando o OBS viu AV1 de 10 bits (ou 4:4:4): ninguém vai ver a imagem.
   desktop?.onObsWarning?.((value) => {
     // A conexão da sua transmissão até o servidor caiu: o app reconecta sozinho.
-    if (value?.type === 'server-lost') { showToast('A conexão com o servidor caiu. Reconectando a transmissão…', 8000); return; }
-    if (value?.type === 'server-back') { showToast('Transmissão reconectada.'); return; }
-    if (value?.type === 'server-gave-up') { showToast('A transmissão caiu e não foi possível reconectar. Transmita de novo.', 15000); return; }
-    if (value?.type === 'av1') showToast(`O OBS está enviando AV1 de ${value.bitDepth} bits${value.profile ? ' 4:4:4' : ''}, que não é exibido. No OBS, use Avançado › Formato de cor: NV12.`, 20000);
-    else if (value?.type === 'loss') showToast(value.source === 'camera' ? `${value.percent}% do vídeo da câmera está se perdendo. A conexão não suporta essa qualidade.`
-      : value.source === 'app' || value.source === 'game' ? `${value.percent}% do vídeo está se perdendo. Reduza a qualidade em Configurações › Aplicativo.`
-      : `${value.percent}% do vídeo do OBS está se perdendo. Reduza a taxa de bits no OBS.`, 20000);
-    else if (value?.type === 'x264') showToast('O x264 do OBS está atrasando a imagem; no OBS, em Configurações › Saída, use Tune zerolatency.', 20000);
-    else if (value?.type === 'bframes') showToast('O OBS está enviando B-frames, que atrasam a imagem; no OBS, deixe os B-frames em 0.', 20000);
-    else if (value?.type === 'keyframe') showToast(`${value.seconds ? `O OBS envia quadro-chave a cada ${value.seconds} s` : 'O OBS está há mais de 10 s sem enviar quadro-chave'}. Quem entra demora para ver a imagem. Use intervalo de 1 s no OBS.`, 20000);
+    if (value?.type === 'server-lost') { showToast(__('A conexão com o servidor caiu. Reconectando a transmissão…'), 8000); return; }
+    if (value?.type === 'server-back') { showToast(__('Transmissão reconectada.')); return; }
+    if (value?.type === 'server-gave-up') { showToast(__('A transmissão caiu e não foi possível reconectar. Transmita de novo.'), 15000); return; }
+    if (value?.type === 'av1') showToast(__('O OBS está enviando AV1 de {bitDepth} bits{v1}, que não é exibido. No OBS, use Avançado › Formato de cor: NV12.', { bitDepth: value.bitDepth, v1: value.profile ? ' 4:4:4' : '' }), 20000);
+    else if (value?.type === 'loss') showToast(value.source === 'camera' ? __('{percent}% do vídeo da câmera está se perdendo. A conexão não suporta essa qualidade.', { percent: value.percent })
+      : value.source === 'app' || value.source === 'game' ? __('{percent}% do vídeo está se perdendo. Reduza a qualidade em Configurações › Aplicativo.', { percent: value.percent })
+      : __('{percent}% do vídeo do OBS está se perdendo. Reduza a taxa de bits no OBS.', { percent: value.percent }), 20000);
+    else if (value?.type === 'x264') showToast(__('O x264 do OBS está atrasando a imagem; no OBS, em Configurações › Saída, use Tune zerolatency.'), 20000);
+    else if (value?.type === 'bframes') showToast(__('O OBS está enviando B-frames, que atrasam a imagem; no OBS, deixe os B-frames em 0.'), 20000);
+    else if (value?.type === 'keyframe') showToast(`${value.seconds ? __('O OBS envia quadro-chave a cada {seconds} s', { seconds: value.seconds }) : __('O OBS está há mais de 10 s sem enviar quadro-chave')}. Quem entra demora para ver a imagem. Use intervalo de 1 s no OBS.`, 20000);
   });
   desktop?.onControlBlocked?.(value => {
     const grant = controlGrants.get(value?.from);
     if (!grant || (grant.session || '') !== value.session) return;
     revokeControl(value.from);
-    showToast('Controle revogado por excesso de comandos.');
+    showToast(__('Controle revogado por excesso de comandos.'));
   });
 
   // O que quem você deixou controlar fez em cima da sua transmissão (o servidor só manda
@@ -10264,7 +10281,7 @@
   // Configurações › Controle remoto: o padrão das transmissões sem escolha própria.
   function setMouseDefault({ mode, sens }) {
     if (mode !== undefined) {
-      if (!['auto', 'game'].includes(mode)) throw new Error('Modo inválido.');
+      if (!['auto', 'game'].includes(mode)) throw new Error(__('Modo inválido.'));
       mouseDefault.mode = mode;
       store('wss.mouseMode', mode);
     }
@@ -10355,7 +10372,7 @@
     const from = controlAllowed.get(s.id)?.from;
     s.btnControl.hidden = !from;
     s.btnControl.classList.toggle('active', controlling === s.id);
-    setIcon(s.btnControl, 'gamepad', controlling === s.id ? 'Parar de controlar' : `Controlar os dispositivos permitidos por ${from || ''}`);
+    setIcon(s.btnControl, 'gamepad', controlling === s.id ? __('Parar de controlar') : __('Controlar os dispositivos permitidos por {v0}', { v0: from || '' }));
     s.tile.classList.toggle('is-controlling', controlling === s.id);
     const hud = controlling === s.id && hudHidden;
     s.tile.classList.toggle('hud-hidden', hud);
@@ -10366,8 +10383,8 @@
     const moving = choose && mouseModeOf(s) === 'game';
     s.btnMouse.hidden = !choose;
     s.btnMouse.classList.toggle('active', moving);
-    if (chosen === 'auto') setIcon(s.btnMouse, 'mouse', 'Mouse automático');
-    else setIcon(s.btnMouse, chosen === 'game' ? 'move' : 'crosshair', chosen === 'game' ? 'Mouse por movimento' : 'Mouse por coordenada');
+    if (chosen === 'auto') setIcon(s.btnMouse, 'mouse', __('Mouse automático'));
+    else setIcon(s.btnMouse, chosen === 'game' ? 'move' : 'crosshair', chosen === 'game' ? __('Mouse por movimento') : __('Mouse por coordenada'));
     s.btnSens.hidden = !(moving && controlling === s.id);
     s.tile.classList.toggle('mouse-game', moving && controlling === s.id);
     if (s.btnSens.hidden) s.mousePop.hidden = true;
@@ -10450,36 +10467,36 @@
     const items = [];
     const pressed = (b) => b?.getAttribute('aria-pressed') === 'true';
     const hint = (id) => { const b = bindingOf(id); return b && Keys ? Keys.label(b, keyLayout) : ''; };
-    if (paused) items.push({ label: 'Voltar a controlar', iconEl: icon('gamepad'), hint: 'Ctrl+Shift+M', run: () => {} }, { sep: true });
+    if (paused) items.push({ label: __('Voltar a controlar'), iconEl: icon('gamepad'), hint: 'Ctrl+Shift+M', run: () => {} }, { sep: true });
     // Num quadro estreito, os botões que saem da barra (pelo tamanho) entram aqui.
     const away = (b) => b && !b.hidden && !b.getClientRects().length;
-    if (away(s.btnReact)) items.push({ label: 'Reagir', iconEl: icon('smile'), run: () => toggleReactions(s) });
-    if (away(s.btnShot)) items.push({ label: 'Capturar imagem', iconEl: icon('camera'), run: () => capture(s) });
-    if (s.sceneBtn && !s.sceneBtn.hidden) items.push({ label: 'Editar a cena', iconEl: icon('layers'), run: () => s.sceneBtn.click() });
-    if (s.btnStats && !s.btnStats.hidden) items.push({ label: 'Estatísticas da conexão', iconEl: icon('info'), checked: !s.stats.hidden, run: () => s.btnStats.click() });
+    if (away(s.btnReact)) items.push({ label: __('Reagir'), iconEl: icon('smile'), run: () => toggleReactions(s) });
+    if (away(s.btnShot)) items.push({ label: __('Capturar imagem'), iconEl: icon('camera'), run: () => capture(s) });
+    if (s.sceneBtn && !s.sceneBtn.hidden) items.push({ label: __('Editar a cena'), iconEl: icon('layers'), run: () => s.sceneBtn.click() });
+    if (s.btnStats && !s.btnStats.hidden) items.push({ label: __('Estatísticas da conexão'), iconEl: icon('info'), checked: !s.stats.hidden, run: () => s.btnStats.click() });
     if (s.btnPip) items.push({ label: 'Picture-in-picture', iconEl: icon('pip'), checked: document.pictureInPictureElement === s.video, run: () => s.btnPip.click() });
     if (s.qualitySelect) {
-      items.push({ label: 'Qualidade', iconEl: icon('video'), hint: s.qualitySelect.selectedOptions[0]?.textContent || '', sub: () => [...s.qualitySelect.options].map((o) => ({ label: o.textContent, checked: o.selected,
+      items.push({ label: __('Qualidade'), iconEl: icon('video'), hint: s.qualitySelect.selectedOptions[0]?.textContent || '', sub: () => [...s.qualitySelect.options].map((o) => ({ label: o.textContent, checked: o.selected,
         run: () => { s.qualitySelect.value = o.value; s.qualitySelect.dispatchEvent(new Event('change')); } })) });
     }
-    if (s.btnReplay && !s.btnReplay.hidden) items.push({ label: 'Gravar replay', iconEl: icon('rec'), checked: pressed(s.btnReplay), run: () => s.btnReplay.click() });
-    if (s.btnCursorShare) items.push({ label: 'Meu ponteiro nesta transmissão', iconEl: icon('pointer'), checked: pressed(s.btnCursorShare), run: () => s.btnCursorShare.click() });
+    if (s.btnReplay && !s.btnReplay.hidden) items.push({ label: __('Gravar replay'), iconEl: icon('rec'), checked: pressed(s.btnReplay), run: () => s.btnReplay.click() });
+    if (s.btnCursorShare) items.push({ label: __('Meu ponteiro nesta transmissão'), iconEl: icon('pointer'), checked: pressed(s.btnCursorShare), run: () => s.btnCursorShare.click() });
     items.push({ sep: true });
     const mine = controlling === s.id || paused;
     if (s.btnControl && !s.btnControl.hidden) {
-      items.push({ label: mine ? 'Parar de controlar' : 'Controlar o mouse e o teclado', iconEl: icon('gamepad'),
+      items.push({ label: mine ? __('Parar de controlar') : __('Controlar o mouse e o teclado'), iconEl: icon('gamepad'),
         run: () => { if (paused) { controlPause = null; renderControlButton(s); } else s.btnControl.click(); } });
     }
     if (s.btnMouse && mine) {
-      const names = { auto: 'Automático', point: 'Por coordenada', game: 'Por movimento' };
-      items.push({ label: 'Mouse', iconEl: icon('mouse'), sub: () => MOUSE_MODES.map((mode) => ({ label: names[mode], checked: mouseFor(s).mode === mode, run: () => setMouseMode(s, mode) })) });
-      if (mouseModeOf(s) === 'game') items.push({ label: 'Sensibilidade do mouse', iconEl: icon('gauge'), run: () => { controlPause = null; if (paused) toggleControlling(s); s.btnSens.click(); } });
+      const names = { auto: __('Automático'), point: __('Por coordenada'), game: __('Por movimento') };
+      items.push({ label: __('Mouse'), iconEl: icon('mouse'), sub: () => MOUSE_MODES.map((mode) => ({ label: names[mode], checked: mouseFor(s).mode === mode, run: () => setMouseMode(s, mode) })) });
+      if (mouseModeOf(s) === 'game') items.push({ label: __('Sensibilidade do mouse'), iconEl: icon('gauge'), run: () => { controlPause = null; if (paused) toggleControlling(s); s.btnSens.click(); } });
     }
-    if (s.btnHudHide && controlling === s.id) items.push({ label: 'Ocultar botões', iconEl: icon('eyeOff'), hint: 'Ctrl+Shift+H', run: () => s.btnHudHide.click() });
+    if (s.btnHudHide && controlling === s.id) items.push({ label: __('Ocultar botões'), iconEl: icon('eyeOff'), hint: 'Ctrl+Shift+H', run: () => s.btnHudHide.click() });
     items.push({ sep: true });
-    items.push({ label: document.fullscreenElement === s.tile ? 'Sair da tela cheia' : 'Tela cheia', iconEl: icon(document.fullscreenElement === s.tile ? 'minimize' : 'maximize'), hint: hint('fullscreen'), run: () => toggleFullscreen(s) });
-    items.push({ label: s.key === pinnedKey ? 'Desafixar' : 'Fixar em destaque', iconEl: icon(s.key === pinnedKey ? 'pinOff' : 'pin'), hint: hint('pin'), run: () => togglePin(s) });
-    if (!s.forcedPreview) items.push({ label: 'Parar de assistir', iconEl: icon('close'), run: () => (s.mine ? setSelfPreview(false) : stopWatching(s)) });
+    items.push({ label: document.fullscreenElement === s.tile ? __('Sair da tela cheia') : __('Tela cheia'), iconEl: icon(document.fullscreenElement === s.tile ? 'minimize' : 'maximize'), hint: hint('fullscreen'), run: () => toggleFullscreen(s) });
+    items.push({ label: s.key === pinnedKey ? __('Desafixar') : __('Fixar em destaque'), iconEl: icon(s.key === pinnedKey ? 'pinOff' : 'pin'), hint: hint('pin'), run: () => togglePin(s) });
+    if (!s.forcedPreview) items.push({ label: __('Parar de assistir'), iconEl: icon('close'), run: () => (s.mine ? setSelfPreview(false) : stopWatching(s)) });
     return items;
   }
   function openTileMenu(s, event, { owner = null, at = null, paused = false, onClose = null } = {}) {
@@ -10597,7 +10614,7 @@
     syncKeyCapture();
     for (const b of gridInner.querySelectorAll('.tile .full-btn')) {
       const on = document.fullscreenElement === b.closest('.tile');
-      if ((b.dataset.icon === 'minimize') !== on) setIcon(b, on ? 'minimize' : 'maximize', on ? 'Sair da tela cheia' : 'Tela cheia');
+      if ((b.dataset.icon === 'minimize') !== on) setIcon(b, on ? 'minimize' : 'maximize', on ? __('Sair da tela cheia') : __('Tela cheia'));
     }
   });
   window.addEventListener('focus', () => syncKeyCapture());
@@ -10753,10 +10770,10 @@
       if (!(await lockOnce({ unadjustedMovement: true }) || await lockOnce())) {
         // App de antes da 4.1.5: a janela não deixava prender o mouse. No automático, quieto:
         // o aviso em cima do vídeo já pede o clique.
-        if (!quiet) showToast(desktop && !desktop.pointerLock ? 'Atualize o app para usar o mouse por movimento.' : 'Não foi possível prender o mouse; clique de novo na transmissão.');
+        if (!quiet) showToast(desktop && !desktop.pointerLock ? __('Atualize o app para usar o mouse por movimento.') : __('Não foi possível prender o mouse; clique de novo na transmissão.'));
         return;
       }
-      if (!lockTip) { lockTip = true; store('wss.mouseLockTip', '1'); showToast('Mouse preso na transmissão. Pressione Esc para soltar.'); }
+      if (!lockTip) { lockTip = true; store('wss.mouseLockTip', '1'); showToast(__('Mouse preso na transmissão. Pressione Esc para soltar.')); }
     }
     s.lockMouse = lockMouse;
     document.addEventListener('pointerlockchange', () => {
@@ -10912,8 +10929,8 @@
     const s = streams.get(stream);
     if(s?.obsDirect)obsRoutes.lost(s);
     if (s) {s.directCooldown=0;obsRoutes.watch(s);renderControlButton(s);}
-    chatNote(`${from} liberou dispositivos para você na transmissão`);
-    showToast(`${from} liberou o controle. Clique em 🎮 na transmissão.`);
+    chatNote(__('{from} liberou dispositivos para você na transmissão', { from }));
+    showToast(__('{from} liberou o controle. Clique em 🎮 na transmissão.', { from }));
   });
 
   socket.on('control:revoked', ({ stream, mine, to }) => {
@@ -10931,7 +10948,7 @@
     remoteCaptured.delete(stream);
     const s = streams.get(stream);
     if (s) renderControlButton(s);
-    if (from) chatNote(`${from} tirou o seu controle`);
+    if (from) chatNote(__('{from} tirou o seu controle', { from }));
   });
 
   window.WssGamepadClient.start({
@@ -10949,7 +10966,7 @@
   window.wssRoomSettings = Object.freeze({
     version: 1,
     async read(section) {
-      if (!me) return { available: false, reason: 'Entre na sala para acessar estas configurações.' };
+      if (!me) return { available: false, reason: __('Entre na sala para acessar estas configurações.') };
       if(section==='obs-publication' && desktop?.obsLocal){
         const p=await getObsPublication();return {path:p.path,token:p.token,expiresAt:p.expiresAt-serverOffset};
       }
@@ -10957,7 +10974,7 @@
         const st = connTest().state();
         const text = st.report ? window.WssConnectionTest.toText(st.report) : '';
         // diagnostics: o texto que as Configurações de versões anteriores mostram.
-        return { available: true, ...st, text, diagnostics: st.running ? st.steps.map((x) => `${x.title}: ${x.status}`).join('\n') : text ? `${text}\nFim do teste.` : '' };
+        return { available: true, ...st, text, diagnostics: st.running ? st.steps.map((x) => `${x.title}: ${x.status}`).join('\n') : text ? __('{text}\nFim do teste.', { text }) : '' };
       }
       if (section === 'media') return { available: true, capture: captureSnapshot(), overlay: { share: desktopOverlay, obs: obsOverlay }, controls: [...controlTransport.snapshot(),...await desktop?.receiverSnapshot?.()||[]], streams: [...streams.values()].map((s) => ({ id: s.id, watching: s.watching, state: s.pc?.connectionState, health: s.healthStats, metrics: s.videoMetrics || null, receiverTargets: Object.values(s.receiverTargets || {}), latencyRecoveries: s.latencyRecoveries || 0 })) };
       if (section === 'obs' || section === 'obs-overlay') {
@@ -10984,8 +11001,8 @@
       const quick = (promise) => Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), 150))]);
       const [photoColors, mics] = await Promise.all([quick(window.WssColor.loadPalette(photo)), micCache ? Promise.resolve(micCache) : quick(micsCached())]);
       if (micCache) micsCached(); // atualiza para a próxima vez
-      const problem = !desktopCaps?.control ? 'O controle remoto está indisponível ou as marcações estão desligadas.'
-        : !myControlStream() ? 'Transmita a tela ou uma janela para permitir controle remoto.' : '';
+      const problem = !desktopCaps?.control ? __('O controle remoto está indisponível ou as marcações estão desligadas.')
+        : !myControlStream() ? __('Transmita a tela ou uma janela para permitir controle remoto.') : '';
       return { available: true, name: me.name, photo: photo ? new URL(photo, location.href).href : null, photoColors: photoColors || [], color: myColor, legacyHue: myHue, style: absoluteStyle(myFull), styleImages: true,
         look: myLookSettings, festiveFrame: window.WssFestiveRoom?.activeFrame() || null, nickColor: nameFill(toneOf(me.name), '75% 72%'), frameImages: true, frameImage: myImages.frame ? new URL(myImages.frame, location.href).href : null, autoFill: `hsl(${autoHue(me.name)} 45% 42%)`, markColor: markFill(toneOf(me.name)), recent: recentColors(),
         // shareCursor: o padrão das transmissões (o seu mouse agora liga em cada uma).
@@ -11016,7 +11033,7 @@
           .map((node) => ({ keys: node.textContent.trim(), action: node.nextElementSibling?.textContent.trim() || '' })) };
     },
     async action(command) {
-      if (!me) throw new Error('Entre na sala para usar esta configuração.');
+      if (!me) throw new Error(__('Entre na sala para usar esta configuração.'));
       if (command.type === 'report-preview') return reporting.preview();
       if (command.type === 'profile-look') {
         setMyLook(command.look);
@@ -11031,7 +11048,7 @@
       if (command.type === 'notify-set') return { ok: true, notify: setNotify(command.key, command.on) };
       if (command.type === 'prefs-set') return { ok: true, prefs: setPrefs(command.prefs) };
       if (command.type === 'sounds-set') {
-        if (!sounds.set) throw new Error('Atualize a página da sala para usar esta configuração.');
+        if (!sounds.set) throw new Error(__('Atualize a página da sala para usar esta configuração.'));
         return { ok: true, soundPrefs: sounds.set(command.change) };
       }
       if (command.type === 'presence-set') return { ok: true, presence: setPresence(command.on) };
@@ -11040,30 +11057,30 @@
       if (command.type === 'mouse-default-set') return { ok: true, mouseDefault: setMouseDefault(command) };
       if (command.type === 'capture-set') return { ok: true, capture: setCaptureSettings(command.options) };
       if (command.type === 'camera-set') {
-        if (localCamera) throw new Error('Desligue a câmera para trocar.');
-        if (![...cameraSelect.options].some((o) => o.value === command.value)) throw new Error('Câmera não encontrada.');
+        if (localCamera) throw new Error(__('Desligue a câmera para trocar.'));
+        if (![...cameraSelect.options].some((o) => o.value === command.value)) throw new Error(__('Câmera não encontrada.'));
         cameraSelect.value = command.value;
         cameraSelect.dispatchEvent(new Event('change'));
         return { ok: true, camera: cameraSnapshot() };
       }
       // Temas (THEMES.md): ficam neste navegador/app; a resposta traz a lista e o CSS do ativo.
       if (command.type === 'theme-add' || command.type === 'theme-use' || command.type === 'theme-remove') {
-        if (!window.WssTheme) throw new Error('Atualize a página da sala para usar temas.');
+        if (!window.WssTheme) throw new Error(__('Atualize a página da sala para usar temas.'));
         if (command.type === 'theme-add') return { ok: true, themes: window.WssTheme.add({ name: command.name, css: command.css }) };
         if (command.type === 'theme-use') return { ok: true, themes: await window.WssTheme.use(command.id) };
         return { ok: true, themes: window.WssTheme.remove(command.id) };
       }
       // Wallpaper (wallpaper.js): a lista da pasta, escolher, abrir a pasta e Personalizar.
       if (command.type === 'wallpaper-list' || command.type === 'wallpaper-use' || command.type === 'wallpaper-folder' || command.type === 'wallpaper-customize') {
-        if (!wallpaper) throw new Error('Disponível no app.');
+        if (!wallpaper) throw new Error(__('Disponível no app.'));
         if (command.type === 'wallpaper-list') return { ok: true, wallpapers: await wallpaper.list() };
         if (command.type === 'wallpaper-use') return { ok: true, wallpapers: await wallpaper.choose(command.id) };
         if (command.type === 'wallpaper-folder') {
           const res = await wallpaper.open();
-          if (!res || !res.ok) throw new Error((res && res.error) || 'Não foi possível abrir a pasta.');
+          if (!res || !res.ok) throw new Error((res && res.error) || __('Não foi possível abrir a pasta.'));
           return { ok: true };
         }
-        if (!wallpaper.customize()) throw new Error('Escolha um wallpaper primeiro.');
+        if (!wallpaper.customize()) throw new Error(__('Escolha um wallpaper primeiro.'));
         return { ok: true };
       }
       if (command.type === 'color') {
@@ -11082,9 +11099,9 @@
       else if (command.type === 'image-get') {
         // A foto, a setinha ou o ping de agora, para o editor de imagem das Configurações.
         const url = command.which === 'photo' ? profileAvatars.get(me.name) : myImages[command.which];
-        if (!url) throw new Error('Nenhuma imagem para editar.');
+        if (!url) throw new Error(__('Nenhuma imagem para editar.'));
         const res = await fetch(url);
-        if (!res.ok) throw new Error('Não foi possível abrir a imagem.');
+        if (!res.ok) throw new Error(__('Não foi possível abrir a imagem.'));
         const blob = await res.blob();
         const bytes = new Uint8Array(await blob.arrayBuffer());
         let binary = '';
@@ -11118,7 +11135,7 @@
         const blob = command.type === 'photo' ? await preparePhoto(new File([Uint8Array.from(atob(command.data), (c) => c.charCodeAt(0))], command.name, { type: command.mime })) : null;
         const response = await sendPhoto(blob);
         if (response.error) throw new Error(response.error);
-        if (!(await photoStore.set(blob))) showToast('Foto aplicada, mas não foi possível salvá-la neste dispositivo.');
+        if (!(await photoStore.set(blob))) showToast(__('Foto aplicada, mas não foi possível salvá-la neste dispositivo.'));
         renderProfileDialog();
       } else if (command.type === 'account-nick') {
         const res = await changeNick(command.nick);
@@ -11128,7 +11145,7 @@
         const res = await changePassword(command.current, command.next);
         if (res.error) throw new Error(res.error);
       } else if (command.type === 'admin-open') {
-        if (!account || !account.admin) throw new Error('Só contas com administração.');
+        if (!account || !account.admin) throw new Error(__('Só contas com administração.'));
         openAdmin();
       } else if (command.type === 'performance-report') return { ok: true, report: await performanceReport() };
       else if (command.type === 'diagnostics') { connTest().run(); }
@@ -11136,7 +11153,7 @@
       else if (command.type === 'check-updates') return { ok: true, message: await checkUpdatesNow() };
       else if (command.type === 'obs-display') {
         const info = await desktop?.displays?.();
-        if (!info?.overlay || (command.value !== 'off' && !info.displays.some((d) => String(d.id) === command.value))) throw new Error('O monitor selecionado não está mais conectado.');
+        if (!info?.overlay || (command.value !== 'off' && !info.displays.some((d) => String(d.id) === command.value))) throw new Error(__('O monitor selecionado não está mais conectado.'));
         const result = await desktop.setObsDisplay(command.value);
         if (result.error) throw new Error(result.error);
         obsOverlay = obsOverlayWanted && Boolean(result.overlay); renderObsOverlayTag(); checkControlTargets();
@@ -11144,10 +11161,10 @@
         if (!command.grant) { const target = [...users.values()].find((u) => u.name === command.name); if (target) revokeControl(target.id); return { ok: true }; }
         if (typeof desktop?.caps === 'function') desktopCaps = await desktop.caps().catch(() => desktopCaps);
         const user = [...users.values()].find((u) => u.name === command.name && u.id !== me.id && u.kind !== 'obs');
-        if (!user || !canGrantControl() || !myControlStream()) throw new Error('Controle remoto indisponível para essa pessoa.');
+        if (!user || !canGrantControl() || !myControlStream()) throw new Error(__('Controle remoto indisponível para essa pessoa.'));
         const result = await new Promise((resolve) => grantControl(user, resolve, command.devices));
         if (result.error) throw new Error(result.error);
-      } else throw new Error('Comando não reconhecido.');
+      } else throw new Error(__('Comando não reconhecido.'));
       return { ok: true };
     },
   });
@@ -11157,7 +11174,7 @@
     capture: () => ({ ...captureOptions, nativeCapture: Boolean(localGame), experiments: transportExperiments.snapshot().active }),
     streams: () => [
       ...[...outgoing].map(([peer,s]) => ({ peer, direction:'envio', state:s.pc?.connectionState, route:s.diagnosticRoute, metrics:s.metrics })),
-      ...[...streams.values()].filter(s=>s.watching).map(s=>({ peer:s.id, direction:'recepção', state:s.pc?.connectionState, route:s.diagnosticRoute, metrics:s.videoMetrics }))
+      ...[...streams.values()].filter(s=>s.watching).map(s=>({ peer:s.id, direction:__('recepção'), state:s.pc?.connectionState, route:s.diagnosticRoute, metrics:s.videoMetrics }))
     ], version: () => desktop?.version || pageVersion });
   // ---------- compartilhamento de dados: a pergunta da primeira vez ----------
   // Começa desligado. Com o painel /admin ligado (alguém vê os dados), na primeira vez que
@@ -11175,7 +11192,7 @@
   function decideConsent(yes) {
     reporting.setConsent(yes);
     consentDialog.close();
-    if (yes) showToast('Compartilhamento de dados ativado.');
+    if (yes) showToast(__('Compartilhamento de dados ativado.'));
   }
   $('consent-yes').addEventListener('click', () => decideConsent(true));
   $('consent-no').addEventListener('click', () => decideConsent(false));
@@ -11244,8 +11261,8 @@
       let all = [];
       try { all = await navigator.mediaDevices.enumerateDevices(); } catch {}
       const real = (d, kind) => d.kind === kind && d.deviceId && !['default', 'communications'].includes(d.deviceId);
-      micCache = all.filter((d) => real(d, 'audioinput')).map((d, i) => ({ id: d.deviceId, label: d.label || `Microfone ${i + 1}` }));
-      outputCache = outputSupported ? all.filter((d) => real(d, 'audiooutput')).map((d, i) => ({ id: d.deviceId, label: d.label || `Saída ${i + 1}` })) : [];
+      micCache = all.filter((d) => real(d, 'audioinput')).map((d, i) => ({ id: d.deviceId, label: d.label || __('Microfone {v0}', { v0: i + 1 }) }));
+      outputCache = outputSupported ? all.filter((d) => real(d, 'audiooutput')).map((d, i) => ({ id: d.deviceId, label: d.label || __('Saída {v0}', { v0: i + 1 }) })) : [];
       return micCache;
     })().finally(() => { micLoading = null; });
     return micLoading;
@@ -11257,12 +11274,12 @@
     else {
       try { list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId && !['default', 'communications'].includes(d.deviceId)); } catch {}
     }
-    return list.map((d, i) => ({ id: d.deviceId, label: d.label || `Microfone ${i + 1}` }));
+    return list.map((d, i) => ({ id: d.deviceId, label: d.label || __('Microfone {v0}', { v0: i + 1 }) }));
   }
 
   async function fillMicSelect() {
     const list = await listDevices('audioinput');
-    micSelect.replaceChildren(new Option('Padrão do sistema', ''), ...list.map((d, i) => new Option(d.label || `Microfone ${i + 1}`, d.deviceId)));
+    micSelect.replaceChildren(new Option(__('Padrão do sistema'), ''), ...list.map((d, i) => new Option(d.label || __('Microfone {v0}', { v0: i + 1 }), d.deviceId)));
     micSelect.value = list.some((d) => d.deviceId === micDevice) ? micDevice : '';
   }
 
@@ -11274,7 +11291,7 @@
     if (clipMic) { closeClipMic(); clipMicFailedAt = 0; syncVoiceClip(); }
     if (!voice.joined) return;
     let stream;
-    try { stream = await getMic(); } catch { showToast('Não foi possível abrir este microfone.'); return; }
+    try { stream = await getMic(); } catch { showToast(__('Não foi possível abrir este microfone.')); return; }
     if (!voice.joined) { stream.getTracks().forEach((t) => t.stop()); return; }
     // Voz no celular (WSS Mobile): troca o do PC guardado; volta quando o celular soltar.
     if (voice.ownStream) {
@@ -11300,12 +11317,12 @@
     let saved = '';
     try { saved = localStorage.getItem('wss-camera') || ''; } catch {}
     const list = await listDevices('videoinput');
-    const options = list.map((d, i) => new Option(d.label || `Câmera ${i + 1}`, `pc:${d.deviceId}`));
+    const options = list.map((d, i) => new Option(d.label || __('Câmera {v0}', { v0: i + 1 }), `pc:${d.deviceId}`));
     for (const phone of window.WssMobileHost?.cameras?.() || []) {
       options.push(new Option(`Celular · ${phone.device} (frente)`, `phone:${phone.client}:user`));
-      options.push(new Option(`Celular · ${phone.device} (trás)`, `phone:${phone.client}:environment`));
+      options.push(new Option(__('Celular · {device} (trás)', { device: phone.device }), `phone:${phone.client}:environment`));
     }
-    if (!options.length) options.push(new Option('Nenhuma câmera encontrada', ''));
+    if (!options.length) options.push(new Option(__('Nenhuma câmera encontrada'), ''));
     cameraSelect.replaceChildren(...options);
     const values = options.map((o) => o.value);
     // A do celular é lembrada pelo nome do aparelho (a conexão muda a cada vez).
@@ -11322,12 +11339,12 @@
     btnCamera.hidden = !cameraAvailable;
     const on = Boolean(localCamera);
     btnCamera.classList.toggle('active', on && !localCamera.starting);
-    const label = on ? (localCamera.starting ? 'Ligando a câmera…' : 'Câmera ligada') : 'Câmera';
+    const label = on ? (localCamera.starting ? __('Ligando a câmera…') : __('Câmera ligada')) : __('Câmera');
     btnCamera.replaceChildren(icon('video'));
     btnCamera.dataset.tip = label;
     btnCamera.setAttribute('aria-label', label);
     btnCamera.disabled = !me;
-    cameraToggle.textContent = on ? (localCamera.starting ? 'Ligando…' : 'Desligar câmera') : 'Ligar câmera';
+    cameraToggle.textContent = on ? (localCamera.starting ? __('Ligando…') : __('Desligar câmera')) : __('Ligar câmera');
     cameraToggle.disabled = !me || (on && localCamera.starting) || (!on && !cameraSelect.value);
     cameraToggle.className = on ? 'btn btn-danger' : 'btn btn-primary';
     cameraSelect.disabled = on;
@@ -11383,10 +11400,10 @@
     cameraStatus.textContent = '';
     renderCamera();
     const trail = (message) => desktop?.activity?.({ category: 'stream', direction: 'local', message, flush: true });
-    trail(`Câmera: ligando a ${choice.startsWith('phone:') ? 'do celular' : 'do PC'}.`);
+    trail(__('Câmera: ligando a {startsWith}.', { startsWith: choice.startsWith('phone:') ? __('do celular') : __('do PC') }));
     const fail = (text) => {
       if (localCamera !== state) return;
-      trail(`Câmera: ${text}`);
+      trail(__('Câmera: {text}', { text }));
       stopCamera();
       cameraStatus.textContent = text;
       showToast(text);
@@ -11400,12 +11417,12 @@
       } else {
         const [, client, facing] = choice.split(':');
         state.client = client;
-        stream = await window.WssMobileHost.camera(client, { facing, onEnd: (error) => fail(error ? `Câmera do celular: ${error}` : 'A câmera do celular desligou.') });
+        stream = await window.WssMobileHost.camera(client, { facing, onEnd: (error) => fail(error ? __('Câmera do celular: {error}', { error }) : __('A câmera do celular desligou.')) });
       }
       if (localCamera !== state) { stream.getTracks().forEach((t) => t.stop()); return; }
-      trail('Câmera: imagem recebida, conectando ao repasse.');
+      trail(__('Câmera: imagem recebida, conectando ao repasse.'));
       state.stream = stream;
-      stream.getVideoTracks()[0]?.addEventListener('ended', () => fail('A câmera desligou.'));
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => fail(__('A câmera desligou.')));
       await publishCamera(state);
       if (localCamera !== state) return;
       state.starting = false;
@@ -11416,15 +11433,15 @@
       if (tile && tile.watching) requestWatch(tile);
     } catch (err) {
       const name = err && err.name;
-      fail(name === 'NotAllowedError' ? 'O app não liberou a câmera.' : name === 'NotReadableError' ? 'A câmera está sendo usada por outro programa.'
-        : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'Não achei essa câmera.' : (err && err.message) || 'Não foi possível ligar a câmera.');
+      fail(name === 'NotAllowedError' ? __('O app não liberou a câmera.') : name === 'NotReadableError' ? __('A câmera está sendo usada por outro programa.')
+        : name === 'NotFoundError' || name === 'OverconstrainedError' ? __('Não achei essa câmera.') : (err && err.message) || __('Não foi possível ligar a câmera.'));
     }
   }
 
   // Manda a câmera pro repasse do app (H.264, como o OBS), que publica na sala.
   async function publishCamera(state) {
     const creds = await new Promise((resolve) => socket.emit('obs:camera-credentials', cameraCredentials, resolve));
-    if (!creds || creds.error) throw new Error((creds && creds.error) || 'O servidor não liberou a câmera.');
+    if (!creds || creds.error) throw new Error((creds && creds.error) || __('O servidor não liberou a câmera.'));
     if (localCamera !== state) return;
     cameraCredentials = creds;
     state.path = creds.path;
@@ -11443,7 +11460,7 @@
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed' && localCamera === state) {
         stopCamera();
-        showToast('A câmera perdeu a conexão.');
+        showToast(__('A câmera perdeu a conexão.'));
       }
     };
   }
@@ -11455,7 +11472,7 @@
     if (!state || state.starting || !state.path || !desktop?.camera?.renew) return;
     const creds = await new Promise((resolve) => socket.emit('obs:camera-credentials', cameraCredentials, resolve));
     if (localCamera !== state) return;
-    if (!creds || creds.error) { stopCamera(); showToast('A câmera desligou ao voltar para a sala. Ligue de novo.'); return; }
+    if (!creds || creds.error) { stopCamera(); showToast(__('A câmera desligou ao voltar para a sala. Ligue de novo.')); return; }
     cameraCredentials = creds;
     state.path = creds.path;
     await desktop.camera.renew({ path: creds.path, token: creds.token, expiresAt: creds.expiresAt - serverOffset }).catch(() => {});
@@ -11505,7 +11522,7 @@
       return null;
     },
     emit(event, data, ack) {
-      if (!me) return ack({ error: 'Fora da sala.' });
+      if (!me) return ack({ error: __('Fora da sala.') });
       if (event === 'chat:send') {
         const text = String((data && typeof data === 'object' ? data.text : data) || '').slice(0, 2000);
         const replyTo = data && typeof data === 'object' && Number.isInteger(data.replyTo) ? data.replyTo : null;
