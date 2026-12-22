@@ -488,7 +488,7 @@
       if (path?.internet?.via === 'vpn') s.rows.push([__('Internet deste PC'), __('sai pela VPN {vpn}', { vpn: path.internet.vpn })]);
       if (path) {
         const text = { cgnat: path.sure ? __('CGNAT da operadora') : __('CGNAT provável'), double: path.sure ? __('NAT duplo') : __('NAT duplo provável'),
-          none: path.sure ? __('nenhum, o roteador tem IP público') : __('provavelmente nenhum'), vpn: __('não dá para ver com a internet pela VPN') }[nat] || __('não identificado');
+          none: path.sure ? __('nenhum, o roteador tem IP público') : __('provavelmente nenhum'), vpn: __('não é possível ver com a internet pela VPN') }[nat] || __('não identificado');
         s.rows.push([__('CGNAT ou NAT duplo'), text]);
       }
       if (cand) {

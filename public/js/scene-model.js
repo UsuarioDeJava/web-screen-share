@@ -259,7 +259,7 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('../../d
         return { t: op.t, scene: scene.id, layers: scene.layers };
       }
       case 'scene:add': {
-        if (doc.scenes.length >= LIMITS.scenes) return { error: __('Dá para ter até {scenes} cenas.', { scenes: LIMITS.scenes }) };
+        if (doc.scenes.length >= LIMITS.scenes) return { error: __('Limite de {scenes} cenas.', { scenes: LIMITS.scenes }) };
         const made = cleanScene(op.data || {});
         if (findScene(doc, made.id)) made.id = newId();
         for (const layer of made.layers) layer.id = newId();
@@ -298,7 +298,7 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('../../d
         const mod = cleanMod(op.mod);
         if (!mod) return { error: __('Moderador inválido.') };
         if (doc.mods.some((m) => m.key === mod.key)) return { t: op.t, mod };
-        if (doc.mods.length >= LIMITS.mods) return { error: __('Dá para ter até {mods} moderadores.', { mods: LIMITS.mods }) };
+        if (doc.mods.length >= LIMITS.mods) return { error: __('Limite de {mods} moderadores.', { mods: LIMITS.mods }) };
         doc.mods.push(mod);
         return { t: op.t, mod };
       }

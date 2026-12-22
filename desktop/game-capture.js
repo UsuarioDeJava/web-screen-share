@@ -11,6 +11,9 @@ const { fork, spawn } = require('node:child_process');
 const { BrowserWindow, ipcMain } = require('electron');
 const { createWindowAudio } = require('./window-audio');
 
+// Erros que o worker (native/*.cs) manda em português; a sala mostra na língua do app.
+void [__k('A janela do jogo fechou.'), __k('O jogo fechou.'), __k('O gancho saiu do jogo.'), __k('Quadro maior que o esperado.'), __k('Nenhuma imagem em 5 s.')];
+const errorText = (error) => (error ? __(String(error)).slice(0, 300) : undefined);
 const unpacked = (p) => p.replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
 // Qualidade da transmissão (Configurações > Aplicativo), a mesma pra todo mundo que assiste.
 const QUALITIES = {
@@ -163,14 +166,14 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
       }
       if (msg.type === 'switch-failed') {
         row.next = null;
-        tell({ type: 'switch-failed', error: msg.error ? String(msg.error).slice(0, 300) : undefined, stage: msg.stage || undefined });
+        tell({ type: 'switch-failed', error: errorText(msg.error), stage: msg.stage || undefined });
         return;
       }
       if (msg.type === 'live') tell({ type: 'live' });
       else if (msg.type === 'restarting') tell({ type: 'restarting' });
       else if (['fallback', 'ended', 'error', 'stopped'].includes(msg.type)) {
         row.done = true;
-        tell({ type: msg.type, error: msg.error ? String(msg.error).slice(0, 300) : undefined, stage: msg.stage || undefined });
+        tell({ type: msg.type, error: errorText(msg.error), stage: msg.stage || undefined });
         cleanup(row);
       }
     });

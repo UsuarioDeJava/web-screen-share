@@ -87,7 +87,9 @@ function pickLanguage() {
   const choice = languageChoice();
   return choice === 'auto' ? systemLanguage() : choice;
 }
-app.whenReady().then(() => { i18n.use(pickLanguage()); tray.refresh(); });
+// WSS_LANG: a janela da instalação (native/install-splash.cs) usa a mesma língua.
+function applyLanguage(lang) { i18n.use(lang); process.env.WSS_LANG = i18n.lang(); tray.refresh(); }
+app.whenReady().then(() => applyLanguage(pickLanguage()));
 ipcMain.on('i18n:lang', (event) => { event.returnValue = i18n.lang(); });
 // Os preloads em sandbox não carregam shared/i18n.js e pedem a tradução aqui.
 ipcMain.on('i18n:t', (event, key, vars) => { event.returnValue = typeof key === 'string' ? i18n.t(key, vars && typeof vars === 'object' ? vars : undefined) : ''; });
@@ -98,8 +100,7 @@ function setLanguage(value) {
   if (!saveConfig()) { config.language = previous; return { ok: false, error: __('Não foi possível salvar.') }; }
   const next = pickLanguage();
   const changed = next !== i18n.lang();
-  i18n.use(next);
-  tray.refresh();
+  applyLanguage(next);
   if (changed) for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.reload();
   return { ok: true, choice: languageChoice(), lang: next };
 }
@@ -710,7 +711,7 @@ function createMainWindow() {
         return;
       }
       const keys = await selfTestKeys();
-      console.log(`SELF-TEST ${keys === 'ok' ? 'OK' : `TECLADO: ${keys}`}: ${webContents.getURL().split('?')[0]}`);
+      console.log(`SELF-TEST ${keys === 'ok' ? 'OK' : `TECLADO: ${keys}`}: ${webContents.getURL().split('?')[0]}`); // i18n-ok
       // 3: o gancho de teclado nem instala (erro de verdade); 4: instalou, mas a tecla de
       // teste não chegou (pode ser a máquina do teste, que não deixa simular tecla).
       app.exit(keys === 'ok' ? 0 : keys === 'no-hook' ? 3 : 4);
@@ -926,7 +927,7 @@ const obsLocal=require('./obs-local').createObsLocal({
     else if(value.type==='av1')log('stream',__('OBS mandando AV1 perfil {profile}, {bitDepth} bits: o navegador não decodifica (só 8 bits).', { profile: value.profile, bitDepth: value.bitDepth }),'warn');
     else if(value.type==='av1-sequence'){log('stream',__('OBS mandando AV1 sem o cabeçalho de sequência nos quadros-chave: o app está colocando de volta.'),'info');return;}
     else if(value.type==='loss')log('stream',__('{source}: {percent}% do vídeo se perde até o servidor. Falta banda nesse caminho.',{source:relaySourceLabel(value.source),percent:value.percent}),'warn');
-    else log('stream',value.seconds?__('OBS com quadro-chave a cada {seconds} s: quem entra fica esse tempo sem imagem.',{seconds:value.seconds}):__('OBS com quadro-chave a cada mais de 10 s: quem entra fica esse tempo sem imagem.'),'warn');
+    else log('stream',value.seconds?__('OBS com quadro-chave a cada {seconds} s: quem entra fica esse tempo sem imagem.',{seconds:value.seconds}):__('OBS há mais de 10 s sem quadro-chave: quem entra fica esse tempo sem imagem.'),'warn');
     toPage('desktop:obs-warning',value);
   },
 });
@@ -1612,7 +1613,7 @@ function followCaptureDisplay(rect, token) {
   const display = displayMatching(dip);
   if (!display) return;
   if (picked) picked.displayId = String(display.id);
-  log('stream', __('Captura Ativa: foi pra tela {id} ({width}×{height})', { id: display.id, width: rect.width, height: rect.height }), 'info');
+  log('stream', __('Captura Ativa: foi para a tela {id} ({width}×{height})', { id: display.id, width: rect.width, height: rect.height }), 'info');
   if (overlay && !overlay.isDestroyed() && !moveInputDisplay(display)) return;
   toPage('desktop:game-capture', { type: 'display', token, displayId: String(display.id) });
 }
@@ -3001,7 +3002,7 @@ ipcMain.handle('desktop:image-save', async (event, value) => {
   const data = ArrayBuffer.isView(value?.data) ? Buffer.from(value.data.buffer, value.data.byteOffset, value.data.byteLength) : value?.data instanceof ArrayBuffer ? Buffer.from(value.data) : null;
   const kind = data ? imageSave.kindOf(data) : null;
   if (!kind || data.length > imageSave.MAX_BYTES) return { error: __('Essa imagem não pode ser salva.') };
-  const name = imageSave.clean(value.name, 80) || 'imagem';
+  const name = imageSave.clean(value.name, 80) || __('imagem');
   let dir; let label;
   if (value.ask === true) {
     const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
@@ -3059,7 +3060,7 @@ ipcMain.handle('desktop:drag-prepare', async (event, value) => {
   const kind = data ? imageSave.kindOf(data) : null;
   if (!kind || data.length > imageSave.MAX_BYTES) return null;
   const dir = path.join(DRAG_DIR, require('node:crypto').randomBytes(6).toString('hex'));
-  const file = path.join(dir, `${imageSave.clean(value.name, 80) || 'imagem'}.${kind}`);
+  const file = path.join(dir, `${imageSave.clean(value.name, 80) || __('imagem')}.${kind}`);
   try { await fs.promises.mkdir(dir, { recursive: true }); await fs.promises.writeFile(file, data); } catch { return null; }
   dragFiles.add(file);
   return file;

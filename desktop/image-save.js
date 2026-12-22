@@ -52,7 +52,7 @@ function subfolders(dir) {
 function write(dir, name, bytes) {
   const kind = kindOf(bytes);
   if (!kind || bytes.length > MAX_BYTES) throw new Error(__('Arquivo inválido.'));
-  const stem = clean(name, 80) || 'imagem';
+  const stem = clean(name, 80) || __('imagem');
   fs.mkdirSync(dir, { recursive: true });
   for (let n = 1; n < 1000; n += 1) {
     const file = path.join(dir, `${stem}${n > 1 ? ` (${n})` : ''}.${kind}`);

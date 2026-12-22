@@ -53,5 +53,58 @@
   "server/bot-commands.js": [
     "ligado",
     "desligado"
+  ],
+  "desktop/pages/wallpaper-shim.js": "*",
+  "desktop/shared/native-video/decoder-health.js": "*",
+  "desktop/shared/native-video/h264-slices.js": "*",
+  "desktop/gallery.js": [
+    "print"
+  ],
+  "desktop/health-log.js": [
+    "Microsoft"
+  ],
+  "desktop/main.js": [
+    "clipe",
+    "parou",
+    "print"
+  ],
+  "desktop/room-settings.js": [
+    "foto",
+    "imagem",
+    "moldura"
+  ],
+  "server/rooms.js": [
+    "sala"
+  ],
+  "server/gallery.js": [
+    "clipe",
+    "print"
+  ],
+  "server/index.js": [
+    "aura",
+    "print"
+  ],
+  "desktop/shared/keys.js": [
+    "Capslock",
+    "Ctrl",
+    "Del",
+    "Digit${}",
+    "Down",
+    "Key${}",
+    "Left",
+    "Mouse 4",
+    "Mouse 5",
+    "Num ${}",
+    "Num *",
+    "Num +",
+    "Num ,",
+    "Num -",
+    "Num /",
+    "Num Enter",
+    "Numpad${}",
+    "Pause",
+    "Right",
+    "Scrolllock",
+    "Up"
   ]
 }

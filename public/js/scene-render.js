@@ -21,7 +21,7 @@
     serif: 'Georgia, "Times New Roman", Times, serif',
     round: '"Trebuchet MS", "Segoe UI", Verdana, sans-serif',
     mono: '"Cascadia Code", Consolas, "SFMono-Regular", Menlo, "Courier New", monospace',
-    hand: __('"Segoe Print", "Comic Sans MS", "Bradley Hand", "Chalkboard SE", cursive'),
+    hand: '"Segoe Print", "Comic Sans MS", "Bradley Hand", "Chalkboard SE", cursive', // i18n-ok
   };
   const rgba = (hex, a) => {
     const n = parseInt(String(hex).slice(1), 16) || 0;
@@ -64,7 +64,7 @@
     node.style.transform = `translate(-50%, -50%) rotate(${layer.rot}deg)`;
     node.style.opacity = String(layer.opacity);
     inner.style.setProperty('--spd', String(1 / layer.speed));
-    inner.className = __('scn-in scn-o-{loop}', { loop: layer.loop });
+    inner.className = `scn-in scn-o-${layer.loop}`; // i18n-ok
     if (TEXTY.has(layer.type)) {
       const marquee = layer.loop === 'marquee';
       const w = layer.w > 0 ? layer.w : marquee ? 0.5 : 0;

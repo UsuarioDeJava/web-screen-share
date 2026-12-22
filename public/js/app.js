@@ -6082,6 +6082,9 @@
   // A pessoa (ou a mensagem) com a cor do nome.
   const lookOf = (name) => [...users.values()].find((u) => u.name === name) || { name };
 
+  // Mensagem só com imagem, clipe ou print: o que ela é, na língua de quem lê.
+  const mediaText = (m) => (m.kind === 'images' ? __n(Number(m.count) || 2, '{n} imagem', '{n} imagens') : m.kind === 'clip' ? __('Clipe') : m.kind === 'print' ? __('Print') : __('Imagem'));
+
   function replyQuote(reply) {
     const quote = el('button', 'chat-reply');
     quote.type = 'button';

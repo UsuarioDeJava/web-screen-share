@@ -31,7 +31,7 @@ function fakeMediamtx() {
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
     const base = `http://127.0.0.1:${server.address().port}`;
-    resolve({ base, calls, configs, gets, setSegments: (s) => { segments = s; }, setBody: (b) => { body = b; }, setGetStatus: (code) => { getStatus = code; }, close: () => server.close() });
+    resolve({ base, calls, configs, gets, setSegments: (s) => { segments = s; }, setBody: (b) => { body = b; }, setGetStatus: (code) => { getStatus = code; }, close: () => { server.close(); server.closeAllConnections(); } });
   }));
 }
 // Um socket de mentira: on(evento, fn) e emit(evento, dados) com resposta.

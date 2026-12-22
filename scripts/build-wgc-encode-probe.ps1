@@ -25,7 +25,7 @@ if ($Application -or $GameCapture) {
 if ($Application) {
   $splashOutput=Join-Path (Resolve-Path -LiteralPath $OutputDirectory).Path 'install-splash.exe'
   $icon=Join-Path $PSScriptRoot '..\desktop\pages\icon.png'
-  & (Join-Path $framework 'csc.exe') /nologo /target:winexe /platform:anycpu /optimize+ ('/out:'+$splashOutput) /reference:System.Windows.Forms.dll /reference:System.Drawing.dll ('/resource:'+$icon+',icon.png') (Join-Path $PSScriptRoot '..\desktop\native\install-splash.cs')
+  & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /target:winexe /platform:anycpu /optimize+ ('/out:'+$splashOutput) /reference:System.Windows.Forms.dll /reference:System.Drawing.dll ('/resource:'+$icon+',icon.png') (Join-Path $PSScriptRoot '..\desktop\native\install-splash.cs')
   if ($LASTEXITCODE -ne 0) { throw 'Compilação da janela da instalação falhou.' }
   Get-Item -LiteralPath $splashOutput | Select-Object FullName,Length
 }

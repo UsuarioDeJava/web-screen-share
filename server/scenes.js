@@ -277,16 +277,16 @@ function createScenes({ file, assetsDir: dir, io, users, roomKey, allow, logEven
         patch.visible = msg.visible;
       }
       if (msg.text !== undefined) {
-        if (layer.type !== 'text' || typeof msg.text !== 'string') return reply({ error: __('Só dá para trocar o texto de uma camada de texto.') });
+        if (layer.type !== 'text' || typeof msg.text !== 'string') return reply({ error: __('Só é possível trocar o texto de uma camada de texto.') });
         patch.text = msg.text.slice(0, model.LIMITS.text);
       }
       if (msg.src !== undefined) {
-        if (layer.type !== 'image') return reply({ error: __('Só dá para trocar a imagem de uma camada de imagem.') });
+        if (layer.type !== 'image') return reply({ error: __('Só é possível trocar a imagem de uma camada de imagem.') });
         if (!assetExists(msg.src)) return reply({ error: __('Imagem não encontrada. Mande com scene:image primeiro.') });
         patch.src = msg.src;
       }
       if (msg.url !== undefined) {
-        if (layer.type !== 'web' || typeof msg.url !== 'string') return reply({ error: __('Só dá para trocar o endereço de uma página da web.') });
+        if (layer.type !== 'web' || typeof msg.url !== 'string') return reply({ error: __('Só é possível trocar o endereço de uma página da web.') });
         patch.url = msg.url;
       }
       if (!Object.keys(patch).length) return reply({ error: __('Diga o que mudar: text, visible, src ou url.') });

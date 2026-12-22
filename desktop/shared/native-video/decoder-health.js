@@ -1,12 +1,10 @@
-// No Node (servidor, testes, app), a tradução (__) vem de shared/i18n.js; no navegador ela já carregou.
-if (typeof __ === 'undefined' && typeof require === 'function') require('../i18n.js');
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.WssDecoderHealth=factory();})(globalThis,function(){
   function encode(sequence,decoded,ageMs){
-    if(![sequence,decoded,ageMs].every(Number.isInteger)||sequence<1||sequence>1e9||decoded<0||decoded>1e8||ageMs<0||ageMs>10000)throw RangeError(__('Invalid decoder health fields'));
+    if(![sequence,decoded,ageMs].every(Number.isInteger)||sequence<1||sequence>1e9||decoded<0||decoded>1e8||ageMs<0||ageMs>10000)throw RangeError('Invalid decoder health fields');
     const bytes=new Uint8Array(16),v=new DataView(bytes.buffer);v.setUint32(0,0x48535357,true);v.setUint32(4,sequence,true);v.setUint32(8,decoded,true);v.setUint32(12,ageMs,true);return bytes;
   }
   function decode(bytes){
-    if(!(bytes instanceof Uint8Array)||bytes.byteLength!==16)throw Error(__('Invalid decoder health size'));const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);if(v.getUint32(0,true)!==0x48535357)throw Error(__('Invalid decoder health magic'));
+    if(!(bytes instanceof Uint8Array)||bytes.byteLength!==16)throw Error('Invalid decoder health size');const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);if(v.getUint32(0,true)!==0x48535357)throw Error('Invalid decoder health magic');
     const result={sequence:v.getUint32(4,true),decoded:v.getUint32(8,true),ageMs:v.getUint32(12,true)};encode(result.sequence,result.decoded,result.ageMs);return result;
   }
   class RecoveryBudget{

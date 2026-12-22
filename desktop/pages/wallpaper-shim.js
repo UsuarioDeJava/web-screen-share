@@ -118,7 +118,7 @@
   // A música (o bot, com a pessoa na voz): título, capa, estado e tempo.
   const media = { status: [], properties: [], thumbnail: [], playback: [], timeline: [] };
   window.wallpaperMediaIntegration = { PLAYBACK_STOPPED: 0, PLAYBACK_PLAYING: 1, PLAYBACK_PAUSED: 2 };
-  for (const [name, kind] of [[__('Status'), 'status'], [__('Properties'), 'properties'], [__('Thumbnail'), 'thumbnail'], [__('Playback'), 'playback'], [__('Timeline'), 'timeline']]) {
+  for (const [name, kind] of [['Status', 'status'], ['Properties', 'properties'], ['Thumbnail', 'thumbnail'], ['Playback', 'playback'], ['Timeline', 'timeline']]) {
     window[`wallpaperRegisterMedia${name}Listener`] = (cb) => {
       if (typeof cb !== 'function') return;
       media[kind].push(cb);
@@ -253,7 +253,7 @@
     window.fetch = function wfetch(input, init) {
       const key = keyOf(input instanceof Request ? input.url : input);
       if (key === null) return nativeFetch.call(this, input, init);
-      return new Promise((ok, fail) => resolve(key, (url) => nativeFetch.call(this, url, init).then(ok, fail), () => fail(new TypeError(__('Failed to fetch')))));
+      return new Promise((ok, fail) => resolve(key, (url) => nativeFetch.call(this, url, init).then(ok, fail), () => fail(new TypeError('Failed to fetch'))));
     };
   }
   const XHR = window.XMLHttpRequest && XMLHttpRequest.prototype;

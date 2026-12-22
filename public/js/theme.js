@@ -116,7 +116,7 @@
     const title = (info.name || String(name || '').replace(/\.css$/i, '').trim() || __('Tema')).slice(0, 60);
     const list = load();
     const same = list.find((t) => t.name.toLowerCase() === title.toLowerCase());
-    if (!same && list.length >= MAX_THEMES) throw new Error(__('Dá para guardar até {MAX_THEMES} temas. Remova um para importar outro.', { MAX_THEMES }));
+    if (!same && list.length >= MAX_THEMES) throw new Error(__('Limite de {MAX_THEMES} temas. Remova um para importar outro.', { MAX_THEMES }));
     const theme = { id: same ? same.id : newId(), name: title, author: info.author, css: text, at: Date.now() };
     const next = same ? list.map((t) => (t.id === same.id ? theme : t)) : [...list, theme];
     write(LIST, JSON.stringify(next));

@@ -4,7 +4,7 @@
 require('./shared/i18n'); // __ e __n (textos traduzidos)
 const os = require('node:os');
 
-const VENDORS = { 0x10de: 'NVIDIA', 0x1002: 'AMD', 0x8086: 'Intel', 0x1414: __('Microsoft') };
+const VENDORS = { 0x10de: 'NVIDIA', 0x1002: 'AMD', 0x8086: 'Intel', 0x1414: 'Microsoft' };
 const TYPES = { get Browser() { return __('principal'); }, GPU: 'GPU', get Tab() { return __('interface'); }, get Utility() { return __('serviço'); }, Zygote: 'zygote', Sandbox: 'sandbox' };
 const SAMPLE_EVERY = 30000;
 const QUIET_EVERY = 10 * 60000;

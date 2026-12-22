@@ -51,6 +51,41 @@ static class InstallSplashProgram
     }
 }
 
+// Os textos na língua do app (WSS_LANG, que o app passa para quem ele abre) ou, sem ela, na do
+// Windows. Língua que não está aqui: inglês.
+static class Texts
+{
+    static readonly string[][] All =
+    {
+        //           língua  falhou                                    com a versão             sem a versão         fechar                     versão
+        new[] { "pt", "Não foi possível instalar.",       "Instalando a versão {0}",      "Instalando",        "Clique para fechar",       "versão {0}" },
+        new[] { "en", "Couldn't install.",                "Installing version {0}",       "Installing",        "Click to close",           "version {0}" },
+        new[] { "es", "No se pudo instalar.",             "Instalando la versión {0}",    "Instalando",        "Haz clic para cerrar",     "versión {0}" },
+        new[] { "fr", "Impossible d'installer.",          "Installation de la version {0}", "Installation",    "Cliquez pour fermer",      "version {0}" },
+        new[] { "de", "Installation nicht möglich.",      "Version {0} wird installiert", "Wird installiert",  "Zum Schließen klicken",    "Version {0}" },
+        new[] { "it", "Impossibile installare.",          "Installazione della versione {0}", "Installazione", "Fai clic per chiudere",    "versione {0}" },
+        new[] { "ru", "Не удалось установить.",           "Установка версии {0}",         "Установка",         "Нажмите, чтобы закрыть",   "версия {0}" },
+        new[] { "ja", "インストールできませんでした。",    "バージョン{0}をインストール中", "インストール中",     "クリックして閉じる",        "バージョン{0}" },
+        new[] { "zh", "无法安装。",                        "正在安装版本 {0}",              "正在安装",           "点击关闭",                  "版本 {0}" },
+    };
+    static readonly string[] Now = Pick();
+
+    static string[] Pick()
+    {
+        string lang = Environment.GetEnvironmentVariable("WSS_LANG");
+        if (string.IsNullOrEmpty(lang)) try { lang = System.Globalization.CultureInfo.CurrentUICulture.Name; } catch { lang = "en"; }
+        lang = lang.Split('-')[0].ToLowerInvariant();
+        foreach (var row in All) if (row[0] == lang) return row;
+        return All[1];
+    }
+
+    public static string Failed { get { return Now[1]; } }
+    public static string InstallingVersion { get { return Now[2]; } }
+    public static string Installing { get { return Now[3]; } }
+    public static string Close { get { return Now[4]; } }
+    public static string Version { get { return Now[5]; } }
+}
+
 sealed class InstallSplash : Form
 {
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
@@ -330,10 +365,10 @@ sealed class InstallSplash : Form
         y += Px(28);
         using (var body = new Font("Segoe UI", Px(13), FontStyle.Regular, GraphicsUnit.Pixel))
         {
-            if (failed) Centered(g, "Não foi possível instalar.", body, Bad, y);
+            if (failed) Centered(g, Texts.Failed, body, Bad, y);
             else
             {
-                string what = version.Length > 0 ? "Instalando a versão " + version : "Instalando";
+                string what = version.Length > 0 ? string.Format(Texts.InstallingVersion, version) : Texts.Installing;
                 Centered(g, target >= 0 ? what + " · " + (int)Math.Round(shown * 100) + "%" : what + "…", body, Muted, y);
             }
         }
@@ -342,7 +377,7 @@ sealed class InstallSplash : Form
         if (failed)
         {
             using (var small = new Font("Segoe UI", Px(12), FontStyle.Regular, GraphicsUnit.Pixel))
-                Centered(g, "Clique para fechar", small, Faint, y - Px(4));
+                Centered(g, Texts.Close, small, Faint, y - Px(4));
         }
         else
         {
@@ -377,7 +412,7 @@ sealed class InstallSplash : Form
 
         if (version.Length > 0)
             using (var small = new Font("Segoe UI", Px(11), FontStyle.Regular, GraphicsUnit.Pixel))
-                Centered(g, "versão " + version, small, Faint, h - Px(18) - small.GetHeight(g));
+                Centered(g, string.Format(Texts.Version, version), small, Faint, h - Px(18) - small.GetHeight(g));
     }
 
     protected override void Dispose(bool disposing)

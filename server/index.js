@@ -653,6 +653,7 @@ function cleanStoredExtras(m, message) {
   const reply = m.replyTo;
   if (reply && Number.isFinite(reply.id) && cleanName(reply.name)) {
     message.replyTo = { id: reply.id, name: cleanName(reply.name), text: replyExcerpt(cleanChatText(reply.text)) };
+    if (['images', 'image', 'clip', 'print'].includes(reply.media?.kind)) message.replyTo.media = { kind: reply.media.kind, ...(Number.isInteger(reply.media.count) ? { count: reply.media.count } : {}) };
   }
   if (Number.isFinite(m.edited)) message.edited = m.edited;
   const command = m.command && typeof m.command === 'object' && typeof m.command.name === 'string' ? m.command.name.toLowerCase() : '';

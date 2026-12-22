@@ -14,6 +14,7 @@ const {H264Packetizer}=require('./shared/native-video/rtp-repair.cjs');
 const {keyframeFeedback}=require('./shared/native-video/rtcp-keyframe.cjs');
 const {createStopEvent}=require('./shared/native-video/stop-event.cjs');
 const {negotiate}=require('./obs-rtp');
+require('./shared/i18n'); // __k: os erros saem em português e o app traduz (game-capture.js)
 
 const VIDEO_PT=96,AUDIO_PT=111;
 const MAX_FRAME=4194304;
@@ -81,10 +82,10 @@ function peer(){
   pc.onStateChange(state=>{
     if(closing)return;
     if(state==='connected' && !connected){connected=true;needKey=true;post({type:'connected'});}
-    if(state==='failed' || state==='closed')fatal(Error('A conexão com o repasse caiu.'));
+    if(state==='failed' || state==='closed')fatal(Error(__k('A conexão com o repasse caiu.')));
   });
   startAudio(assrc);
-  setTimeout(()=>{if(!connected && !closing)fatal(Error('O repasse não conectou.'));},15000).unref();
+  setTimeout(()=>{if(!connected && !closing)fatal(Error(__k('O repasse não conectou.')));},15000).unref();
   return negotiate(pc,'offer');
 }
 
@@ -162,7 +163,7 @@ function worker(source,stop=stopEventFor(),next=false){
     try{
       const list=proc.parser.push(bytes);
       if(!list.length)return;
-      if(list.length!==1)throw Error('Quadros demais de uma vez.');
+      if(list.length!==1)throw Error(__k('Quadros demais de uma vez.'));
       const frame=list[0];
       // Fora do ar: só confirma (pedindo pra parar) até ele sair.
       if(proc.retired || (proc!==child && proc!==pending)){ack(frame,false,true);return;}
@@ -205,7 +206,7 @@ function worker(source,stop=stopEventFor(),next=false){
     if(proc===pending){
       pending=null;
       try{proc.stop.close();}catch{}
-      post({type:'switch-failed',error:proc.failure||report?.error||'A fonte nova não iniciou.',stage:report?.stage||null,report});
+      post({type:'switch-failed',error:proc.failure||report?.error||__k('A fonte nova não iniciou.'),stage:report?.stage||null,report});
       return;
     }
     if(child!==proc){try{proc.stop.close();}catch{}return;}
@@ -218,16 +219,16 @@ function worker(source,stop=stopEventFor(),next=false){
     // A fonte antiga acabou (o jogo fechou) no meio da troca: a nova assume quando mandar imagem.
     if(pending){child=pending;pending=null;needKey=true;post({type:'switched'});return;}
     // Nunca saiu imagem: não deu pra capturar (ou não tem codificador da placa).
-    if(received===0 && code!==0){post({type:'fallback',error:report?.error||'A captura não ligou.',stage:report?.stage||null,report});closing=true;finish(0);return;}
+    if(received===0 && code!==0){post({type:'fallback',error:report?.error||__k('A captura não ligou.'),stage:report?.stage||null,report});closing=true;finish(0);return;}
     if(code===0){post({type:'ended',report});closing=true;finish(0);return;}
-    post({type:'error',error:report?.error||'A captura parou.',report});closing=true;finish(1);
+    post({type:'error',error:report?.error||__k('A captura parou.'),report});closing=true;finish(1);
   });
   return proc;
 }
 
 function initialize(value){
-  if(config)throw Error('Já iniciou.');
-  if(!SOURCE.test(String(value.source||'')))throw Error('Fonte inválida.');
+  if(config)throw Error(__k('Já iniciou.'));
+  if(!SOURCE.test(String(value.source||'')))throw Error(__k('Fonte inválida.'));
   config=value;
   worker(config.source);
 }
@@ -236,7 +237,7 @@ function initialize(value){
 function switchSource(value){
   if(!config || closing)return;
   const source=String(value.source||'');
-  if(!SOURCE.test(source)){post({type:'switch-failed',error:'Fonte inválida.'});return;}
+  if(!SOURCE.test(source)){post({type:'switch-failed',error:__k('Fonte inválida.')});return;}
   if(pending){const old=pending;pending=null;retire(old);}
   config={...config,source};
   if(!child){worker(source);return;}

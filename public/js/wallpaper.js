@@ -21,7 +21,8 @@
   if (!desktop || typeof desktop.wallpapers !== 'function') { window.WssWallpaper = null; return; }
 
   const KEY = 'wss-wallpaper';
-  const WE_LANG = 'pt-br';
+  // A língua do app nos códigos do Wallpaper Engine.
+  const WE_LANG = { 'pt-BR': 'pt-br', en: 'en-us', es: 'es-es', fr: 'fr-fr', de: 'de-de', it: 'it-it', ru: 'ru-ru', ja: 'ja-jp', 'zh-CN': 'zh-chs' }[WssI18n.lang()] || 'en-us';
   const VIDEO_EXT = /\.(mp4|webm|m4v|ogv|mov)$/i;
   const IMAGE_EXT = /\.(jpe?g|png|gif|webp|bmp)$/i;
   const REASONS = { scene: __('Cena: não roda aqui'), application: __('Aplicativo: não roda aqui'), unsupported: __('Formato não suportado') };
@@ -699,7 +700,7 @@
       const doc = new DOMParser().parseFromString(`<body>${String(html == null ? '' : html)}`, 'text/html');
       return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
     }
-    // Um nome: uma chave "ui_" da tradução do próprio wallpaper (em português, se tiver; senão
+    // Um nome: uma chave "ui_" da tradução do próprio wallpaper (na língua do app, se tiver; senão
     // em inglês), ou o próprio texto.
     function rawLabel(text) {
       const key = plain(text);

@@ -235,9 +235,9 @@ async function applyRoomAction(command) {
         }
       } finally { if (panel?.open && !wasOpen) panel.close(); }
     } else if (command.type === 'style') {
-      throw new Error(__('Atualize o servidor da sala pra escolher o estilo do mouse e das marcações.'));
+      throw new Error(__('Atualize o servidor da sala para escolher o estilo do mouse e das marcações.'));
     } else if (command.type === 'now-playing-place') {
-      throw new Error(__('Atualize o servidor da sala pra escolher onde fica o tocando agora.'));
+      throw new Error(__('Atualize o servidor da sala para escolher onde fica o tocando agora.'));
     } else throw new Error(__('Configuração não reconhecida.'));
     return { ok: true };
   } finally {
