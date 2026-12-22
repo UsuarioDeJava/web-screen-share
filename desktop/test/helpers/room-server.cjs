@@ -94,6 +94,6 @@ async function createRoomServer({ accounts = false, env = {} } = {}) {
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
   await start();
-  return { base, dataDir, join, connect, ask, admin, account, got, until, sleep, stop, close, restart: async () => { await stop(); cookie = ''; await start(); }, log: () => log, cookie: () => cookie, forget: () => { cookie = ''; } };
+  return { base, dataDir, start, join, connect, ask, admin, account, got, until, sleep, stop, close, restart: async () => { await stop(); cookie = ''; await start(); }, log: () => log, cookie: () => cookie, forget: () => { cookie = ''; } };
 }
 module.exports = { createRoomServer };

@@ -96,6 +96,8 @@ Sem `server` ou `token`: lança `WssBotError`.
 | `reply(mensagem, texto, { private })` | `Promise<{ ok: true, id, private? } \| { error }>` | Responde à mensagem ou ao uso de comando (o objeto do evento ou o `id`). `private: true`: só quem usou o comando vê. Nunca rejeita. |
 | `react(mensagem, emoji, on?)` | `Promise<{ ok: true, on } \| { error }>` | Reage com um emoji (qualquer um, com tom de pele e bandeiras). Serve pra um uso de comando também. Sem `on`, liga ou desliga; `true`/`false` força. Nunca rejeita. |
 | `edit(mensagem, texto)` | `Promise<{ ok: true } \| { error }>` | Edita uma mensagem do próprio bot. Nunca rejeita. |
+| `delete(mensagem)` | `Promise<{ ok: true } \| { error }>` | Apaga uma mensagem do próprio bot. Nunca rejeita. |
+| `typing(on?)` | nada | Mostra "está digitando" na sala. Some em 6 s ou quando a mensagem chega; `false` tira antes. |
 | `nowPlaying(info \| null)` | `Promise<{ ok: true, nowPlaying } \| { error }>` | Mostra o que está tocando (veja [Tocando agora](#tocando-agora)). `null` tira. Nunca rejeita. |
 | `scenes()`, `sceneLayer(dono, camada, mudança)`, `sceneImage(buffer)` | `Promise<…>` | Mudam a cena de quem pôs o bot de moderador (veja [Cenas](#cenas)). Nunca rejeitam. |
 | `joinVoice()` | `Promise<{ port, payloadType: 111 }>` | Entra na voz. Chamar de novo com a voz ligada devolve a mesma porta. |
@@ -133,6 +135,7 @@ espera a volta e resolve com a resposta de lá.
 | `command` | `Uso de comando` | Alguém usou um comando do bot (veja [Receber um uso](#receber-um-uso)). |
 | `chat` | `Mensagem` | Mensagem nova no chat (as do próprio bot não chegam). Os usos de comando também chegam aqui, com `command`: ignore os que têm `msg.command` se já trata o `command`. |
 | `chat-edited` | `{ id, text, edited }` | Alguém editou uma mensagem (inclui as do bot). |
+| `chat-deleted` | `{ id, name }` | Uma mensagem foi apagada (`name`: de quem era). |
 | `reaction` | `{ id, emoji, name, on, reactions }` | Alguém reagiu (`on: true`) ou tirou a reação (`on: false`). `reactions`: a lista inteira da mensagem. Inclui as do bot. |
 | `user-joined` | `Pessoa` | Alguém entrou (inclui transmissões do OBS e de bots). |
 | `user-updated` | `Pessoa` | Alguém mudou (entrou/saiu da voz, mutou, começou a transmitir...). |
@@ -486,11 +489,12 @@ A transmissão de um bot aparece como uma entrada à parte (`kind: 'obs'`, `bot:
   edited: 1764348060000,                // só se foi editada
   image: { url: '/chat-image/<hash>.png', width: 1280, height: 720 }, // só se tiver imagem
   images: [{ url, width, height }, ...], // só com 2 a 10 imagens (o mosaico); image é a primeira
+  files: [{ url: '/chat-file/<id>/manual.pdf', name, size, kind }], // só com arquivos (até 10); kind: video, audio, pdf ou file
   reactions: [{ emoji: '👍', names: ['Ana', 'Bruno'] }] } // só se tiver reações
 ```
 
 `text` vem limpo: sem caracteres de controle, até 500 caracteres. Compare comandos de texto
-com `text.trim()`. Uma mensagem com imagem pode vir com `text` vazio; a imagem fica no
+com `text.trim()`. Uma mensagem com imagem ou arquivo pode vir com `text` vazio; a imagem fica no
 servidor (`url` é o caminho dela). Com várias imagens, `images` traz todas, na ordem.
 `command.to` compara com `bot.me.id` pra saber se o uso é
 deste bot (no histórico de antes do servidor reiniciar, vem sem `to`).
@@ -553,6 +557,7 @@ Conecte no endereço da sala com `auth: { bot: '<token>' }` (WebSocket). Token e
 | `chat:message` | `Mensagem` (inclui as do próprio bot e os usos de comando, com `command`), com `room`: o bot recebe só o chat da sala dele |
 | `chat:edited` | `{ id, text, edited }` |
 | `chat:reaction` | `{ id, emoji, name, on, reactions }` |
+| `chat:deleted` | `{ id, name }` (`name`: de quem era). As respostas a ela ficam com `replyTo: { id, name, text: '', deleted: true }`. |
 | `chat:commands-changed` | `{ room }`: a lista de comandos da sala mudou (pode ignorar). |
 | `user:joined` / `user:updated` | `Pessoa` |
 | `user:left` | `{ id }` |
@@ -563,6 +568,8 @@ Conecte no endereço da sala com `auth: { bot: '<token>' }` (WebSocket). Token e
 | `bot:commands` | a lista de `Comando` (`[]` tira todos) | `{ ok: true, commands }` (a lista como ficou) ou `{ error }` |
 | `chat:send` | o texto (string), `{ text, replyTo }` ou `{ text, replyTo, private: true }` (`replyTo`: o `id` de um uso de comando) | `{ ok: true, id }`, `{ ok: true, id, private: true }` ou `{ error }` |
 | `chat:edit` | `{ id, text }` | `{ ok: true }` ou `{ error }` |
+| `chat:delete` | `{ id }` (só as do bot) | `{ ok: true }` ou `{ error }` |
+| `chat:typing` | `{ on }` | sem resposta |
 | `chat:react` | `{ id, emoji, on? }` | `{ ok: true, on }` ou `{ error }` |
 | `bot:now-playing` | o objeto do "tocando agora" ou `null` | `{ ok: true, nowPlaying }` ou `{ error }` |
 | `scene:list` | `{}` | `{ owners }` (veja [Cenas](#cenas)) ou `{ error }` |

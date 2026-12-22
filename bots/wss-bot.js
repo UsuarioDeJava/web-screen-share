@@ -147,6 +147,7 @@ class WssBot extends EventEmitter {
         this.emit('room-moved', { room: snap.room, users: [...this.users.values()], chat: snap.chat || [] });
       });
       socket.on('chat:edited', (edit) => { if (edit) this.emit('chat-edited', edit); });
+      socket.on('chat:deleted', (gone) => { if (gone) this.emit('chat-deleted', gone); });
       socket.on('chat:reaction', (reaction) => { if (reaction) this.emit('reaction', reaction); });
       socket.on('user:joined', (u) => { if (u && u.id) { this.users.set(u.id, u); this.emit('user-joined', u); } });
       socket.on('user:updated', (u) => { if (u && u.id && this.users.has(u.id)) { this.users.set(u.id, u); this.emit('user-updated', u); } });
@@ -246,6 +247,17 @@ class WssBot extends EventEmitter {
     const clean = String(text ?? '').trim().slice(0, CHAT_MAX);
     if (!clean) return Promise.resolve({ error: 'Mensagem vazia.' });
     return this.ack('chat:edit', { id: message && typeof message === 'object' ? message.id : message, text: clean });
+  }
+
+  // Apaga uma mensagem do próprio bot. Resolve { ok: true } ou { error }.
+  delete(message) {
+    if (!this.socket || !this.socket.connected) return Promise.resolve({ error: 'Sem conexão com a sala.' });
+    return this.ack('chat:delete', { id: message && typeof message === 'object' ? message.id : message });
+  }
+
+  // "Fulano está digitando" na sala: some sozinho em 6 s ou quando a mensagem chega. on false tira.
+  typing(on = true) {
+    if (this.socket && this.socket.connected) this.socket.emit('chat:typing', { on: Boolean(on) });
   }
 
   // O que está tocando: { title, artist, album, cover (https://... ou data:image/...),

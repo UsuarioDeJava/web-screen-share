@@ -55,6 +55,8 @@ await bot.say('Oi!');
 await bot.reply(msg, 'Oi!');                 // responde à mensagem
 await bot.react(msg, '👍');                  // reage (de novo: tira a reação)
 await bot.edit(id, 'Oi, gente!');            // edita uma mensagem do bot (id vem do say/reply)
+await bot.delete(id);                        // apaga uma mensagem do bot
+bot.typing();                                // "está digitando", até a resposta chegar
 bot.on('reaction', ({ id, emoji, name, on }) => {}); // reações no chat
 
 const voice = await bot.joinVoice();         // { port, payloadType: 111 }
