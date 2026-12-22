@@ -55,16 +55,16 @@
   const TYPE_ICON = { text: 'text', image: 'image', shape: 'shape', clock: 'clock', timer: 'timer', chat: 'chat', web: 'web' };
   // O chat no editor, enquanto a sala não escreveu nada.
   const SAMPLE_CHAT = [
-    { id: -3, name: 'Ana', text: 'Que jogada!', color: '#ff9ec4', at: 0 },
-    { id: -2, name: 'Bruno', text: 'kkkkk', color: '#8fdcff', at: 0 },
-    { id: -1, name: 'Caio', text: 'Bora de novo', color: '#b9f5a0', at: 0 },
+    { id: -3, name: __('Ana'), text: __('Que jogada!'), color: '#ff9ec4', at: 0 },
+    { id: -2, name: __('Bruno'), text: 'kkkkk', color: '#8fdcff', at: 0 },
+    { id: -1, name: __('Caio'), text: __('Bora de novo'), color: '#b9f5a0', at: 0 },
   ];
-  const FADES = [[0, 'Nunca'], [10, '10 s'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']];
+  const FADES = [[0, __('Nunca')], [10, '10 s'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min']];
   const FRAME_W = 1920;
   const FRAME_H = 1080;
   const ZONES = [
-    ['America/Sao_Paulo', 'Brasília'], ['America/Manaus', 'Manaus'], ['America/Rio_Branco', 'Rio Branco'], ['America/Noronha', 'Noronha'],
-    ['Europe/Lisbon', 'Lisboa'], ['America/New_York', 'Nova York'], ['UTC', 'UTC'],
+    ['America/Sao_Paulo', __('Brasília')], ['America/Manaus', __('Manaus')], ['America/Rio_Branco', 'Rio Branco'], ['America/Noronha', __('Noronha')],
+    ['Europe/Lisbon', __('Lisboa')], ['America/New_York', __('Nova York')], ['UTC', 'UTC'],
   ];
 
   const el = (tag, className, text) => {
@@ -106,7 +106,7 @@
     const offset = () => (opts.offset ? opts.offset() : 0);
     const now = () => Date.now() + offset();
     const call = (event, payload) => new Promise((resolve) => {
-      const timer = setTimeout(() => resolve({ error: 'O servidor não respondeu.' }), 10000);
+      const timer = setTimeout(() => resolve({ error: __('O servidor não respondeu.') }), 10000);
       socket.emit(event, payload, (res) => { clearTimeout(timer); resolve(res || {}); });
     });
     const first = await call('scene:open', { owner: opts.owner || null });
@@ -128,49 +128,49 @@
     const badge = el('span', 'sce-badge');
     badge.append(svg('layers'));
     const headText = el('div', 'sce-head-text');
-    const title = el('h2', 'sce-title', 'Cena');
+    const title = el('h2', 'sce-title', __('Cena'));
     title.id = 'sce-title';
-    const sub = el('p', 'sce-sub', st.owner.self ? 'Sua transmissão' : `Transmissão de ${st.owner.name}`);
+    const sub = el('p', 'sce-sub', st.owner.self ? __('Sua transmissão') : __('Transmissão de {name}', { name: st.owner.name }));
     headText.append(title, sub);
     const liveInfo = el('span', 'sce-onair');
     const sync = el('span', 'sce-sync');
     sync.setAttribute('role', 'status');
-    const btnMods = st.owner.self ? textBtn('Moderadores', 'sce-btn sce-btn-soft', 'users') : null;
+    const btnMods = st.owner.self ? textBtn(__('Moderadores'), 'sce-btn sce-btn-soft', 'users') : null;
     // Na janela própria, quem fecha é a própria janela.
-    const btnClose = windowed ? null : iconBtn('close', 'Fechar', 'sce-ib sce-x');
+    const btnClose = windowed ? null : iconBtn('close', __('Fechar'), 'sce-ib sce-x');
     head.append(badge, headText, liveInfo, el('span', 'sce-grow'), sync);
     if (btnMods) head.append(btnMods);
     if (btnClose) head.append(btnClose);
-    if (windowed) document.title = `Cenas · ${sub.textContent}`;
+    if (windowed) document.title = __('Cenas · {textContent}', { textContent: sub.textContent });
 
     const body = el('div', 'sce-body');
     // Esquerda: cenas e camadas.
     const left = el('aside', 'sce-left');
     const scenesHead = el('div', 'sce-sechead');
-    scenesHead.append(el('h3', 'sce-label', 'Cenas'));
-    const btnAddScene = iconBtn('plus', 'Nova cena');
+    scenesHead.append(el('h3', 'sce-label', __('Cenas')));
+    const btnAddScene = iconBtn('plus', __('Nova cena'));
     scenesHead.append(btnAddScene);
     const sceneList = el('div', 'sce-scenes');
     sceneList.setAttribute('role', 'listbox');
-    sceneList.setAttribute('aria-label', 'Cenas');
+    sceneList.setAttribute('aria-label', __('Cenas'));
     const layersHead = el('div', 'sce-sechead');
-    layersHead.append(el('h3', 'sce-label', 'Camadas'));
+    layersHead.append(el('h3', 'sce-label', __('Camadas')));
     const layerList = el('div', 'sce-layers');
     layerList.setAttribute('role', 'listbox');
-    layerList.setAttribute('aria-label', 'Camadas');
+    layerList.setAttribute('aria-label', __('Camadas'));
     left.append(scenesHead, sceneList, layersHead, layerList);
 
     // Meio: ferramentas e o quadro.
     const center = el('main', 'sce-center');
     const toolbar = el('div', 'sce-toolbar');
     const addGroup = el('div', 'sce-add');
-    const btnText = textBtn('Texto', 'sce-tool', 'text');
-    const btnImage = textBtn('Imagem', 'sce-tool', 'image');
-    const btnShape = textBtn('Forma', 'sce-tool', 'shape');
-    const btnClock = textBtn('Relógio', 'sce-tool', 'clock');
-    const btnTimer = textBtn('Cronômetro', 'sce-tool', 'timer');
-    const btnChat = textBtn('Chat', 'sce-tool', 'chat');
-    const btnWeb = textBtn('Página da web', 'sce-tool', 'web');
+    const btnText = textBtn(__('Texto'), 'sce-tool', 'text');
+    const btnImage = textBtn(__('Imagem'), 'sce-tool', 'image');
+    const btnShape = textBtn(__('Forma'), 'sce-tool', 'shape');
+    const btnClock = textBtn(__('Relógio'), 'sce-tool', 'clock');
+    const btnTimer = textBtn(__('Cronômetro'), 'sce-tool', 'timer');
+    const btnChat = textBtn(__('Chat'), 'sce-tool', 'chat');
+    const btnWeb = textBtn(__('Página da web'), 'sce-tool', 'web');
     addGroup.append(btnText, btnImage, btnShape, btnClock, btnTimer, btnChat, btnWeb);
     // Só com o ícone (pouco espaço), cada ferramenta ganha o balão com o nome.
     const toolTips = () => {
@@ -182,20 +182,20 @@
     };
     if (typeof ResizeObserver === 'function') new ResizeObserver(toolTips).observe(addGroup);
     const histGroup = el('div', 'sce-hist');
-    const btnUndo = iconBtn('undo', 'Desfazer');
-    const btnRedo = iconBtn('redo', 'Refazer');
+    const btnUndo = iconBtn('undo', __('Desfazer'));
+    const btnRedo = iconBtn('redo', __('Refazer'));
     histGroup.append(btnUndo, btnRedo);
-    const btnLive = textBtn('Pôr no ar', 'sce-btn sce-golive', 'live');
+    const btnLive = textBtn(__('Pôr no ar'), 'sce-btn sce-golive', 'live');
     toolbar.append(addGroup, histGroup, el('span', 'sce-grow'), btnLive);
     const stageWrap = el('div', 'sce-stagewrap');
     const stage = el('div', 'sce-stage');
     stage.tabIndex = 0;
-    stage.setAttribute('aria-label', 'Quadro da transmissão');
+    stage.setAttribute('aria-label', __('Quadro da transmissão'));
     const video = el('video', 'sce-video');
     video.muted = true;
     video.autoplay = true;
     video.playsInline = true;
-    const empty = el('div', 'sce-novideo', 'Sem imagem da transmissão');
+    const empty = el('div', 'sce-novideo', __('Sem imagem da transmissão'));
     // Escurece o que fica fora do quadro: a camada ali continua à vista, mas fora do ar.
     const shade = el('div', 'sce-shade');
     const guides = el('div', 'sce-guides');
@@ -276,7 +276,7 @@
       if (text) errorTimer = setTimeout(() => { status.textContent = ''; }, 5000);
     }
     function renderSync() {
-      sync.textContent = inFlight ? 'Salvando…' : 'Salvo';
+      sync.textContent = inFlight ? __('Salvando…') : __('Salvo');
       sync.classList.toggle('busy', inFlight > 0);
     }
     const seqs = new Map(); // camada -> número da última mudança daqui
@@ -404,22 +404,22 @@
         item.append(dot, name);
         if (confirmDel === scene.id) {
           const ask = el('span', 'sce-ask');
-          const yes = textBtn('Apagar', 'sce-mini sce-danger');
-          const no = textBtn('Manter', 'sce-mini');
+          const yes = textBtn(__('Apagar'), 'sce-mini sce-danger');
+          const no = textBtn(__('Manter'), 'sce-mini');
           yes.addEventListener('click', (e) => { e.stopPropagation(); confirmDel = null; send({ t: 'scene:del', scene: scene.id }); });
           no.addEventListener('click', (e) => { e.stopPropagation(); confirmDel = null; renderScenes(); });
           ask.append(yes, no);
           item.append(ask);
         } else {
           const acts = el('span', 'sce-acts');
-          const ren = iconBtn('pencil', 'Renomear', 'sce-ib sce-ib-sm');
-          const dup = iconBtn('copy', 'Duplicar', 'sce-ib sce-ib-sm');
-          const del = iconBtn('trash', 'Apagar', 'sce-ib sce-ib-sm');
+          const ren = iconBtn('pencil', __('Renomear'), 'sce-ib sce-ib-sm');
+          const dup = iconBtn('copy', __('Duplicar'), 'sce-ib sce-ib-sm');
+          const del = iconBtn('trash', __('Apagar'), 'sce-ib sce-ib-sm');
           ren.addEventListener('click', (e) => { e.stopPropagation(); renameScene(scene, name); });
           dup.addEventListener('click', (e) => {
             e.stopPropagation();
             const index = st.doc.scenes.indexOf(scene) + 1;
-            send({ t: 'scene:add', index, data: { name: `${scene.name} (cópia)`.slice(0, M.LIMITS.name), layers: scene.layers } }).then((res) => { if (res) { st.cur = res.data.id; st.sel = null; renderAll(); } });
+            send({ t: 'scene:add', index, data: { name: __('{name} (cópia)', { name: scene.name }).slice(0, M.LIMITS.name), layers: scene.layers } }).then((res) => { if (res) { st.cur = res.data.id; st.sel = null; renderAll(); } });
           });
           del.disabled = st.doc.scenes.length <= 1;
           del.addEventListener('click', (e) => { e.stopPropagation(); confirmDel = scene.id; renderScenes(); });
@@ -470,7 +470,7 @@
       layerList.replaceChildren();
       if (hadFocus) requestAnimationFrame(() => (layerList.querySelector('.sce-layer.active') || stage).focus({ preventScroll: true }));
       if (!scene.layers.length) {
-        layerList.append(el('p', 'sce-empty', 'Nenhuma camada. Adicione pelo menu de cima.'));
+        layerList.append(el('p', 'sce-empty', __('Nenhuma camada. Adicione pelo menu de cima.')));
         return;
       }
       // A de cima (a última) primeiro, como no OBS.
@@ -486,8 +486,8 @@
         const grip = svg('grip');
         grip.classList.add('sce-grip');
         const name = el('span', 'sce-layer-name', layer.name);
-        const eye = iconBtn(layer.visible ? 'eye' : 'eyeOff', layer.visible ? 'Esconder' : 'Mostrar', 'sce-ib sce-ib-sm');
-        const lock = iconBtn(layer.locked ? 'lock' : 'unlock', layer.locked ? 'Destravar' : 'Travar', `sce-ib sce-ib-sm${layer.locked ? ' on' : ''}`);
+        const eye = iconBtn(layer.visible ? 'eye' : 'eyeOff', layer.visible ? __('Esconder') : __('Mostrar'), 'sce-ib sce-ib-sm');
+        const lock = iconBtn(layer.locked ? 'lock' : 'unlock', layer.locked ? __('Destravar') : __('Travar'), `sce-ib sce-ib-sm${layer.locked ? ' on' : ''}`);
         eye.addEventListener('click', (e) => { e.stopPropagation(); edit(layer.id, { visible: !layer.visible }); endEdit(); });
         lock.addEventListener('click', (e) => { e.stopPropagation(); edit(layer.id, { locked: !layer.locked }); endEdit(); });
         item.append(grip, svg(TYPE_ICON[layer.type]), name, eye, lock);
@@ -545,7 +545,7 @@
     }
     function addLayer(layer) {
       const scene = sceneOf();
-      if (scene.layers.length >= M.LIMITS.layers) { showError(`Uma cena pode ter até ${M.LIMITS.layers} camadas.`); return; }
+      if (scene.layers.length >= M.LIMITS.layers) { showError(__('Uma cena pode ter até {layers} camadas.', { layers: M.LIMITS.layers })); return; }
       const made = M.cleanLayer(layer);
       structural({ t: 'layer:add', scene: scene.id, layer: made }).then((res) => {
         if (!res) return;
@@ -553,7 +553,7 @@
         if (res.layer.type === 'text') focusText();
       });
     }
-    btnText.addEventListener('click', () => addLayer({ type: 'text', text: 'Texto', size: 72, x: 0.5, y: 0.5 }));
+    btnText.addEventListener('click', () => addLayer({ type: 'text', text: __('Texto'), size: 72, x: 0.5, y: 0.5 }));
     btnShape.addEventListener('click', () => addLayer({ type: 'shape', shape: 'rect', w: 0.32, h: 0.12, x: 0.5, y: 0.82, fill: '#6b48f0', fill2: '#2f8fff', angle: 120, radius: 28, shadow: 0.4, enter: 'up' }));
     btnClock.addEventListener('click', () => addLayer({ type: 'clock', format: 'hm', tz: localZone(), size: 52, x: 0.92, y: 0.08, bgA: 0.45, pad: 14, radius: 14, shadow: 0 }));
     btnTimer.addEventListener('click', () => addLayer({ type: 'timer', mode: 'live', size: 52, x: 0.08, y: 0.08, bgA: 0.45, pad: 14, radius: 14, shadow: 0 }));
@@ -563,15 +563,15 @@
     fileInput.addEventListener('change', async () => {
       const file = fileInput.files && fileInput.files[0];
       if (!file) return;
-      if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) { showError('Use PNG, JPG, WebP ou GIF.'); return; }
-      if (file.size > 8 * 1024 * 1024) { showError('A imagem pode ter até 8 MB.'); return; }
+      if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) { showError(__('Use PNG, JPG, WebP ou GIF.')); return; }
+      if (file.size > 8 * 1024 * 1024) { showError(__('A imagem pode ter até 8 MB.')); return; }
       inFlight += 1;
       renderSync();
       const res = await opts.upload(file);
       inFlight -= 1;
       renderSync();
       if (!alive) return;
-      if (!res || res.error) { showError((res && res.error) || 'Não foi possível mandar a imagem.'); return; }
+      if (!res || res.error) { showError((res && res.error) || __('Não foi possível mandar a imagem.')); return; }
       const ar = res.width && res.height ? res.width / res.height : 1;
       if (fileInput.dataset.mode === 'swap' && st.sel && layerOf(st.sel)?.type === 'image') {
         const layer = layerOf(st.sel);
@@ -889,37 +889,37 @@
     }
 
     function textStyle(layer) {
-      const font = section('Letra');
-      font.append(rowOf('Fonte', bind(selectInput(Object.entries(M.FONTS)), { get: (l) => l.font, set: (v) => ({ font: v }), event: 'change' })));
+      const font = section(__('Letra'));
+      font.append(rowOf(__('Fonte'), bind(selectInput(Object.entries(M.FONTS)), { get: (l) => l.font, set: (v) => ({ font: v }), event: 'change' })));
       const size = numberInput(8, 400);
       bind(size, { get: (l) => l.size, set: (v) => ({ size: clamp(Math.round(v), 8, 400) }) });
       const color = colorInput();
       bind(color, { get: (l) => l.color, set: (v) => ({ color: v }) });
-      font.append(rowOf('Tamanho', size, color));
+      font.append(rowOf(__('Tamanho'), size, color));
       const chat = layer.type === 'chat';
       const tools = el('div', 'sce-tools');
-      tools.append(toggle('bold', 'Negrito', 'bold'), toggle('italic', 'Itálico', 'italic'));
-      if (!chat) tools.append(el('span', 'sce-sep'), seg([['left', 'Alinhar à esquerda', 'left'], ['center', 'Centralizar', 'center'], ['right', 'Alinhar à direita', 'right']], 'align', { iconOnly: true }));
+      tools.append(toggle('bold', __('Negrito'), 'bold'), toggle('italic', __('Itálico'), 'italic'));
+      if (!chat) tools.append(el('span', 'sce-sep'), seg([['left', __('Alinhar à esquerda'), 'left'], ['center', __('Centralizar'), 'center'], ['right', __('Alinhar à direita'), 'right']], 'align', { iconOnly: true }));
       font.append(tools);
-      font.append(rangeRow('Espaço entre letras', 'spacing', -5, 40, 0.5, { fmt: (v) => `${v}` }));
-      if (layer.type === 'text') font.append(rangeRow('Altura da linha', 'lineH', 0.8, 2.5, 0.05, { fmt: (v) => v.toFixed(2) }));
+      font.append(rangeRow(__('Espaço entre letras'), 'spacing', -5, 40, 0.5, { fmt: (v) => `${v}` }));
+      if (layer.type === 'text') font.append(rangeRow(__('Altura da linha'), 'lineH', 0.8, 2.5, 0.05, { fmt: (v) => v.toFixed(2) }));
       const wrapW = numberInput(chat ? 120 : 0, 5760);
       bind(wrapW, { get: (l) => Math.round(l.w * FRAME_W), set: (v) => ({ w: clamp(v, chat ? 120 : 0, 5760) / FRAME_W }) });
-      font.append(rowOf('Largura', wrapW, el('span', 'sce-unit', 'px')));
-      const look = section('Contorno e fundo');
+      font.append(rowOf(__('Largura'), wrapW, el('span', 'sce-unit', 'px')));
+      const look = section(__('Contorno e fundo'));
       const stroke = colorInput();
       bind(stroke, { get: (l) => l.stroke, set: (v) => ({ stroke: v }) });
       const strokeW = rangeInput(0, 24, 0.5);
       bind(strokeW, { get: (l) => l.strokeW, set: (v) => ({ strokeW: v }) });
-      look.append(rowOf('Contorno', strokeW, stroke));
-      look.append(rangeRow('Sombra', 'shadow', 0, 1, 0.05, { fmt: pct }));
+      look.append(rowOf(__('Contorno'), strokeW, stroke));
+      look.append(rangeRow(__('Sombra'), 'shadow', 0, 1, 0.05, { fmt: pct }));
       const bg = colorInput();
       bind(bg, { get: (l) => l.bg, set: (v) => ({ bg: v }) });
       const bgA = rangeInput(0, 1, 0.05);
       bind(bgA, { get: (l) => l.bgA, set: (v) => ({ bgA: v }) });
-      look.append(rowOf(chat ? 'Balão' : 'Fundo', bgA, bg));
-      look.append(rangeRow('Margem', 'pad', 0, 120, 1, { fmt: (v) => `${v} px` }));
-      look.append(rangeRow('Cantos', 'radius', 0, 300, 1, { fmt: (v) => `${v} px` }));
+      look.append(rowOf(chat ? __('Balão') : __('Fundo'), bgA, bg));
+      look.append(rangeRow(__('Margem'), 'pad', 0, 120, 1, { fmt: (v) => `${v} px` }));
+      look.append(rangeRow(__('Cantos'), 'radius', 0, 300, 1, { fmt: (v) => `${v} px` }));
     }
 
     function buildProps() {
@@ -934,69 +934,69 @@
       typeIcon.classList.add('sce-props-ico');
       const name = el('input', 'sce-name');
       name.maxLength = M.LIMITS.name;
-      name.setAttribute('aria-label', 'Nome da camada');
+      name.setAttribute('aria-label', __('Nome da camada'));
       bind(name, { get: (l) => l.name, set: (v) => ({ name: v }) });
-      const dup = iconBtn('copy', 'Duplicar');
-      const del = iconBtn('trash', 'Apagar', 'sce-ib sce-ib-danger');
+      const dup = iconBtn('copy', __('Duplicar'));
+      const del = iconBtn('trash', __('Apagar'), 'sce-ib sce-ib-danger');
       dup.addEventListener('click', duplicate);
       del.addEventListener('click', remove);
       top.append(typeIcon, name, dup, del);
       right.append(top);
 
       if (layer.type === 'text') {
-        const sec = section('Texto');
+        const sec = section(__('Texto'));
         const area = el('textarea', 'sce-textarea');
         area.rows = 3;
         area.maxLength = M.LIMITS.text;
-        area.setAttribute('aria-label', 'Texto');
+        area.setAttribute('aria-label', __('Texto'));
         // O nome acompanha o texto enquanto ninguém deu outro nome.
-        const autoName = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 28) || 'Texto';
+        const autoName = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 28) || __('Texto');
         bind(area, { get: (l) => l.text, set: (v, l) => ({ text: v, ...(l.name === autoName(l.text) ? { name: autoName(v) } : {}) }) });
         sec.append(area);
       }
       if (layer.type === 'clock') {
-        const sec = section('Relógio');
-        sec.append(rowOf('Mostra', bind(selectInput(Object.entries(M.CLOCK)), { get: (l) => l.format, set: (v) => ({ format: v }), event: 'change' })));
+        const sec = section(__('Relógio'));
+        sec.append(rowOf(__('Mostra'), bind(selectInput(Object.entries(M.CLOCK)), { get: (l) => l.format, set: (v) => ({ format: v }), event: 'change' })));
         const zones = [...ZONES];
         if (!zones.some(([z]) => z === layer.tz)) zones.unshift([layer.tz, layer.tz.split('/').pop().replace(/_/g, ' ')]);
-        sec.append(rowOf('Fuso', bind(selectInput(zones), { get: (l) => l.tz, set: (v) => ({ tz: v }), event: 'change' })));
+        sec.append(rowOf(__('Fuso'), bind(selectInput(zones), { get: (l) => l.tz, set: (v) => ({ tz: v }), event: 'change' })));
       }
       if (layer.type === 'timer') buildTimer();
       if (layer.type === 'chat') {
-        const sec = section('Chat');
-        sec.append(rangeRow('Mensagens', 'lines', 1, 12, 1, { fmt: (v) => String(v) }));
-        sec.append(rowOf('Somem depois', bind(selectInput(FADES.map(([v, l]) => [String(v), l])), { get: (l) => String(l.fade), set: (v) => ({ fade: Number(v) }), event: 'change' })));
+        const sec = section(__('Chat'));
+        sec.append(rangeRow(__('Mensagens'), 'lines', 1, 12, 1, { fmt: (v) => String(v) }));
+        sec.append(rowOf(__('Somem depois'), bind(selectInput(FADES.map(([v, l]) => [String(v), l])), { get: (l) => String(l.fade), set: (v) => ({ fade: Number(v) }), event: 'change' })));
         const names = el('input', 'sce-check');
         names.type = 'checkbox';
         bind(names, { get: (l) => l.names, set: (v) => ({ names: v }), event: 'change' });
-        sec.append(rowOf('Nomes coloridos', names));
+        sec.append(rowOf(__('Nomes coloridos'), names));
       }
       if (layer.type === 'image') {
-        const sec = section('Imagem');
-        const swap = textBtn('Trocar imagem', 'sce-btn sce-btn-soft', 'image');
+        const sec = section(__('Imagem'));
+        const swap = textBtn(__('Trocar imagem'), 'sce-btn sce-btn-soft', 'image');
         swap.addEventListener('click', () => { fileInput.dataset.mode = 'swap'; fileInput.value = ''; fileInput.click(); });
-        const full = textBtn('Tela toda', 'sce-btn sce-btn-soft');
+        const full = textBtn(__('Tela toda'), 'sce-btn sce-btn-soft');
         full.addEventListener('click', () => { const l = layerOf(propsFor); if (l) { edit(l.id, { x: 0.5, y: 0.5, rot: 0, w: 1 }); endEdit(); } });
         const btns = el('div', 'sce-btnrow');
-        btns.append(swap, full, toggle('flip', 'Espelhar', 'flipX'));
+        btns.append(swap, full, toggle('flip', __('Espelhar'), 'flipX'));
         sec.append(btns);
-        sec.append(rangeRow('Cantos', 'radius', 0, 50, 1, { fmt: (v) => `${v}%` }));
-        sec.append(rangeRow('Sombra', 'shadow', 0, 1, 0.05, { fmt: pct }));
+        sec.append(rangeRow(__('Cantos'), 'radius', 0, 50, 1, { fmt: (v) => `${v}%` }));
+        sec.append(rangeRow(__('Sombra'), 'shadow', 0, 1, 0.05, { fmt: pct }));
         // O corte: Alt + arrastar uma alça (como no OBS). Cortada, dá para tirar o corte.
-        const uncrop = textBtn('Tirar o corte', 'sce-btn sce-btn-soft', 'crop');
+        const uncrop = textBtn(__('Tirar o corte'), 'sce-btn sce-btn-soft', 'crop');
         uncrop.addEventListener('click', () => { const l = layerOf(propsFor); if (l) { edit(l.id, uncropPatch(l)); endEdit(); } });
-        const cropNote = el('p', 'sce-note', 'Alt + arrastar uma alça corta a imagem.');
+        const cropNote = el('p', 'sce-note', __('Alt + arrastar uma alça corta a imagem.'));
         binders.push(() => { const l = layerOf(propsFor); if (l) { const on = isCropped(l); uncrop.hidden = !on; cropNote.hidden = on; } });
         sec.append(uncrop, cropNote);
       }
       if (layer.type === 'web') {
-        const sec = section('Página da web');
+        const sec = section(__('Página da web'));
         const url = el('input', 'sce-text sce-url');
         url.type = 'url';
         url.placeholder = 'https://';
         url.spellcheck = false;
-        url.setAttribute('aria-label', 'Endereço da página');
-        const urlError = el('p', 'sce-note sce-url-error', 'Use um endereço que comece com https://.');
+        url.setAttribute('aria-label', __('Endereço da página'));
+        const urlError = el('p', 'sce-note sce-url-error', __('Use um endereço que comece com https://.'));
         urlError.hidden = true;
         const saveUrl = () => {
           const l = layerOf(propsFor);
@@ -1013,36 +1013,36 @@
         url.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveUrl(); } });
         binders.push(() => { const l = layerOf(propsFor); if (l && document.activeElement !== url) url.value = l.url; });
         sec.append(url, urlError);
-        sec.append(rangeRow('Zoom', 'zoom', 0.25, 3, 0.05, { fmt: pct }));
-        sec.append(rangeRow('Cantos', 'radius', 0, 540, 1, { fmt: (v) => `${v} px` }));
-        sec.append(el('p', 'sce-note', 'Cada pessoa que assiste carrega a página. Ela não recebe cliques.'));
+        sec.append(rangeRow(__('Zoom'), 'zoom', 0.25, 3, 0.05, { fmt: pct }));
+        sec.append(rangeRow(__('Cantos'), 'radius', 0, 540, 1, { fmt: (v) => `${v} px` }));
+        sec.append(el('p', 'sce-note', __('Cada pessoa que assiste carrega a página. Ela não recebe cliques.')));
       }
       if (layer.type === 'shape') {
-        const sec = section('Forma');
-        sec.append(seg([['rect', 'Retângulo', 'shape'], ['circle', 'Círculo', 'circle']], 'shape'));
+        const sec = section(__('Forma'));
+        sec.append(seg([['rect', __('Retângulo'), 'shape'], ['circle', __('Círculo'), 'circle']], 'shape'));
         const fill = colorInput();
         bind(fill, { get: (l) => l.fill, set: (v) => ({ fill: v }) });
         const fill2 = colorInput();
         bind(fill2, { get: (l) => l.fill2 || l.fill, set: (v) => ({ fill2: v }) });
         const grad = el('input', 'sce-check');
         grad.type = 'checkbox';
-        grad.setAttribute('aria-label', 'Degradê');
+        grad.setAttribute('aria-label', __('Degradê'));
         bind(grad, { get: (l) => Boolean(l.fill2), set: (v, l) => ({ fill2: v ? (l.fill2 || '#2f8fff') : '' }), event: 'change' });
-        sec.append(rowOf('Cor', fill, grad, el('span', 'sce-unit', 'Degradê'), fill2));
-        sec.append(rangeRow('Direção', 'angle', 0, 360, 1, { fmt: (v) => `${v}°` }));
-        sec.append(rangeRow('Preenchimento', 'fillA', 0, 1, 0.05, { fmt: pct }));
+        sec.append(rowOf(__('Cor'), fill, grad, el('span', 'sce-unit', __('Degradê')), fill2));
+        sec.append(rangeRow(__('Direção'), 'angle', 0, 360, 1, { fmt: (v) => `${v}°` }));
+        sec.append(rangeRow(__('Preenchimento'), 'fillA', 0, 1, 0.05, { fmt: pct }));
         const border = colorInput();
         bind(border, { get: (l) => l.border, set: (v) => ({ border: v }) });
         const borderW = rangeInput(0, 40, 0.5);
         bind(borderW, { get: (l) => l.borderW, set: (v) => ({ borderW: v }) });
-        sec.append(rowOf('Borda', borderW, border));
-        if (layer.shape === 'rect') sec.append(rangeRow('Cantos', 'radius', 0, 540, 1, { fmt: (v) => `${v} px` }));
-        sec.append(rangeRow('Sombra', 'shadow', 0, 1, 0.05, { fmt: pct }));
+        sec.append(rowOf(__('Borda'), borderW, border));
+        if (layer.shape === 'rect') sec.append(rangeRow(__('Cantos'), 'radius', 0, 540, 1, { fmt: (v) => `${v} px` }));
+        sec.append(rangeRow(__('Sombra'), 'shadow', 0, 1, 0.05, { fmt: pct }));
       }
       if (layer.type === 'text' || layer.type === 'clock' || layer.type === 'timer' || layer.type === 'chat') textStyle(layer);
 
       // Posição, tamanho e o resto (em px de um quadro 1920 x 1080).
-      const pos = section('Posição');
+      const pos = section(__('Posição'));
       const x = numberInput(-1920, 3840);
       bind(x, { get: (l) => Math.round(l.x * FRAME_W), set: (v) => ({ x: v / FRAME_W }) });
       const y = numberInput(-1080, 2160);
@@ -1057,26 +1057,26 @@
           bind(h, { get: (l) => Math.round(l.h * FRAME_H), set: (v) => ({ h: clamp(v, 4, 3240) / FRAME_H }) });
           items.push(h);
         }
-        pos.append(rowOf(layer.type === 'image' ? 'Largura' : 'Largura e altura', ...items));
+        pos.append(rowOf(layer.type === 'image' ? __('Largura') : __('Largura e altura'), ...items));
       }
       const rot = numberInput(-180, 180);
       bind(rot, { get: (l) => Math.round(l.rot), set: (v) => ({ rot: clamp(v, -360, 360) }) });
-      const cx = iconBtn('centerH', 'Centralizar na horizontal');
-      const cy = iconBtn('centerV', 'Centralizar na vertical');
+      const cx = iconBtn('centerH', __('Centralizar na horizontal'));
+      const cy = iconBtn('centerV', __('Centralizar na vertical'));
       cx.addEventListener('click', () => { const l = layerOf(propsFor); if (l) { edit(l.id, { x: 0.5 }); endEdit(); } });
       cy.addEventListener('click', () => { const l = layerOf(propsFor); if (l) { edit(l.id, { y: 0.5 }); endEdit(); } });
-      pos.append(rowOf('Rotação', rot, el('span', 'sce-unit', '°'), cx, cy));
-      pos.append(rangeRow('Opacidade', 'opacity', 0, 1, 0.05, { fmt: pct }));
+      pos.append(rowOf(__('Rotação'), rot, el('span', 'sce-unit', '°'), cx, cy));
+      pos.append(rangeRow(__('Opacidade'), 'opacity', 0, 1, 0.05, { fmt: pct }));
 
-      const anim = section('Animação');
-      anim.append(rowOf('Entrada', bind(selectInput(Object.entries(M.ENTER)), { get: (l) => l.enter, set: (v) => ({ enter: v }), event: 'change' })));
-      anim.append(rowOf('Efeito', bind(selectInput(Object.entries(M.LOOP)), { get: (l) => l.loop, set: (v) => ({ loop: v }), event: 'change' })));
-      anim.append(rangeRow('Velocidade', 'speed', 0.25, 4, 0.25, { fmt: (v) => `${v}×` }));
+      const anim = section(__('Animação'));
+      anim.append(rowOf(__('Entrada'), bind(selectInput(Object.entries(M.ENTER)), { get: (l) => l.enter, set: (v) => ({ enter: v }), event: 'change' })));
+      anim.append(rowOf(__('Efeito'), bind(selectInput(Object.entries(M.LOOP)), { get: (l) => l.loop, set: (v) => ({ loop: v }), event: 'change' })));
+      anim.append(rangeRow(__('Velocidade'), 'speed', 0.25, 4, 0.25, { fmt: (v) => `${v}×` }));
       for (const update of binders) update();
     }
 
     function buildTimer() {
-      const sec = section('Cronômetro');
+      const sec = section(__('Cronômetro'));
       sec.append(seg(Object.entries(M.TIMER).map(([value, label]) => [value, label]), 'mode'));
       const layer = layerOf(propsFor);
       if (layer.mode === 'countdown') {
@@ -1089,7 +1089,7 @@
           return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
         };
         bind(when, { get: (l) => toLocal(l.target - offset()), set: (v) => ({ target: v ? new Date(v).getTime() + offset() : 0 }), event: 'change' });
-        sec.append(rowOf('Termina', when));
+        sec.append(rowOf(__('Termina'), when));
         const quick = el('div', 'sce-btnrow');
         for (const min of [1, 5, 10, 30]) {
           const b = textBtn(`${min} min`, 'sce-btn sce-btn-soft sce-btn-sm');
@@ -1099,13 +1099,13 @@
         sec.append(quick);
         const doneText = el('input', 'sce-text');
         doneText.maxLength = M.LIMITS.done;
-        doneText.placeholder = 'Ex.: Começou!';
+        doneText.placeholder = __('Ex.: Começou!');
         bind(doneText, { get: (l) => l.done, set: (v) => ({ done: v }) });
-        sec.append(rowOf('No fim', doneText));
+        sec.append(rowOf(__('No fim'), doneText));
       } else if (layer.mode === 'stopwatch') {
         const btns = el('div', 'sce-btnrow');
-        const play = textBtn(layer.run ? 'Pausar' : 'Iniciar', 'sce-btn sce-btn-soft', layer.run ? 'pause' : 'play');
-        const zero = textBtn('Zerar', 'sce-btn sce-btn-soft', 'reset');
+        const play = textBtn(layer.run ? __('Pausar') : __('Iniciar'), 'sce-btn sce-btn-soft', layer.run ? 'pause' : 'play');
+        const zero = textBtn(__('Zerar'), 'sce-btn sce-btn-soft', 'reset');
         play.addEventListener('click', () => {
           const l = layerOf(propsFor);
           if (!l) return;
@@ -1122,21 +1122,21 @@
 
     function buildSceneProps() {
       const scene = sceneOf();
-      const sec = section('Cena');
+      const sec = section(__('Cena'));
       const name = el('input', 'sce-name');
       name.value = scene.name;
       name.maxLength = M.LIMITS.name;
-      name.setAttribute('aria-label', 'Nome da cena');
+      name.setAttribute('aria-label', __('Nome da cena'));
       name.addEventListener('change', () => {
         const value = name.value.trim();
         if (value && value !== scene.name) { scene.name = value; send({ t: 'scene:set', scene: scene.id, name: value }); renderScenes(); renderTop(); }
       });
       sec.append(name);
       const live = st.doc.active === scene.id;
-      const btn = textBtn(live ? 'Tirar do ar' : 'Pôr no ar', live ? 'sce-btn sce-btn-soft' : 'sce-btn sce-btn-live', live ? 'stop' : 'live');
+      const btn = textBtn(live ? __('Tirar do ar') : __('Pôr no ar'), live ? 'sce-btn sce-btn-soft' : 'sce-btn sce-btn-live', live ? 'stop' : 'live');
       btn.addEventListener('click', () => send({ t: 'scene:live', scene: live ? null : scene.id }));
       sec.append(btn);
-      sec.append(el('p', 'sce-note', `${scene.layers.length} ${scene.layers.length === 1 ? 'camada' : 'camadas'}`));
+      sec.append(el('p', 'sce-note', __n(scene.layers.length, '{n} camada', '{n} camadas')));
     }
     function syncProps() {
       if (propsFor && !layerOf(propsFor)) { st.sel = null; buildProps(); return; }
@@ -1152,11 +1152,11 @@
       const layer = st.sel && layerOf(st.sel);
       if (!layer) return;
       const scene = sceneOf();
-      addLayerAt({ ...layer, id: undefined, name: `${layer.name} (cópia)`.slice(0, M.LIMITS.name), x: layer.x + 0.02, y: layer.y + 0.02 }, scene.layers.indexOf(layer) + 1);
+      addLayerAt({ ...layer, id: undefined, name: __('{name} (cópia)', { name: layer.name }).slice(0, M.LIMITS.name), x: layer.x + 0.02, y: layer.y + 0.02 }, scene.layers.indexOf(layer) + 1);
     }
     function addLayerAt(layer, index) {
       const scene = sceneOf();
-      if (scene.layers.length >= M.LIMITS.layers) { showError(`Uma cena pode ter até ${M.LIMITS.layers} camadas.`); return; }
+      if (scene.layers.length >= M.LIMITS.layers) { showError(__('Uma cena pode ter até {layers} camadas.', { layers: M.LIMITS.layers })); return; }
       const made = M.cleanLayer({ ...layer, id: M.newId() });
       structural({ t: 'layer:add', scene: scene.id, layer: made, index }).then((res) => { if (res) select(res.layer.id); });
     }
@@ -1173,25 +1173,25 @@
       box.setAttribute('aria-labelledby', 'sce-mods-title');
       const inner = el('div', 'sce-mods-shell');
       const top = el('div', 'sce-mods-head');
-      const h = el('h3', 'sce-mods-title', 'Moderadores');
+      const h = el('h3', 'sce-mods-title', __('Moderadores'));
       h.id = 'sce-mods-title';
-      const x = iconBtn('close', 'Fechar', 'sce-ib sce-x');
+      const x = iconBtn('close', __('Fechar'), 'sce-ib sce-x');
       top.append(h, x);
       const list = el('div', 'sce-mods-list');
       const room = el('div', 'sce-mods-list');
       const err = el('p', 'sce-error');
       err.setAttribute('role', 'alert');
-      inner.append(top, el('h4', 'sce-label', 'Podem editar as suas cenas'), list, el('h4', 'sce-label', 'Pessoas na sala'), room, err);
+      inner.append(top, el('h4', 'sce-label', __('Podem editar as suas cenas')), list, el('h4', 'sce-label', __('Pessoas na sala')), room, err);
       box.append(inner);
       dialog.append(box);
       function render() {
         list.replaceChildren();
-        if (!st.doc.mods.length) list.append(el('p', 'sce-empty', 'Ninguém ainda.'));
+        if (!st.doc.mods.length) list.append(el('p', 'sce-empty', __('Ninguém ainda.')));
         for (const mod of st.doc.mods) {
           const row = el('div', 'sce-person');
           row.append(el('span', 'sce-avatar', [...mod.name][0] || '?'), el('span', 'sce-person-name', mod.name));
           if (mod.key.startsWith('b:')) row.append(el('span', 'sce-bot-tag', 'BOT'));
-          const del = textBtn('Tirar', 'sce-mini');
+          const del = textBtn(__('Tirar'), 'sce-mini');
           del.addEventListener('click', async () => { const res = await send({ t: 'mods:del', key: mod.key }); if (res) render(); });
           row.append(del);
           list.append(row);
@@ -1200,12 +1200,12 @@
         // Quem já é moderador (pelo nick) não aparece de novo.
         const modNames = new Set(st.doc.mods.map((m) => m.name.toLowerCase()));
         const people = (opts.people ? opts.people() : []).filter((p) => !p.self && !modNames.has(p.name.toLowerCase()));
-        if (!people.length) room.append(el('p', 'sce-empty', 'Ninguém mais na sala.'));
+        if (!people.length) room.append(el('p', 'sce-empty', __('Ninguém mais na sala.')));
         for (const person of people) {
           const row = el('div', 'sce-person');
           row.append(el('span', 'sce-avatar', [...person.name][0] || '?'), el('span', 'sce-person-name', person.name));
           if (person.bot) row.append(el('span', 'sce-bot-tag', 'BOT'));
-          const add = textBtn('Pôr', 'sce-mini sce-mini-main');
+          const add = textBtn(__('Pôr'), 'sce-mini sce-mini-main');
           add.addEventListener('click', async () => {
             add.disabled = true;
             const res = await call('scene:op', { key: st.key, op: { t: 'mods:add', user: person.id } });
@@ -1234,16 +1234,16 @@
       const live = st.doc.active && M.findScene(st.doc, st.doc.active);
       liveInfo.replaceChildren();
       liveInfo.classList.toggle('on', Boolean(live));
-      liveInfo.append(el('span', 'sce-onair-dot'), el('span', null, live ? `No ar: ${live.name}` : 'Nenhuma cena no ar'));
+      liveInfo.append(el('span', 'sce-onair-dot'), el('span', null, live ? __('No ar: {name}', { name: live.name }) : __('Nenhuma cena no ar')));
       const curLive = st.doc.active === st.cur;
-      btnLive.replaceChildren(svg(curLive ? 'live' : 'live'), el('span', null, curLive ? 'No ar' : 'Pôr no ar'));
+      btnLive.replaceChildren(svg(curLive ? 'live' : 'live'), el('span', null, curLive ? __('No ar') : __('Pôr no ar')));
       btnLive.classList.toggle('is-live', curLive);
       btnLive.disabled = false;
     }
     btnLive.addEventListener('click', () => send({ t: 'scene:live', scene: st.doc.active === st.cur ? null : st.cur }));
     btnAddScene.addEventListener('click', () => {
       const n = st.doc.scenes.length + 1;
-      send({ t: 'scene:add', data: { name: `Cena ${n}`, layers: [] } }).then((res) => { if (res) { st.cur = res.data.id; st.sel = null; renderAll(); } });
+      send({ t: 'scene:add', data: { name: __('Cena {n}', { n }), layers: [] } }).then((res) => { if (res) { st.cur = res.data.id; st.sel = null; renderAll(); } });
     });
     function renderAll() {
       renderTop();
@@ -1277,7 +1277,7 @@
     };
     const onClosed = (msg) => {
       if (!msg || msg.key !== st.key) return;
-      if (opts.toast) opts.toast(msg.reason || 'O editor da cena fechou.');
+      if (opts.toast) opts.toast(msg.reason || __('O editor da cena fechou.'));
       close();
     };
     socket.on('scene:op', onOp);

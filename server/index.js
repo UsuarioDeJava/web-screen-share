@@ -1,3 +1,5 @@
+// A tradução (__ e tr por língua) antes dos módulos que usam (alguns vêm da sala).
+require('../desktop/shared/i18n');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');

@@ -5,7 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 // O player da Galeria roda na sala; aqui só o alinhamento do "Assistir juntos" (sem DOM).
-const sandbox = { window: {}, document: {}, localStorage: null };
+const i18n = require('../shared/i18n');
+const sandbox = { window: {}, document: {}, localStorage: null, __: i18n.t, __n: i18n.tn, WssI18n: i18n };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'clip-player.js'), 'utf8'), sandbox);
 // Os objetos vêm de outro contexto (vm): passados a limpo para comparar.
 const align = (clips) => JSON.parse(JSON.stringify(sandbox.window.WssClipPlayer.align(clips)));

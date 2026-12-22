@@ -50,7 +50,17 @@
       return node;
     };
     const abs = (url) => new URL(url, win.location.href).href;
-    const Noun = (image) => (image.noun === 'foto' ? 'Foto' : image.noun === 'print' ? 'Print' : 'Imagem');
+    // Cada frase inteira por tipo de imagem (noun: 'imagem', 'foto' ou 'print'): o gênero e a
+    // ordem das palavras mudam de uma língua para outra.
+    const PHRASES = {
+      imagem: () => ({ name: __('Imagem'), view: __('Ver imagem'), copy: __('Copiar imagem'), save: __('Salvar imagem'), copied: __('Imagem copiada.'),
+        copyFail: __('Não foi possível copiar a imagem.'), saveFail: __('Não foi possível salvar a imagem.'), saved: __('Imagem salva em {folder}.'), of: __('Imagem de {title}') }),
+      foto: () => ({ name: __('Foto'), view: __('Ver foto'), copy: __('Copiar foto'), save: __('Salvar foto'), copied: __('Foto copiada.'),
+        copyFail: __('Não foi possível copiar a foto.'), saveFail: __('Não foi possível salvar a foto.'), saved: __('Foto salva em {folder}.'), of: __('Foto de {title}') }),
+      print: () => ({ name: __('Print'), view: __('Ver print'), copy: __('Copiar print'), save: __('Salvar print'), copied: __('Print copiado.'),
+        copyFail: __('Não foi possível copiar o print.'), saveFail: __('Não foi possível salvar o print.'), saved: __('Print salvo em {folder}.'), of: __('Print de {title}') }),
+    };
+    const phrase = (image, key, vars) => { const text = (PHRASES[image && image.noun] || PHRASES.imagem)()[key]; return vars ? text.replace(/\{(\w+)\}/g, (a, k) => (k in vars ? vars[k] : a)) : text; };
 
     // ---------- copiar, salvar ----------
     async function fetchBlob(url) {
@@ -76,9 +86,9 @@
         const png = await toPng(image.blob || await fetchBlob(image.url));
         if (desktop?.copyImage) { if (!await desktop.copyImage(new Uint8Array(await png.arrayBuffer()))) throw new Error('copy'); }
         else await win.navigator.clipboard.write([new win.ClipboardItem({ 'image/png': png })]);
-        notify('ok', `${Noun(image)} copiad${image.noun === 'print' ? 'o' : 'a'}.`);
+        notify('ok', phrase(image, 'copied'));
         return true;
-      } catch { notify('error', `Não foi possível copiar ${image.noun === 'print' ? 'o print' : `a ${image.noun || 'imagem'}`}.`); return false; }
+      } catch { notify('error', phrase(image, 'copyFail')); return false; }
     }
     const lastWhere = () => { try { const v = JSON.parse(win.localStorage.getItem(LAST) || 'null'); return v && typeof v.folder === 'string' ? v : null; } catch { return null; } };
     async function save(image, where = null) {
@@ -87,7 +97,7 @@
         if (!desktop?.saveImage) {
           const a = el('a');
           a.href = URL.createObjectURL(blob);
-          a.download = `${image.stem || 'imagem'}.${EXT[blob.type] || 'png'}`;
+          a.download = `${image.stem || __('imagem')}.${EXT[blob.type] || 'png'}`;
           doc.body.append(a);
           a.click();
           a.remove();
@@ -95,23 +105,23 @@
           return;
         }
         const target = where === 'ask' ? { ask: true } : where || lastWhere() || {};
-        const r = await desktop.saveImage({ data: new Uint8Array(await blob.arrayBuffer()), name: image.stem || 'imagem', ...target });
+        const r = await desktop.saveImage({ data: new Uint8Array(await blob.arrayBuffer()), name: image.stem || __('imagem'), ...target });
         if (r?.canceled) return;
         if (!r?.ok) throw new Error(r?.error || '');
         if (target.folder) { try { win.localStorage.setItem(LAST, JSON.stringify({ folder: target.folder, ...(target.sub ? { sub: target.sub } : {}) })); } catch { /* sem armazenamento */ } }
-        notify('ok', `${Noun(image)} salva em ${r.folder}.`, desktop.revealImage ? { label: 'Mostrar na pasta', run: () => desktop.revealImage(r.path) } : null);
+        notify('ok', phrase(image, 'saved', { folder: r.folder }), desktop.revealImage ? { label: __('Mostrar na pasta'), run: () => desktop.revealImage(r.path) } : null);
       } catch (err) {
-        notify('error', err?.message && /^[A-ZÁÉÍÓÚ]/.test(err.message) ? err.message : `Não foi possível salvar a ${image.noun || 'imagem'}.`);
+        notify('error', err?.message && /^[A-ZÁÉÍÓÚ]/.test(err.message) ? err.message : phrase(image, 'saveFail'));
       }
     }
     // As pastas do app, cada uma com as subpastas dela (um nível), e escolher onde.
     async function saveItems(image) {
       const folders = (await desktop.imageFolders().catch(() => null)) || [];
       const items = folders.map((f) => (f.subfolders?.length
-        ? { label: f.name, icon: 'folder', sub: () => [{ label: 'Nesta pasta', icon: 'folder', run: () => save(image, { folder: f.id }) }, { sep: true },
+        ? { label: f.name, icon: 'folder', sub: () => [{ label: __('Nesta pasta'), icon: 'folder', run: () => save(image, { folder: f.id }) }, { sep: true },
           ...f.subfolders.map((s) => ({ label: s, icon: 'folder', run: () => save(image, { folder: f.id, sub: s }) }))] }
         : { label: f.name, icon: 'folder', run: () => save(image, { folder: f.id }) }));
-      return [...items, { sep: true }, { label: 'Escolher onde salvar…', icon: 'saveAs', run: () => save(image, 'ask') }];
+      return [...items, { sep: true }, { label: __('Escolher onde salvar…'), icon: 'saveAs', run: () => save(image, 'ask') }];
     }
 
     // ---------- o menu ----------
@@ -267,11 +277,11 @@
       event.preventDefault?.();
       event.stopPropagation?.();
       const items = [];
-      if (view) items.push({ label: `Ver ${image.noun || 'imagem'}`, icon: 'view', run: view });
-      if (canCopy(image)) items.push({ label: `Copiar ${image.noun || 'imagem'}`, icon: 'copy', run: () => copy(image) });
+      if (view) items.push({ label: phrase(image, 'view'), icon: 'view', run: view });
+      if (canCopy(image)) items.push({ label: phrase(image, 'copy'), icon: 'copy', run: () => copy(image) });
       items.push({ sep: true });
-      if (desktop?.saveImage) items.push({ label: 'Salvar em', icon: 'save', sub: () => saveItems(image) });
-      else items.push({ label: `Salvar ${image.noun || 'imagem'}`, icon: 'save', run: () => save(image) });
+      if (desktop?.saveImage) items.push({ label: __('Salvar em'), icon: 'save', sub: () => saveItems(image) });
+      else items.push({ label: phrase(image, 'save'), icon: 'save', run: () => save(image) });
       const at = event.currentTarget instanceof win.Element && event.type !== 'contextmenu' ? event.currentTarget.getBoundingClientRect() : null;
       return openMenu(items, at ? { x: at.left, y: at.bottom + 6, focus: event.detail === 0 } : { x: event.clientX, y: event.clientY, focus: event.detail === 0 });
     }
@@ -340,7 +350,7 @@
         const over = n.w * s > room().w + 1 || n.h * s > room().h + 1;
         stage.classList.toggle('is-real', over);
         const atFit = near(s, fit);
-        const other = atFit ? 'Tamanho original' : 'Ajustar à janela';
+        const other = atFit ? __('Tamanho original') : __('Ajustar à janela');
         const btn = q('.iv-size');
         btn.innerHTML = svg(atFit ? 'actual' : 'fit');
         btn.setAttribute('aria-label', other);
@@ -412,11 +422,11 @@
         q('.iv-prev').disabled = index <= 0;
         q('.iv-next').disabled = index >= list.length - 1;
         q('.iv-copy').hidden = !canCopy(it);
-        q('.iv-copy').setAttribute('aria-label', `Copiar ${it.noun || 'imagem'}`);
-        q('.iv-copy').dataset.tip = `Copiar ${it.noun || 'imagem'}`;
-        q('.iv-save').setAttribute('aria-label', `Salvar ${it.noun || 'imagem'}`);
-        q('.iv-save').dataset.tip = `Salvar ${it.noun || 'imagem'}`;
-        dialog.setAttribute('aria-label', it.title ? `${Noun(it)} de ${it.title}` : Noun(it));
+        q('.iv-copy').setAttribute('aria-label', phrase(it, 'copy'));
+        q('.iv-copy').dataset.tip = phrase(it, 'copy');
+        q('.iv-save').setAttribute('aria-label', phrase(it, 'save'));
+        q('.iv-save').dataset.tip = phrase(it, 'save');
+        dialog.setAttribute('aria-label', it.title ? phrase(it, 'of', { title: it.title }) : phrase(it, 'name'));
       }
       // O tamanho do arquivo: o que o navegador já sabe dele ou, sem isso, pergunta ao servidor.
       async function learnSize(it) {

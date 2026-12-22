@@ -7,21 +7,22 @@
 //   state() -> { running, startedAt, finishedAt, steps: [{ id, title, status }], report }
 (() => {
   const STEPS = [
-    ['device', 'Este aparelho'],
-    ['server', 'Servidor'],
-    ['speed', 'Velocidade'],
+    ['device', __('Este aparelho')],
+    ['server', __('Servidor')],
+    ['speed', __('Velocidade')],
     ['turn', 'TURN'],
-    ['relay', 'Caminho pelo TURN'],
-    ['network', 'Rede e NAT'],
-    ['media', 'Vídeo'],
-    ['session', 'Conexões agora'],
+    ['relay', __('Caminho pelo TURN')],
+    ['network', __('Rede e NAT')],
+    ['media', __('Vídeo')],
+    ['session', __('Conexões agora')],
   ];
   const RANK = { ok: 0, skip: 0, warn: 1, fail: 2 };
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const round = (n, d = 0) => (Number.isFinite(n) ? Math.round(n * 10 ** d) / 10 ** d : null);
   const ms = (n) => (Number.isFinite(n) ? `${Math.round(n)} ms` : '—');
-  const mbps = (n) => (Number.isFinite(n) ? `${n >= 100 ? Math.round(n) : n.toFixed(1).replace('.', ',')} Mbps` : '—');
-  const pct = (n) => (Number.isFinite(n) ? `${n.toFixed(n < 10 ? 1 : 0).replace('.', ',')}%` : '—');
+  const dec = (n, digits = 1) => WssI18n.number(n, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const mbps = (n) => (Number.isFinite(n) ? __('{value} Mbps', { value: n >= 100 ? WssI18n.number(Math.round(n)) : dec(n) }) : '—');
+  const pct = (n) => (Number.isFinite(n) ? `${dec(n, n < 10 ? 1 : 0)}%` : '—');
   function stats(values) {
     const v = values.filter(Number.isFinite).sort((a, b) => a - b);
     if (!v.length) return null;
@@ -80,7 +81,7 @@
       let last = null;
       try {
         const res = await fetch(`/diag/down?bytes=${48 * 1024 * 1024}`, { cache: 'no-store', signal: ctrl.signal, headers: await authorized() });
-        if (!res.ok) return { error: res.status === 429 ? 'O servidor limitou o teste. Tente daqui a pouco.' : res.status === 401 ? 'Entre na sala para testar a conexão.' : `O servidor respondeu ${res.status}.` };
+        if (!res.ok) return { error: res.status === 429 ? __('O servidor limitou o teste. Tente daqui a pouco.') : res.status === 401 ? __('Entre na sala para testar a conexão.') : __('O servidor respondeu {status}.', { status: res.status }) };
         const reader = res.body.getReader();
         for (;;) {
           const { value, done } = await reader.read();
@@ -91,7 +92,7 @@
           bytes += value.byteLength;
           if (now - first > seconds * 1000) { ctrl.abort(); break; }
         }
-      } catch (err) { if (!bytes) return { error: 'O download parou.' }; }
+      } catch (err) { if (!bytes) return { error: __('O download parou.') }; }
       finally { clearTimeout(guard); }
       const time = (last ?? 0) - (first ?? 0);
       return { bytes, ms: round(time), mbps: time > 0 ? round((bytes * 8) / time / 1000, 1) : null };
@@ -107,14 +108,14 @@
       const began = performance.now();
       try {
         const res = await fetch('/diag/up', { method: 'POST', body: payload(bytes), cache: 'no-store', headers: { 'Content-Type': 'application/octet-stream', ...(await authorized()) } });
-        if (!res.ok) return { error: res.status === 429 ? 'O servidor limitou o teste. Tente daqui a pouco.' : res.status === 401 ? 'Entre na sala para testar a conexão.' : `O servidor respondeu ${res.status}.` };
+        if (!res.ok) return { error: res.status === 429 ? __('O servidor limitou o teste. Tente daqui a pouco.') : res.status === 401 ? __('Entre na sala para testar a conexão.') : __('O servidor respondeu {status}.', { status: res.status }) };
         const r = await res.json();
         const client = performance.now() - began;
         // O tempo do servidor (do primeiro ao último byte) é o mais justo; se veio zerado
         // (tudo num pedaço só), vale o daqui.
         const time = r.ms > 50 ? r.ms : client;
         return { bytes: r.bytes, ms: round(time), mbps: round((r.bytes * 8) / time / 1000, 1) };
-      } catch { return { error: 'O envio parou.' }; }
+      } catch { return { error: __('O envio parou.') }; }
     }
     async function upload(seconds = 5) {
       const probe = await uploadOnce(1024 * 1024);
@@ -168,7 +169,7 @@
         if (!(await opened)) return { ok: false, connectMs: null, state: a.iceConnectionState };
         const connectMs = round(performance.now() - began);
         const rc = await Promise.race([remote, sleep(3000).then(() => null)]);
-        if (!rc) return { ok: false, connectMs, state: 'sem canal' };
+        if (!rc) return { ok: false, connectMs, state: __('sem canal') };
         rc.binaryType = 'arraybuffer';
         // Atraso: 20 idas e voltas.
         const rtts = [];
@@ -307,34 +308,35 @@
       const nav = navigator.connection || {};
       s.data.browser = { userAgent: navigator.userAgent, cores: navigator.hardwareConcurrency || null, memoryGiB: navigator.deviceMemory || null,
         effectiveType: nav.effectiveType || null, downlinkMbps: nav.downlink ?? null, rttMs: nav.rtt ?? null, saveData: nav.saveData ?? null };
-      s.rows.push(['Sala', deps.version || '—']);
+      s.rows.push([__('Sala'), deps.version || '—']);
       const info = await desktopInfo();
       if (!info) {
-        s.summary = 'No navegador: sem os detalhes da rede deste PC.';
-        if (nav.effectiveType) s.rows.push(['Rede informada pelo navegador', `${nav.effectiveType}${nav.downlink ? `, ${mbps(nav.downlink)}` : ''}`]);
+        s.summary = __('No navegador: sem os detalhes da rede deste PC.');
+        if (nav.effectiveType) s.rows.push([__('Rede informada pelo navegador'), `${nav.effectiveType}${nav.downlink ? `, ${mbps(nav.downlink)}` : ''}`]);
         return s;
       }
       s.data.app = info;
-      if (info.app) s.rows.push(['App', `${info.app.version} · Electron ${info.app.electron}${info.app.hardwareAcceleration ? '' : ' · sem aceleração de vídeo'}`]);
-      s.rows.push(['Sistema', `${info.os?.platform === 'win32' ? 'Windows' : info.os?.platform} ${info.os?.release || ''}`.trim()]);
-      if (info.cpu) s.rows.push(['Processador', `${info.cpu.model || '—'} · ${info.cpu.cores} núcleos`]);
-      if (info.memory) s.rows.push(['Memória livre', `${(info.memory.freeMiB / 1024).toFixed(1).replace('.', ',')} de ${(info.memory.totalMiB / 1024).toFixed(1).replace('.', ',')} GB`]);
+      if (info.app) s.rows.push([__('App'), [info.app.version, `Electron ${info.app.electron}`, info.app.hardwareAcceleration ? null : __('sem aceleração de vídeo')].filter(Boolean).join(' · ')]);
+      s.rows.push([__('Sistema'), `${info.os?.platform === 'win32' ? 'Windows' : info.os?.platform} ${info.os?.release || ''}`.trim()]);
+      if (info.cpu) s.rows.push([__('Processador'), __('{model} · {cores} núcleos', { model: info.cpu.model || '—', cores: info.cpu.cores })]);
+      if (info.memory) s.rows.push([__('Memória livre'), __('{free} de {total} GB', { free: dec(info.memory.freeMiB / 1024), total: dec(info.memory.totalMiB / 1024) })]);
       const real = (info.adapters || []).filter((a) => !a.virtual);
       const wired = real.find((a) => /802\.3/.test(a.media || '') || /ethernet/i.test(`${a.name} ${a.description}`));
       const wireless = info.wifi;
-      if (wired) s.rows.push(['Cabo', `${wired.description || wired.name}${wired.linkSpeed ? ` · ${wired.linkSpeed}` : ''}`]);
+      if (wired) s.rows.push([__('Cabo'), `${wired.description || wired.name}${wired.linkSpeed ? ` · ${wired.linkSpeed}` : ''}`]);
       if (wireless) {
         s.rows.push(['Wi-Fi', [wireless.radio, wireless.band, wireless.channel ? `canal ${wireless.channel}` : null, Number.isFinite(wireless.signal) ? `sinal ${wireless.signal}%` : null].filter(Boolean).join(' · ')]);
-        if (wireless.receiveMbps) s.rows.push(['Wi-Fi: taxa do link', `${mbps(wireless.receiveMbps)} recebendo · ${mbps(wireless.transmitMbps)} enviando`]);
-        if (!wired && Number.isFinite(wireless.signal) && wireless.signal < 60) { s.status = 'warn'; s.notes.push(`Sinal do Wi-Fi fraco: chegue mais perto do roteador ou use cabo.`); }
-        if (!wired && /2[.,]4/.test(wireless.band || '') ) { s.status = 'warn'; s.notes.push('Wi-Fi em 2,4 GHz: use a rede de 5 GHz ou cabo para menos atraso.'); }
+        if (wireless.receiveMbps) s.rows.push([__('Wi-Fi: taxa do link'), __('{mbps} recebendo · {mbps2} enviando', { mbps: mbps(wireless.receiveMbps), mbps2: mbps(wireless.transmitMbps) })]);
+        if (!wired && Number.isFinite(wireless.signal) && wireless.signal < 60) { s.status = 'warn'; s.notes.push(__('Sinal do Wi-Fi fraco: chegue mais perto do roteador ou use cabo.')); }
+        if (!wired && /2[.,]4/.test(wireless.band || '') ) { s.status = 'warn'; s.notes.push(__('Wi-Fi em 2,4 GHz: use a rede de 5 GHz ou cabo para menos atraso.')); }
       }
-      if (!wired && !wireless && real.length) s.rows.push(['Rede', real.map((a) => `${a.name}${a.linkSpeed ? ` · ${a.linkSpeed}` : ''}`).join(', ')]);
+      if (!wired && !wireless && real.length) s.rows.push([__('Rede'), real.map((a) => `${a.name}${a.linkSpeed ? ` · ${a.linkSpeed}` : ''}`).join(', ')]);
       const vpn = (info.adapters || []).filter((a) => a.virtual).map((a) => a.name);
-      if (vpn.length) s.rows.push(['Placas virtuais', vpn.join(', ')]);
-      if (info.onBattery) { s.status = 'warn'; s.notes.push('Na bateria: ligue o notebook na tomada para o desempenho máximo.'); }
-      if (info.proxy === 'proxy') { s.status = 'warn'; s.notes.push('Há um proxy no caminho até o servidor.'); }
-      s.summary = wired ? `Cabo${wired.linkSpeed ? ` de ${wired.linkSpeed}` : ''}.` : wireless ? `Wi-Fi${Number.isFinite(wireless.signal) ? ` com sinal de ${wireless.signal}%` : ''}.` : 'Rede do PC lida.';
+      if (vpn.length) s.rows.push([__('Placas virtuais'), vpn.join(', ')]);
+      if (info.onBattery) { s.status = 'warn'; s.notes.push(__('Na bateria: ligue o notebook na tomada para o desempenho máximo.')); }
+      if (info.proxy === 'proxy') { s.status = 'warn'; s.notes.push(__('Há um proxy no caminho até o servidor.')); }
+      s.summary = wired ? (wired.linkSpeed ? __('Cabo de {speed}.', { speed: wired.linkSpeed }) : __('Cabo.'))
+        : wireless ? (Number.isFinite(wireless.signal) ? __('Wi-Fi com sinal de {signal}%.', { signal: wireless.signal }) : __('Wi-Fi.')) : __('Rede do PC lida.');
       return s;
     }
     let idleRtt = null;
@@ -351,46 +353,46 @@
       idleRtt = sock?.p50 ?? web?.p50 ?? null;
       const transport = socket.io?.engine?.transport?.name || null;
       s.data = { socket: sock, http: web, httpFailures: httpFail, transport, clockOffsetMs: round(offset), socketPingsLost: 12 - sockets.length };
-      if (!sock && !web) { s.status = 'fail'; s.summary = 'O servidor não respondeu.'; s.notes.push('Confira se o servidor está ligado e se a sua internet está funcionando.'); return s; }
-      s.rows.push(['Atraso pelo socket', sock ? `${ms(sock.p50)} · pior ${ms(sock.p95)} · variação ${ms(sock.jitter)}` : '—']);
-      s.rows.push(['Atraso pelo HTTP', web ? `${ms(web.p50)} · pior ${ms(web.p95)}` : '—']);
-      if (transport) s.rows.push(['Socket', transport === 'websocket' ? 'WebSocket' : 'polling']);
+      if (!sock && !web) { s.status = 'fail'; s.summary = __('O servidor não respondeu.'); s.notes.push(__('Confira se o servidor está ligado e se a sua internet está funcionando.')); return s; }
+      s.rows.push([__('Atraso pelo socket'), sock ? __('{ms} · pior {ms2} · variação {ms3}', { ms: ms(sock.p50), ms2: ms(sock.p95), ms3: ms(sock.jitter) }) : '—']);
+      s.rows.push([__('Atraso pelo HTTP'), web ? `${ms(web.p50)} · pior ${ms(web.p95)}` : '—']);
+      if (transport) s.rows.push([__('Socket'), transport === 'websocket' ? 'WebSocket' : 'polling']);
       const info = await desktopInfo();
-      if (info?.tcp?.p50 != null) { s.rows.push(['Conexão TCP', `${ms(info.tcp.p50)} · DNS ${ms(info.dns?.ms)}`]); s.data.tcp = info.tcp; s.data.dns = info.dns; }
-      else if (info?.tcp?.error) { s.data.tcp = info.tcp; s.rows.push(['Conexão TCP', `não conectou: ${info.tcp.error}`]); }
+      if (info?.tcp?.p50 != null) { s.rows.push([__('Conexão TCP'), `${ms(info.tcp.p50)} · DNS ${ms(info.dns?.ms)}`]); s.data.tcp = info.tcp; s.data.dns = info.dns; }
+      else if (info?.tcp?.error) { s.data.tcp = info.tcp; s.rows.push([__('Conexão TCP'), __('não conectou: {error}', { error: info.tcp.error })]); }
       const summary = await new Promise((resolve) => socket.timeout(5000).emit('diag:server', {}, (err, r) => resolve(err ? null : r)));
       s.data.server = summary;
       if (summary && !summary.error) {
-        const load = (summary.load || []).map((v) => String(v).replace('.', ',')).join(' · ');
-        s.rows.push(['Servidor', `versão ${summary.version || '—'} · ${summary.cpus} núcleos · carga ${load}`]);
-        s.rows.push(['Memória do servidor', `${(summary.memory.freeMiB / 1024).toFixed(1).replace('.', ',')} de ${(summary.memory.totalMiB / 1024).toFixed(1).replace('.', ',')} GB livres`]);
-        s.rows.push(['Na sala agora', `${summary.people} ${summary.people === 1 ? 'pessoa' : 'pessoas'} · ${summary.streams} ${summary.streams === 1 ? 'transmissão' : 'transmissões'}`]);
-        if (summary.turn) s.rows.push(['Limite do TURN', summary.turn.maxBps ? `${mbps((summary.turn.maxBps * 8) / 1e6)} por conexão` : 'sem limite']);
-        if (summary.mediamtx) s.rows.push(['MediaMTX', summary.mediamtx.ok ? `respondeu em ${ms(summary.mediamtx.ms)} · ${summary.mediamtx.paths} caminhos` : 'não respondeu']);
+        const load = (summary.load || []).map((v) => WssI18n.number(v)).join(' · ');
+        s.rows.push([__('Servidor'), __('versão {version} · {cpus} núcleos · carga {load}', { version: summary.version || '—', cpus: summary.cpus, load })]);
+        s.rows.push([__('Memória do servidor'), __('{free} de {total} GB livres', { free: dec(summary.memory.freeMiB / 1024), total: dec(summary.memory.totalMiB / 1024) })]);
+        s.rows.push([__('Na sala agora'), `${__n(summary.people, '{n} pessoa', '{n} pessoas')} · ${__n(summary.streams, '{n} transmissão', '{n} transmissões')}`]);
+        if (summary.turn) s.rows.push([__('Limite do TURN'), summary.turn.maxBps ? __('{mbps} por conexão', { mbps: mbps((summary.turn.maxBps * 8) / 1e6) }) : __('sem limite')]);
+        if (summary.mediamtx) s.rows.push(['MediaMTX', summary.mediamtx.ok ? __('respondeu em {ms} · {paths} caminhos', { ms: ms(summary.mediamtx.ms), paths: summary.mediamtx.paths }) : __('não respondeu')]);
         if (summary.replay?.enabled) {
           const st = summary.storage || {};
           const shm = st.shm;
-          const gb = shm ? `${(shm.totalMiB / 1024).toFixed(1).replace('.', ',')} GB` : null;
+          const gb = shm ? `${dec(shm.totalMiB / 1024)} GB` : null;
           // O servidor diz onde grava; os de antes, só o tamanho da /dev/shm (o contêiner usa a
           // memória a partir de 1 GB).
           const where = st.replay || (summary.container && shm ? (shm.totalMiB >= 1024 ? 'memory' : 'disk') : null);
-          s.rows.push(['Replay', `${summary.replay.recording} gravando${where === 'memory' ? ` · na memória${gb ? `, ${gb}` : ''}` : where === 'disk' ? ' · no disco do servidor' : gb ? ` · ${gb} de memória` : ''}`]);
+          s.rows.push([__('Replay'), [__('{n} gravando', { n: summary.replay.recording }), where === 'memory' ? (gb ? __('na memória, {gb}', { gb }) : __('na memória')) : where === 'disk' ? __('no disco do servidor') : gb ? __('{gb} de memória', { gb }) : null].filter(Boolean).join(' · ')]);
           if (where === 'disk') {
             s.status = 'warn';
-            s.notes.push(st.shmEnv ? 'O shm_size em environment só funciona com o contêiner privilegiado: ligue privileged ou coloque shm_size: 2gb no serviço do compose, no mesmo nível de image.'
-              : 'O replay está gravando no disco do servidor: coloque shm_size: 2gb no serviço do compose, no mesmo nível de image.');
+            s.notes.push(st.shmEnv ? __('O shm_size em environment só funciona com o contêiner privilegiado: ligue privileged ou coloque shm_size: 2gb no serviço do compose, no mesmo nível de image.')
+              : __('O replay está gravando no disco do servidor: coloque shm_size: 2gb no serviço do compose, no mesmo nível de image.'));
           }
         }
-        if (summary.mediamtx && !summary.mediamtx.ok) { s.status = 'warn'; s.notes.push('O MediaMTX do servidor não respondeu: OBS, replay e transmissões pelo servidor podem falhar.'); }
-        if (summary.cpus && summary.load?.[0] > summary.cpus * 0.9) { s.status = 'warn'; s.notes.push('O processador do servidor está no limite.'); }
-        if (summary.turn?.maxBps && (summary.turn.maxBps * 8) / 1e6 < 20) { s.status = 'warn'; s.notes.push(`O TURN limita cada conexão a ${mbps((summary.turn.maxBps * 8) / 1e6)}: transmissões pelo servidor ficam presas nisso.`); }
+        if (summary.mediamtx && !summary.mediamtx.ok) { s.status = 'warn'; s.notes.push(__('O MediaMTX do servidor não respondeu: OBS, replay e transmissões pelo servidor podem falhar.')); }
+        if (summary.cpus && summary.load?.[0] > summary.cpus * 0.9) { s.status = 'warn'; s.notes.push(__('O processador do servidor está no limite.')); }
+        if (summary.turn?.maxBps && (summary.turn.maxBps * 8) / 1e6 < 20) { s.status = 'warn'; s.notes.push(__('O TURN limita cada conexão a {mbps}: transmissões pelo servidor ficam presas nisso.', { mbps: mbps((summary.turn.maxBps * 8) / 1e6) })); }
       }
-      if (sock && sock.p50 > 120) { s.status = 'warn'; s.notes.push(`Atraso alto até o servidor (${ms(sock.p50)}).`); }
-      if (sock && sock.jitter > 30) { s.status = 'warn'; s.notes.push(`O atraso varia muito (${ms(sock.jitter)}): a rede está instável.`); }
-      if (httpFail || s.data.socketPingsLost) { s.status = 'warn'; s.notes.push(`${httpFail + s.data.socketPingsLost} pedidos sem resposta.`); }
-      if (transport && transport !== 'websocket') { s.status = 'warn'; s.notes.push('O socket está em polling: um proxy ou firewall bloqueia WebSocket.'); }
-      if (Math.abs(offset) > 2000) { s.notes.push(`O relógio deste aparelho está ${Math.round(Math.abs(offset) / 1000)} s ${offset > 0 ? 'atrasado' : 'adiantado'} em relação ao servidor.`); }
-      s.summary = `${ms(sock?.p50 ?? web?.p50)} até o servidor.`;
+      if (sock && sock.p50 > 120) { s.status = 'warn'; s.notes.push(__('Atraso alto até o servidor ({ms}).', { ms: ms(sock.p50) })); }
+      if (sock && sock.jitter > 30) { s.status = 'warn'; s.notes.push(__('O atraso varia muito ({ms}): a rede está instável.', { ms: ms(sock.jitter) })); }
+      if (httpFail || s.data.socketPingsLost) { s.status = 'warn'; s.notes.push(__('{socketPingsLost} pedidos sem resposta.', { socketPingsLost: httpFail + s.data.socketPingsLost })); }
+      if (transport && transport !== 'websocket') { s.status = 'warn'; s.notes.push(__('O socket está em polling: um proxy ou firewall bloqueia WebSocket.')); }
+      if (Math.abs(offset) > 2000) { const seconds = Math.round(Math.abs(offset) / 1000); s.notes.push(offset > 0 ? __('O relógio deste aparelho está {seconds} s atrasado em relação ao servidor.', { seconds }) : __('O relógio deste aparelho está {seconds} s adiantado em relação ao servidor.', { seconds })); }
+      s.summary = __('{ms} até o servidor.', { ms: ms(sock?.p50 ?? web?.p50) });
       return s;
     }
     async function speed() {
@@ -404,18 +406,18 @@
       const upLoaded = stats(stop());
       s.data = { download: down, upload: up, idleRttMs: idleRtt, downloadLoadedRtt: downLoaded, uploadLoadedRtt: upLoaded };
       if (down.error && up.error) { s.status = 'fail'; s.summary = down.error; return s; }
-      s.rows.push(['Download do servidor', down.error || mbps(down.mbps)]);
-      s.rows.push(['Upload para o servidor', up.error || mbps(up.mbps)]);
+      s.rows.push([__('Download do servidor'), down.error || mbps(down.mbps)]);
+      s.rows.push([__('Upload para o servidor'), up.error || mbps(up.mbps)]);
       const rise = (l) => (l && idleRtt != null ? l.p50 - idleRtt : null);
       const dRise = rise(downLoaded); const uRise = rise(upLoaded);
-      s.rows.push(['Atraso parado', ms(idleRtt)]);
-      s.rows.push(['Atraso baixando', downLoaded ? `${ms(downLoaded.p50)}${dRise > 0 ? ` · +${Math.round(dRise)} ms` : ''}` : '—']);
-      s.rows.push(['Atraso enviando', upLoaded ? `${ms(upLoaded.p50)}${uRise > 0 ? ` · +${Math.round(uRise)} ms` : ''}` : '—']);
-      if (Number.isFinite(down.mbps) && down.mbps < 15) { s.status = 'warn'; s.notes.push(`Download baixo (${mbps(down.mbps)}): assistir em qualidade alta pode travar.`); }
-      if (Number.isFinite(up.mbps) && up.mbps < 8) { s.status = 'warn'; s.notes.push(`Upload baixo (${mbps(up.mbps)}): transmitir em qualidade alta pode travar.`); }
+      s.rows.push([__('Atraso parado'), ms(idleRtt)]);
+      s.rows.push([__('Atraso baixando'), downLoaded ? `${ms(downLoaded.p50)}${dRise > 0 ? ` · +${Math.round(dRise)} ms` : ''}` : '—']);
+      s.rows.push([__('Atraso enviando'), upLoaded ? `${ms(upLoaded.p50)}${uRise > 0 ? ` · +${Math.round(uRise)} ms` : ''}` : '—']);
+      if (Number.isFinite(down.mbps) && down.mbps < 15) { s.status = 'warn'; s.notes.push(__('Download baixo ({mbps}): assistir em qualidade alta pode travar.', { mbps: mbps(down.mbps) })); }
+      if (Number.isFinite(up.mbps) && up.mbps < 8) { s.status = 'warn'; s.notes.push(__('Upload baixo ({mbps}): transmitir em qualidade alta pode travar.', { mbps: mbps(up.mbps) })); }
       const bloat = Math.max(dRise ?? 0, uRise ?? 0);
-      if (bloat > 100) { s.status = 'warn'; s.notes.push(`O atraso sobe ${Math.round(bloat)} ms com a rede ocupada: ative o SQM ou o QoS do roteador, ou deixe uma folga no upload.`); }
-      s.summary = `${down.error ? '—' : mbps(down.mbps)} de download e ${up.error ? '—' : mbps(up.mbps)} de upload.`;
+      if (bloat > 100) { s.status = 'warn'; s.notes.push(__('O atraso sobe {round} ms com a rede ocupada: ative o SQM ou o QoS do roteador, ou deixe uma folga no upload.', { round: Math.round(bloat) })); }
+      s.summary = __('{down} de download e {up} de upload.', { down: down.error ? '—' : mbps(down.mbps), up: up.error ? '—' : mbps(up.mbps) });
       return s;
     }
     let servers = [];
@@ -426,45 +428,45 @@
       try { servers = await deps.getIceServers(); } catch { servers = []; }
       turns = turnUrls(servers);
       s.data.urls = servers.flatMap((x) => [].concat(x.urls)); // sem usuário nem senha
-      if (!turns.length) { s.status = 'warn'; s.summary = 'O servidor não oferece TURN.'; s.notes.push('Sem TURN, só conecta quem tem caminho direto entre os PCs.'); return s; }
+      if (!turns.length) { s.status = 'warn'; s.summary = __('O servidor não oferece TURN.'); s.notes.push(__('Sem TURN, só conecta quem tem caminho direto entre os PCs.')); return s; }
       const results = [];
       for (const t of turns) {
         const r = await allocate(t.server, t.url);
         results.push({ transport: t.transport, ...r });
-        s.rows.push([`TURN por ${t.transport}`, r.ok ? `respondeu em ${ms(r.ms)}` : r.ms >= 1000 ? `não respondeu em ${Math.round(r.ms / 1000)} s` : 'recusou na hora']);
+        s.rows.push([__('TURN por {transport}', { transport: t.transport }), r.ok ? __('respondeu em {ms}', { ms: ms(r.ms) }) : r.ms >= 1000 ? __('não respondeu em {round} s', { round: Math.round(r.ms / 1000) }) : __('recusou na hora')]);
       }
       s.data.allocations = results;
       allocated = results.filter((r) => r.ok).map((r) => r.transport);
       const okUdp = results.some((r) => r.transport === 'UDP' && r.ok);
       const okAny = results.some((r) => r.ok);
-      if (!okAny) { s.status = 'fail'; s.summary = 'Nenhum TURN respondeu.'; s.notes.push('Libere a porta do servidor em TCP e UDP no roteador e no firewall.'); return s; }
-      if (!okUdp && results.some((r) => r.transport === 'UDP')) { s.status = 'warn'; s.notes.push('O TURN por UDP não responde e tudo pelo servidor vai por TCP: libere a porta UDP do servidor.'); }
-      s.summary = `${results.filter((r) => r.ok).map((r) => r.transport).join(', ')} respondendo.`;
+      if (!okAny) { s.status = 'fail'; s.summary = __('Nenhum TURN respondeu.'); s.notes.push(__('Libere a porta do servidor em TCP e UDP no roteador e no firewall.')); return s; }
+      if (!okUdp && results.some((r) => r.transport === 'UDP')) { s.status = 'warn'; s.notes.push(__('O TURN por UDP não responde e tudo pelo servidor vai por TCP: libere a porta UDP do servidor.')); }
+      s.summary = __('{list} respondendo.', { list: results.filter((r) => r.ok).map((r) => r.transport).join(', ') });
       return s;
     }
     async function relay() {
       const s = { id: 'relay', status: 'ok', notes: [], rows: [], data: {} };
-      if (!turns.length) { s.status = 'skip'; s.summary = 'Sem TURN para testar.'; return s; }
-      if (!allocated.length) { s.status = 'skip'; s.summary = 'Nenhum TURN respondeu.'; return s; }
+      if (!turns.length) { s.status = 'skip'; s.summary = __('Sem TURN para testar.'); return s; }
+      if (!allocated.length) { s.status = 'skip'; s.summary = __('Nenhum TURN respondeu.'); return s; }
       // Só os que responderam (o que não respondeu já está na etapa anterior).
       const pick = ['UDP', 'TCP', 'TLS'].filter((tr) => allocated.includes(tr)).slice(0, 2).map((tr) => turns.find((t) => t.transport === tr)).filter(Boolean);
       const results = {};
       for (const t of pick) {
         const r = await relayLoop(t.server, t.url);
         results[t.transport] = r;
-        s.rows.push([`Pelo TURN ${t.transport}`, r.ok ? `${ms(r.rtt?.p50)} de atraso · ${mbps(r.mbps)} · conectou em ${ms(r.connectMs)}` : `não conectou${r.state ? `: ${r.state}` : ''}`]);
+        s.rows.push([__('Pelo TURN {transport}', { transport: t.transport }), r.ok ? __('{latency} de atraso · {mbps} · conectou em {connect}', { latency: ms(r.rtt?.p50), mbps: mbps(r.mbps), connect: ms(r.connectMs) }) : r.state ? __('não conectou: {state}', { state: r.state }) : __('não conectou')]);
       }
       s.data = results;
       const best = results.UDP?.ok ? results.UDP : results.TCP?.ok ? results.TCP : results.TLS?.ok ? results.TLS : null;
-      if (!best) { s.status = 'fail'; s.summary = 'Não conectou pelo TURN.'; s.notes.push('Quem assiste sem caminho direto não vai conseguir ver as transmissões.'); return s; }
-      if (best.mbps < 10) { s.status = 'warn'; s.notes.push(`Só ${mbps(best.mbps)} passam pelo servidor: transmissões pelo TURN ficam limitadas a isso.`); }
-      if (best.rtt?.p50 > 150) { s.status = 'warn'; s.notes.push(`Atraso alto pelo TURN (${ms(best.rtt.p50)}).`); }
-      s.summary = `${ms(best.rtt?.p50)} de atraso e ${mbps(best.mbps)} pelo servidor.`;
+      if (!best) { s.status = 'fail'; s.summary = __('Não conectou pelo TURN.'); s.notes.push(__('Quem assiste sem caminho direto não vai conseguir ver as transmissões.')); return s; }
+      if (best.mbps < 10) { s.status = 'warn'; s.notes.push(__('Só {mbps} passam pelo servidor: transmissões pelo TURN ficam limitadas a isso.', { mbps: mbps(best.mbps) })); }
+      if (best.rtt?.p50 > 150) { s.status = 'warn'; s.notes.push(__('Atraso alto pelo TURN ({ms}).', { ms: ms(best.rtt.p50) })); }
+      s.summary = __('{ms} de atraso e {mbps} pelo servidor.', { ms: ms(best.rtt?.p50), mbps: mbps(best.mbps) });
       return s;
     }
     async function network() {
       const s = { id: 'network', status: 'ok', notes: [], rows: [], data: {} };
-      const yes = (v) => (v === true ? 'sim' : v === false ? 'não' : '?');
+      const yes = (v) => (v === true ? 'sim' : v === false ? __('não') : '?');
       const warn = (text) => { s.status = 'warn'; s.notes.push(text); };
       const cand = servers.length ? await gather(servers).catch(() => null) : null;
       s.data.candidates = cand;
@@ -477,27 +479,27 @@
       const nat = path?.nat || null;
       // Até o servidor: o Tailscale mede a rota; as outras VPNs aparecem pelo nome da placa.
       if (vpn?.available && vpn.samples?.length) {
-        const route = vpn.route === 'direct' ? 'direto' : vpn.route === 'derp' ? `pelo DERP ${vpn.relay || ''}`.trim() : vpn.route === 'peer-relay' ? 'por peer relay' : 'rota não identificada';
-        s.rows.push(['Até o servidor', `Tailscale ${route} · ${ms(vpn.latency?.p50)}`]);
+        const route = vpn.route === 'direct' ? __('direto') : vpn.route === 'derp' ? (vpn.relay ? __('pelo DERP {relay}', { relay: vpn.relay }) : __('pelo DERP')) : vpn.route === 'peer-relay' ? __('por peer relay') : __('rota não identificada');
+        s.rows.push([__('Até o servidor'), __('Tailscale {route} · {ms}', { route, ms: ms(vpn.latency?.p50) })]);
       } else if (path?.server) {
-        s.rows.push(['Até o servidor', path.server.via === 'vpn' ? `pela VPN ${path.server.vpn}` : { lan: 'pela rede local', local: 'neste PC', internet: 'pela internet' }[path.server.via] || '?']);
+        s.rows.push([__('Até o servidor'), path.server.via === 'vpn' ? __('pela VPN {vpn}', { vpn: path.server.vpn }) : { lan: __('pela rede local'), local: __('neste PC'), internet: __('pela internet') }[path.server.via] || '?']);
       }
-      if (path?.vpns?.length) s.rows.push(['VPNs ligadas', path.vpns.join(', ')]);
-      if (path?.internet?.via === 'vpn') s.rows.push(['Internet deste PC', `sai pela VPN ${path.internet.vpn}`]);
+      if (path?.vpns?.length) s.rows.push([__('VPNs ligadas'), path.vpns.join(', ')]);
+      if (path?.internet?.via === 'vpn') s.rows.push([__('Internet deste PC'), __('sai pela VPN {vpn}', { vpn: path.internet.vpn })]);
       if (path) {
-        const text = { cgnat: path.sure ? 'CGNAT da operadora' : 'CGNAT provável', double: path.sure ? 'NAT duplo' : 'NAT duplo provável',
-          none: path.sure ? 'nenhum, o roteador tem IP público' : 'provavelmente nenhum', vpn: 'não dá para ver com a internet pela VPN' }[nat] || 'não identificado';
-        s.rows.push(['CGNAT ou NAT duplo', text]);
+        const text = { cgnat: path.sure ? __('CGNAT da operadora') : __('CGNAT provável'), double: path.sure ? 'NAT duplo' : __('NAT duplo provável'),
+          none: path.sure ? __('nenhum, o roteador tem IP público') : __('provavelmente nenhum'), vpn: __('não dá para ver com a internet pela VPN') }[nat] || __('não identificado');
+        s.rows.push([__('CGNAT ou NAT duplo'), text]);
       }
       if (cand) {
         const one = cand.host === 1;
-        s.rows.push(['Endereços locais', `${cand.host} ${cand.mdns ? (one ? 'oculto' : 'ocultos') + ' pelo navegador' : one ? 'encontrado' : 'encontrados'}${cand.ipv6 ? ' · IPv6' : ''}`]);
-        s.rows.push(['NAT até o servidor', { none: 'não', nat: 'sim', found: 'endereço público descoberto' }[cand.nat] || 'endereço público não descoberto']);
+        s.rows.push([__('Endereços locais'), `${cand.mdns ? (one ? __('{host} oculto pelo navegador', { host: cand.host }) : __('{host} ocultos pelo navegador', { host: cand.host })) : one ? __('{host} encontrado', { host: cand.host }) : __('{host} encontrados', { host: cand.host })}${cand.ipv6 ? ' · IPv6' : ''}`]);
+        s.rows.push([__('NAT até o servidor'), { none: __('não'), nat: 'sim', found: __('endereço público descoberto') }[cand.nat] || __('endereço público não descoberto')]);
       }
       if (ts) {
         s.rows.push(['UDP', yes(ts.UDP)]);
-        if (typeof ts.IPv6 === 'boolean') s.rows.push(['IPv6 na internet', yes(ts.IPv6)]);
-        s.rows.push(['NAT que muda a porta por destino', yes(ts.MappingVariesByDestIP)]);
+        if (typeof ts.IPv6 === 'boolean') s.rows.push([__('IPv6 na internet'), yes(ts.IPv6)]);
+        s.rows.push([__('NAT que muda a porta por destino'), yes(ts.MappingVariesByDestIP)]);
       }
       if (path?.router || ts) {
         s.rows.push(['UPnP · NAT-PMP · PCP', `${yes(path?.router?.upnp ?? ts?.UPnP)} · ${yes(path?.router?.natpmp ?? ts?.PMP)} · ${yes(ts?.PCP)}`]);
@@ -518,36 +520,36 @@
       if (cand?.nat === 'unknown' && !path?.server?.vpn && servers.some((x) => [].concat(x.urls).some((u) => /^(stun|turn):/.test(u)))) {
         warn('O endereço público não foi descoberto: a ligação direta entre PCs deve falhar e tudo vai pelo TURN.');
       }
-      s.summary = derp ? 'Tailscale pelo DERP.'
-        : nat === 'cgnat' ? (path.sure ? 'A operadora usa CGNAT.' : 'Provável CGNAT da operadora.')
-          : nat === 'double' ? (path.sure ? 'NAT duplo.' : 'Provável NAT duplo.')
-            : !cand ? 'Rede local lida.' : { none: 'Sem NAT até o servidor.', nat: 'Atrás de NAT, com endereço público.', found: 'Endereço público descoberto.' }[cand.nat] || 'Sem endereço público.';
+      s.summary = derp ? __('Tailscale pelo DERP.')
+        : nat === 'cgnat' ? (path.sure ? __('A operadora usa CGNAT.') : __('Provável CGNAT da operadora.'))
+          : nat === 'double' ? (path.sure ? 'NAT duplo.' : __('Provável NAT duplo.'))
+            : !cand ? __('Rede local lida.') : { none: __('Sem NAT até o servidor.'), nat: __('Atrás de NAT, com endereço público.'), found: __('Endereço público descoberto.') }[cand.nat] || __('Sem endereço público.');
       return s;
     }
     async function media() {
       const s = { id: 'media', status: 'ok', notes: [], rows: [], data: {} };
       const c = await codecs();
       s.data.codecs = c;
-      s.rows.push(['Recebe', c.receive.join(', ') || '—']);
-      s.rows.push(['Envia', c.send.join(', ') || '—']);
+      s.rows.push([__('Recebe'), c.receive.join(', ') || '—']);
+      s.rows.push([__('Envia'), c.send.join(', ') || '—']);
       const hwList = Object.entries(c.hw).filter(([, v]) => v.decode?.powerEfficient).map(([k]) => k);
       const hwEnc = Object.entries(c.hw).filter(([, v]) => v.encode?.powerEfficient).map(([k]) => k);
       if (Object.keys(c.hw).length) {
-        s.rows.push(['Decodifica por hardware', hwList.join(', ') || 'nenhum']);
-        s.rows.push(['Codifica por hardware', hwEnc.join(', ') || 'nenhum']);
+        s.rows.push([__('Decodifica por hardware'), hwList.join(', ') || __('nenhum')]);
+        s.rows.push([__('Codifica por hardware'), hwEnc.join(', ') || __('nenhum')]);
       }
       const gpu = await deps.desktop?.mediaCapabilities?.().catch(() => null);
       // O que o Chromium diz da GPU: "enabled", "disabled_software", "unavailable_off"...
-      const feature = (v) => (!v ? '—' : /^enabled/.test(v) ? 'ativo' : /unavailable/.test(v) ? 'indisponível' : 'desligado');
-      if (gpu) { s.data.gpu = gpu; if (gpu.features?.video_decode) s.rows.push(['Vídeo na GPU', `decodificar ${feature(gpu.features.video_decode)} · codificar ${feature(gpu.features.video_encode)}`]); }
-      if (!c.receive.some((x) => /^(H264|AV1)$/i.test(x))) { s.status = 'fail'; s.notes.push('Este navegador não recebe H.264 nem AV1: transmissões do OBS e do app não vão aparecer.'); }
-      if (Object.keys(c.hw).length && !hwList.length) { s.status = 'warn'; s.notes.push('Sem decodificação de vídeo por hardware, 1080p60 pode travar: atualize o driver da placa de vídeo.'); }
+      const feature = (v) => (!v ? '—' : /^enabled/.test(v) ? __('ativo') : /unavailable/.test(v) ? __('indisponível') : __('desligado'));
+      if (gpu) { s.data.gpu = gpu; if (gpu.features?.video_decode) s.rows.push([__('Vídeo na GPU'), `decodificar ${feature(gpu.features.video_decode)} · codificar ${feature(gpu.features.video_encode)}`]); }
+      if (!c.receive.some((x) => /^(H264|AV1)$/i.test(x))) { s.status = 'fail'; s.notes.push(__('Este navegador não recebe H.264 nem AV1: transmissões do OBS e do app não vão aparecer.')); }
+      if (Object.keys(c.hw).length && !hwList.length) { s.status = 'warn'; s.notes.push(__('Sem decodificação de vídeo por hardware, 1080p60 pode travar: atualize o driver da placa de vídeo.')); }
       const live = deps.relayStream?.();
       if (live && deps.testWhep) {
         const r = await deps.testWhep(live.stream, servers, 10000).catch((err) => ({ ok: false, detail: err.message }));
         s.data.relayWatch = { name: live.name, ...r };
-        s.rows.push([`Assistir pelo servidor: ${live.name}`, r.detail]);
-        if (!r.ok) { s.status = 'warn'; s.notes.push(`Não foi possível assistir à transmissão de ${live.name} pelo servidor.`); }
+        s.rows.push([__('Assistir pelo servidor: {name}', { name: live.name }), r.detail]);
+        if (!r.ok) { s.status = 'warn'; s.notes.push(__('Não foi possível assistir à transmissão de {name} pelo servidor.', { name: live.name })); }
       }
       s.summary = hwList.length ? `Hardware: ${hwList.join(', ')}.` : `Recebe ${c.receive.join(', ')}.`;
       return s;
@@ -559,7 +561,7 @@
       s.data.connections = peers;
       s.data.controls = controls;
       try { s.data.report = await deps.sessionReport?.(); } catch { /* sem relatório da sessão */ }
-      if (!peers.length && !controls.length) { s.status = 'skip'; s.summary = 'Nenhuma transmissão aberta agora.'; return s; }
+      if (!peers.length && !controls.length) { s.status = 'skip'; s.summary = __('Nenhuma transmissão aberta agora.'); return s; }
       // Por qual VPN cada ligação passa e, no Tailscale, se vai direto ou pelo DERP.
       const path = await netPathP;
       const uniq = (list) => [...new Set(list.filter(Boolean))];
@@ -575,30 +577,30 @@
         else if (localVpn) p.vpn = { name: localVpn, route: null };
       }
       for (const p of peers) {
-        const base = p.route ? `${p.route.kind === 'turn' ? 'TURN' : p.route.kind === 'p2p' ? 'direto' : '?'}${p.route.protocol ? ` ${p.route.protocol.toUpperCase()}` : ''}` : '—';
+        const base = p.route ? `${p.route.kind === 'turn' ? 'TURN' : p.route.kind === 'p2p' ? __('direto') : '?'}${p.route.protocol ? ` ${p.route.protocol.toUpperCase()}` : ''}` : '—';
         const v = p.vpn;
-        const route = !v ? base : v.toServer ? `${base} pela VPN ${v.name}`
-          : v.route === 'direct' ? `${v.name} direto${v.lan ? ' na rede local' : ''}`
-            : v.route === 'derp' ? `${v.name} pelo DERP ${v.relay || ''}`.trim()
-              : v.route === 'peer-relay' ? `${v.name} por peer relay` : `pela VPN ${v.name}`;
+        const route = !v ? base : v.toServer ? __('{base} pela VPN {name}', { base, name: v.name })
+          : v.route === 'direct' ? (v.lan ? __('{name} direto na rede local', { name: v.name }) : __('{name} direto', { name: v.name }))
+            : v.route === 'derp' ? (v.relay ? __('{name} pelo DERP {relay}', { name: v.name, relay: v.relay }) : __('{name} pelo DERP', { name: v.name }))
+              : v.route === 'peer-relay' ? __('{name} por peer relay', { name: v.name }) : __('pela VPN {name}', { name: v.name });
         const what = [route, Number.isFinite(p.rttMs) && p.rttMs ? ms(p.rttMs) : null, Number.isFinite(p.mbps) ? mbps(p.mbps) : null,
           p.width ? `${p.width}x${p.height}${p.fps ? ` ${Math.round(p.fps)} fps` : ''}` : null, p.codec,
-          Number.isFinite(p.lossPct) && p.lossPct > 0 ? `perda ${pct(p.lossPct)}` : null, p.freezes ? `${p.freezes} travadas` : null,
-          p.limitation && p.limitation !== 'none' ? `limitado por ${p.limitation === 'bandwidth' ? 'banda' : p.limitation === 'cpu' ? 'processador' : p.limitation}` : null].filter(Boolean).join(' · ');
+          Number.isFinite(p.lossPct) && p.lossPct > 0 ? `perda ${pct(p.lossPct)}` : null, p.freezes ? __n(p.freezes, '{n} travada', '{n} travadas') : null,
+          p.limitation && p.limitation !== 'none' ? __('limitado por {limitation}', { limitation: p.limitation === 'bandwidth' ? 'banda' : p.limitation === 'cpu' ? 'processador' : p.limitation }) : null].filter(Boolean).join(' · ');
         s.rows.push([`${p.label}${p.name ? ` ${p.name}` : ''}`, what || p.state]);
         if (p.lossPct > 2) { s.status = 'warn'; s.notes.push(`${p.name || p.label}: ${pct(p.lossPct)} de perda de pacotes.`); }
         if (p.rttMs > 150) { s.status = 'warn'; s.notes.push(`${p.name || p.label}: atraso de ${ms(p.rttMs)}.`); }
         if (p.route?.kind === 'turn' && /tcp|tls/.test(p.route.protocol || '')) { s.status = 'warn'; s.notes.push(`${p.name || p.label}: indo pelo TURN em TCP, com mais atraso.`); }
-        if (p.limitation === 'cpu') { s.status = 'warn'; s.notes.push(`${p.name || p.label}: a qualidade está limitada pelo processador.`); }
+        if (p.limitation === 'cpu') { s.status = 'warn'; s.notes.push(__('{label}: a qualidade está limitada pelo processador.', { label: p.name || p.label })); }
         if (v?.route === 'derp') {
           s.status = 'warn';
-          s.notes.push(`${p.name || p.label}: a transmissão passa pelo DERP do Tailscale, com mais atraso e menos banda; ${path?.nat === 'cgnat' ? 'peça um IP público à operadora' : 'ative o UPnP no roteador de um dos dois PCs'}.`);
+          s.notes.push(__('{label}: a transmissão passa pelo DERP do Tailscale, com mais atraso e menos banda; {hint}.', { label: p.name || p.label, hint: path?.nat === 'cgnat' ? __('peça um IP público à operadora') : __('ative o UPnP no roteador de um dos dois PCs') }));
         }
       }
-      for (const c of controls.slice(0, 8)) s.rows.push(['Comandos', c.transport === 'webrtc' ? `WebRTC ${c.route === 'turn' ? 'pelo TURN' : c.route === 'p2p' ? 'direto' : ''}`.trim() : 'pelo servidor']);
+      for (const c of controls.slice(0, 8)) s.rows.push([__('Comandos'), c.transport === 'webrtc' ? `WebRTC ${c.route === 'turn' ? __('pelo TURN') : c.route === 'p2p' ? __('direto') : ''}`.trim() : __('pelo servidor')]);
       const turnCount = peers.filter((p) => p.route?.kind === 'turn').length;
       const derpCount = peers.filter((p) => p.vpn?.route === 'derp').length;
-      s.summary = `${peers.length} ${peers.length === 1 ? 'conexão' : 'conexões'}${turnCount ? `, ${turnCount} pelo TURN` : ''}${derpCount ? `, ${derpCount} pelo DERP do Tailscale` : ''}.`;
+      s.summary = `${[__n(peers.length, '{n} conexão', '{n} conexões'), turnCount ? __n(turnCount, '{n} pelo TURN', '{n} pelo TURN') : null, derpCount ? __n(derpCount, '{n} pelo DERP do Tailscale', '{n} pelo DERP do Tailscale') : null].filter(Boolean).join(', ')}.`;
       return s;
     }
 
@@ -614,7 +616,7 @@
         setStep(id, { status: 'running' });
         let result;
         try { result = await RUNNERS[id](); }
-        catch (err) { result = { id, status: 'fail', summary: 'A etapa parou com erro.', notes: [], rows: [], data: { error: String(err && err.message || err) } }; }
+        catch (err) { result = { id, status: 'fail', summary: __('A etapa parou com erro.'), notes: [], rows: [], data: { error: String(err && err.message || err) } }; }
         result.title = title;
         sections.push(result);
         // O que a etapa achou já vai junto: dá para abrir e ler antes de o teste acabar.
@@ -638,15 +640,15 @@
   function toText(report) {
     if (!report) return '';
     const mark = { ok: '✓', warn: '!', fail: '✗', skip: '–' };
-    const lines = [`Teste de conexão do Web Screen Share · ${new Date(report.generatedAt).toLocaleString('pt-BR')}`,
-      `Sala ${report.version || '—'} · ${report.origin || ''} · ${Math.round(report.durationMs / 1000)} s`, ''];
+    const lines = [__('Teste de conexão do Web Screen Share · {date}', { date: new Date(report.generatedAt).toLocaleString(WssI18n.locale()) }),
+      __('Sala {version} · {origin} · {seconds} s', { version: report.version || '—', origin: report.origin || '', seconds: Math.round(report.durationMs / 1000) }), ''];
     for (const s of report.sections) {
       lines.push(`${mark[s.status] || '?'} ${s.title}: ${s.summary || ''}`);
       for (const [k, v] of s.rows || []) lines.push(`    ${k}: ${v}`);
       for (const n of s.notes || []) lines.push(`    → ${n}`);
       lines.push('');
     }
-    lines.push('Dados completos:', '```json', JSON.stringify(report, null, 1), '```');
+    lines.push(__('Dados completos:'), '```json', JSON.stringify(report, null, 1), '```');
     return lines.join('\n');
   }
 

@@ -9,7 +9,7 @@
   if (!host || !window.WssSceneEditor) {
     const note = document.createElement('p');
     note.className = 'sce-alone';
-    note.textContent = 'Abra o editor de cenas pela sala.';
+    note.textContent = __('Abra o editor de cenas pela sala.');
     document.body.append(note);
     return;
   }

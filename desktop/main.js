@@ -10,6 +10,8 @@
 // - o mouse de quem assiste aparecendo na sua tela, e o controle remoto: quem você
 //   deixar mexe no seu mouse e teclado (Ctrl+Shift+X tira o controle na hora);
 // - o aviso de versão nova do app (instalado: botão de atualizar; portátil: link).
+// A tradução (__) antes de tudo: os módulos de shared/ usam ao carregar.
+const i18n = require('./shared/i18n');
 const { app, BrowserWindow, ClipboardItem, Menu, Notification, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, net, powerMonitor, protocol, screen, session, shell } = require('electron');
 // Galeria: a sala toca os clipes e mostra os prints das pastas por wss-gallery:// (com Range,
 // para avançar e voltar). Tem que ser registrado antes do app ficar pronto.
@@ -74,7 +76,6 @@ loadConfig();
 // config.language: 'auto' (a do sistema) ou uma língua. Quem já usava o app antes dos idiomas
 // fica em português; quem instala agora segue o sistema. As janelas pegam a língua pela
 // preload (window.wssLang); trocar recarrega as janelas.
-const i18n = require('./shared/i18n');
 function systemLanguage() {
   let tags = [];
   try { tags = [...(app.getPreferredSystemLanguages ? app.getPreferredSystemLanguages() : []), app.getLocale()]; } catch { /* antes do ready */ }

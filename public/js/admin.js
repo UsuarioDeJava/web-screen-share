@@ -30,7 +30,7 @@
     node.classList.toggle('is-bad', Boolean(text) && !ok);
     node.classList.toggle('is-ok', Boolean(text) && ok);
   }
-  const when = (ms) => (ms ? new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
+  const when = (ms) => (ms ? new Date(ms).toLocaleString(WssI18n.locale(), { dateStyle: 'short', timeStyle: 'short' }) : '');
   // Senha pra passar pra alguém: fácil de ler e de digitar (sem 0/O, 1/l).
   function readablePassword(length = 10) {
     const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -141,7 +141,7 @@
 
     return function render(state) {
       const meId = me.id;
-      const rows = state.accounts.slice().sort((a, b) => (b.root - a.root) || a.nick.localeCompare(b.nick, 'pt-BR'));
+      const rows = state.accounts.slice().sort((a, b) => (b.root - a.root) || a.nick.localeCompare(b.nick, WssI18n.locale()));
       list.replaceChildren(...rows.map((a) => {
         const li = el('li', 'admin-row');
         li.dataset.account = a.id;
@@ -281,7 +281,7 @@
 
     return function render(state) {
       lastRooms = state.rooms || lastRooms;
-      const rows = (state.bots || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+      const rows = (state.bots || []).slice().sort((a, b) => a.name.localeCompare(b.name, WssI18n.locale()));
       if (!rows.length) { list.replaceChildren(el('li', 'admin-empty', 'Nenhum bot ainda.')); return; }
       list.replaceChildren(...rows.map((b) => {
         const li = el('li', 'admin-row');

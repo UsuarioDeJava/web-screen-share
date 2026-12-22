@@ -223,8 +223,8 @@
         const x = document.createElement('button');
         x.type = 'button';
         x.className = 'notice-close';
-        x.setAttribute('aria-label', 'Fechar');
-        x.dataset.tip = 'Fechar';
+        x.setAttribute('aria-label', __('Fechar'));
+        x.dataset.tip = __('Fechar');
         x.innerHTML = svg('close');
         x.addEventListener('click', (e) => { e.stopPropagation(); close(n, 'user'); });
         const clock = document.createElement('span');

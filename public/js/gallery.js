@@ -55,12 +55,12 @@
   function dayLabel(t) {
     const today = dayStart(Date.now());
     const day = dayStart(t);
-    if (day === today) return 'Hoje';
-    if (day === today - 86400000) return 'Ontem';
-    return new Date(t).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
+    if (day === today) return __('Hoje');
+    if (day === today - 86400000) return __('Ontem');
+    return new Date(t).toLocaleDateString(WssI18n.locale(), { day: 'numeric', month: 'long', year: 'numeric' });
   }
-  const timeLabel = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const dateTimeLabel = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const timeLabel = (t) => new Date(t).toLocaleTimeString(WssI18n.locale(), { hour: '2-digit', minute: '2-digit' });
+  const dateTimeLabel = (t) => new Date(t).toLocaleString(WssI18n.locale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   // A pasta do Salvar todos: "Fortnite_07-12-26_10-42" -> "Fortnite · 07/12/26 10:42".
   function momentLabel(folder) {
     const m = MOMENT.exec(folder);
@@ -124,7 +124,7 @@
     const images = window.WssImageTools?.create({ doc: document, desktop, notify: (_kind, text) => {
       if (printViewer?.isOpen) printViewer.note(text); else q('.gallery-viewer-status').textContent = text;
     } }) || null;
-    const printItem = (item) => ({ url: mediaUrl(item), noun: 'imagem', title: (item.people || []).join(', ') || item.game || 'Print',
+    const printItem = (item) => ({ url: mediaUrl(item), noun: 'imagem', title: (item.people || []).join(', ') || item.game || __('Print'),
       stem: String(item.name || 'print').replace(/\.[^.]+$/, '') });
     let stale = false; // a sua pasta mudou com um item aberto: lê de novo ao voltar
     let shareMenu = null; // compartilhar do começo ou do momento
@@ -148,7 +148,7 @@
 
     function owners() {
       const list = [];
-      if (desktop) list.push({ id: SELF, name: 'Você' });
+      if (desktop) list.push({ id: SELF, name: __('Você') });
       const myId = me()?.id;
       for (const u of users().values()) if (u.gallery && u.id !== myId && !u.bot && !u.kind) list.push({ id: u.id, name: u.name });
       return list.sort((a, b) => (a.id === SELF ? -1 : b.id === SELF ? 1 : a.name.localeCompare(b.name)));
@@ -169,16 +169,16 @@
       if (!quiet) {
         state.items = [];
         state.token = null;
-        render('Carregando…');
+        render(__('Carregando…'));
       }
-      if (!state.owner) return render(desktop ? '' : 'Ninguém na sala com galeria agora.');
+      if (!state.owner) return render(desktop ? '' : __('Ninguém na sala com galeria agora.'));
       try {
         if (isSelf()) {
           reading += 1;
           const began = performance.now();
           const r = keep(await desktop.list().finally(() => { reading -= 1; }));
           const secs = (performance.now() - began) / 1000;
-          if (secs > 2) host.log?.(`Galeria: a sua pasta levou ${secs.toFixed(1).replace('.', ',')} s para ler (${(r?.items || []).length} itens).`, 'warn');
+          if (secs > 2) host.log?.(__('Galeria: a sua pasta levou {toFixed} s para ler ({items} itens).', { toFixed: secs.toFixed(1).replace('.', ','), items: (r?.items || []).length }), 'warn');
           if (ticket !== state.loading) return;
           state.ownFolders = r?.folders || null;
           state.items = r?.items || [];
@@ -187,19 +187,19 @@
         } else {
           // Quanto levou fica no log do app quando demora ou falha (a conexão, o servidor ou o app da pessoa).
           const began = performance.now();
-          const r = await new Promise((resolve) => socket.timeout(15000).emit('gallery:list', { owner: state.owner }, (err, value) => resolve(err ? { error: 'Não foi possível abrir essa galeria agora.' } : value)));
+          const r = await new Promise((resolve) => socket.timeout(15000).emit('gallery:list', { owner: state.owner }, (err, value) => resolve(err ? { error: __('Não foi possível abrir essa galeria agora.') } : value)));
           const secs = (performance.now() - began) / 1000;
           const took = `${secs.toFixed(1).replace('.', ',')} s`;
-          if (!r || r.error) host.log?.(`Galeria de ${ownerName()}: ${r?.error || 'sem resposta'} (${took}).`, 'warn');
-          else if (secs > 3) host.log?.(`Galeria de ${ownerName()}: a lista levou ${took} (${(r.items || []).length} itens).`, 'warn');
+          if (!r || r.error) host.log?.(__('Galeria de {ownerName}: {error} ({took}).', { ownerName: ownerName(), error: r?.error || __('sem resposta'), took }), 'warn');
+          else if (secs > 3) host.log?.(__('Galeria de {ownerName}: a lista levou {took} ({items} itens).', { ownerName: ownerName(), took, items: (r.items || []).length }), 'warn');
           if (ticket !== state.loading) return;
-          if (!r || r.error) { if (!quiet) render(r?.error || 'Não foi possível abrir essa galeria agora.'); return; }
+          if (!r || r.error) { if (!quiet) render(r?.error || __('Não foi possível abrir essa galeria agora.')); return; }
           state.token = r.token;
           state.items = r.items || [];
           render();
         }
       } catch {
-        if (ticket === state.loading) render('Não foi possível abrir essa galeria agora.');
+        if (ticket === state.loading) render(__('Não foi possível abrir essa galeria agora.'));
       }
     }
 
@@ -217,8 +217,8 @@
     function fillDates(times) {
       const months = [...new Set(times.map((t) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }))].sort().reverse();
       const keepDate = dateSel.value;
-      dateSel.replaceChildren(new Option('Qualquer data', ''), new Option('Hoje', 'today'), new Option('Últimos 7 dias', '7'), new Option('Últimos 30 dias', '30'),
-        ...months.map((m) => new Option(new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }), m)));
+      dateSel.replaceChildren(new Option(__('Qualquer data'), ''), new Option(__('Hoje'), 'today'), new Option(__('Últimos 7 dias'), '7'), new Option(__('Últimos 30 dias'), '30'),
+        ...months.map((m) => new Option(new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 1, 1).toLocaleDateString(WssI18n.locale(), { month: 'long', year: 'numeric' }), m)));
       dateSel.value = [...dateSel.options].some((o) => o.value === keepDate) ? keepDate : '';
       dateSel.hidden = !times.length;
     }
@@ -247,17 +247,17 @@
         tab.setAttribute('aria-selected', String(tab.dataset.kind === state.kind));
       }
       const games = [...new Set(ofKind.map((i) => i.game).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-      fillSelect(gameSel, 'Todos os jogos', games);
-      if (games.length && ofKind.some((i) => !i.game)) gameSel.append(new Option('Sem jogo', '\u0000'));
+      fillSelect(gameSel, __('Todos os jogos'), games);
+      if (games.length && ofKind.some((i) => !i.game)) gameSel.append(new Option(__('Sem jogo'), '\u0000'));
       fillDates(ofKind.map((i) => i.savedAt));
       const people = [...new Set(ofKind.flatMap((i) => i.people || []))].sort((a, b) => a.localeCompare(b));
-      fillSelect(personSel, 'Todas as pessoas', people);
+      fillSelect(personSel, __('Todas as pessoas'), people);
       q('.gallery-filters').hidden = !ofKind.length;
 
       if (message || !state.owner) return body.replaceChildren(emptyState(message));
       if (isSelf() && state.ownFolders && !state.ownFolders[state.kind]) return body.replaceChildren(emptyState('', true));
       const list = filtered();
-      if (!list.length) return body.replaceChildren(emptyState(ofKind.length ? 'Nada com esses filtros.' : state.kind === 'clip' ? 'Nenhum clipe ainda.' : 'Nenhum print ainda.'));
+      if (!list.length) return body.replaceChildren(emptyState(ofKind.length ? __('Nada com esses filtros.') : state.kind === 'clip' ? __('Nenhum clipe ainda.') : __('Nenhum print ainda.')));
       // Os momentos do Salvar todos juntos; o resto, por dia.
       const groups = new Map();
       for (const item of list) {
@@ -277,7 +277,7 @@
         if (g.moment && clips.length >= 2) {
           const b = el('button', 'btn gallery-together');
           b.type = 'button';
-          b.append(iconEl('together'), el('span', 'btn-label', 'Assistir juntos'));
+          b.append(iconEl('together'), el('span', 'btn-label', __('Assistir juntos')));
           b.addEventListener('click', () => viewTogether(g.label, clips));
           head.append(b);
         }
@@ -290,14 +290,14 @@
     function emptyState(message, noFolder = false) {
       const box = el('div', 'gallery-empty');
       if (noFolder || (!message && isSelf())) {
-        box.append(el('p', null, `Escolha a pasta dos ${state.kind === 'clip' ? 'clipes' : 'prints'} em Configurações › Clipes e prints.`));
-        const go = el('button', 'btn', 'Abrir Configurações');
+        box.append(el('p', null, state.kind === 'clip' ? __('Escolha a pasta dos clipes em Configurações › Clipes e prints.') : __('Escolha a pasta dos prints em Configurações › Clipes e prints.')));
+        const go = el('button', 'btn', __('Abrir Configurações'));
         go.type = 'button';
         go.addEventListener('click', () => { close(); openSettings('clips'); });
         box.append(go);
         return box;
       }
-      box.append(el('p', null, message || 'Ninguém na sala com galeria agora.'));
+      box.append(el('p', null, message || __('Ninguém na sala com galeria agora.')));
       return box;
     }
     // O clipe chegando: cinza, sem abrir, com a barrinha do quanto já foi.
@@ -320,7 +320,7 @@
       thumb.append(el('span', 'gallery-badge'), bar);
       const who = (item.people || []).join(', ');
       const meta = el('span', 'gallery-meta');
-      meta.append(el('b', null, who || item.game || 'Clipe'), el('small', null, [who && item.game ? item.game : '', 'Salvando…'].filter(Boolean).join(' · ')));
+      meta.append(el('b', null, who || item.game || __('Clipe')), el('small', null, [who && item.game ? item.game : '', __('Salvando…')].filter(Boolean).join(' · ')));
       b.append(thumb, meta);
       paintIncoming(b, item);
       return b;
@@ -328,7 +328,7 @@
     function paintIncoming(b, item) {
       const pct = Math.max(0, Math.min(100, Math.floor(item.progress || 0)));
       b.setAttribute('aria-valuenow', String(pct));
-      b.setAttribute('aria-label', `Salvando clipe, ${pct}%`);
+      b.setAttribute('aria-label', __('Salvando clipe, {pct}%', { pct }));
       b.querySelector('.gallery-badge').textContent = `${pct}%`;
       b.querySelector('.gallery-progress > span').style.width = `${pct}%`;
     }
@@ -348,7 +348,7 @@
       b.type = 'button';
       b.dataset.id = item.id;
       const who = (item.people || []).join(', ');
-      b.setAttribute('aria-label', `${item.kind === 'clip' ? 'Clipe' : 'Print'}${who ? ` de ${who}` : ''}, ${dateTimeLabel(item.savedAt)}`);
+      b.setAttribute('aria-label', `${item.kind === 'clip' ? __('Clipe') : __('Print')}${who ? ` de ${who}` : ''}, ${dateTimeLabel(item.savedAt)}`);
       const thumb = el('span', 'gallery-thumb');
       if (item.thumb) {
         const img = el('img');
@@ -365,7 +365,7 @@
       } else thumb.append(iconEl(item.kind));
       if (item.kind === 'clip' && Number.isFinite(item.seconds)) thumb.append(el('span', 'gallery-badge', duration(item.seconds)));
       const meta = el('span', 'gallery-meta');
-      meta.append(el('b', null, who || item.game || (item.kind === 'clip' ? 'Clipe' : 'Print')), el('small', null, [who && item.game ? item.game : '', timeLabel(item.savedAt)].filter(Boolean).join(' · ')));
+      meta.append(el('b', null, who || item.game || (item.kind === 'clip' ? __('Clipe') : __('Print'))), el('small', null, [who && item.game ? item.game : '', timeLabel(item.savedAt)].filter(Boolean).join(' · ')));
       b.append(thumb, meta);
       b.addEventListener('click', () => openFromCard(b, item));
       dragOut(b, item);
@@ -437,21 +437,21 @@
       if (!item) return [];
       const out = [];
       if (sendImage) {
-        out.push({ icon: svg('send'), label: 'Enviar no chat', run: async (_it, b) => {
+        out.push({ icon: svg('send'), label: __('Enviar no chat'), run: async (_it, b) => {
           b.disabled = true;
           try {
             const res = await fetch(mediaUrl(item));
-            if (!res.ok) throw new Error('Não foi possível abrir este print.');
+            if (!res.ok) throw new Error(__('Não foi possível abrir este print.'));
             await sendImage(await res.blob());
-            printViewer.note('Enviado no chat.');
+            printViewer.note(__('Enviado no chat.'));
             window.WssMotion?.confirm(b);
-          } catch (err) { printViewer.note(err?.message || 'Não foi possível enviar no chat. Tente de novo.'); }
+          } catch (err) { printViewer.note(err?.message || __('Não foi possível enviar no chat. Tente de novo.')); }
           b.disabled = false;
         } });
       }
       if (isSelf()) {
-        out.push({ icon: svg('folder'), label: 'Abrir na pasta', run: () => desktop.reveal(item.id) });
-        out.push({ icon: svg('trash'), label: 'Apagar', hold: 'Segure para apagar', run: async () => {
+        out.push({ icon: svg('folder'), label: __('Abrir na pasta'), run: () => desktop.reveal(item.id) });
+        out.push({ icon: svg('trash'), label: __('Apagar'), hold: __('Segure para apagar'), run: async () => {
           try {
             await desktop.remove(item.id);
             state.items = state.items.filter((i) => i.id !== item.id);
@@ -459,7 +459,7 @@
             const next = left[Math.min(printViewer.index, left.length - 1)];
             render();
             if (next) openPrint(next); else printViewer.close();
-          } catch { printViewer.note('Não foi possível apagar.'); }
+          } catch { printViewer.note(__('Não foi possível apagar.')); }
         } });
       }
       return out;
@@ -545,7 +545,7 @@
       body.hidden = true;
       q('.gallery-filters').classList.add('is-viewing');
       const who = (item.people || []).join(', ');
-      q('.gallery-viewer-title b').textContent = item.game || who || (item.kind === 'clip' ? 'Clipe' : 'Print');
+      q('.gallery-viewer-title b').textContent = item.game || who || (item.kind === 'clip' ? __('Clipe') : __('Print'));
       q('.gallery-viewer-title span').textContent = [item.game && who ? who : '', dateTimeLabel(item.savedAt), item.kind === 'clip' ? duration(item.seconds) : '', bytes(item.size)].filter(Boolean).join(' · ');
       q('.gallery-viewer-status').textContent = '';
       media.replaceChildren();
@@ -556,7 +556,7 @@
           start: at,
           range: to > at ? { a: at, b: to } : null,
           onRange: () => paintRangeActions(),
-          onError: () => { q('.gallery-viewer-status').textContent = isSelf() ? 'Não foi possível abrir este clipe.' : `Não foi possível tocar este clipe. Talvez ${ownerName()} tenha saído da sala.`; },
+          onError: () => { q('.gallery-viewer-status').textContent = isSelf() ? __('Não foi possível abrir este clipe.') : __('Não foi possível tocar este clipe. Talvez {ownerName} tenha saído da sala.', { ownerName: ownerName() }); },
           // O quadro na tela vira um print na sua pasta (no navegador, baixa).
           onSaveFrame: (frame) => saveFrame(frame, item),
         });
@@ -570,7 +570,7 @@
         const img = el('img');
         img.alt = '';
         img.src = mediaUrl(item);
-        img.addEventListener('error', () => { q('.gallery-viewer-status').textContent = 'Não foi possível abrir este print.'; });
+        img.addEventListener('error', () => { q('.gallery-viewer-status').textContent = __('Não foi possível abrir este print.'); });
         img.addEventListener('contextmenu', (e) => images?.menu(e, printItem(item)));
         media.append(img);
         viewer.focus({ preventScroll: true });
@@ -580,18 +580,18 @@
       actions.replaceChildren();
       if (item.kind === 'print' && sendImage) {
         // O print vai como imagem do chat (com visualizador, copiar e salvar para quem vê).
-        const sendBtn = action('send', 'Enviar no chat', async () => {
+        const sendBtn = action('send', __('Enviar no chat'), async () => {
           const status = q('.gallery-viewer-status');
           sendBtn.disabled = true;
-          status.textContent = 'Enviando…';
+          status.textContent = __('Enviando…');
           try {
             const res = await fetch(mediaUrl(item));
-            if (!res.ok) throw new Error('Não foi possível abrir este print.');
+            if (!res.ok) throw new Error(__('Não foi possível abrir este print.'));
             await sendImage(await res.blob());
-            if (state.viewing === item.id) status.textContent = 'Enviado no chat.';
+            if (state.viewing === item.id) status.textContent = __('Enviado no chat.');
             window.WssMotion?.confirm(sendBtn);
           } catch (err) {
-            if (state.viewing === item.id) status.textContent = err?.message || 'Não foi possível enviar no chat. Tente de novo.';
+            if (state.viewing === item.id) status.textContent = err?.message || __('Não foi possível enviar no chat. Tente de novo.');
           }
           sendBtn.disabled = false;
         });
@@ -606,13 +606,13 @@
             if (to && player) { player.video.currentTime = at; await new Promise((r) => player.video.addEventListener('seeked', r, { once: true })); }
             const frame = at || to ? await player?.thumb() : null;
             await share(item, { name: ownerName(), thumbUrl: item.thumb ? thumbUrl(item) : null, ...(at || to ? { at, thumbBlob: frame } : {}), ...(to ? { to } : {}) });
-            q('.gallery-viewer-status').textContent = to ? `Compartilhado no chat: ${duration(at)} – ${duration(to)}.` : at ? `Compartilhado no chat a partir de ${duration(at)}.` : 'Compartilhado no chat.';
+            q('.gallery-viewer-status').textContent = to ? __('Compartilhado no chat: {duration} – {duration2}.', { duration: duration(at), duration2: duration(to) }) : at ? __('Compartilhado no chat a partir de {duration}.', { duration: duration(at) }) : __('Compartilhado no chat.');
           } catch (err) {
-            q('.gallery-viewer-status').textContent = err?.message || 'Não foi possível compartilhar.';
+            q('.gallery-viewer-status').textContent = err?.message || __('Não foi possível compartilhar.');
           }
           sh.disabled = false;
         };
-        const sh = action('share', 'Compartilhar no chat', () => {
+        const sh = action('share', __('Compartilhar no chat'), () => {
           if (item.kind !== 'clip' || !player) { send(0); return; }
           if (shareMenu) { closeShareMenu(); return; }
           const at = Math.floor(player.video.currentTime);
@@ -626,7 +626,7 @@
             return b;
           };
           const r = player.range();
-          shareMenu.append(option('Do começo', 0), ...(at >= 1 ? [option(`A partir de ${duration(at)}`, at)] : []),
+          shareMenu.append(option(__('Do começo'), 0), ...(at >= 1 ? [option(__('A partir de {duration}', { duration: duration(at) }), at)] : []),
             ...(r ? [option(`Trecho ${duration(r.a)} – ${duration(r.b)}`, [Math.round(r.a * 10) / 10, Math.round(r.b * 10) / 10])] : []));
           sh.after(shareMenu);
           sh.setAttribute('aria-expanded', 'true');
@@ -636,11 +636,11 @@
         actions.append(sh);
       }
       if (item.kind === 'print' && images?.canCopy(printItem(item))) {
-        const copyBtn = action('copy', 'Copiar imagem', async () => { if (await images.copy(printItem(item))) window.WssMotion?.confirm(copyBtn); });
+        const copyBtn = action('copy', __('Copiar imagem'), async () => { if (await images.copy(printItem(item))) window.WssMotion?.confirm(copyBtn); });
         actions.append(copyBtn);
       }
       if (isSelf()) {
-        actions.append(action('folder', 'Abrir na pasta', () => desktop.reveal(item.id)));
+        actions.append(action('folder', __('Abrir na pasta'), () => desktop.reveal(item.id)));
         const remove = async () => {
           try {
             await desktop.remove(item.id);
@@ -648,33 +648,33 @@
             state.items = state.items.filter((i) => i.id !== item.id);
             render();
             if (next) view(next.id); else closeViewer();
-          } catch { q('.gallery-viewer-status').textContent = 'Não foi possível apagar.'; }
+          } catch { q('.gallery-viewer-status').textContent = __('Não foi possível apagar.'); }
         };
         // Segurar para apagar: a cor enche enquanto segura; soltar antes não apaga.
-        const del = action('trash', 'Apagar', window.WssMotion ? () => {} : async () => {
+        const del = action('trash', __('Apagar'), window.WssMotion ? () => {} : async () => {
           if (!del.classList.contains('is-confirm')) {
             del.classList.add('is-confirm');
-            del.querySelector('.btn-label').textContent = 'Confirmar';
-            setTimeout(() => { del.classList.remove('is-confirm'); del.querySelector('.btn-label').textContent = 'Apagar'; }, 4000);
+            del.querySelector('.btn-label').textContent = __('Confirmar');
+            setTimeout(() => { del.classList.remove('is-confirm'); del.querySelector('.btn-label').textContent = __('Apagar'); }, 4000);
             return;
           }
           remove();
         });
-        window.WssMotion?.hold(del, { ms: 1000, hint: 'Segure para apagar', onConfirm: remove });
+        window.WssMotion?.hold(del, { ms: 1000, hint: __('Segure para apagar'), onConfirm: remove });
         del.classList.add('btn-danger-soft');
         actions.append(del);
       } else {
         const a = el('a', 'btn gallery-action');
         a.href = mediaUrl(item, true);
         a.download = item.name;
-        a.append(iconEl('download'), el('span', 'btn-label', 'Baixar'));
+        a.append(iconEl('download'), el('span', 'btn-label', __('Baixar')));
         actions.append(a);
       }
       // Com o trecho marcado: cortar o seu; salvar (app) ou baixar (navegador) o de outra pessoa.
       if (item.kind === 'clip') {
         rangeAction = isSelf()
-          ? action('scissors', 'Cortar', () => cutOwn(item))
-          : action('download', host.saveClip ? 'Salvar trecho' : 'Baixar trecho', () => saveRange(item));
+          ? action('scissors', __('Cortar'), () => cutOwn(item))
+          : action('download', host.saveClip ? __('Salvar trecho') : __('Baixar trecho'), () => saveRange(item));
         rangeAction.classList.add('gallery-range-action');
         rangeAction.hidden = true;
         actions.append(rangeAction);
@@ -693,23 +693,24 @@
       body.hidden = true;
       q('.gallery-filters').classList.add('is-viewing');
       q('.gallery-viewer-title b').textContent = label;
-      q('.gallery-viewer-title span').textContent = `${items.length} clipes`;
+      q('.gallery-viewer-title span').textContent = __n(items.length, '{n} clipe', '{n} clipes');
       q('.gallery-viewer-status').textContent = '';
       q('.gallery-viewer-actions').replaceChildren();
       media.replaceChildren();
       let failed = 0;
       player = window.WssClipPlayer.createGroup({
-        clips: items.map((i) => ({ src: mediaUrl(i), voice: voiceUrl(i), start: i.start, label: (i.people || []).join(', ') || i.game || 'Clipe' })),
+        clips: items.map((i) => ({ src: mediaUrl(i), voice: voiceUrl(i), start: i.start, label: (i.people || []).join(', ') || i.game || __('Clipe') })),
         onError: () => {
           failed += 1;
-          q('.gallery-viewer-status').textContent = isSelf() ? `Não foi possível abrir ${failed === 1 ? 'um dos clipes' : `${failed} clipes`}.` : `Não foi possível tocar ${failed === 1 ? 'um dos clipes' : `${failed} clipes`}. Talvez ${ownerName()} tenha saído da sala.`;
+          q('.gallery-viewer-status').textContent = isSelf() ? __n(failed, 'Não foi possível abrir um dos clipes.', 'Não foi possível abrir {n} clipes.')
+            : __n(failed, 'Não foi possível tocar um dos clipes. Talvez {ownerName} tenha saído da sala.', 'Não foi possível tocar {n} clipes. Talvez {ownerName} tenha saído da sala.', { ownerName: ownerName() });
         },
       });
       player.videos.forEach((v, k) => v.addEventListener('loadedmetadata', () => {
         const item = items[k];
         if (isSelf() && Number.isFinite(v.duration) && !Number.isFinite(item.seconds)) { item.seconds = v.duration; desktop.learn({ id: item.id, seconds: v.duration, width: v.videoWidth, height: v.videoHeight }); }
       }, { once: true }));
-      const total = () => { const d = player?.duration?.(); if (d) q('.gallery-viewer-title span').textContent = `${items.length} clipes · ${duration(d)}`; };
+      const total = () => { const d = player?.duration?.(); if (d) q('.gallery-viewer-title span').textContent = __('{items} clipes · {duration}', { items: items.length, duration: duration(d) }); };
       player.videos.forEach((v) => v.addEventListener('loadedmetadata', () => setTimeout(total, 0), { once: true }));
       media.append(player.el);
       player.focus();
@@ -722,7 +723,7 @@
       if (!rangeAction) return;
       const r = player?.range();
       rangeAction.hidden = !r || cutting;
-      if (!r && rangeAction.classList.contains('is-confirm')) resetConfirm(rangeAction, 'Cortar');
+      if (!r && rangeAction.classList.contains('is-confirm')) resetConfirm(rangeAction, __('Cortar'));
     }
     function resetConfirm(b, label) { b.classList.remove('is-confirm'); b.querySelector('.btn-label').textContent = label; }
     const status = (text) => { q('.gallery-viewer-status').textContent = text; };
@@ -733,8 +734,8 @@
       const b = rangeAction;
       if (!b.classList.contains('is-confirm')) {
         b.classList.add('is-confirm');
-        b.querySelector('.btn-label').textContent = `Cortar para ${duration(r.b - r.a)}`;
-        setTimeout(() => { if (b.isConnected) resetConfirm(b, 'Cortar'); }, 5000);
+        b.querySelector('.btn-label').textContent = __('Cortar para {duration}', { duration: duration(r.b - r.a) });
+        setTimeout(() => { if (b.isConnected) resetConfirm(b, __('Cortar')); }, 5000);
         return;
       }
       cutting = true;
@@ -745,7 +746,7 @@
       // O player solta o arquivo antes de trocar.
       if (player) { player.destroy(); player = null; }
       media.replaceChildren();
-      const res = await desktop.trim(item.id, r.a, r.b).catch(() => ({ error: 'Não foi possível cortar esse clipe.' }));
+      const res = await desktop.trim(item.id, r.a, r.b).catch(() => ({ error: __('Não foi possível cortar esse clipe.') }));
       cutting = false;
       if (res?.error) { status(res.error); view(item.id, { at: r.a }); return; }
       item.seconds = res.seconds;
@@ -807,7 +808,7 @@
     async function saveFrame(frame, item) {
       const stamp = new Date();
       const p2 = (n) => String(n).padStart(2, '0');
-      const who = (ownerName() || 'Clipe').replace(/[\\/:*?"<>|]+/g, '_');
+      const who = (ownerName() || __('Clipe')).replace(/[\\/:*?"<>|]+/g, '_');
       const name = `${who} ${stamp.getFullYear()}-${p2(stamp.getMonth() + 1)}-${p2(stamp.getDate())} ${p2(stamp.getHours())}.${p2(stamp.getMinutes())}.${p2(stamp.getSeconds())}.png`;
       if (host.saveFrame) return host.saveFrame({ name, blob: frame.blob, width: frame.width, height: frame.height, game: item.game || '', people: item.people || [] });
       const url = URL.createObjectURL(frame.blob);
@@ -818,7 +819,7 @@
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      return { message: 'Quadro baixado' };
+      return { message: __('Quadro baixado') };
     }
     function action(iconName, label, onClick) {
       const b = el('button', 'btn gallery-action');
@@ -886,7 +887,7 @@
       await load();
       if (itemId) {
         if (state.items.some((i) => i.id === itemId)) view(itemId, { at, to });
-        else render('Esse item não está mais na galeria.');
+        else render(__('Esse item não está mais na galeria.'));
       }
     }
     function close() {
@@ -990,7 +991,7 @@
           v.currentTime = Math.min(1, (Number.isFinite(v.duration) ? v.duration : 2) / 3);
         };
         v.onseeked = () => draw(v, v.videoWidth, v.videoHeight).then((b) => { v.removeAttribute('src'); v.load(); done(b); }, reject);
-        v.onerror = () => { clearTimeout(timer); reject(new Error('vídeo')); };
+        v.onerror = () => { clearTimeout(timer); reject(new Error(__('vídeo'))); };
         v.src = url;
       });
     }

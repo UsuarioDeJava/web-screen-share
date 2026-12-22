@@ -64,7 +64,7 @@
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed' && c.peers.get(key) === peer) {
         closePeer(client, key);
-        send(client, { type: 'rtc', id: key, close: true, error: 'Sem conexão com o PC pela rede.' });
+        send(client, { type: 'rtc', id: key, close: true, error: __('Sem conexão com o PC pela rede.') });
       }
     };
     return peer;
@@ -97,11 +97,11 @@
       return;
     }
     if (!host.snapshot().streams.some((s) => s.id === stream)) {
-      send(client, { type: 'rtc', id: key, close: true, error: 'A transmissão acabou.' });
+      send(client, { type: 'rtc', id: key, close: true, error: __('A transmissão acabou.') });
       return;
     }
     c.watching.add(stream);
-    trail(`Celular ${c.device}: assistindo uma transmissão.`);
+    trail(__('Celular {device}: assistindo uma transmissão.', { device: c.device }));
     if (host.watch(stream, true) === 'started') phoneStarted.add(stream);
     const peer = newPeer(client, key);
     peer.stream = stream;
@@ -153,7 +153,7 @@
   async function phoneVoice(client, on) {
     const c = clients.get(client);
     if (!c) return;
-    trail(`Celular ${c.device}: voz ${on ? 'ligada' : 'desligada'} no celular.`);
+    trail(on ? __('Celular {device}: voz ligada no celular.', { device: c.device }) : __('Celular {device}: voz desligada no celular.', { device: c.device }));
     if (!on) { closePeer(client, 'voice'); return; }
     const peer = newPeer(client, 'voice');
     const mix = createMix();
@@ -184,33 +184,33 @@
     const cam = c && c.cameraSession;
     if (!cam) return;
     c.cameraSession = null;
-    trail(`Celular ${c.device}: câmera encerrada${error ? `: ${error}` : ''}.`);
+    trail(error ? __('Celular {device}: câmera encerrada: {error}.', { device: c.device, error }) : __('Celular {device}: câmera encerrada.', { device: c.device }));
     closePeer(client, 'camera');
     clearTimeout(cam.timer);
-    if (!cam.done) { cam.done = true; cam.reject(new Error(error || 'O celular não abriu a câmera.')); }
+    if (!cam.done) { cam.done = true; cam.reject(new Error(error || __('O celular não abriu a câmera.'))); }
     else cam.onEnd(error || null);
   }
 
   function phoneCamera(client, { facing = 'user', onEnd = () => {} } = {}) {
     const c = clients.get(client);
-    if (!c || !c.camera) return Promise.reject(new Error('Esse celular não abre a câmera (atualize o WSS Mobile).'));
+    if (!c || !c.camera) return Promise.reject(new Error(__('Esse celular não abre a câmera (atualize o WSS Mobile).')));
     cameraEnded(client);
-    trail(`Celular ${c.device}: abrindo a câmera.`);
+    trail(__('Celular {device}: abrindo a câmera.', { device: c.device }));
     return new Promise((resolve, reject) => {
       const cam = { resolve, reject, onEnd, done: false, timer: null };
       c.cameraSession = cam;
       const peer = newPeer(client, 'camera');
-      peer.cleanup = () => { if (c.cameraSession === cam) cameraEnded(client, 'A conexão com o celular caiu.'); };
+      peer.cleanup = () => { if (c.cameraSession === cam) cameraEnded(client, __('A conexão com o celular caiu.')); };
       const media = new MediaStream();
       peer.pc.addTransceiver('video', { direction: 'recvonly' });
       peer.pc.ontrack = (e) => {
         if (c.cameraSession !== cam || e.track.kind !== 'video') return;
         media.addTrack(e.track);
-        if (!cam.done) { cam.done = true; clearTimeout(cam.timer); trail(`Celular ${c.device}: imagem da câmera chegou.`); resolve(media); }
+        if (!cam.done) { cam.done = true; clearTimeout(cam.timer); trail(__('Celular {device}: imagem da câmera chegou.', { device: c.device })); resolve(media); }
       };
-      cam.timer = setTimeout(() => { if (c.cameraSession === cam) { send(client, { type: 'camera', on: false }); cameraEnded(client, 'O celular não respondeu.'); } }, 15000);
+      cam.timer = setTimeout(() => { if (c.cameraSession === cam) { send(client, { type: 'camera', on: false }); cameraEnded(client, __('O celular não respondeu.')); } }, 15000);
       send(client, { type: 'camera', on: true, facing: facing === 'environment' ? 'environment' : 'user' });
-      offer(client, peer).catch(() => { if (c.cameraSession === cam) cameraEnded(client, 'Não foi possível conectar a câmera do celular.'); });
+      offer(client, peer).catch(() => { if (c.cameraSession === cam) cameraEnded(client, __('Não foi possível conectar a câmera do celular.')); });
     });
   }
 
@@ -231,7 +231,7 @@
     if (msg.type === 'hello') {
       // features: o que essa versão do celular sabe fazer (camera: abre a câmera pro PC).
       c.camera = Array.isArray(msg.features) && msg.features.includes('camera');
-      trail(`Celular ${c.device}: pronto${c.camera ? ', com câmera' : ''}.`);
+      trail(`Celular ${c.device}: pronto${c.camera ? __(', com câmera') : ''}.`);
       send(client, snapshot()); send(client, { type: 'chat', history: host.chat() });
       host.camerasChanged?.();
       return;
@@ -269,12 +269,12 @@
     if (!host || !value) return;
     const { client } = value;
     if (value.type === 'open') {
-      clients.set(client, { address: value.address || '', device: value.device || 'Celular', camera: false, cameraSession: null, peers: new Map(), watching: new Set() });
+      clients.set(client, { address: value.address || '', device: value.device || __('Celular'), camera: false, cameraSession: null, peers: new Map(), watching: new Set() });
       startTrackTimer();
     } else if (value.type === 'close') {
       const c = clients.get(client);
       if (!c) return;
-      if (c.cameraSession) cameraEnded(client, 'O celular desconectou.');
+      if (c.cameraSession) cameraEnded(client, __('O celular desconectou.'));
       for (const key of [...c.peers.keys()]) closePeer(client, key);
       clients.delete(client);
       host.camerasChanged?.();

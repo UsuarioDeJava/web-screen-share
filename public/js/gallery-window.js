@@ -10,7 +10,7 @@
   if (!host || !window.WssGallery) {
     const note = document.createElement('p');
     note.className = 'gallery-alone';
-    note.textContent = 'Abra a Galeria pela sala.';
+    note.textContent = __('Abra a Galeria pela sala.');
     document.body.append(note);
     return;
   }
@@ -18,7 +18,7 @@
   const background = new URLSearchParams(location.search).get('fundo') === '1';
   // A janela demorou para abrir (os arquivos vêm do servidor): fica no log do app.
   const opened = performance.now() / 1000;
-  if (opened > 3 && !background) { try { host.log?.(`Galeria: a janela levou ${opened.toFixed(1).replace('.', ',')} s para abrir.`, 'warn'); } catch { /* a sala saiu */ } }
+  if (opened > 3 && !background) { try { host.log?.(__('Galeria: a janela levou {toFixed} s para abrir.', { toFixed: opened.toFixed(1).replace('.', ',') }), 'warn'); } catch { /* a sala saiu */ } }
   const view = window.WssGallery.createView({ host, windowed: true, onClose: () => window.close() });
   window.wssGallery = view;
   const first = host.pending() || {};

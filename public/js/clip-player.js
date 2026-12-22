@@ -123,7 +123,7 @@
     const root = el('div', 'vp is-paused');
     root.tabIndex = 0;
     root.setAttribute('role', 'group');
-    root.setAttribute('aria-label', 'Player');
+    root.setAttribute('aria-label', __('Player'));
     const video = el('video', 'vp-video');
     video.playsInline = true;
     video.preload = 'auto';
@@ -148,13 +148,13 @@
     spinner.setAttribute('aria-hidden', 'true');
     const big = el('button', 'vp-big');
     big.type = 'button';
-    big.setAttribute('aria-label', 'Reproduzir');
+    big.setAttribute('aria-label', __('Reproduzir'));
     big.innerHTML = svg('play');
 
     // ---------- a barra de posição ----------
     const seek = el('div', 'vp-seek');
     seek.setAttribute('role', 'slider');
-    seek.setAttribute('aria-label', 'Posição');
+    seek.setAttribute('aria-label', __('Posição'));
     seek.setAttribute('aria-valuemin', '0');
     seek.tabIndex = -1;
     const track = el('div', 'vp-track');
@@ -195,17 +195,17 @@
       b.setAttribute('aria-label', label);
       b.dataset.tip = label;
     };
-    const playBtn = button('play', 'Reproduzir', 'K', () => toggle(), 'vp-play');
-    const frameBackBtn = button('frameBack', 'Quadro anterior', ',', () => stepFrame(-1), 'vp-frame');
-    const frameNextBtn = button('frameNext', 'Próximo quadro', '.', () => stepFrame(1), 'vp-frame');
-    const muteBtn = button('volume', 'Silenciar', 'M', () => setMuted(!video.muted));
-    const voiceBtn = voiceAudio ? button('mic', 'Desligar a voz da chamada', 'V', () => setVoice(!voiceOn), 'vp-voice') : null;
+    const playBtn = button('play', __('Reproduzir'), 'K', () => toggle(), 'vp-play');
+    const frameBackBtn = button('frameBack', __('Quadro anterior'), ',', () => stepFrame(-1), 'vp-frame');
+    const frameNextBtn = button('frameNext', __('Próximo quadro'), '.', () => stepFrame(1), 'vp-frame');
+    const muteBtn = button('volume', __('Silenciar'), 'M', () => setMuted(!video.muted));
+    const voiceBtn = voiceAudio ? button('mic', __('Desligar a voz da chamada'), 'V', () => setVoice(!voiceOn), 'vp-voice') : null;
     const volume = el('input', 'vp-volume');
     volume.type = 'range';
     volume.min = '0';
     volume.max = '1';
     volume.step = '0.05';
-    volume.setAttribute('aria-label', 'Volume');
+    volume.setAttribute('aria-label', __('Volume'));
     volume.addEventListener('input', () => { video.volume = Number(volume.value); if (video.muted && video.volume > 0) video.muted = false; });
     volume.addEventListener('keydown', (e) => e.stopPropagation());
     const volumeBox = el('div', 'vp-volume-box');
@@ -214,14 +214,14 @@
     const time = el('span', 'vp-time');
     const speedBtn = el('button', 'vp-speed', '1x');
     speedBtn.type = 'button';
-    speedBtn.setAttribute('aria-label', 'Velocidade');
+    speedBtn.setAttribute('aria-label', __('Velocidade'));
     speedBtn.setAttribute('aria-haspopup', 'menu');
     speedBtn.setAttribute('aria-expanded', 'false');
     const speedMenu = el('div', 'vp-speed-menu motion-pop');
     speedMenu.setAttribute('role', 'menu');
     speedMenu.hidden = true;
     for (const r of SPEEDS) {
-      const item = el('button', 'vp-speed-item', r === 1 ? 'Normal' : speedLabel(r));
+      const item = el('button', 'vp-speed-item', r === 1 ? __('Normal') : speedLabel(r));
       item.type = 'button';
       item.setAttribute('role', 'menuitemradio');
       item.dataset.rate = String(r);
@@ -231,25 +231,25 @@
     speedBtn.addEventListener('click', (e) => { e.stopPropagation(); speedMenu.hidden ? openSpeed() : closeSpeed(); });
     const speedBox = el('div', 'vp-speed-box');
     speedBox.append(speedBtn, speedMenu);
-    const loopBtn = button('loop', 'Repetir', null, () => setLoop(!loopOn));
-    const markABtn = button('markA', 'Marcar o começo do trecho', 'A', () => markA(), 'vp-mark');
-    const markBBtn = button('markB', 'Marcar o fim do trecho', 'B', () => markB(), 'vp-mark');
+    const loopBtn = button('loop', __('Repetir'), null, () => setLoop(!loopOn));
+    const markABtn = button('markA', __('Marcar o começo do trecho'), 'A', () => markA(), 'vp-mark');
+    const markBBtn = button('markB', __('Marcar o fim do trecho'), 'B', () => markB(), 'vp-mark');
     const rangeChip = el('div', 'vp-range-chip');
     rangeChip.hidden = true;
     const rangeLabel = el('button', 'vp-range-label');
     rangeLabel.type = 'button';
-    rangeLabel.setAttribute('aria-label', 'Ir para o começo do trecho');
+    rangeLabel.setAttribute('aria-label', __('Ir para o começo do trecho'));
     rangeLabel.addEventListener('click', (e) => { e.stopPropagation(); if (rangeA != null) seekTo(rangeA); root.focus({ preventScroll: true }); });
     const rangeClear = el('button', 'vp-range-clear');
     rangeClear.type = 'button';
     rangeClear.innerHTML = svg('close');
-    rangeClear.setAttribute('aria-label', 'Tirar o trecho');
-    rangeClear.dataset.tip = 'Tirar o trecho';
+    rangeClear.setAttribute('aria-label', __('Tirar o trecho'));
+    rangeClear.dataset.tip = __('Tirar o trecho');
     rangeClear.dataset.tipSub = 'Delete';
     rangeClear.addEventListener('click', (e) => { e.stopPropagation(); setRange(null, null); root.focus({ preventScroll: true }); });
     rangeChip.append(rangeLabel, rangeClear);
-    const saveBtn = onSaveFrame ? button('camera', 'Salvar quadro', null, () => saveFrame()) : null;
-    const fullBtn = button('full', 'Tela cheia', 'F', () => toggleFull());
+    const saveBtn = onSaveFrame ? button('camera', __('Salvar quadro'), null, () => saveFrame()) : null;
+    const fullBtn = button('full', __('Tela cheia'), 'F', () => toggleFull());
 
     const row = el('div', 'vp-row');
     const left = el('div', 'vp-left');
@@ -334,7 +334,7 @@
       const ended = video.ended && !video.loop;
       root.classList.toggle('is-paused', video.paused);
       const name = ended ? 'replay' : video.paused ? 'play' : 'pause';
-      const label = ended ? 'Ver de novo' : video.paused ? 'Reproduzir' : 'Pausar';
+      const label = ended ? __('Ver de novo') : video.paused ? __('Reproduzir') : __('Pausar');
       setIcon(playBtn, name, label);
       big.innerHTML = svg(ended ? 'replay' : 'play');
       big.setAttribute('aria-label', label);
@@ -343,7 +343,7 @@
       const v = video.muted ? 0 : video.volume;
       volume.value = String(v);
       volume.style.setProperty('--fill', `${v * 100}%`);
-      setIcon(muteBtn, v === 0 ? 'mute' : v < 0.5 ? 'volumeLow' : 'volume', video.muted || v === 0 ? 'Ativar som' : 'Silenciar');
+      setIcon(muteBtn, v === 0 ? 'mute' : v < 0.5 ? 'volumeLow' : 'volume', video.muted || v === 0 ? __('Ativar som') : __('Silenciar'));
       prefs.volume = video.volume; prefs.muted = video.muted;
       if (voiceAudio) { voiceAudio.volume = video.volume; voiceAudio.muted = video.muted || !voiceOn; }
       savePrefs(prefs);
@@ -457,7 +457,7 @@
     function setRate(r) {
       video.playbackRate = r;
       paintRate();
-      flash(null, r === 1 ? 'Normal' : speedLabel(r));
+      flash(null, r === 1 ? __('Normal') : speedLabel(r));
     }
     function stepRate(dir) {
       const at = SPEEDS.indexOf(video.playbackRate);
@@ -467,7 +467,7 @@
     // A voz da chamada: ligada ou não (fica salvo), com o mesmo volume do vídeo.
     function paintVoice() {
       if (!voiceBtn) return;
-      setIcon(voiceBtn, voiceOn ? 'mic' : 'micOff', voiceOn ? 'Desligar a voz da chamada' : 'Ligar a voz da chamada');
+      setIcon(voiceBtn, voiceOn ? 'mic' : 'micOff', voiceOn ? __('Desligar a voz da chamada') : __('Ligar a voz da chamada'));
       voiceBtn.classList.toggle('is-off', !voiceOn);
     }
     function setVoice(on) {
@@ -476,7 +476,7 @@
       prefs.voice = on;
       paintVoice();
       paintVolume();
-      flash(on ? 'mic' : 'micOff', on ? 'Voz ligada' : 'Voz desligada');
+      flash(on ? 'mic' : 'micOff', on ? __('Voz ligada') : __('Voz desligada'));
     }
     function setMuted(m) {
       video.muted = m;
@@ -493,7 +493,7 @@
       loopOn = on;
       video.loop = on && rangeB == null; // com trecho, o player mesmo volta para o A
       paintLoop();
-      flash('loop', on ? 'Repetir' : 'Sem repetir');
+      flash('loop', on ? __('Repetir') : __('Sem repetir'));
     }
 
     // ---------- o trecho (A e B) ----------
@@ -528,14 +528,14 @@
     function markA() {
       const t = nowTime();
       setRange(t, rangeB != null && rangeB > t + 0.1 ? rangeB : null);
-      flash('markA', `Começo ${clock(t)}`);
+      flash('markA', __('Começo {clock}', { clock: clock(t) }));
       showControls();
     }
     function markB() {
       const t = nowTime();
-      if (rangeA != null && t <= rangeA + 0.1) { flash(null, 'O fim vem depois do começo'); return; }
+      if (rangeA != null && t <= rangeA + 0.1) { flash(null, __('O fim vem depois do começo')); return; }
       setRange(rangeA ?? 0, t);
-      flash('markB', `Fim ${clock(t)}`);
+      flash('markB', __('Fim {clock}', { clock: clock(t) }));
       showControls();
     }
     // Tocando no trecho: no B, para (ou volta para o A, com Repetir).
@@ -582,7 +582,7 @@
       const on = fullElement() === root || windowFull;
       root.classList.toggle('is-full', on);
       root.classList.toggle('is-window-full', windowFull);
-      setIcon(fullBtn, on ? 'exitFull' : 'full', on ? 'Sair da tela cheia' : 'Tela cheia');
+      setIcon(fullBtn, on ? 'exitFull' : 'full', on ? __('Sair da tela cheia') : __('Tela cheia'));
     }
     document.addEventListener('fullscreenchange', paintFull);
     async function saveFrame() {
@@ -590,15 +590,15 @@
       const canvas = document.createElement('canvas');
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
-      try { canvas.getContext('2d').drawImage(video, 0, 0); } catch { flash(null, 'Não foi possível salvar o quadro.'); return; }
+      try { canvas.getContext('2d').drawImage(video, 0, 0); } catch { flash(null, __('Não foi possível salvar o quadro.')); return; }
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) return;
       saveBtn.disabled = true;
       try {
         const res = await onSaveFrame({ blob, width: canvas.width, height: canvas.height, time: presented ?? video.currentTime });
-        flash('camera', res && res.message ? res.message : 'Quadro salvo');
+        flash('camera', res && res.message ? res.message : __('Quadro salvo'));
       } catch (err) {
-        flash(null, err?.message || 'Não foi possível salvar o quadro.');
+        flash(null, err?.message || __('Não foi possível salvar o quadro.'));
       } finally { saveBtn.disabled = false; }
     }
 
@@ -751,7 +751,7 @@
       else if (lower === 'f') toggleFull();
       else if (lower === 'a') markA();
       else if (lower === 'b') markB();
-      else if (k === 'Delete' && rangeA != null) { setRange(null, null); flash(null, 'Sem trecho'); }
+      else if (k === 'Delete' && rangeA != null) { setRange(null, null); flash(null, __('Sem trecho')); }
       else if (k === 'Escape' && windowFull) { windowFull = false; paintFull(); }
       else return false;
       e.preventDefault();
@@ -859,7 +859,7 @@
     const root = el('div', 'vp vp-group is-paused');
     root.tabIndex = 0;
     root.setAttribute('role', 'group');
-    root.setAttribute('aria-label', 'Clipes juntos');
+    root.setAttribute('aria-label', __('Clipes juntos'));
     const grid = el('div', 'vp-grid');
     const cols = clips.length <= 1 ? 1 : clips.length <= 4 ? 2 : 3;
     grid.style.setProperty('--cols', String(cols));
@@ -877,8 +877,8 @@
       const sound = el('button', 'icon-btn vp-btn vp-tile-sound');
       sound.type = 'button';
       sound.innerHTML = svg('volume');
-      sound.setAttribute('aria-label', `Ouvir o jogo de ${c.label || 'este clipe'}`);
-      sound.dataset.tip = 'Ouvir o jogo deste clipe';
+      sound.setAttribute('aria-label', __('Ouvir o jogo de {name}', { name: c.label || __('este clipe') }));
+      sound.dataset.tip = __('Ouvir o jogo deste clipe');
       sound.addEventListener('click', (e) => { e.stopPropagation(); setSound(i); root.focus({ preventScroll: true }); });
       sound.addEventListener('dblclick', (e) => e.stopPropagation());
       tile.append(video, name, sound);
@@ -911,11 +911,11 @@
     spinner.setAttribute('aria-hidden', 'true');
     const big = el('button', 'vp-big');
     big.type = 'button';
-    big.setAttribute('aria-label', 'Reproduzir');
+    big.setAttribute('aria-label', __('Reproduzir'));
     big.innerHTML = svg('play');
     const seek = el('div', 'vp-seek');
     seek.setAttribute('role', 'slider');
-    seek.setAttribute('aria-label', 'Posição');
+    seek.setAttribute('aria-label', __('Posição'));
     seek.setAttribute('aria-valuemin', '0');
     seek.tabIndex = -1;
     const track = el('div', 'vp-track');
@@ -941,31 +941,31 @@
       b.setAttribute('aria-label', label);
       b.dataset.tip = label;
     };
-    const playBtn = button('play', 'Reproduzir', 'K', () => toggle(), 'vp-play');
-    const muteBtn = button('volume', 'Silenciar', 'M', () => setMuted(!prefs.muted));
+    const playBtn = button('play', __('Reproduzir'), 'K', () => toggle(), 'vp-play');
+    const muteBtn = button('volume', __('Silenciar'), 'M', () => setMuted(!prefs.muted));
     const volume = el('input', 'vp-volume');
     volume.type = 'range';
     volume.min = '0';
     volume.max = '1';
     volume.step = '0.05';
-    volume.setAttribute('aria-label', 'Volume');
+    volume.setAttribute('aria-label', __('Volume'));
     volume.addEventListener('input', () => { prefs.volume = Number(volume.value); if (prefs.muted && prefs.volume > 0) prefs.muted = false; paintVolume(); });
     volume.addEventListener('keydown', (e) => e.stopPropagation());
-    const voiceBtn = button('mic', 'Desligar a voz da chamada', 'V', () => setVoice(!voiceOn), 'vp-voice');
+    const voiceBtn = button('mic', __('Desligar a voz da chamada'), 'V', () => setVoice(!voiceOn), 'vp-voice');
     voiceBtn.hidden = true;
     const volumeBox = el('div', 'vp-volume-box');
     volumeBox.append(muteBtn, volume, voiceBtn);
     const time = el('span', 'vp-time');
     const speedBtn = el('button', 'vp-speed', '1x');
     speedBtn.type = 'button';
-    speedBtn.setAttribute('aria-label', 'Velocidade');
+    speedBtn.setAttribute('aria-label', __('Velocidade'));
     speedBtn.setAttribute('aria-haspopup', 'menu');
     speedBtn.setAttribute('aria-expanded', 'false');
     const speedMenu = el('div', 'vp-speed-menu motion-pop');
     speedMenu.setAttribute('role', 'menu');
     speedMenu.hidden = true;
     for (const r of SPEEDS) {
-      const item = el('button', 'vp-speed-item', r === 1 ? 'Normal' : speedLabel(r));
+      const item = el('button', 'vp-speed-item', r === 1 ? __('Normal') : speedLabel(r));
       item.type = 'button';
       item.setAttribute('role', 'menuitemradio');
       item.dataset.rate = String(r);
@@ -978,7 +978,7 @@
     document.addEventListener('pointerdown', outside, true);
     const speedBox = el('div', 'vp-speed-box');
     speedBox.append(speedBtn, speedMenu);
-    const fullBtn = button('full', 'Tela cheia', 'F', () => toggleFull());
+    const fullBtn = button('full', __('Tela cheia'), 'F', () => toggleFull());
     const row = el('div', 'vp-row');
     const left = el('div', 'vp-left');
     left.append(playBtn, volumeBox, time);
@@ -1088,7 +1088,7 @@
       root.classList.toggle('is-paused', !playing);
       if (!playing) root.classList.remove('is-idle');
       const name = ended ? 'replay' : playing ? 'pause' : 'play';
-      const label = ended ? 'Ver de novo' : playing ? 'Pausar' : 'Reproduzir';
+      const label = ended ? __('Ver de novo') : playing ? __('Pausar') : __('Reproduzir');
       setIcon(playBtn, name, label);
       big.innerHTML = svg(ended ? 'replay' : 'play');
       big.setAttribute('aria-label', label);
@@ -1097,8 +1097,8 @@
       const v = prefs.muted ? 0 : prefs.volume;
       volume.value = String(v);
       volume.style.setProperty('--fill', `${v * 100}%`);
-      setIcon(muteBtn, v === 0 ? 'mute' : v < 0.5 ? 'volumeLow' : 'volume', prefs.muted || v === 0 ? 'Ativar som' : 'Silenciar');
-      setIcon(voiceBtn, voiceOn ? 'mic' : 'micOff', voiceOn ? 'Desligar a voz da chamada' : 'Ligar a voz da chamada');
+      setIcon(muteBtn, v === 0 ? 'mute' : v < 0.5 ? 'volumeLow' : 'volume', prefs.muted || v === 0 ? __('Ativar som') : __('Silenciar'));
+      setIcon(voiceBtn, voiceOn ? 'mic' : 'micOff', voiceOn ? __('Desligar a voz da chamada') : __('Ligar a voz da chamada'));
       voiceBtn.classList.toggle('is-off', !voiceOn);
       tiles.forEach((t, i) => {
         t.video.volume = prefs.volume;
@@ -1155,7 +1155,7 @@
     function stepRate(dir) { const i = SPEEDS.indexOf(rate); const next = SPEEDS[Math.min(SPEEDS.length - 1, Math.max(0, (i < 0 ? 3 : i) + dir))]; setRate(next); flash(null, speedLabel(next)); }
     function setMuted(m) { prefs.muted = m; if (!m && prefs.volume === 0) prefs.volume = 0.5; paintVolume(); }
     function stepVolume(dir) { prefs.muted = false; prefs.volume = Math.min(1, Math.max(0, Math.round((prefs.volume + dir * 0.1) * 100) / 100)); paintVolume(); flash(prefs.volume === 0 ? 'mute' : 'volume', `${Math.round(prefs.volume * 100)}%`); }
-    function setVoice(on) { if (voiceAt < 0) return; voiceOn = on; prefs.voice = on; paintVolume(); flash(on ? 'mic' : 'micOff', on ? 'Voz ligada' : 'Voz desligada'); }
+    function setVoice(on) { if (voiceAt < 0) return; voiceOn = on; prefs.voice = on; paintVolume(); flash(on ? 'mic' : 'micOff', on ? __('Voz ligada') : __('Voz desligada')); }
     function setSound(i) { soundAt = i; paintVolume(); }
     function setSolo(i) {
       solo = i;
@@ -1175,7 +1175,7 @@
       const on = fullElement() === root || windowFull;
       root.classList.toggle('is-full', on);
       root.classList.toggle('is-window-full', windowFull);
-      setIcon(fullBtn, on ? 'exitFull' : 'full', on ? 'Sair da tela cheia' : 'Tela cheia');
+      setIcon(fullBtn, on ? 'exitFull' : 'full', on ? __('Sair da tela cheia') : __('Tela cheia'));
     }
     document.addEventListener('fullscreenchange', paintFull);
 

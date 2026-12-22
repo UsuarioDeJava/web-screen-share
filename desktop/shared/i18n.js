@@ -19,7 +19,8 @@
 (function (root, factory) {
   const api = factory(root);
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.WssI18n = api;
+  // Também no Node: os arquivos da sala que rodam lá (testes, servidor) usam WssI18n.locale().
+  if (!root.WssI18n) root.WssI18n = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   const SOURCE = 'pt-BR';
   const LANGUAGES = [

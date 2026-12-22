@@ -29,7 +29,7 @@
     iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
     // Sem o endereço de origem o YouTube recusa tocar (erro 153); a sala manda só a origem.
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
-    iframe.setAttribute('aria-label', 'Player do YouTube');
+    iframe.setAttribute('aria-label', __('Player do YouTube'));
     iframe.tabIndex = -1;
     let ready = false;
     let pending = [];
@@ -69,7 +69,7 @@
       ready = false;
       pending = [];
       const q = new URLSearchParams({ enablejsapi: '1', controls: '0', disablekb: '1', fs: '0', rel: '0', playsinline: '1', iv_load_policy: '3',
-        cc_load_policy: '0', hl: 'pt-BR', start: String(Math.max(0, Math.floor(start || 0))), origin: location.origin });
+        cc_load_policy: '0', hl: WssI18n.locale(), start: String(Math.max(0, Math.floor(start || 0))), origin: location.origin });
       iframe.src = `${ORIGIN}/embed/${encodeURIComponent(videoId)}?${q}`;
     }
     host.append(iframe);
@@ -88,7 +88,7 @@
     const hidden = new Set(loadJson(HIDDEN_KEY, []).filter((x) => typeof x === 'string').slice(-20));
     let audio = { volume: 100, muted: false, captions: false, ...loadJson(AUDIO_KEY, {}) };
     const myId = () => me()?.id || null;
-    const ask = (event, msg) => new Promise((resolve) => socket.timeout(8000).emit(event, msg, (err, res) => resolve(err ? { error: 'O servidor não respondeu. Tente de novo.' } : res || {})));
+    const ask = (event, msg) => new Promise((resolve) => socket.timeout(8000).emit(event, msg, (err, res) => resolve(err ? { error: __('O servidor não respondeu. Tente de novo.') } : res || {})));
     const fail = (res) => { if (res?.error) toast(res.error); return !res?.error; };
 
     const expected = (st) => {
@@ -101,7 +101,7 @@
 
     // ---------- o quadro ----------
     function build(st) {
-      const label = st.owner === myId() ? 'Você' : st.ownerName;
+      const label = st.owner === myId() ? __('Você') : st.ownerName;
       const base = deps.createTile(st.ownerName, label);
       const { tile, media, bar } = base;
       tile.classList.add('tile-yt');
@@ -114,7 +114,7 @@
       const tag = el('span', 'tag tag-yt');
       tag.append(icon('youtube'), el('span', null, 'YouTube'));
       who.append(tag);
-      const awayTag = el('span', 'tag tag-away', 'reconectando');
+      const awayTag = el('span', 'tag tag-away', __('reconectando'));
       awayTag.hidden = true;
       who.append(awayTag);
 
@@ -123,7 +123,7 @@
       const shield = el('div', 'yt-shield');
       shield.tabIndex = 0;
       shield.setAttribute('role', 'button');
-      shield.setAttribute('aria-label', 'Pausar ou retomar para todos');
+      shield.setAttribute('aria-label', __('Pausar ou retomar para todos'));
       const top = el('div', 'yt-top');
       const title = el('span', 'yt-title');
       top.append(title);
@@ -132,7 +132,7 @@
       notice.hidden = true;
       const blocked = el('button', 'yt-blocked');
       blocked.type = 'button';
-      blocked.append(icon('play'), el('span', null, 'Clique para assistir'));
+      blocked.append(icon('play'), el('span', null, __('Clique para assistir')));
       blocked.hidden = true;
       const progress = el('div', 'yt-progress');
       const loaded = el('div', 'yt-progress-load');
@@ -145,11 +145,11 @@
       media.prepend(frame);
       media.append(shield, top, flash, notice, blocked, progress, empty, queuePanel);
 
-      const btnPlay = iconButton('play', 'Reproduzir');
+      const btnPlay = iconButton('play', __('Reproduzir'));
       btnPlay.classList.add('yt-play-btn');
       const time = el('span', 'yt-time');
-      const btnNext = iconButton('skipNext', 'Próximo da fila');
-      const btnQueue = iconButton('list', 'Fila');
+      const btnNext = iconButton('skipNext', __('Próximo da fila'));
+      const btnQueue = iconButton('list', __('Fila'));
       btnQueue.classList.add('yt-queue-btn');
       btnQueue.setAttribute('aria-expanded', 'false');
       const queueCount = el('span', 'yt-queue-count');
@@ -157,21 +157,21 @@
       const actions = el('div', 'tile-actions');
       actions.append(btnPlay, time, btnNext, btnQueue);
       const audioBox = el('div', 'tile-audio');
-      const btnMute = iconButton('volume', 'Silenciar');
+      const btnMute = iconButton('volume', __('Silenciar'));
       const slider = el('input', 'volume');
       slider.type = 'range';
       slider.min = '0';
       slider.max = '100';
-      slider.setAttribute('aria-label', 'Volume do YouTube');
+      slider.setAttribute('aria-label', __('Volume do YouTube'));
       audioBox.append(btnMute, slider);
-      const btnPin = iconButton('pin', 'Fixar em destaque');
+      const btnPin = iconButton('pin', __('Fixar em destaque'));
       btnPin.classList.add('pin-btn');
-      const btnFull = iconButton('maximize', 'Tela cheia');
+      const btnFull = iconButton('maximize', __('Tela cheia'));
       btnFull.classList.add('full-btn');
-      const btnMore = iconButton('more', 'Mais opções');
+      const btnMore = iconButton('more', __('Mais opções'));
       btnMore.classList.add('more-btn');
       btnMore.setAttribute('aria-haspopup', 'menu');
-      const btnClose = iconButton('close', 'Parar de assistir');
+      const btnClose = iconButton('close', __('Parar de assistir'));
       btnClose.classList.add('close-btn');
       const end = el('div', 'tile-end');
       end.append(btnPin, btnFull, btnMore, btnClose);
@@ -261,7 +261,7 @@
       const vol = Math.round(audio.volume);
       v.slider.value = String(audio.muted ? 0 : vol);
       v.slider.style.setProperty('--fill', `${audio.muted ? 0 : vol}%`);
-      setIcon(v.btnMute, audio.muted || vol === 0 ? 'volumeX' : 'volume', audio.muted ? 'Ativar som' : 'Silenciar');
+      setIcon(v.btnMute, audio.muted || vol === 0 ? 'volumeX' : 'volume', audio.muted ? __('Ativar som') : __('Silenciar'));
       v.btnMute.classList.toggle('is-muted', audio.muted);
       if (!v.player) return;
       v.player.command('setVolume', [vol]);
@@ -350,10 +350,10 @@
       const mark = el('span', 'yt-empty-mark');
       mark.append(icon('youtube'));
       if (kind === 'control') {
-        v.empty.replaceChildren(mark, el('p', 'yt-empty-title', 'O que vamos assistir?'),
-          linkForm(v, { queue: false, placeholder: 'Cole o link de um vídeo do YouTube', button: 'Assistir' }));
+        v.empty.replaceChildren(mark, el('p', 'yt-empty-title', __('O que vamos assistir?')),
+          linkForm(v, { queue: false, placeholder: __('Cole o link de um vídeo do YouTube'), button: __('Assistir') }));
       } else {
-        v.empty.replaceChildren(mark, el('p', 'yt-empty-title', `Esperando ${st.ownerName} escolher um vídeo`));
+        v.empty.replaceChildren(mark, el('p', 'yt-empty-title', __('Esperando {ownerName} escolher um vídeo', { ownerName: st.ownerName })));
       }
     }
 
@@ -362,10 +362,10 @@
       const st = v.state;
       const control = canControl(st);
       // O campo de adicionar fica o mesmo (não perde o que está sendo digitado).
-      if (control && !v.queueForm) v.queueForm = linkForm(v, { queue: true, placeholder: 'Cole um link do YouTube', button: 'Adicionar' });
+      if (control && !v.queueForm) v.queueForm = linkForm(v, { queue: true, placeholder: __('Cole um link do YouTube'), button: __('Adicionar') });
       const head = el('div', 'yt-queue-head');
-      head.append(el('b', null, 'Fila'));
-      const close = iconButton('close', 'Fechar a fila');
+      head.append(el('b', null, __('Fila')));
+      const close = iconButton('close', __('Fechar a fila'));
       close.addEventListener('click', () => setQueueOpen(v, false));
       head.append(close);
       const list = el('ol', 'yt-queue-list');
@@ -378,13 +378,13 @@
         thumb.addEventListener('error', () => thumb.classList.add('is-missing'), { once: true });
         thumb.src = `https://i.ytimg.com/vi/${encodeURIComponent(entry.id)}/mqdefault.jpg`;
         const text = el('span', 'yt-queue-text');
-        text.append(el('span', 'yt-queue-name', entry.title || 'Vídeo do YouTube'));
-        if (now) text.append(el('small', null, 'Tocando agora'));
+        text.append(el('span', 'yt-queue-name', entry.title || __('Vídeo do YouTube')));
+        if (now) text.append(el('small', null, __('Tocando agora')));
         li.append(thumb, text);
         if (!now && control) {
-          const playNow = iconButton('play', 'Tocar agora');
+          const playNow = iconButton('play', __('Tocar agora'));
           playNow.addEventListener('click', () => ask('yt:queue', { id: v.id, op: 'play', uid: entry.uid }).then(fail));
-          const remove = iconButton('close', 'Tirar da fila');
+          const remove = iconButton('close', __('Tirar da fila'));
           remove.addEventListener('click', () => ask('yt:queue', { id: v.id, op: 'remove', uid: entry.uid }).then(fail));
           li.append(playNow, remove);
         }
@@ -393,7 +393,7 @@
       if (st.video) list.append(item(st.video, { now: true }));
       for (const entry of st.queue) list.append(item(entry));
       const parts = [head, list];
-      if (!st.queue.length) parts.push(el('p', 'yt-queue-empty', control ? 'Nada na fila. Cole um link para tocar depois deste.' : 'Nada na fila.'));
+      if (!st.queue.length) parts.push(el('p', 'yt-queue-empty', control ? __('Nada na fila. Cole um link para tocar depois deste.') : __('Nada na fila.')));
       for (const node of [...v.queuePanel.children]) if (node !== v.queueForm) node.remove();
       v.queuePanel.prepend(...parts);
       if (control && v.queueForm.parentNode !== v.queuePanel) v.queuePanel.append(v.queueForm);
@@ -418,21 +418,23 @@
       v.tile.classList.toggle('is-paused', Boolean(st.video) && !st.playing);
       v.title.textContent = st.video ? (st.video.title || v.info.videoData?.title || '') : '';
       v.awayTag.hidden = !st.away;
-      setIcon(v.btnPlay, st.playing ? 'pause' : 'play', st.playing ? 'Pausar' : 'Reproduzir');
+      setIcon(v.btnPlay, st.playing ? 'pause' : 'play', st.playing ? __('Pausar') : __('Reproduzir'));
       v.btnPlay.disabled = !st.video;
       v.btnNext.hidden = !control || !st.queue.length;
       v.btnQueue.hidden = !control && !st.queue.length;
       v.queueCount.textContent = st.queue.length ? String(st.queue.length) : '';
-      setIcon(v.btnClose, 'close', owner ? 'Encerrar o YouTube' : 'Parar de assistir');
+      setIcon(v.btnClose, 'close', owner ? __('Encerrar o YouTube') : __('Parar de assistir'));
       v.progress.classList.toggle('is-seekable', control && Boolean(st.video));
       v.progress.hidden = !st.video;
       // Quem fez a última coisa (a não ser você): "Bia pausou".
       if (st.last && st.last.at !== v.lastSeen) {
         const first = v.lastSeen === null;
         v.lastSeen = st.last.at;
-        const what = { play: 'retomou', pause: 'pausou', seek: 'mudou a posição', load: 'trocou o vídeo', next: 'pulou para o próximo', queue: 'pôs um vídeo na fila' }[st.last.what];
+        const name = st.last.name;
+        const what = { play: __('{name} retomou', { name }), pause: __('{name} pausou', { name }), seek: __('{name} mudou a posição', { name }), load: __('{name} trocou o vídeo', { name }),
+          next: __('{name} pulou para o próximo', { name }), queue: __('{name} pôs um vídeo na fila', { name }) }[st.last.what];
         if (!first && what && st.last.by !== myId()) {
-          showNotice(v, `${st.last.name} ${what}`);
+          showNotice(v, what);
           if (st.last.what === 'play' || st.last.what === 'pause') showFlash(v, st.last.what);
         }
       }
@@ -459,7 +461,7 @@
           onInfo: (info) => onInfo(v, info),
           onState: (state) => onState(v, state),
           onError: (code) => onPlayerError(v, code),
-          onFail: () => { v.failed = true; deps.setStatus(v, 'Não foi possível abrir o player do YouTube. Confira a internet e recarregue a página.'); },
+          onFail: () => { v.failed = true; deps.setStatus(v, __('Não foi possível abrir o player do YouTube. Confira a internet e recarregue a página.')); },
         });
         v.player.open(st.video.id, want);
         v.loadedId = st.video.id;
@@ -535,8 +537,8 @@
     // Um erro do player só aparece se o vídeo de fato não tocar: o YouTube às vezes avisa erro
     // de um anúncio e segue tocando o vídeo.
     function onPlayerError(v, code) {
-      const text = code === 101 || code === 150 || code === 153 ? 'O dono deste vídeo não deixa tocar fora do YouTube.'
-        : code === 100 ? 'Esse vídeo não existe ou foi removido.' : 'O YouTube não conseguiu tocar este vídeo.';
+      const text = code === 101 || code === 150 || code === 153 ? __('O dono deste vídeo não deixa tocar fora do YouTube.')
+        : code === 100 ? __('Esse vídeo não existe ou foi removido.') : __('O YouTube não conseguiu tocar este vídeo.');
       const video = v.state.video?.id;
       const at = v.info.currentTime;
       clearTimeout(v.errorTimer);
@@ -570,30 +572,30 @@
       const st = v.state;
       const items = [];
       if (isOwner(st)) {
-        items.push({ label: 'Quem controla', iconEl: icon('users'), sub: () => {
+        items.push({ label: __('Quem controla'), iconEl: icon('users'), sub: () => {
           const list = people().filter((u) => u.id !== myId() && !u.bot && !u.kind);
-          if (!list.length) return [{ label: 'Ninguém mais na sala', disabled: true, run: () => {} }];
+          if (!list.length) return [{ label: __('Ninguém mais na sala'), disabled: true, run: () => {} }];
           return list.map((u) => {
             const on = (v.state.controllers || []).includes(u.id);
             return { label: u.name, checked: on, iconEl: avatar(u.name), run: () => ask('yt:controllers', { id: v.id, user: u.id, on: !on }).then(fail) };
           });
         } });
       }
-      if (canControl(st)) items.push({ label: 'Fila', iconEl: icon('list'), run: () => setQueueOpen(v, true) });
-      if (st.video) items.push({ label: 'Legendas', iconEl: icon('captions'), checked: Boolean(audio.captions), run: () => {
+      if (canControl(st)) items.push({ label: __('Fila'), iconEl: icon('list'), run: () => setQueueOpen(v, true) });
+      if (st.video) items.push({ label: __('Legendas'), iconEl: icon('captions'), checked: Boolean(audio.captions), run: () => {
         audio.captions = !audio.captions;
         saveJson(AUDIO_KEY, audio);
         for (const x of views.values()) applyCaptions(x);
       } });
       if (st.video) {
-        items.push({ label: 'Abrir no YouTube', iconEl: icon('youtube'), run: () => {
+        items.push({ label: __('Abrir no YouTube'), iconEl: icon('youtube'), run: () => {
           const t = Math.floor(expected(st));
           window.open(`https://www.youtube.com/watch?v=${encodeURIComponent(st.video.id)}${t > 1 ? `&t=${t}s` : ''}`, '_blank', 'noopener');
         } });
       }
       items.push({ sep: true });
-      if (isOwner(st)) items.push({ label: 'Encerrar o YouTube', iconEl: icon('close'), run: stop });
-      else items.push({ label: 'Parar de assistir', iconEl: icon('eyeOff'), run: () => hide(v.id) });
+      if (isOwner(st)) items.push({ label: __('Encerrar o YouTube'), iconEl: icon('close'), run: stop });
+      else items.push({ label: __('Parar de assistir'), iconEl: icon('eyeOff'), run: () => hide(v.id) });
       if (owner) {
         owner.setAttribute('aria-expanded', 'true');
         popup(e, items, { owner, onClose: () => owner.setAttribute('aria-expanded', 'false') });
@@ -608,7 +610,7 @@
       if (!v) v = build(st);
       const was = v.state;
       v.state = st;
-      if (fresh || was.owner !== st.owner) v.tile.querySelector('.tile-name').textContent = st.owner === myId() ? 'Você' : st.ownerName;
+      if (fresh || was.owner !== st.owner) v.tile.querySelector('.tile-name').textContent = st.owner === myId() ? __('Você') : st.ownerName;
       const hide = hidden.has(st.id) && !isOwner(st);
       if (fresh) {
         v.tile.hidden = hide;
@@ -661,7 +663,7 @@
     document.addEventListener('fullscreenchange', () => {
       for (const v of views.values()) {
         const on = document.fullscreenElement === v.tile;
-        setIcon(v.btnFull, on ? 'minimize' : 'maximize', on ? 'Sair da tela cheia' : 'Tela cheia');
+        setIcon(v.btnFull, on ? 'minimize' : 'maximize', on ? __('Sair da tela cheia') : __('Tela cheia'));
       }
     });
 

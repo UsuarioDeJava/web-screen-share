@@ -13,7 +13,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const ALLOW = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'allow.json'), 'utf8')); } catch { return {}; } })();
 
 const ACCENT = /[áàâãéêíóôõúüçÁÀÂÃÉÊÍÓÔÕÚÇ]/;
-const PT_WORDS = /(^|[^\p{L}])(o|a|os|as|de|do|da|dos|das|em|no|na|nos|nas|para|pra|com|sem|não|você|que|um|uma|se|ao|aos|pelo|pela|mais|já|ou|e|é|está|foi|ser|ter|tem|sua|seu|suas|seus|este|esta|isso|aqui|agora|ainda|também|todos|todas|nada|cada|outro|outra|quem|como|quando|onde|até|por|nem|só)(?=$|[^\p{L}])/iu;
+const PT_WORDS = /(^|[^\p{L}])(o|a|os|as|de|do|da|dos|das|em|no|na|nos|nas|num|numa|para|pra|com|sem|não|você|vocês|que|um|uma|se|ao|aos|à|às|pelo|pela|pelos|pelas|mais|menos|já|ou|e|é|são|está|estão|foi|ser|ter|tem|têm|sua|seu|suas|seus|meu|minha|este|esta|estes|estas|isso|isto|esse|essa|deste|desta|desse|dessa|neste|nesta|nesse|nessa|dele|dela|aqui|ali|lá|agora|ainda|também|todos|todas|tudo|nada|nenhum|nenhuma|algum|alguma|cada|outro|outra|outros|outras|quem|como|quando|onde|até|por|nem|só|mas|pois|então|sobre|entre|após|antes|depois|sempre|nunca|muito|pouco|mesmo|qual|quais|porque|aqui)(?=$|[^\p{L}])/iu;
 // Palavras com maiúscula que não são texto de tela (teclas, tipos, fontes, marcas).
 const NON_UI = new Set(('Enter Escape Tab Shift Control Alt Meta Backspace Delete Insert Home End PageUp PageDown ArrowUp ArrowDown ArrowLeft ArrowRight Space ' +
   'Error TypeError RangeError SyntaxError AbortError NotAllowedError NotFoundError NotReadableError OverconstrainedError TimeoutError SecurityError InvalidStateError DataError QuotaExceededError ' +
@@ -45,6 +45,10 @@ const DONE_CALLS = new Set(['__', '__n', 't', 'tn', 'tr', 'trn', 'L', 'Ln', 'nod
 // Dentro destas chamadas (em qualquer nível) nada é texto de tela: relatório técnico, console.
 const NO_UI_ANCESTORS = new Set(['fault', 'log', 'warn', 'debug', 'trace']);
 
+// Palavra solta em minúsculas que parece português (estado, rótulo curto): revisar à mão,
+// porque pode ser um valor comparado em outro lugar.
+const PT_SUFFIX = /(ad[oa]s?|id[oa]s?|ando|endo|indo|ção|ções|mente|agem|ente|ura|ou|iu|eu|ões|ão|ã|ês|ório|ória|ável|ível|eiro|eira|inho|inha)$/;
+const PT_SHORT = new Set('sim não erro teste foto fotos envio direta direto carga clipes clipe prints print tela telas janela janelas jogo jogos voz sala salas vídeo vídeos som áudio câmera microfone fila nada nenhum nenhuma hoje ontem agora segundos minutos horas dias semanas meses anos sempre nunca ligado desligado aberto fechado cheio vazio alto baixo médio grande pequeno rápido lento nova novo novos novas outro outra outros outras padrão'.split(' '));
 function looksText(raw) {
   const v = raw.replace(/\$\{\}/g, ' ').replace(/\s+/g, ' ').trim();
   if (!/\p{L}{2}/u.test(v)) return false;
@@ -57,6 +61,8 @@ function looksText(raw) {
   if (/<\/?[a-z][^>]*>/i.test(v) && !ACCENT.test(v.replace(/<[^>]*>/g, ''))) return false;
   if (ACCENT.test(v)) return true;
   if (/\s/.test(v) && PT_WORDS.test(v)) return true;
+  // Frase com alguma palavra de cara portuguesa (terminação ou palavra comum).
+  if (/\s/.test(v) && v.split(/[^\p{L}]+/u).some((w) => w.length > 2 && /^\p{L}+$/u.test(w) && (PT_SUFFIX.test(w.toLowerCase()) || PT_SHORT.has(w.toLowerCase())) && !NON_UI.has(w))) return true;
   if (/^\p{Lu}\p{Ll}+$/u.test(v)) return !NON_UI.has(v);
   if (/^\p{Lu}\p{Ll}+( [\p{Ll}\d·]+)+[.…:!?]?$/u.test(v)) return true;
   if (/…$/.test(v)) return true;
@@ -140,10 +146,6 @@ context.lite = (tokens, idx) => {
   return { opener, parent: me.parent, callee, call };
 };
 
-// Palavra solta em minúsculas que parece português (estado, rótulo curto): revisar à mão,
-// porque pode ser um valor comparado em outro lugar.
-const PT_SUFFIX = /(ad[oa]s?|id[oa]s?|ando|endo|indo|ção|ções|mente|agem|ente|ura|ou|iu|eu|ões|ão|ã|ês|ório|ória|ável|ível|eiro|eira|inho|inha)$/;
-const PT_SHORT = new Set('sim não erro teste foto fotos envio direta direto carga clipes clipe prints print tela telas janela janelas jogo jogos voz sala salas vídeo vídeos som áudio câmera microfone fila nada nenhum nenhuma hoje ontem agora segundos minutos horas dias semanas meses anos sempre nunca ligado desligado aberto fechado cheio vazio alto baixo médio grande pequeno rápido lento nova novo novos novas outro outra outros outras padrão'.split(' '));
 function ptWord(v) {
   if (!/^[a-zà-ú]+( [a-zà-ú]+){0,3}$/.test(v) || /^[dgimsuyv]{1,4}$/.test(v)) return false;
   return v.split(' ').some((w) => w.length > 2 && (PT_SUFFIX.test(w) || PT_SHORT.has(w)));
@@ -155,7 +157,8 @@ function classify(tok, ctx, line) {
   if (ctx.call && DONE_CALLS.has(ctx.call) && (!ctx.method || ctx.call === 'nodes')) return ['done', ctx.call];
   if (ctx.ancestors && ctx.ancestors.some((c) => NO_UI_ANCESTORS.has(c))) return ['skip', 'relatório técnico'];
   if (!looksText(text)) {
-    if (tok.type === 'str' && ptWord(text)) {
+    const plain = tok.type === 'tpl' ? text.replace(/\$\{\}/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().replace(/[^a-zà-ú ]/g, '').trim() : text;
+    if (ptWord(plain)) {
       const pv0 = ctx.prev && ctx.prev.value, nv0 = ctx.next && ctx.next.value;
       if (['===', '!==', '==', '!='].includes(pv0) || ['===', '!==', '==', '!='].includes(nv0) || pv0 === 'case') return ['skip', 'comparação'];
       if (ctx.call && (TECH_CALLS.has(ctx.call) && !TECH_ARGS[ctx.call])) return ['skip', `chamada ${ctx.call}`];
@@ -182,7 +185,9 @@ function classify(tok, ctx, line) {
 }
 
 function analyze(src, file) {
-  const allow = new Set(file ? ALLOW[path.relative(ROOT, path.resolve(file)).split(path.sep).join('/')] || [] : []);
+  const listed = file ? ALLOW[path.relative(ROOT, path.resolve(file)).split(path.sep).join('/')] : null;
+  if (listed === '*') return { tokens: [], out: [] }; // arquivo de dados: nada é texto de tela
+  const allow = new Set(Array.isArray(listed) ? listed : []);
   const { tokens, lineOf } = lex(src);
   const lines = src.split('\n');
   const out = [];

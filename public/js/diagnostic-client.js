@@ -11,14 +11,14 @@ window.WssDiagnosticClient = function ({ socket, member, desktop, capture, strea
   }
   function collect() {
     const links = streams().slice(0,12);
-    const snapshot = window.WssDiagnosticFields.snapshot({ client:desktop?'App':'Navegador', version:version(), platform:window.WssDiagnosticFields.platform(),
+    const snapshot = window.WssDiagnosticFields.snapshot({ client:desktop?__('App'):__('Navegador'), version:version(), platform:window.WssDiagnosticFields.platform(),
       settings:capture(), streams:links.map(s=>({...s.metrics, direction:s.direction, route:s.route, state:s.state})) });
     return { snapshot, peers:links.map(s=>s.peer) };
   }
   function request(report) {
     return new Promise(resolve => {
-      if (!online || !socket.connected) return resolve({error:'Entre na sala para enviar.'});
-      socket.timeout(5000).emit('diagnostics:report',report,(err,res)=>resolve(err || !res ? {error:'Envio não confirmado. Tente novamente.'} : res));
+      if (!online || !socket.connected) return resolve({error:__('Entre na sala para enviar.')});
+      socket.timeout(5000).emit('diagnostics:report',report,(err,res)=>resolve(err || !res ? {error:__('Envio não confirmado. Tente novamente.')} : res));
     });
   }
   async function drain() {
@@ -79,15 +79,15 @@ window.WssDiagnosticClient = function ({ socket, member, desktop, capture, strea
     enabled=e.newValue==='yes'; syncConsent(); draft=null;
   });
   async function submit(draftId, text) {
-    if (!online || !member()) throw Error('Entre na sala para enviar.');
-    if (!draft || draft.id !== draftId) throw Error('Reabra o relato para atualizar a prévia.');
-    if (typeof text !== 'string' || !text.trim() || text.length>600) throw Error('Descreva o problema em até 600 caracteres.');
+    if (!online || !member()) throw Error(__('Entre na sala para enviar.'));
+    if (!draft || draft.id !== draftId) throw Error(__('Reabra o relato para atualizar a prévia.'));
+    if (typeof text !== 'string' || !text.trim() || text.length>600) throw Error(__('Descreva o problema em até 600 caracteres.'));
     const result=await request({...draft,description:text.trim()});
     if (!result.ok) throw Error(result.error);
     return preview();
   }
   // Onde o erro aconteceu: o arquivo e a linha (do evento ou da primeira linha da pilha).
-  const where = (file, line, col) => file ? ` @ ${String(file).split(/[?#]/)[0].split('/').pop() || 'página'}:${line || 0}:${col || 0}` : '';
+  const where = (file, line, col) => file ? ` @ ${String(file).split(/[?#]/)[0].split('/').pop() || __('página')}:${line || 0}:${col || 0}` : '';
   const firstFrame = stack => (String(stack || '').split('\n').find(l => /:\d+:\d+\)?\s*$/.test(l)) || '').trim().replace(/^at\s+/, '');
   window.addEventListener('error',e=>{
     if (!(e instanceof ErrorEvent)) return;

@@ -1,5 +1,5 @@
 window.WssAdminDiagnostics = function ({panels, el, button, ask, when, refresh}) {
-  const fmt = (v,unit='',scale=1) => Number.isFinite(v) ? (v/scale).toLocaleString('pt-BR',{maximumFractionDigits:1})+unit : '—';
+  const fmt = (v,unit='',scale=1) => Number.isFinite(v) ? (v/scale).toLocaleString(WssI18n.locale(),{maximumFractionDigits:1})+unit : '—';
   const mib = v => fmt(v,' MiB',1048576);
   const pct = v => fmt(v,'%');
   function card(panel,title) {
@@ -69,8 +69,8 @@ window.WssAdminDiagnostics = function ({panels, el, button, ask, when, refresh})
   const review=window.WssAdminReview({panels,card,table,el,button,ask,when,refresh,fmt});
   let lastRetention=7,lastGroups=[],selection=null;
   function groupList() {
-    const needle=filter.value.trim().toLocaleLowerCase('pt-BR');
-    const rows=lastGroups.filter(g=>[WssDiagnosticFields.codes[g.code],g.client,g.version].join(' ').toLocaleLowerCase('pt-BR').includes(needle));
+    const needle=filter.value.trim().toLocaleLowerCase(WssI18n.locale());
+    const rows=lastGroups.filter(g=>[WssDiagnosticFields.codes[g.code],g.client,g.version].join(' ').toLocaleLowerCase(WssI18n.locale()).includes(needle));
     groups.replaceChildren(rows.length ? table(['Tipo','Cliente / versão','Ocorrências','Sessões','Primeira','Última','Investigação'],rows.map(g=>[
       button(WssDiagnosticFields.codes[g.code],'link-btn',async()=>{
         selection=g.key; const result=await ask('report-details',{key:g.key});
@@ -106,7 +106,7 @@ window.WssAdminDiagnostics = function ({panels, el, button, ask, when, refresh})
       else notes.push('Métricas de contêiner indisponíveis nesta instalação.');
       values.replaceChildren(table(['Origem','CPU','Memória usada','Memória total ou limite'],rows),el('p','admin-hint',notes.join(' · ')));
       if(history.open || !records.childElementCount) records.replaceChildren(table(['Horário','CPU WSS','RAM WSS','CPU contêiner','RAM contêiner','Transmissões'],
-        data.system.slice().reverse().map(p=>[new Date(p.at).toLocaleTimeString('pt-BR'),pct(p.processCpu),mib(p.processMemory),pct(p.container?.cpu),mib(p.container?.memory),p.sharing])));
+        data.system.slice().reverse().map(p=>[new Date(p.at).toLocaleTimeString(WssI18n.locale()),pct(p.processCpu),mib(p.processMemory),pct(p.container?.cpu),mib(p.container?.memory),p.sharing])));
     }
     const rows=data.live.flatMap(person=>person.snapshot.streams.map((s,i)=>[
       person.nick,s.direction,person.peers[i] || '—',s.state,s.route,fmt(s.fps),s.width && s.height?s.width+'×'+s.height:'—',

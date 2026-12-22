@@ -14,7 +14,7 @@
   const style = document.getElementById('wss-theme');
   // Os temas que vêm com o app: o CSS fica em public/themes (o papel de parede também).
   const BUILTIN = {
-    vidro: { name: 'Vidro', author: 'Web Screen Share', url: '/themes/vidro.css',
+    vidro: { name: __('Vidro'), author: 'Web Screen Share', url: '/themes/vidro.css',
       colors: { bg: '#5b4b49', panel: '#3a3b3f', text: '#ebebeb', accent: '#2075f3', accent2: '#4a9eff' } },
   };
   const builtin = (id) => (id && Object.hasOwn(BUILTIN, id) ? BUILTIN[id] : null);
@@ -27,9 +27,9 @@
       else localStorage.setItem(key, value);
     } catch (error) {
       if (value !== null && /quota/i.test(`${error && error.name} ${error && error.message}`)) {
-        throw new Error('Não há espaço para guardar o tema. Remova um tema e tente de novo.');
+        throw new Error(__('Não há espaço para guardar o tema. Remova um tema e tente de novo.'));
       }
-      throw new Error('Não foi possível guardar o tema neste navegador.');
+      throw new Error(__('Não foi possível guardar o tema neste navegador.'));
     }
   };
   const apply = (css) => { if (style && style.textContent !== css) style.textContent = css; };
@@ -97,26 +97,26 @@
   }
   async function fetchBuiltin(id) {
     const res = await fetch(BUILTIN[id].url, { cache: 'no-cache' });
-    if (!res.ok) throw new Error('Não foi possível carregar o tema. Tente de novo.');
+    if (!res.ok) throw new Error(__('Não foi possível carregar o tema. Tente de novo.'));
     return res.text();
   }
   function use(id) {
     if (builtin(id)) return fetchBuiltin(id).then((css) => activate(id, css));
     const theme = id ? load().find((t) => t.id === id) : null;
-    if (id && !theme) throw new Error('Esse tema não existe mais.');
+    if (id && !theme) throw new Error(__('Esse tema não existe mais.'));
     return activate(theme ? theme.id : null, theme ? theme.css : null);
   }
   // Importar: um tema com o mesmo nome é trocado pela versão nova.
   function add({ name, css, use: activate = true } = {}) {
     const text = String(css || '').replace(/^﻿/, '');
-    if (!text.trim()) throw new Error('O arquivo está vazio.');
-    if (new Blob([text]).size > MAX_BYTES) throw new Error('O tema pode ter até 512 KB.');
-    if (!text.includes('{') || /<\s*(script|html|body)\b/i.test(text)) throw new Error('O arquivo não parece um tema CSS.');
+    if (!text.trim()) throw new Error(__('O arquivo está vazio.'));
+    if (new Blob([text]).size > MAX_BYTES) throw new Error(__('O tema pode ter até 512 KB.'));
+    if (!text.includes('{') || /<\s*(script|html|body)\b/i.test(text)) throw new Error(__('O arquivo não parece um tema CSS.'));
     const info = meta(text);
-    const title = (info.name || String(name || '').replace(/\.css$/i, '').trim() || 'Tema').slice(0, 60);
+    const title = (info.name || String(name || '').replace(/\.css$/i, '').trim() || __('Tema')).slice(0, 60);
     const list = load();
     const same = list.find((t) => t.name.toLowerCase() === title.toLowerCase());
-    if (!same && list.length >= MAX_THEMES) throw new Error(`Dá para guardar até ${MAX_THEMES} temas. Remova um para importar outro.`);
+    if (!same && list.length >= MAX_THEMES) throw new Error(__('Dá para guardar até {MAX_THEMES} temas. Remova um para importar outro.', { MAX_THEMES }));
     const theme = { id: same ? same.id : newId(), name: title, author: info.author, css: text, at: Date.now() };
     const next = same ? list.map((t) => (t.id === same.id ? theme : t)) : [...list, theme];
     write(LIST, JSON.stringify(next));
@@ -135,7 +135,7 @@
   // Um CSS posto pelo console antes desta tela vira um tema da lista.
   try {
     const css = read(KEY);
-    if (css && css.trim() && !activeId()) add({ name: 'Tema próprio', css });
+    if (css && css.trim() && !activeId()) add({ name: __('Tema próprio'), css });
   } catch { /* sem espaço: continua aplicado, só não entra na lista */ }
 
   // Um tema do app que mudou numa versão nova: o ativo se atualiza sozinho.
@@ -157,7 +157,7 @@
     add,
     use,
     remove,
-    set: (css) => add({ name: 'Tema próprio', css }),
+    set: (css) => add({ name: __('Tema próprio'), css }),
     clear: () => use(null),
   });
 })();

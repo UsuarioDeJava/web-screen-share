@@ -1,6 +1,8 @@
 /* Conexão de comandos por concessão, independente do vídeo (inclui OBS).
  * Socket.IO negocia ICE/SDP e mantém compatibilidade; não participa do caminho P2P.
  */
+// No Node (testes), a tradução (__) vem de shared/i18n.js; no navegador ela já carregou.
+if (typeof __ === 'undefined' && typeof require === 'function') require('../../desktop/shared/i18n.js');
 (function (root) {
   function create({ socket, iceServers, onInput, onReset, onActivity = () => {}, onChange = () => {}, onFeedback = null, onFeedbackStop = () => {}, onCursor = null,
     PeerConnection = root.RTCPeerConnection, now = () => performance.now(), binaryFast = true, maxFastBufferedBytes = 16384,
@@ -11,7 +13,7 @@
     const signalQueue = root.WssSignaling.createQueue({ handle: async ({ session, message }) => {
       if (!session.closed && sessions.get(session.id) === session) {
         try { await handleSignal(message); }
-        catch { fallback(session, 'Negociação WebRTC falhou; usando servidor.'); }
+        catch { fallback(session, __('Negociação WebRTC falhou; usando servidor.')); }
       }
     } });
     const MAX_BUFFER = 16 * 1024;
@@ -44,7 +46,7 @@
       let lane = s.direct && (input?.kind === 'move' || input?.kind === 'mrel') ? 'move' : s.direct && input?.kind === 'analog' ? 'analog' : 'event';
       let channel = lane === 'event' ? s.events : s.moves;
       if (s.direct && (s.events?.readyState !== 'open' || s.events.bufferedAmount > MAX_BUFFER)) {
-        fallback(s, 'Fila de comandos congestionada; usando servidor.');
+        fallback(s, __('Fila de comandos congestionada; usando servidor.'));
         lane = 'event'; channel = null;
       }
       // Movimentos são substituíveis. Nunca acumula uma fila de posições antigas.
@@ -72,13 +74,13 @@
           if (lane === 'analog') s.stats.analogPacketsSent = (s.stats.analogPacketsSent || 0) + 1;
           return true;
         }
-        catch { fallback(s, 'Canal de comandos indisponível; usando servidor.'); return transmit(s, input); }
+        catch { fallback(s, __('Canal de comandos indisponível; usando servidor.')); return transmit(s, input); }
       }
       const engine = socket.io?.engine;
       if (engine && (engine.transport?.writable === false || engine.writeBuffer?.length
         || (engine.transport?.ws?.bufferedAmount || 0) > MAX_BUFFER)) {
         s.stats.droppedSnapshots = (s.stats.droppedSnapshots || 0) + 1;
-        s.stats.reason = 'Transporte pelo servidor ocupado; aguardando snapshot atual.';
+        s.stats.reason = __('Transporte pelo servidor ocupado; aguardando snapshot atual.');
         return false;
       }
       (socket.volatile || socket).emit('control:packet', { stream: s.stream, packet });
@@ -107,12 +109,12 @@
           try { channel.send(JSON.stringify({ meta: 'feedback-capabilities', supported: typeof onFeedback === 'function' })); } catch {}
         } else {
           try { channel.send(JSON.stringify({ meta: 'capabilities', analog: true, fastBinary: binaryEnabled ? 1 : 0 })); }
-          catch { fallback(s, 'Não foi possível anunciar os canais de comandos.'); }
+          catch { fallback(s, __('Não foi possível anunciar os canais de comandos.')); }
         }
         report(s);
       };
-      channel.onclose = () => fallback(s, 'Canal fechado; usando servidor.');
-      channel.onerror = () => fallback(s, 'Erro no canal; usando servidor.');
+      channel.onclose = () => fallback(s, __('Canal fechado; usando servidor.'));
+      channel.onerror = () => fallback(s, __('Erro no canal; usando servidor.'));
       channel.onmessage = ({ data }) => {
         if (s.closed) return;
         // Antes de JSON/decode e incluindo mensagens inválidas. A rajada rápida
@@ -139,7 +141,7 @@
         if (key === 'events' && p?.meta === 'ping' && Number.isFinite(p.at)) {
           if (s.role === 'host' && channel.bufferedAmount < MAX_BUFFER) {
             try { channel.send(JSON.stringify({ meta: 'pong', at: p.at })); }
-            catch { fallback(s, 'Canal de diagnóstico indisponível.'); }
+            catch { fallback(s, __('Canal de diagnóstico indisponível.')); }
           }
           return;
         }
@@ -158,14 +160,14 @@
       };
     }
     async function connect(s) {
-      if (!PeerConnection) { fallback(s, 'WebRTC indisponível neste cliente; usando servidor.'); return; }
+      if (!PeerConnection) { fallback(s, __('WebRTC indisponível neste cliente; usando servidor.')); return; }
       try {
         const servers = await (typeof iceServers === 'function' ? iceServers() : iceServers);
         if (s.closed) return;
         const pc = new PeerConnection({ iceServers: servers }); s.pc = pc;
         pc.onicecandidate = ({ candidate }) => { if (candidate) signal(s, { type: 'candidate', candidate: candidate.toJSON ? candidate.toJSON() : candidate }); };
         pc.onconnectionstatechange = () => {
-          if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) fallback(s, 'Conexão WebRTC interrompida; usando servidor.');
+          if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) fallback(s, __('Conexão WebRTC interrompida; usando servidor.'));
         };
         pc.ondatachannel = ({ channel }) => bind(s, channel);
         if (s.role === 'host') {
@@ -177,7 +179,7 @@
           await pc.setLocalDescription(offer);
           signal(s, { type: 'offer', sdp: pc.localDescription.sdp });
         }
-      } catch { fallback(s, 'WebRTC indisponível; usando servidor.'); }
+      } catch { fallback(s, __('WebRTC indisponível; usando servidor.')); }
     }
     function add({ session, peer, stream, devices }, role) {
       if (!session || !peer || !stream || destroyed) return null;
@@ -186,7 +188,7 @@
       if (role === 'guest' && guests.has(stream)) remove(guests.get(stream));
       const s = { id: session, peer, stream, devices: model.permissions(devices), role, epoch: 1, seq: 0,
         keys: new Set(), buttons: new Set(), pad: null, active: false, direct: false, closed: false,
-        stats: { reason: 'Negociando WebRTC; fallback pelo servidor disponível.', droppedIncomingPackets: 0 }, feedbackSeq: 0, lastFeedbackSeq: 0, feedbackAt: -Infinity, receivedFeedbackAt: -Infinity,
+        stats: { reason: __('Negociando WebRTC; fallback pelo servidor disponível.'), droppedIncomingPackets: 0 }, feedbackSeq: 0, lastFeedbackSeq: 0, feedbackAt: -Infinity, receivedFeedbackAt: -Infinity,
         rtt: [], pressureRttMs: Infinity, lastAnalogAt: null, cursorSeq: 0, lastCursorSeq: 0,
         pending: [], ingress: wire.createReceiveBudget({ now, totalRate: 450, fastRate: 300 }) };
       if (role === 'host') s.receiver = wire.createReceiver({ session, devices: s.devices, now,
@@ -321,7 +323,7 @@
         if (s.direct && s.pingAt == null && time - (s.lastPing || 0) >= 1000 && s.events.bufferedAmount < MAX_BUFFER) {
           s.lastPing = s.pingAt = time;
           try { s.events.send(JSON.stringify({ meta: 'ping', at: time })); }
-          catch { fallback(s, 'Erro no diagnóstico do canal; usando servidor.'); }
+          catch { fallback(s, __('Erro no diagnóstico do canal; usando servidor.')); }
         }
         if (s.pc && !s.statsPending && time - (s.lastStats || 0) >= 2000) {
           s.lastStats = time; s.statsPending = true;

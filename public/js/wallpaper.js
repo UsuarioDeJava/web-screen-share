@@ -24,9 +24,9 @@
   const WE_LANG = 'pt-br';
   const VIDEO_EXT = /\.(mp4|webm|m4v|ogv|mov)$/i;
   const IMAGE_EXT = /\.(jpe?g|png|gif|webp|bmp)$/i;
-  const REASONS = { scene: 'Cena: não roda aqui', application: 'Aplicativo: não roda aqui', unsupported: 'Formato não suportado' };
-  const FPS = [['0', 'Sem limite'], ['144', '144 FPS'], ['120', '120 FPS'], ['60', '60 FPS'], ['30', '30 FPS']];
-  const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+  const REASONS = { scene: __('Cena: não roda aqui'), application: __('Aplicativo: não roda aqui'), unsupported: __('Formato não suportado') };
+  const FPS = [['0', __('Sem limite')], ['144', '144 FPS'], ['120', '120 FPS'], ['60', '60 FPS'], ['30', '30 FPS']];
+  const collator = new Intl.Collator(WssI18n.locale(), { numeric: true, sensitivity: 'base' });
 
   // ---------------------------------------------------------------------------------------
   // Guardado neste app: o escolhido e as opções de cada um
@@ -703,7 +703,7 @@
     // em inglês), ou o próprio texto.
     function rawLabel(text) {
       const key = plain(text);
-      if (key === 'ui_browse_properties_scheme_color') return 'Cor principal';
+      if (key === 'ui_browse_properties_scheme_color') return __('Cor principal');
       const loc = current?.project?.general?.localization;
       if (loc && /^ui_\S+$/.test(key)) {
         for (const want of [WE_LANG, 'en-us']) {
@@ -897,7 +897,7 @@
       const svDot = h('span', 'wp-dot');
       const hue = h('div', 'wp-hue');
       const hueDot = h('span', 'wp-dot');
-      for (const [el, name] of [[sv, 'Saturação e brilho'], [hue, 'Matiz']]) {
+      for (const [el, name] of [[sv, __('Saturação e brilho')], [hue, __('Matiz')]]) {
         el.tabIndex = 0;
         el.setAttribute('role', 'slider');
         el.setAttribute('aria-label', name);
@@ -911,10 +911,10 @@
       field.type = 'text';
       field.maxLength = 7;
       field.spellcheck = false;
-      field.setAttribute('aria-label', 'Cor em hexadecimal');
+      field.setAttribute('aria-label', __('Cor em hexadecimal'));
       foot.append(field);
       if (window.EyeDropper) {
-        const drop = iconButton('drop', 'Pegar uma cor da tela', 'wp-drop');
+        const drop = iconButton('drop', __('Pegar uma cor da tela'), 'wp-drop');
         drop.addEventListener('click', () => {
           new window.EyeDropper().open().then((res) => {
             const c = hexToRgb(res.sRGBHex);
@@ -1021,12 +1021,12 @@
       const ctl = h('div', 'wp-file-ctl');
       r.replaceChild(ctl, pick);
       ctl.append(pick);
-      const clear = iconButton('close', 'Remover', 'wp-clear');
+      const clear = iconButton('close', __('Remover'), 'wp-clear');
       clear.setAttribute('aria-label', `Remover: ${text}`);
       ctl.append(clear);
       function show() {
         const v = picked(p);
-        name.textContent = v ? baseName(v) : folder ? 'Escolher pasta' : 'Escolher';
+        name.textContent = v ? baseName(v) : folder ? __('Escolher pasta') : __('Escolher');
         pick.classList.toggle('wp-empty', !v);
         clear.hidden = !v;
       }
@@ -1137,11 +1137,11 @@
       query = '';
       panel = h('aside');
       panel.id = 'wp-panel';
-      panel.setAttribute('aria-label', `Personalizar ${w.title}`);
+      panel.setAttribute('aria-label', __('Personalizar {title}', { title: w.title }));
       const head = h('header');
       const title = h('div', 'wp-title');
-      title.append(h('strong', null, w.title), h('span', null, 'Personalizar'));
-      const reset = h('button', 'wp-reset', 'Padrões');
+      title.append(h('strong', null, w.title), h('span', null, __('Personalizar')));
+      const reset = h('button', 'wp-reset', __('Padrões'));
       reset.type = 'button';
       reset.addEventListener('click', () => {
         settings.props = {};
@@ -1152,17 +1152,17 @@
         closePanel();
         openPanel();
       });
-      const close = iconButton('close', 'Fechar', 'wp-close');
+      const close = iconButton('close', __('Fechar'), 'wp-close');
       close.addEventListener('click', closePanel);
       head.append(title, reset, close);
       panel.append(head);
 
       const scroll = h('div', 'wp-scroll');
-      const general = group('wp', 'Geral');
+      const general = group('wp', __('Geral'));
       if (w.type === 'video') {
-        addRow(general, row('Som do vídeo', toggle(settings.sound, (x) => { settings.sound = x; saveSettings(w.id, settings); applySound(); if (x) play(); })));
+        addRow(general, row(__('Som do vídeo'), toggle(settings.sound, (x) => { settings.sound = x; saveSettings(w.id, settings); applySound(); if (x) play(); })));
         const vol = slider({ min: 0, max: 1, fraction: true, precision: 2 }, settings.volume, (x) => { settings.volume = x; saveSettings(w.id, settings); applySound(); });
-        const vr = row('Volume', vol, true);
+        const vr = row(__('Volume'), vol, true);
         vr.insertBefore(vol.wpValue, vol);
         addRow(general, vr);
       } else {
@@ -1179,10 +1179,10 @@
           post('general', generalProps());
           post('fps', Number(settings.fps) || 0);
         });
-        addRow(general, row('Limite de FPS', fps));
+        addRow(general, row(__('Limite de FPS'), fps));
       }
       const dim = slider({ min: 0, max: 90, step: 5, suffix: '%' }, Math.round(settings.dim * 100), (x) => { settings.dim = x / 100; saveSettings(w.id, settings); applyDim(); });
-      const dr = row('Escurecer', dim, true);
+      const dr = row(__('Escurecer'), dim, true);
       dr.insertBefore(dim.wpValue, dim);
       addRow(general, dr);
       let cur = group(null, null);
@@ -1208,7 +1208,7 @@
       }
       if (!own) {
         general.openByDefault = true;
-        if (w.type !== 'video') addRow(general, h('p', 'wp-note', 'Este wallpaper não tem opções.'));
+        if (w.type !== 'video') addRow(general, h('p', 'wp-note', __('Este wallpaper não tem opções.')));
       }
       for (const g of groups) scroll.append(g.el);
       // Uma busca quando há muito o que percorrer.
@@ -1216,8 +1216,8 @@
         const bar = h('div', 'wp-search');
         const input = h('input');
         input.type = 'search';
-        input.placeholder = 'Buscar';
-        input.setAttribute('aria-label', 'Buscar nas opções');
+        input.placeholder = __('Buscar');
+        input.setAttribute('aria-label', __('Buscar nas opções'));
         input.spellcheck = false;
         input.addEventListener('input', () => { query = input.value; scroll.scrollTop = 0; refreshPanel(); });
         input.addEventListener('keydown', (e) => {

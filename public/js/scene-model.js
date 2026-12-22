@@ -9,17 +9,19 @@
 // No texto, w é a largura para quebrar linha (0: sem quebrar). Na imagem, cropL/T/R/B é o que
 // sai de cada lado da imagem (fração dela) e ar é a proporção do que aparece. Na página da web,
 // w e h como nas formas, e zoom é a escala da página dentro da caixa.
+// No Node (servidor, testes, app), a tradução (__) vem de shared/i18n.js; no navegador ela já carregou.
+if (typeof __ === 'undefined' && typeof require === 'function') require('../../desktop/shared/i18n.js');
 (() => {
   const LIMITS = Object.freeze({ scenes: 12, layers: 60, mods: 30, text: 600, name: 40, done: 60 });
   const TYPES = ['text', 'image', 'shape', 'clock', 'timer', 'chat', 'web'];
   const FONTS = {
-    sans: 'Sem serifa', display: 'Pesada', impact: 'Impact', serif: 'Serifada', round: 'Arredondada', mono: 'Monoespaçada', hand: 'Manuscrita',
+    sans: __('Sem serifa'), display: __('Pesada'), impact: 'Impact', serif: __('Serifada'), round: __('Arredondada'), mono: __('Monoespaçada'), hand: __('Manuscrita'),
   };
-  const ENTER = { none: 'Nenhuma', fade: 'Aparecer', up: 'Subir', down: 'Descer', left: 'Da direita', right: 'Da esquerda', zoom: 'Zoom', pop: 'Saltar' };
-  const LOOP = { none: 'Nenhum', pulse: 'Pulsar', float: 'Flutuar', spin: 'Girar', blink: 'Piscar', shake: 'Tremer', glow: 'Brilhar', marquee: 'Letreiro' };
+  const ENTER = { none: __('Nenhuma'), fade: __('Aparecer'), up: __('Subir'), down: __('Descer'), left: __('Da direita'), right: __('Da esquerda'), zoom: __('Zoom'), pop: __('Saltar') };
+  const LOOP = { none: __('Nenhum'), pulse: __('Pulsar'), float: __('Flutuar'), spin: __('Girar'), blink: __('Piscar'), shake: __('Tremer'), glow: __('Brilhar'), marquee: __('Letreiro') };
   const CLOCK = { hm: '14:30', hms: '14:30:05', date: '04/12/2026', datetime: '04/12 14:30', weekday: 'Sexta, 14:30' };
-  const TIMER = { live: 'Tempo ao vivo', countdown: 'Contagem regressiva', stopwatch: 'Cronômetro' };
-  const SHAPES = { rect: 'Retângulo', circle: 'Círculo' };
+  const TIMER = { live: __('Tempo ao vivo'), countdown: __('Contagem regressiva'), stopwatch: __('Cronômetro') };
+  const SHAPES = { rect: __('Retângulo'), circle: __('Círculo') };
   const ALIGN = ['left', 'center', 'right'];
 
   const ID = /^[a-z0-9]{4,24}$/;
@@ -95,7 +97,7 @@
       speed: num(raw.speed, 0.25, 4, 1),
     };
     if (type === 'text') {
-      out.text = str(raw.text, LIMITS.text, 'Texto');
+      out.text = str(raw.text, LIMITS.text, __('Texto'));
       cleanText(raw, out);
     } else if (type === 'clock') {
       out.format = pick(raw.format, CLOCK, 'hm');
@@ -154,13 +156,13 @@
   }
 
   function defaultName(layer) {
-    if (layer.type === 'text') return line(layer.text, 28, 'Texto');
-    if (layer.type === 'clock') return 'Relógio';
-    if (layer.type === 'chat') return 'Chat';
-    if (layer.type === 'timer') return TIMER[layer.mode] || 'Cronômetro';
-    if (layer.type === 'image') return 'Imagem';
-    if (layer.type === 'web') { try { return new URL(layer.url).hostname.replace(/^www\./, '') || 'Página da web'; } catch { return 'Página da web'; } }
-    return SHAPES[layer.shape] || 'Forma';
+    if (layer.type === 'text') return line(layer.text, 28, __('Texto'));
+    if (layer.type === 'clock') return __('Relógio');
+    if (layer.type === 'chat') return __('Chat');
+    if (layer.type === 'timer') return TIMER[layer.mode] || __('Cronômetro');
+    if (layer.type === 'image') return __('Imagem');
+    if (layer.type === 'web') { try { return new URL(layer.url).hostname.replace(/^www\./, '') || __('Página da web'); } catch { return __('Página da web'); } }
+    return SHAPES[layer.shape] || __('Forma');
   }
 
   function cleanScene(raw) {
@@ -175,7 +177,7 @@
     }
     return {
       id: typeof raw.id === 'string' && ID.test(raw.id) ? raw.id : newId(),
-      name: line(raw.name, LIMITS.name, 'Cena'),
+      name: line(raw.name, LIMITS.name, __('Cena')),
       layers,
     };
   }
@@ -200,7 +202,7 @@
         if (mod && !keys.has(mod.key)) { keys.add(mod.key); doc.mods.push(mod); }
       }
     }
-    if (!doc.scenes.length) doc.scenes.push(cleanScene({ name: 'Cena 1', layers: [] }));
+    if (!doc.scenes.length) doc.scenes.push(cleanScene({ name: __('Cena 1'), layers: [] }));
     return doc;
   }
 
@@ -211,38 +213,38 @@
   // limpa, para mandar igual a todo mundo) ou { error }. owner: quem mexe é a dona (moderadores
   // não mexem nos moderadores).
   function apply(doc, op, { owner = false } = {}) {
-    if (!op || typeof op !== 'object' || typeof op.t !== 'string') return { error: 'Mudança inválida.' };
+    if (!op || typeof op !== 'object' || typeof op.t !== 'string') return { error: __('Mudança inválida.') };
     const scene = typeof op.scene === 'string' ? findScene(doc, op.scene) : null;
     switch (op.t) {
       case 'layer:add': {
-        if (!scene) return { error: 'Essa cena não existe mais.' };
-        if (scene.layers.length >= LIMITS.layers) return { error: `Uma cena pode ter até ${LIMITS.layers} camadas.` };
+        if (!scene) return { error: __('Essa cena não existe mais.') };
+        if (scene.layers.length >= LIMITS.layers) return { error: __('Uma cena pode ter até {layers} camadas.', { layers: LIMITS.layers }) };
         const layer = cleanLayer(op.layer);
-        if (!layer) return { error: 'Camada inválida.' };
+        if (!layer) return { error: __('Camada inválida.') };
         if (scene.layers.some((l) => l.id === layer.id)) layer.id = newId();
         const index = Number.isInteger(op.index) ? Math.min(scene.layers.length, Math.max(0, op.index)) : scene.layers.length;
         scene.layers.splice(index, 0, layer);
         return { t: op.t, scene: scene.id, layer, index };
       }
       case 'layer:set': {
-        if (!scene) return { error: 'Essa cena não existe mais.' };
+        if (!scene) return { error: __('Essa cena não existe mais.') };
         const i = scene.layers.findIndex((l) => l.id === op.id);
-        if (i < 0 || !op.patch || typeof op.patch !== 'object') return { error: 'Essa camada não existe mais.' };
+        if (i < 0 || !op.patch || typeof op.patch !== 'object') return { error: __('Essa camada não existe mais.') };
         const { id, type, ...patch } = op.patch;
         const layer = cleanLayer({ ...scene.layers[i], ...patch, id: scene.layers[i].id, type: scene.layers[i].type });
-        if (!layer) return { error: 'Camada inválida.' };
+        if (!layer) return { error: __('Camada inválida.') };
         scene.layers[i] = layer;
         return { t: op.t, scene: scene.id, id: layer.id, layer };
       }
       case 'layer:del': {
-        if (!scene) return { error: 'Essa cena não existe mais.' };
+        if (!scene) return { error: __('Essa cena não existe mais.') };
         const i = scene.layers.findIndex((l) => l.id === op.id);
         if (i < 0) return { t: op.t, scene: scene.id, id: op.id };
         scene.layers.splice(i, 1);
         return { t: op.t, scene: scene.id, id: op.id };
       }
       case 'layer:order': {
-        if (!scene || !Array.isArray(op.ids)) return { error: 'Essa cena não existe mais.' };
+        if (!scene || !Array.isArray(op.ids)) return { error: __('Essa cena não existe mais.') };
         const byId = new Map(scene.layers.map((l) => [l.id, l]));
         const next = [];
         for (const id of op.ids) if (byId.has(id)) { next.push(byId.get(id)); byId.delete(id); }
@@ -251,13 +253,13 @@
         return { t: op.t, scene: scene.id, ids: next.map((l) => l.id) };
       }
       case 'layers:set': {
-        if (!scene || !Array.isArray(op.layers)) return { error: 'Essa cena não existe mais.' };
+        if (!scene || !Array.isArray(op.layers)) return { error: __('Essa cena não existe mais.') };
         const clean = cleanScene({ id: scene.id, name: scene.name, layers: op.layers });
         scene.layers = clean.layers;
         return { t: op.t, scene: scene.id, layers: scene.layers };
       }
       case 'scene:add': {
-        if (doc.scenes.length >= LIMITS.scenes) return { error: `Dá para ter até ${LIMITS.scenes} cenas.` };
+        if (doc.scenes.length >= LIMITS.scenes) return { error: __('Dá para ter até {scenes} cenas.', { scenes: LIMITS.scenes }) };
         const made = cleanScene(op.data || {});
         if (findScene(doc, made.id)) made.id = newId();
         for (const layer of made.layers) layer.id = newId();
@@ -266,19 +268,19 @@
         return { t: op.t, data: made, index };
       }
       case 'scene:set': {
-        if (!scene) return { error: 'Essa cena não existe mais.' };
+        if (!scene) return { error: __('Essa cena não existe mais.') };
         scene.name = line(op.name, LIMITS.name, scene.name);
         return { t: op.t, scene: scene.id, name: scene.name };
       }
       case 'scene:del': {
         if (!scene) return { t: op.t, scene: op.scene };
-        if (doc.scenes.length <= 1) return { error: 'A última cena fica.' };
+        if (doc.scenes.length <= 1) return { error: __('A última cena fica.') };
         doc.scenes = doc.scenes.filter((s) => s !== scene);
         if (doc.active === scene.id) doc.active = null;
         return { t: op.t, scene: scene.id };
       }
       case 'scene:order': {
-        if (!Array.isArray(op.ids)) return { error: 'Mudança inválida.' };
+        if (!Array.isArray(op.ids)) return { error: __('Mudança inválida.') };
         const byId = new Map(doc.scenes.map((s) => [s.id, s]));
         const next = [];
         for (const id of op.ids) if (byId.has(id)) { next.push(byId.get(id)); byId.delete(id); }
@@ -287,26 +289,26 @@
         return { t: op.t, ids: next.map((s) => s.id) };
       }
       case 'scene:live': {
-        if (op.scene !== null && !scene) return { error: 'Essa cena não existe mais.' };
+        if (op.scene !== null && !scene) return { error: __('Essa cena não existe mais.') };
         doc.active = scene ? scene.id : null;
         return { t: op.t, scene: doc.active };
       }
       case 'mods:add': {
-        if (!owner) return { error: 'Só quem transmite escolhe os moderadores.' };
+        if (!owner) return { error: __('Só quem transmite escolhe os moderadores.') };
         const mod = cleanMod(op.mod);
-        if (!mod) return { error: 'Moderador inválido.' };
+        if (!mod) return { error: __('Moderador inválido.') };
         if (doc.mods.some((m) => m.key === mod.key)) return { t: op.t, mod };
-        if (doc.mods.length >= LIMITS.mods) return { error: `Dá para ter até ${LIMITS.mods} moderadores.` };
+        if (doc.mods.length >= LIMITS.mods) return { error: __('Dá para ter até {mods} moderadores.', { mods: LIMITS.mods }) };
         doc.mods.push(mod);
         return { t: op.t, mod };
       }
       case 'mods:del': {
-        if (!owner) return { error: 'Só quem transmite escolhe os moderadores.' };
+        if (!owner) return { error: __('Só quem transmite escolhe os moderadores.') };
         doc.mods = doc.mods.filter((m) => m.key !== op.key);
         return { t: op.t, key: op.key };
       }
       default:
-        return { error: 'Mudança inválida.' };
+        return { error: __('Mudança inválida.') };
     }
   }
 
@@ -378,7 +380,7 @@
       else if (layer.format === 'date') Object.assign(opts, { day: '2-digit', month: '2-digit', year: 'numeric' });
       else if (layer.format === 'datetime') Object.assign(opts, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
       else Object.assign(opts, { weekday: 'long', hour: '2-digit', minute: '2-digit' });
-      try { fmt = new Intl.DateTimeFormat('pt-BR', opts); } catch { fmt = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+      try { fmt = new Intl.DateTimeFormat(WssI18n.locale(), opts); } catch { fmt = new Intl.DateTimeFormat(WssI18n.locale(), { hour: '2-digit', minute: '2-digit' }); }
       clockParts.set(key, fmt);
     }
     const text = fmt.format(new Date(now)).replace(/\s*,\s*/, ', ');

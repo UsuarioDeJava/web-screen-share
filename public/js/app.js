@@ -738,7 +738,7 @@
     saveSession(null);
     account = null;
     if (me) leaveRoomLocally();
-    showLogin(__('Você foi desconectado da sala{v0}.', { v0: msg && msg.by ? ` por ${msg.by}` : '' }));
+    showLogin(msg && msg.by ? __('Você foi desconectado da sala por {name}.', { name: msg.by }) : __('Você foi desconectado da sala.'));
   });
   socket.on('room:settings', (next) => {
     if (!next) return;
@@ -2122,7 +2122,7 @@
       .map((u) => u.name);
     selfTile.overlayTag.hidden = !desktopOverlay;
     selfTile.viewers.replaceChildren(icon('eye'), String(names.length));
-    selfTile.viewers.title = names.length ? `Assistindo: ${names.join(', ')}` : __('Ninguém assistindo ainda');
+    selfTile.viewers.title = names.length ? __('Assistindo: {names}', { names: names.join(', ') }) : __('Ninguém assistindo ainda');
   }
 
   function setSelfPreview(show) {
@@ -2166,10 +2166,10 @@
     if (!captureDialog.open) return;
     const state = captureSnapshot(), lines = [];
     if (captureHardware) {
-      lines.push(__('Recursos gráficos do app: encode {v0}; decode {v1}.', { v0: captureHardware.features?.video_encode || __('não informado'), v1: captureHardware.features?.video_decode || __('não informado') }));
+      lines.push(__('Recursos gráficos do app: encode {encode}; decode {decode}.', { encode: captureHardware.features?.video_encode || __('não informado'), decode: captureHardware.features?.video_decode || __('não informado') }));
       lines.push(__('Disponibilidade gráfica não comprova uso do encoder por hardware nesta transmissão.'), '');
       for (const device of captureHardware.telemetry?.devices || []) {
-        lines.push(__('GPU{v0}: {v1} sessões de encoder no driver (todos os apps); uso do encoder {v2}%; VRAM livre {v3} / {v4} MiB.', { v0: device.active ? ' ativa' : '', v1: device.encoderSessions ?? '?', v2: device.encoderUtilization ?? '?', v3: device.memoryFreeMiB ?? '?', v4: device.memoryTotalMiB ?? '?' }));
+        lines.push(__('{gpu}: {sessions} sessões de encoder no driver (todos os apps); uso do encoder {use}%; VRAM livre {free} / {total} MiB.', { gpu: device.active ? __('GPU ativa') : 'GPU', sessions: device.encoderSessions ?? '?', use: device.encoderUtilization ?? '?', free: device.memoryFreeMiB ?? '?', total: device.memoryTotalMiB ?? '?' }));
       }
       lines.push(__('Limite máximo de sessões do driver: desconhecido; sessões não são unidades físicas de encoder.'));
     }
@@ -2182,10 +2182,10 @@
       lines.push('');
     }
     if (state.active) {
-      lines.push(`Captura: ${state.actual.width || '?'}×${state.actual.height || '?'} · ${state.actual.frameRate?.toFixed(1) || '?'} FPS`);
+      lines.push(__('Captura: {width}×{height} · {fps} FPS', { width: state.actual.width || '?', height: state.actual.height || '?', fps: state.actual.frameRate?.toFixed(1) || '?' }));
       if (state.sourceState?.muted) lines.push(__('Fonte temporariamente indisponível.'));
       const ceiling = state.senders.reduce((total, o) => total + (o.policy?.maxBitrate || 0), 0);
-      lines.push(__('{senders} conexão(ões) de vídeo · teto somado {v1} Mbps, sem overhead', { senders: state.senders.length, v1: (ceiling / 1e6).toFixed(1) }));
+      lines.push(__n(state.senders.length, '{n} conexão de vídeo · teto somado {mbps} Mbps, sem overhead', '{n} conexões de vídeo · teto somado {mbps} Mbps, sem overhead', { mbps: (ceiling / 1e6).toFixed(1) }));
       lines.push(__('Conexões não comprovam quantas sessões físicas de encoder a GPU utiliza.'));
       if (state.capacity.enabled) {
         const reason = { unknown: __('aguardando medições válidas'), 'driver-pressure': __('pressão medida na GPU'),
@@ -2383,7 +2383,7 @@
       if (live) stopDesktopOverlay();
       renderShareButton();
       if (value.type === 'ended') showToast(kind === 'game' ? __('O jogo foi fechado. Transmissão encerrada.') : kind === 'window' ? __('A janela foi fechada. Transmissão encerrada.') : __('Transmissão encerrada.'));
-      else if (value.type === 'error') showToast(__('A transmissão parou: {v0}.', { v0: value.error || __('erro desconhecido') }), 8000);
+      else if (value.type === 'error') showToast(__('A transmissão parou: {error}.', { error: value.error || __('erro desconhecido') }), 8000);
     }
   });
 
@@ -2718,7 +2718,7 @@
             }
             o.policy = policy; o.appliedPolicy = key; o.qualityError = null;
           } catch (error) {
-            o.qualityError = __('O navegador não aplicou o perfil de envio: {v0}.', { v0: error.name || __('erro') });
+            o.qualityError = __('O navegador não aplicou o perfil de envio: {error}.', { error: error.name || __('erro') });
           }
         }
       } while (revision !== o.policyRevision && !o.closed);
@@ -2896,8 +2896,11 @@
   function onIncomingState(s, pc) {
     if (s.pc !== pc) return;
     if ((pc.connectionState === 'failed' || pc.connectionState === 'disconnected') && s.decodeLog?.pc === pc) {
-      const last = s.decodeLog.lastFrameAt ? __(', último quadro há {round} s', { round: Math.round((Date.now() - s.decodeLog.lastFrameAt) / 1000) }) : '';
-      appLog(__('{watchName}: conexão {v1}{last}.', { watchName: watchName(s), v1: pc.connectionState === 'failed' ? __('caiu') : __('instável'), last }), 'warn');
+      const ago = s.decodeLog.lastFrameAt ? Math.round((Date.now() - s.decodeLog.lastFrameAt) / 1000) : null;
+      const name = watchName(s);
+      const failed = pc.connectionState === 'failed';
+      appLog(ago === null ? (failed ? __('{name}: conexão caiu.', { name }) : __('{name}: conexão instável.', { name }))
+        : failed ? __('{name}: conexão caiu, último quadro há {seconds} s.', { name, seconds: ago }) : __('{name}: conexão instável, último quadro há {seconds} s.', { name, seconds: ago }), 'warn');
     }
     if (pc.connectionState === 'failed') {
       setStatus(s, __('A conexão falhou. Tentando de novo…'), true);
@@ -2972,10 +2975,11 @@
   // vídeo é decodificado pela placa ou pelo processador e, de tempos em tempos (ou logo, se
   // algo piora), quantos quadros por segundo e quanto tempo cada quadro leva pra decodificar.
   const appLog = (message, level = 'info') => { try { window.wssDesktop?.activity?.({ category: 'stream', direction: 'in', level, message }); } catch {} };
-  const watchName = (s) => `${s.mine ? __('Prévia da sua transmissão') : __('Transmissão de {v0}', { v0: s.name || __('alguém') })}${s.kind === 'obs' && !users.get(s.id)?.source ? ' (OBS)' : ''}`;
+  const watchName = (s) => `${s.mine ? __('Prévia da sua transmissão') : __('Transmissão de {name}', { name: s.name || __('alguém') })}${s.kind === 'obs' && !users.get(s.id)?.source ? ' (OBS)' : ''}`;
   // O Chromium só informa o decodificador com o microfone ou a câmera em uso (na voz, por exemplo).
-  const decoderName = (video) => (video.decoderImplementation ? `decodificador ${video.decoderImplementation}`
-    + `${video.powerEfficientDecoder === true ? __(' (placa de vídeo)') : video.powerEfficientDecoder === false ? ' (processador)' : ''}` : '');
+  const decoderName = (video) => (!video.decoderImplementation ? ''
+    : video.powerEfficientDecoder === true ? __('decodificador {name} (placa de vídeo)', { name: video.decoderImplementation })
+      : video.powerEfficientDecoder === false ? __('decodificador {name} (processador)', { name: video.decoderImplementation }) : __('decodificador {name}', { name: video.decoderImplementation }));
   function logDecoding(s, pc, video, codec) {
     if (!window.wssDesktop?.activity) return;
     const now = Date.now();
@@ -2991,7 +2995,7 @@
     if (sample.decoded > log.last.decoded) log.lastFrameAt = now;
     const decoder = decoderName(video);
     if (decoder && decoder !== log.decoder) {
-      appLog(log.decoder ? `${watchName(s)}: trocou do ${log.decoder} para o ${decoder}.` : `${watchName(s)}: ${decoder}.`, log.decoder ? 'warn' : 'info');
+      appLog(log.decoder ? __('{name}: trocou do {from} para o {to}.', { name: watchName(s), from: log.decoder, to: decoder }) : `${watchName(s)}: ${decoder}.`, log.decoder ? 'warn' : 'info');
       log.decoder = decoder;
     }
     const seconds = (now - log.last.at) / 1000;
@@ -3010,8 +3014,8 @@
     if (bad || now - log.loggedAt >= 5 * 60000) {
       log.loggedAt = now;
       appLog(`${watchName(s)}: ${Math.round(fps)} fps, ${decodeMs.toFixed(1).replace('.', ',')} ms por quadro para decodificar, `
-        + `${dropped} quadros descartados, ${freezes} travadas (${freezeTime.toFixed(1).replace('.', ',')} s), ${lost} pacotes perdidos `
-        + __('(último minuto, {v0}x{v1}).', { v0: video.frameWidth || '?', v1: video.frameHeight || '?' }), bad ? 'warn' : 'info');
+        + __('{dropped} quadros descartados, {freezes} travadas ({toFixed} s), {lost} pacotes perdidos ', { dropped, freezes, toFixed: freezeTime.toFixed(1).replace('.', ','), lost })
+        + __('(último minuto, {width}x{height}).', { width: video.frameWidth || '?', height: video.frameHeight || '?' }), bad ? 'warn' : 'info');
     }
     log.last = sample;
   }
@@ -3214,7 +3218,7 @@
           setStatus(s, OBS_CODEC_ERROR, false);
           return;
         }
-        throw new Error(`WHEP respondeu ${res.status}`);
+        throw new Error(__('WHEP respondeu {status}', { status: res.status }));
       }
       s.whepUrl = location;
       await pc.setRemoteDescription({ type: 'answer', sdp: await res.text() });
@@ -3347,7 +3351,7 @@
         body: pc.localDescription.sdp,
       });
       const body = await res.text();
-      if (res.status !== 201) return { ok: false, detail: `servidor respondeu ${res.status}: ${body.slice(0, 160)}` };
+      if (res.status !== 201) return { ok: false, detail: __('servidor respondeu {status}: {slice}', { status: res.status, slice: body.slice(0, 160) }) };
       location = res.headers.get('Location');
       const video = /m=video [1-9]/.test(body) ? (body.match(/a=rtpmap:\d+ ([A-Za-z0-9]+)\/90000/) || [])[1] : null;
       await pc.setRemoteDescription({ type: 'answer', sdp: body });
@@ -3372,7 +3376,7 @@
       });
       return {
         ok: frames > 0,
-        detail: `conectou (${await selectedRoute(pc)}), codec ${video}, ${frames} quadros decodificados, ${Math.round(bytes / 1024)} KB recebidos`,
+        detail: __('conectou ({route}), codec {video}, {frames} quadros decodificados, {kb} KB recebidos', { route: await selectedRoute(pc), video, frames, kb: Math.round(bytes / 1024) }),
       };
     } finally {
       pc.close();
@@ -4183,10 +4187,10 @@
       if (codec && codec.mimeType) lines.push(`Codec: ${codec.mimeType.replace(/^video\//, '')}`);
       if (video.frameWidth) lines.push(__('Resolução: {frameWidth}×{frameHeight}', { frameWidth: video.frameWidth, frameHeight: video.frameHeight }));
       if (video.framesPerSecond != null) lines.push(`Quadros: ${Math.round(video.framesPerSecond)} fps`);
-      if (video.framesDecoded != null) lines.push(`Decodificados: ${video.framesDecoded}`);
-      if (video.framesDropped != null) lines.push(`Descartados (total): ${video.framesDropped}`);
+      if (video.framesDecoded != null) lines.push(__('Decodificados: {n}', { n: video.framesDecoded }));
+      if (video.framesDropped != null) lines.push(__('Descartados (total): {framesDropped}', { framesDropped: video.framesDropped }));
       if (video.freezeCount != null) lines.push(`Congelamentos: ${video.freezeCount}`);
-      if (video.framesDecoded && video.totalDecodeTime != null) lines.push(__('Decodificação: {v0} ms/quadro', { v0: (video.totalDecodeTime * 1000 / video.framesDecoded).toFixed(1) }));
+      if (video.framesDecoded && video.totalDecodeTime != null) lines.push(__('Decodificação: {ms} ms/quadro', { ms: (video.totalDecodeTime * 1000 / video.framesDecoded).toFixed(1) }));
       if (s.lastBytes && video.bytesReceived >= s.lastBytes.bytes && video.timestamp > s.lastBytes.ts) {
         const kbps = ((video.bytesReceived - s.lastBytes.bytes) * 8) / (video.timestamp - s.lastBytes.ts);
         lines.push(`Taxa: ${(kbps / 1000).toFixed(1)} Mbps`);
@@ -4198,7 +4202,7 @@
     if (s.videoMetrics) lines.push(...videoMetricLines(s.videoMetrics, false));
     const codecKey = s.videoMetrics?.codec?.split('/')[1]?.toLowerCase();
     const decodeCapability = s.decoderCapabilities?.[codecKey];
-    if (decodeCapability) lines.push(__('Capacidade estimada de decodificação eficiente: {v0} (não comprova o decoder em uso)', { v0: decodeCapability.powerEfficient === true ? 'sim' : decodeCapability.powerEfficient === false ? __('não') : __('não informada') }));
+    if (decodeCapability) lines.push(__('Capacidade estimada de decodificação eficiente: {value} (não comprova o decoder em uso)', { value: decodeCapability.powerEfficient === true ? __('sim') : decodeCapability.powerEfficient === false ? __('não') : __('não informada') }));
     if (pair && pair.currentRoundTripTime != null) {
       lines.push(__('RTT da conexão de mídia: {round} ms (não mede atraso da imagem)', { round: Math.round(pair.currentRoundTripTime * 1000) }));
     }
@@ -4224,18 +4228,18 @@
     const name = outbound ? __('Encoder') : __('Decoder');
     if (metrics.codec) lines.push(`Codec: ${metrics.codec.replace(/^video\//, '')}`);
     lines.push(`${name}: ${metrics.implementation || __('implementação não informada')}`);
-    lines.push(__('Aceleração por hardware: {v0}', { v0: metrics.powerEfficient === true ? __('indicada pelo navegador') : metrics.powerEfficient === false ? __('não indicada pelo navegador') : __('não informada') }));
-    if (metrics.width && metrics.height) lines.push(__('Vídeo: {width}×{height}{v2}', { width: metrics.width, height: metrics.height, v2: metrics.fps != null ? ` · ${metrics.fps.toFixed(1)} FPS` : '' }));
+    lines.push(__('Aceleração por hardware: {value}', { value: metrics.powerEfficient === true ? __('indicada pelo navegador') : metrics.powerEfficient === false ? __('não indicada pelo navegador') : __('não informada') }));
+    if (metrics.width && metrics.height) lines.push(metrics.fps != null ? __('Vídeo: {width}×{height} · {fps} FPS', { width: metrics.width, height: metrics.height, fps: metrics.fps.toFixed(1) }) : __('Vídeo: {width}×{height}', { width: metrics.width, height: metrics.height }));
     if (outbound && metrics.sourceFps != null) lines.push(__('Entrada no encoder: {toFixed} FPS', { toFixed: metrics.sourceFps.toFixed(1) }));
     if (metrics.bitrate != null) lines.push(`${outbound ? __('Enviando') : __('Recebendo')}: ${(metrics.bitrate / 1e6).toFixed(2)} Mbps`);
     const values = outbound ? [[__('Codificação'), metrics.encodeMs], [__('Fila de envio por pacote'), metrics.sendQueueMs]]
       : [[__('Decodificação'), metrics.decodeMs], [__('Jitter buffer por quadro'), metrics.jitterBufferMs], [__('Alvo informado pelo navegador'), metrics.jitterTargetMs],
         [__('Mínimo estimado pela rede'), metrics.jitterMinimumMs], [__('Processamento de recepção'), metrics.processingMs]];
-    for (const [label, value] of values) if (value != null) lines.push(`${label}: ${value.toFixed(2)} ms (intervalo recente)`);
+    for (const [label, value] of values) if (value != null) lines.push(__('{label}: {ms} ms (intervalo recente)', { label, ms: value.toFixed(2) }));
     if (!outbound) {
-      if (metrics.framesDropped != null) lines.push(`Quadros descartados: ${metrics.framesDropped} (intervalo recente)`);
-      if (metrics.freezes != null) lines.push(`Congelamentos registrados: ${metrics.freezes} (intervalo recente)`);
-      if (metrics.freezeMs != null) lines.push(__('Tempo em congelamentos registrados: {v0} s (intervalo recente)', { v0: (metrics.freezeMs / 1000).toFixed(2) }));
+      if (metrics.framesDropped != null) lines.push(__('Quadros descartados: {framesDropped} (intervalo recente)', { framesDropped: metrics.framesDropped }));
+      if (metrics.freezes != null) lines.push(__('Congelamentos registrados: {freezes} (intervalo recente)', { freezes: metrics.freezes }));
+      if (metrics.freezeMs != null) lines.push(__('Tempo em congelamentos registrados: {seconds} s (intervalo recente)', { seconds: (metrics.freezeMs / 1000).toFixed(2) }));
     }
     if (metrics.qualityLimitation) lines.push(__('Limitação informada: {qualityLimitation}', { qualityLimitation: metrics.qualityLimitation }));
     return lines;
@@ -4259,7 +4263,7 @@
     const total = st.packets + st.lost;
     const pct = total ? (st.lost * 100) / total : 0;
     let lost = __('{total} no total ({percent}%)', { total: WssI18n.number(st.lost), percent: WssI18n.number(pct, { maximumFractionDigits: 2 }) });
-    if (prev && st.lost >= prev.lost) lost = `${st.lost - prev.lost} agora, ${lost}`;
+    if (prev && st.lost >= prev.lost) lost = __('{now} agora, {total}', { now: st.lost - prev.lost, total: lost });
     lines.push(`Perdas: ${lost}`);
     // O MediaMTX conta cada pedaço de vídeo que teve de jogar fora (o resto de um quadro
     // que perdeu um pacote), não quadros inteiros.
@@ -4270,7 +4274,7 @@
     }
     if (prev && st.bytes >= prev.bytes && now > prev.at) {
       const mbps = ((st.bytes - prev.bytes) * 8) / ((now - prev.at) * 1000);
-      lines.push(`Chegando: ${mbps.toFixed(1)} Mbps`);
+      lines.push(__('Chegando: {toFixed} Mbps', { toFixed: mbps.toFixed(1) }));
     }
     return lines;
   }
@@ -5081,7 +5085,7 @@
       const sameTracks = target && window.WssClip.tracks(target.media) === rec.tracks;
       if (target?.media === rec.stream && rec.alive() && sameTracks) continue;
       // Recomeçar perde o que estava guardado: fica no log o motivo.
-      if (target) appLog(__('Replay de {name}: o gravador recomeçou ({v1}).', { name: target.name, v1: !rec.alive() ? rec.why() || __('parou') : !sameTracks ? __('as faixas mudaram') : __('a transmissão mudou') }), rec.alive() ? 'info' : 'warn');
+      if (target) appLog(__('Replay de {name}: o gravador recomeçou ({reason}).', { name: target.name, reason: !rec.alive() ? rec.why() || __('parou') : !sameTracks ? __('as faixas mudaram') : __('a transmissão mudou') }), rec.alive() ? 'info' : 'warn');
       rec.stop();
       clipRecorders.delete(id);
     }
@@ -5383,7 +5387,10 @@
     const began = performance.now();
     const secs = () => ((performance.now() - began) / 1000).toFixed(1);
     const game = clipTitle(id, Boolean(target?.own));
-    const rate = (size, s) => (s > 0 ? `, ${(size * 8 / s / 1e6).toFixed(1)} Mbps` : '');
+    const rate = (size, s) => (s > 0 ? (size * 8 / s / 1e6).toFixed(1) : null);
+    const downloadLog = (v) => (v.mbps !== null
+      ? __('{who}: {mb}, {seconds} s de vídeo, {mbps} Mbps, baixados em {took} s, {speed} MB/s (o servidor respondeu em {answered} s).', v)
+      : __('{who}: {mb}, {seconds} s de vídeo, baixados em {took} s, {speed} MB/s (o servidor respondeu em {answered} s).', v));
     // No app: baixa direto para a pasta dos clipes, sem o vídeo passar pela página (um clipe de
     // centenas de MB derrubava a sala).
     if (window.wssDesktop?.clipDownload) {
@@ -5395,14 +5402,14 @@
         return { error: d.stalled ? __('O download do clipe parou. Tente de novo.') : __('Não foi possível pegar o replay agora.') };
       }
       const seconds = Math.max(1, Math.round(d.seconds ?? r.seconds));
-      appLog(__('{who}: {mb}, {seconds} s de vídeo{rate}, baixados em {toFixed} s, {v5} MB/s (o servidor respondeu em {toFixed2} s).', { who, mb: mb(d.size), seconds, rate: rate(d.size, d.seconds ?? r.seconds), toFixed: d.took.toFixed(1), v5: (d.size / 1048576 / Math.max(d.took, 0.001)).toFixed(1), toFixed2: d.answered.toFixed(1) }));
+      appLog(downloadLog({ who, mb: mb(d.size), seconds, mbps: rate(d.size, d.seconds ?? r.seconds), took: d.took.toFixed(1), speed: (d.size / 1048576 / Math.max(d.took, 0.001)).toFixed(1), answered: d.answered.toFixed(1) }));
       onProgress(1);
       return { name: clipFileName(game, target?.name), file: d.file, size: d.size, seconds, target: target?.s, game, voice: voiceWav,
         info: { game, people: target?.name ? [target.name] : [], seconds, ...(Number.isFinite(r.start) ? { start: r.start } : {}) }, thumb: thumb || await frameThumb(target?.s?.video) };
     }
     const res = await fetch(r.url, { cache: 'no-store' }).catch(() => null);
     if (!res || !res.ok) {
-      appLog(__('{who}: o servidor não entregou o clipe ({v1}, {secs} s).', { who, v1: res ? `resposta ${res.status}` : __('sem resposta'), secs: secs() }), 'warn');
+      appLog(__('{who}: o servidor não entregou o clipe ({reason}, {secs} s).', { who, reason: res ? __('resposta {status}', { status: res.status }) : __('sem resposta'), secs: secs() }), 'warn');
       return { error: __('Não foi possível pegar o replay agora.') };
     }
     const answered = secs();
@@ -5419,7 +5426,7 @@
     // A duração de verdade do arquivo (a gravação começa no primeiro quadro-chave).
     const real = await mediaDuration(blob);
     const seconds = Math.max(1, Math.round(real ?? r.seconds));
-    appLog(__('{who}: {mb}, {seconds} s de vídeo{rate}, baixados em {toFixed} s, {v5} MB/s (o servidor respondeu em {answered} s).', { who, mb: mb(blob.size), seconds, rate: rate(blob.size, real ?? r.seconds), toFixed: took.toFixed(1), v5: (blob.size / 1048576 / Math.max(took, 0.001)).toFixed(1), answered }));
+    appLog(downloadLog({ who, mb: mb(blob.size), seconds, mbps: rate(blob.size, real ?? r.seconds), took: took.toFixed(1), speed: (blob.size / 1048576 / Math.max(took, 0.001)).toFixed(1), answered }));
     return { name: clipFileName(game, target?.name), blob, seconds, target: target?.s, game, voice: voiceWav,
       info: { game, people: target?.name ? [target.name] : [], seconds, ...(Number.isFinite(r.start) ? { start: r.start } : {}) }, thumb: thumb || await frameThumb(target?.s?.video) };
   }
@@ -6379,7 +6386,7 @@
     last.mention = last.mention || mention;
     previewLines.set(room, last);
     const other = room !== currentRoom?.id ? roomList.find((r) => r.id === room)?.name || __('Outra sala') : '';
-    const many = last.count > 1 ? `${last.count} mensagens novas` : '';
+    const many = last.count > 1 ? __n(last.count, '{n} mensagem nova', '{n} mensagens novas') : '';
     notices.show({ id, kind: last.mention ? 'mention' : 'chat', title: [other, many].filter(Boolean).join(' · '), lines: last.lines,
       onClick: () => openChatAt(room), onClose: () => { if (!notices.get(id)) previewLines.delete(room); } });
   }
@@ -8541,7 +8548,7 @@
       text = __('Versão {version} disponível. Você está na {current}.', { version: u.version, current: u.current });
       action = u.mode === 'install' ? __('Atualizar') : __('Baixar');
     } else if (u.state === 'downloading') {
-      text = __('Baixando a versão {version}… {v1}%', { version: u.version, v1: u.percent || 0 });
+      text = __('Baixando a versão {version}… {percent}%', { version: u.version, percent: u.percent || 0 });
     } else if (u.state === 'installing') {
       text = __('Instalando a versão {version}. O app será reiniciado.', { version: u.version });
     } else {
@@ -10210,7 +10217,7 @@
     if (value?.type === 'server-lost') { showToast(__('A conexão com o servidor caiu. Reconectando a transmissão…'), 8000); return; }
     if (value?.type === 'server-back') { showToast(__('Transmissão reconectada.')); return; }
     if (value?.type === 'server-gave-up') { showToast(__('A transmissão caiu e não foi possível reconectar. Transmita de novo.'), 15000); return; }
-    if (value?.type === 'av1') showToast(__('O OBS está enviando AV1 de {bitDepth} bits{v1}, que não é exibido. No OBS, use Avançado › Formato de cor: NV12.', { bitDepth: value.bitDepth, v1: value.profile ? ' 4:4:4' : '' }), 20000);
+    if (value?.type === 'av1') showToast(__('O OBS está enviando AV1 de {bitDepth} bits{profile}, que não é exibido. No OBS, use Avançado › Formato de cor: NV12.', { bitDepth: value.bitDepth, profile: value.profile ? ' 4:4:4' : '' }), 20000);
     else if (value?.type === 'loss') showToast(value.source === 'camera' ? __('{percent}% do vídeo da câmera está se perdendo. A conexão não suporta essa qualidade.', { percent: value.percent })
       : value.source === 'app' || value.source === 'game' ? __('{percent}% do vídeo está se perdendo. Reduza a qualidade em Configurações › Aplicativo.', { percent: value.percent })
       : __('{percent}% do vídeo do OBS está se perdendo. Reduza a taxa de bits no OBS.', { percent: value.percent }), 20000);
@@ -10372,7 +10379,7 @@
     const from = controlAllowed.get(s.id)?.from;
     s.btnControl.hidden = !from;
     s.btnControl.classList.toggle('active', controlling === s.id);
-    setIcon(s.btnControl, 'gamepad', controlling === s.id ? __('Parar de controlar') : __('Controlar os dispositivos permitidos por {v0}', { v0: from || '' }));
+    setIcon(s.btnControl, 'gamepad', controlling === s.id ? __('Parar de controlar') : __('Controlar os dispositivos permitidos por {name}', { name: from || '' }));
     s.tile.classList.toggle('is-controlling', controlling === s.id);
     const hud = controlling === s.id && hudHidden;
     s.tile.classList.toggle('hud-hidden', hud);
@@ -11261,8 +11268,8 @@
       let all = [];
       try { all = await navigator.mediaDevices.enumerateDevices(); } catch {}
       const real = (d, kind) => d.kind === kind && d.deviceId && !['default', 'communications'].includes(d.deviceId);
-      micCache = all.filter((d) => real(d, 'audioinput')).map((d, i) => ({ id: d.deviceId, label: d.label || __('Microfone {v0}', { v0: i + 1 }) }));
-      outputCache = outputSupported ? all.filter((d) => real(d, 'audiooutput')).map((d, i) => ({ id: d.deviceId, label: d.label || __('Saída {v0}', { v0: i + 1 }) })) : [];
+      micCache = all.filter((d) => real(d, 'audioinput')).map((d, i) => ({ id: d.deviceId, label: d.label || __('Microfone {n}', { n: i + 1 }) }));
+      outputCache = outputSupported ? all.filter((d) => real(d, 'audiooutput')).map((d, i) => ({ id: d.deviceId, label: d.label || __('Saída {n}', { n: i + 1 }) })) : [];
       return micCache;
     })().finally(() => { micLoading = null; });
     return micLoading;
@@ -11274,12 +11281,12 @@
     else {
       try { list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId && !['default', 'communications'].includes(d.deviceId)); } catch {}
     }
-    return list.map((d, i) => ({ id: d.deviceId, label: d.label || __('Microfone {v0}', { v0: i + 1 }) }));
+    return list.map((d, i) => ({ id: d.deviceId, label: d.label || __('Microfone {n}', { n: i + 1 }) }));
   }
 
   async function fillMicSelect() {
     const list = await listDevices('audioinput');
-    micSelect.replaceChildren(new Option(__('Padrão do sistema'), ''), ...list.map((d, i) => new Option(d.label || __('Microfone {v0}', { v0: i + 1 }), d.deviceId)));
+    micSelect.replaceChildren(new Option(__('Padrão do sistema'), ''), ...list.map((d, i) => new Option(d.label || __('Microfone {n}', { n: i + 1 }), d.deviceId)));
     micSelect.value = list.some((d) => d.deviceId === micDevice) ? micDevice : '';
   }
 
@@ -11317,9 +11324,9 @@
     let saved = '';
     try { saved = localStorage.getItem('wss-camera') || ''; } catch {}
     const list = await listDevices('videoinput');
-    const options = list.map((d, i) => new Option(d.label || __('Câmera {v0}', { v0: i + 1 }), `pc:${d.deviceId}`));
+    const options = list.map((d, i) => new Option(d.label || __('Câmera {n}', { n: i + 1 }), `pc:${d.deviceId}`));
     for (const phone of window.WssMobileHost?.cameras?.() || []) {
-      options.push(new Option(`Celular · ${phone.device} (frente)`, `phone:${phone.client}:user`));
+      options.push(new Option(__('Celular · {device} (frente)', { device: phone.device }), `phone:${phone.client}:user`));
       options.push(new Option(__('Celular · {device} (trás)', { device: phone.device }), `phone:${phone.client}:environment`));
     }
     if (!options.length) options.push(new Option(__('Nenhuma câmera encontrada'), ''));

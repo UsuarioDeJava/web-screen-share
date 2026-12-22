@@ -171,7 +171,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
           </div>
           <strong id="empty-title">Ninguém está transmitindo agora</strong>
-          <span id="empty-hint">Clique em <b>Compartilhar tela</b> para começar.</span>
+          <span id="empty-hint" data-i18n-html>Clique em <b>Compartilhar tela</b> para começar.</span>
         </div>
       </div>
 
@@ -254,7 +254,7 @@
           </ul>
         </section>
       </div>
-      <p class="consent-note">Você pode mudar isso a qualquer momento em <b>Configurações › Log › Relatar problema</b>.</p>
+      <p class="consent-note" data-i18n-html>Você pode mudar isso a qualquer momento em <b>Configurações › Log › Relatar problema</b>.</p>
       <div class="consent-actions">
         <button id="consent-no" class="btn" type="button">Agora não</button>
         <button id="consent-yes" class="btn btn-primary" type="button">Compartilhar dados</button>
@@ -277,19 +277,19 @@
         <dt data-key-id="pin"><kbd>P</kbd></dt><dd>Fixar em destaque</dd>
         <dt data-key-id="capture"><kbd>S</kbd></dt><dd>Capturar imagem da transmissão</dd>
         <dt data-key-id="clip"><kbd>R</kbd></dt><dd>Salvar clipe</dd>
-        <dt><kbd>1</kbd> … <kbd>6</kbd></dt><dd>Reagir: 🔥 😂 😮 👏 ❤️ 💀</dd>
-        <dt><kbd>Alt</kbd> + clique</dt><dd>Apontar na tela</dd>
-        <dt><kbd>Alt</kbd> + arrastar</dt><dd>Desenhar na tela</dd>
-        <dt><kbd>Alt</kbd>+<kbd>Shift</kbd> + arrastar</dt><dd>Desenhar uma seta</dd>
+        <dt data-i18n-html><kbd>1</kbd> … <kbd>6</kbd></dt><dd>Reagir: 🔥 😂 😮 👏 ❤️ 💀</dd>
+        <dt data-i18n-html><kbd>Alt</kbd> + clique</dt><dd>Apontar na tela</dd>
+        <dt data-i18n-html><kbd>Alt</kbd> + arrastar</dt><dd>Desenhar na tela</dd>
+        <dt data-i18n-html><kbd>Alt</kbd>+<kbd>Shift</kbd> + arrastar</dt><dd>Desenhar uma seta</dd>
         <dt data-key-id="voice"><kbd>V</kbd></dt><dd>Entrar na voz ou alternar o microfone</dd>
         <dt data-key-id="ptt" hidden></dt><dd hidden>Apertar para falar</dd>
-        <dt><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd></dt><dd>Ocultar os botões durante o controle remoto</dd>
+        <dt data-i18n-html><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd></dt><dd>Ocultar os botões durante o controle remoto</dd>
         <dt class="desktop-only" data-key-global="revoke" hidden><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd></dt><dd class="desktop-only" hidden>Revogar o controle remoto</dd>
         <dt class="desktop-only" data-key-global="draw" hidden><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd></dt><dd class="desktop-only" hidden>Desenhar na sua tela durante a transmissão</dd>
         <dt data-key-id="chat"><kbd>C</kbd></dt><dd>Abrir ou fechar o chat</dd>
-        <dt><kbd>Enter</kbd></dt><dd>Escrever no chat em tela cheia</dd>
-        <dt><kbd>↑</kbd></dt><dd>Editar a sua última mensagem no chat</dd>
-        <dt><kbd>?</kbd></dt><dd>Lista de atalhos</dd>
+        <dt data-i18n-html><kbd>Enter</kbd></dt><dd>Escrever no chat em tela cheia</dd>
+        <dt data-i18n-html><kbd>↑</kbd></dt><dd>Editar a sua última mensagem no chat</dd>
+        <dt data-i18n-html><kbd>?</kbd></dt><dd>Lista de atalhos</dd>
       </dl>
     </form>
   </dialog>
@@ -300,7 +300,7 @@
       <p id="sharing-note" class="dialog-sub" role="status"></p>
       <div class="sharing-stats"><div><strong id="sharing-connected">0</strong><span>Controles conectados</span></div><div><strong id="sharing-receiving">0</strong><span>Enviando comandos</span></div><div><strong id="sharing-allowed">0</strong><span>Com permissão de gamepad</span></div></div>
       <section id="sharing-people-panel" aria-label="Participantes e permissões"><p id="sharing-physical" class="dialog-sub"></p><ul id="sharing-people" class="sharing-people"></ul></section>
-      <div class="sharing-foot"><label class="sharing-limit">Gamepads ao mesmo tempo<select id="sharing-limit"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label><button id="sharing-revoke-all" class="btn btn-danger-soft" type="button">Revogar todos</button><p class="dialog-sub sharing-hint">Teclado e mouse: uma pessoa por vez. Para tirar o controle de todos na hora: <kbd>Ctrl+Shift+X</kbd>.</p></div>
+      <div class="sharing-foot"><label class="sharing-limit">Gamepads ao mesmo tempo<select id="sharing-limit"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label><button id="sharing-revoke-all" class="btn btn-danger-soft" type="button">Revogar todos</button><p class="dialog-sub sharing-hint" data-i18n-html>Teclado e mouse: uma pessoa por vez. Para tirar o controle de todos na hora: <kbd>Ctrl+Shift+X</kbd>.</p></div>
       <p id="sharing-feedback" class="dialog-sub" role="status"></p>
     </div>
   </dialog>
@@ -319,7 +319,7 @@
       </label>
       <section id="gamepad-config"><h4>Meu gamepad</h4></section>
       <div id="control-section" class="control-section desktop-only" hidden>
-        <p class="dialog-sub">Escolha o que cada participante pode controlar.<span id="revoke-keys-hint"> <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> revoga tudo na hora.</span></p>
+        <p class="dialog-sub">Escolha o que cada participante pode controlar.<span id="revoke-keys-hint" data-i18n-html> <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> revoga tudo na hora.</span></p>
         <p id="control-note" class="obs-check" hidden></p>
         <ul id="control-list" class="control-list"></ul>
       </div>

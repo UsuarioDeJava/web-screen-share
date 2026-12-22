@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const i18n = require('../shared/i18n');
 const model = require('../shared/gamepad');
 const wire = require('../shared/control-wire');
 const source = fs.readFileSync(path.join(__dirname, '../../public/js/control-transport.js'), 'utf8');
@@ -31,7 +32,8 @@ function fixture(feedbackEnabled = false, binaryFast = true, protocolWire = wire
     async getStats() { return new Map(); }
     close() { this.connectionState = 'closed'; this.onconnectionstatechange?.(); }
   }
-  const context = vm.createContext({ WssGamepad: model, WssControlWire: protocolWire, WssNetworkHealth: require('../shared/network-health'),
+  // Como no navegador: a tradução (__) já carregada.
+  const context = vm.createContext({ __: i18n.t, __n: i18n.tn, WssI18n: i18n, WssGamepad: model, WssControlWire: protocolWire, WssNetworkHealth: require('../shared/network-health'),
     WssSignaling: require('../../public/js/signaling'),
     setInterval: f => { timers.add(f); return f; }, clearInterval: f => timers.delete(f), performance: { now: () => time } });
   vm.runInContext(source, context);

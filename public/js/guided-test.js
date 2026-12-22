@@ -11,7 +11,7 @@ window.WssGuidedTest=function(socket,allowed) {
   socket.on('disconnect',stop);
   socket.on('guided:invite',({key,sender})=>{
     if(!allowed()) return;
-    const yes=confirm('Participar de um teste de conexão de 10 segundos com vídeo sintético? O administrador receberá rota, quadros e latência.');
+    const yes=confirm(__('Participar de um teste de conexão de 10 segundos com vídeo sintético? O administrador receberá rota, quadros e latência.'));
     socket.emit('guided:accept',{key,yes});
     if(yes){stop(); run={key,sender};}
   });

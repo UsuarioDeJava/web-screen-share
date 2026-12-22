@@ -1,3 +1,26 @@
 {
-  "public/js/app.js": ["captura", "teste", "print", "envio", "direta", "parou", "imagem", "foto"]
+ "public/js/app.js": [
+  "${}_foto",
+  "captura",
+  "direta",
+  "envio",
+  "foto",
+  "imagem",
+  "parou",
+  "print",
+  "teste"
+ ],
+ "public/js/gallery.js": [
+  "imagem",
+  "print",
+  "demorou"
+ ],
+ "public/js/image-tools.js": [],
+ "public/js/diagnostic-fields.js": "*",
+ "public/js/scene-render.js": [
+  "print"
+ ],
+ "public/js/guided-test.js": [
+  "teste"
+ ]
 }

@@ -15,8 +15,8 @@
     redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
-  const TOOLS = [['arrow', 'Seta', 'A'], ['rect', 'Caixa', 'R'], ['ellipse', 'Círculo', 'O'], ['text', 'Texto', 'T'], ['pen', 'Caneta', 'P'], ['crop', 'Recortar', 'C']];
-  const COLORS = [['#ff3b30', 'Vermelho'], ['#ffcc00', 'Amarelo'], ['#34c759', 'Verde'], ['#0a84ff', 'Azul'], ['#ffffff', 'Branco'], ['#111111', 'Preto']];
+  const TOOLS = [['arrow', __('Seta'), 'A'], ['rect', __('Caixa'), 'R'], ['ellipse', __('Círculo'), 'O'], ['text', __('Texto'), 'T'], ['pen', __('Caneta'), 'P'], ['crop', __('Recortar'), 'C']];
+  const COLORS = [['#ff3b30', __('Vermelho')], ['#ffcc00', __('Amarelo')], ['#34c759', __('Verde')], ['#0a84ff', __('Azul')], ['#ffffff', __('Branco')], ['#111111', __('Preto')]];
   const KEY_TOOL = Object.fromEntries(TOOLS.map(([id, , key]) => [key.toLowerCase(), id]));
   const norm = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) });
 
@@ -72,7 +72,7 @@
       const textSize = Math.max(16, Math.round(Math.min(W, H) / 16));
       const dialog = doc.createElement('dialog');
       dialog.className = 'mk motion-dialog';
-      dialog.setAttribute('aria-label', 'Marcar a imagem');
+      dialog.setAttribute('aria-label', __('Marcar a imagem'));
       dialog.innerHTML = `
         <div class="mk-bar">
           <div class="mk-group" role="toolbar" aria-label="Ferramentas">${TOOLS.map(([id, label, key]) => `<button type="button" class="icon-btn mk-tool" data-tool="${id}" aria-pressed="false" aria-label="${label}" data-tip="${label}" data-tip-sub="${key}">${svg(id)}</button>`).join('')}</div>

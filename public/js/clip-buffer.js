@@ -238,8 +238,8 @@
     let chain = Promise.resolve();
     let stopped = false;
     let dead = null; // por que o gravador parou sozinho
-    recorder.onerror = (e) => { dead = dead || `erro: ${e?.error?.name || 'desconhecido'} ${e?.error?.message || ''}`.trim(); };
-    recorder.onstop = () => { if (!stopped) dead = dead || 'parou sozinho'; };
+    recorder.onerror = (e) => { dead = dead || __('erro: {error}', { error: `${e?.error?.name || __('desconhecido')} ${e?.error?.message || ''}`.trim() }); };
+    recorder.onstop = () => { if (!stopped) dead = dead || __('parou sozinho'); };
     recorder.ondataavailable = (e) => {
       if (!e.data || !e.data.size) return;
       chain = chain.then(() => e.data.arrayBuffer()).then((buf) => ring.push(new Uint8Array(buf))).catch(() => {});
@@ -251,7 +251,7 @@
       tracks: tracksOf(source),
       clip: () => ring.clip(seconds),
       alive: () => !dead && recorder.state === 'recording',
-      why: () => dead || (recorder.state !== 'recording' ? `estado ${recorder.state}` : null),
+      why: () => dead || (recorder.state !== 'recording' ? __('estado {state}', { state: recorder.state }) : null),
       stats: () => ({ ...ring.stats(), since: Math.round((Date.now() - startedAt) / 1000), mimeType }),
       mimeType,
       stop() { stopped = true; try { if (recorder.state !== 'inactive') recorder.stop(); } catch {} },
