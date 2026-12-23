@@ -3,9 +3,9 @@
 // nova volta limpa. Aqui: percebe os buracos e troca a captura por uma nova, com as duas abertas
 // por um instante, para o som não parar.
 const LOUD = 60; // de 32768: abaixo disso não conta como som
+const HUSH = 2; // até aqui é silêncio: a conversão do Windows pode deixar um resto de ruído
 
-// Buraco: som, de minMs a maxMs de zeros exatos, e som de novo em até 10 ms. Som baixo de verdade
-// tem ruído, não zeros.
+// Buraco: som, de minMs a maxMs de silêncio total, e som de novo em até 10 ms.
 function createHoleWatch({ rate = 48000, channels = 2, minMs = 4, maxMs = 120, limit = 5, windowMs = 10000 } = {}) {
   const min = (rate * minMs) / 1000, max = (rate * maxMs) / 1000, near = rate / 100;
   let level = 0, before = 0, zeros = 0, waiting = 0, total = 0;
@@ -16,7 +16,7 @@ function createHoleWatch({ rate = 48000, channels = 2, minMs = 4, maxMs = 120, l
       for (let i = 0; i + channels <= pcm.length; i += channels) {
         let peak = 0;
         for (let c = 0; c < channels; c += 1) peak = Math.max(peak, Math.abs(pcm[i + c]));
-        if (peak === 0) {
+        if (peak <= HUSH) {
           if (zeros === 0) before = level;
           zeros += 1;
         } else {

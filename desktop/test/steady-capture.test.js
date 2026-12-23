@@ -6,9 +6,12 @@ const { createHoleWatch, createSteadyCapture } = require('../steady-capture');
 const RATE = 48000;
 
 // Blocos de 10 ms de um tom contínuo; silent(bloco) diz quais vêm zerados.
-function block(n, { silent = () => false, volume = 600 } = {}) {
+function block(n, { silent = () => false, volume = 600, noise = 0 } = {}) {
   const pcm = Buffer.alloc(480 * 4);
-  if (silent(n)) return pcm;
+  if (silent(n)) {
+    if (noise) for (let i = 0; i < 960; i += 1) pcm.writeInt16LE((i * 7) % 3 - 1, i * 2);
+    return pcm;
+  }
   for (let i = 0; i < 480; i += 1) {
     const v = Math.round(Math.sin((2 * Math.PI * 440 * (n * 480 + i + 0.5)) / RATE) * volume);
     pcm.writeInt16LE(v, i * 4); pcm.writeInt16LE(v, i * 4 + 2);
@@ -28,6 +31,7 @@ test('conta os buracos de 10 a 100 ms, até com o som baixo', () => {
   assert.equal(holes({ silent: (n) => n % 22 === 5 }).total, 23);
   assert.equal(holes({ silent: (n) => n % 50 < 10, volume: 400 }).total, 9); // o primeiro não tem som antes
   assert.ok(holes({ silent: (n) => n % 22 === 5 }).broken > 0);
+  assert.equal(holes({ silent: (n) => n % 22 === 5, noise: 1 }).total, 23); // com um resto de ruído
 });
 
 test('pausa longa, som que some aos poucos e buraco raro não contam como defeito', () => {

@@ -225,7 +225,7 @@ decodificação continua avançando; esses casos ainda precisam de comparação 
 O loopback por processo do Windows estraga depois de um tempo: troca pedaços do som por silêncio,
 em blocos de 10 ms, várias vezes por segundo. É um defeito do Windows, que a captura de som por
 programa do OBS também tem (issue 8064 do obs-studio); uma captura nova volta limpa.
-`desktop/steady-capture.js` procura trechos de 4 a 120 ms de zeros exatos no meio do som e, com
+`desktop/steady-capture.js` procura trechos de 4 a 120 ms de silêncio total no meio do som e, com
 cinco em 10 s, abre outra captura, espera ela mandar som e troca. Se trocar não resolver, tenta
 cada vez menos (30 s, 1 min, 2 min, até 10 min). Cada troca vai para o registro do app.
 
