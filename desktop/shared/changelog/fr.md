@@ -1,3 +1,7 @@
+## 5.3.3
+
+- **Streams :** en regarder un de plus ne fait plus trembler les autres à l'écran.
+
 ## 5.3.2
 
 - **Streams :** au bout d'un moment, Windows peut perdre des morceaux du son capturé, et le stream saccade. L'app le détecte maintenant et relance la capture toute seule, sans couper le son.

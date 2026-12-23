@@ -1073,8 +1073,13 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   flex: 1;
   min-height: 0;
   display: flex;
-  overflow: auto;
+  overflow: hidden;
+  overflow: clip;
 }
+/* A barra de rolagem só existe quando os quadros não cabem (o app.js faz a conta). Com overflow:
+   auto, um quadro deslizando passava da área, a barra aparecia, tirava largura e a tela tremia. */
+.grid.scrolls { overflow: hidden scroll; }
+.grid.scrolls.scrolls-side { overflow: auto scroll; }
 
 /* margin auto centraliza na vertical sem cortar o topo quando precisa rolar */
 .grid-inner {

@@ -1982,10 +1982,17 @@
   function focusTile(id) {
     const s = streams.get(id);
     if (!s) return;
-    s.tile.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    s.tile.classList.remove('flash');
-    void s.tile.offsetWidth;
-    s.tile.classList.add('flash');
+    revealTile(s.tile);
+  }
+  // Rola até o quadro e o destaca. Pelo lugar dele, não pelo desenho: ele pode estar deslizando.
+  function revealTile(tile) {
+    const top = tile.offsetTop - gridEl.offsetTop, view = gridEl.clientHeight, now = gridEl.scrollTop;
+    const past = top + tile.offsetHeight - (now + view);
+    if (top < now || tile.offsetHeight > view) gridEl.scrollTo({ top, behavior: 'smooth' });
+    else if (past > 0) gridEl.scrollTo({ top: now + past, behavior: 'smooth' });
+    tile.classList.remove('flash');
+    void tile.offsetWidth;
+    tile.classList.add('flash');
   }
 
   // Escolhe o número de colunas que deixa os tiles (16:9 + barra) o maior
@@ -2019,7 +2026,7 @@
   const tileSpots = new WeakMap();
   let tileArea = '';
   function slideTiles(allow = true) {
-    const area = `${gridEl.clientWidth}x${gridEl.clientHeight}`;
+    const area = `${gridEl.offsetWidth}x${gridEl.offsetHeight}`;
     const animate = allow && area === tileArea && !window.WssMotion?.reduced() && !document.fullscreenElement;
     tileArea = area;
     for (const tile of gridInner.children) {
@@ -2066,12 +2073,31 @@
     // Quadros de quem você parou de assistir ficam escondidos e não ocupam espaço.
     const count = [...gridInner.children].filter((tile) => !tile.hidden).length;
     renderEmpty(count);
-    const width = gridEl.clientWidth;
-    const height = gridEl.clientHeight;
-    const pinLayout = pinned && count > 1 && width && height ? layoutPinned(count - 1, width, height) : null;
-    gridInner.classList.toggle('pin-side', pinLayout === 'side');
-    gridInner.classList.toggle('pin-below', pinLayout === 'below');
-    if (pinLayout || !count || !width || !height) return;
+    // A área inteira, com ou sem a barra de rolagem: se a conta usasse o que sobra dela, a barra
+    // mudaria o tamanho dos quadros, que mudariam a barra, e a tela tremia.
+    const width = gridEl.offsetWidth;
+    const height = gridEl.offsetHeight;
+    const plan = (w) => (pinned && count > 1 ? planPinned(count - 1, w, height) : planTiles(count, w, height));
+    const spills = (p) => p.needWidth > width + 1 || p.needHeight > height + 1;
+    let layout = count && width && height ? plan(width) : null;
+    let scrolls = Boolean(layout && spills(layout));
+    if (scrolls) {
+      gridEl.classList.add('scrolls'); // a barra fica sempre à vista: a largura que sobra não muda
+      layout = plan(gridEl.clientWidth);
+      scrolls = spills(layout);
+    }
+    gridInner.classList.toggle('pin-side', layout?.place === 'side');
+    gridInner.classList.toggle('pin-below', layout?.place === 'below');
+    if (layout) {
+      gridEl.style.setProperty('--tile-w', `${layout.tile}px`);
+      if (layout.place) gridEl.style.setProperty('--pin-w', `${layout.pin}px`);
+    }
+    gridEl.classList.toggle('scrolls', scrolls);
+    gridEl.classList.toggle('scrolls-side', scrolls && layout.needWidth > gridEl.clientWidth + 1);
+  }
+
+  // O tamanho dos quadros (tile, pin: a largura) e a área de que eles precisam.
+  function planTiles(count, width, height) {
     let best = 0;
     for (let cols = 1; cols <= count; cols += 1) {
       const rows = Math.ceil(count / cols);
@@ -2080,13 +2106,15 @@
       best = Math.max(best, Math.min(byWidth, byHeight));
     }
     if (best < MIN_TILE_WIDTH) best = width < MIN_TILE_WIDTH * 2 + TILE_GAP ? width : MIN_TILE_WIDTH;
-    gridEl.style.setProperty('--tile-w', `${Math.floor(best) - 1}px`);
+    const tile = Math.floor(best) - 1;
+    const rows = Math.ceil(count / Math.max(1, Math.floor((width + TILE_GAP) / (tile + TILE_GAP))));
+    return { place: null, tile, needWidth: tile, needHeight: rows * (tileHeight(tile) + TILE_GAP) - TILE_GAP };
   }
 
   // Uma transmissão fixada fica grande e as outras (n) viram miniaturas, numa coluna do
   // lado ou numa fileira embaixo: o que deixar a fixada maior (tela larga: do lado;
   // celular em pé: embaixo). Todas continuam tocando.
-  function layoutPinned(n, width, height) {
+  function planPinned(n, width, height) {
     const thumb = (w, max) => Math.max(Math.min(PIN_THUMB_MIN, max), Math.min(w, max));
     const sideThumb = thumb(tileWidthFor((height - TILE_GAP * (n - 1)) / n), Math.min(PIN_THUMB_MAX, width * 0.3));
     const perColumn = Math.max(1, Math.floor((height + TILE_GAP) / (tileHeight(sideThumb) + TILE_GAP)));
@@ -2096,10 +2124,11 @@
     const belowRows = Math.ceil(n / perRow);
     const belowPin = Math.min(width, tileWidthFor(height - belowRows * (tileHeight(belowThumb) + TILE_GAP)));
     const side = sidePin >= belowPin;
-    const pin = Math.max(side ? sidePin : belowPin, Math.min(width, MIN_TILE_WIDTH));
-    gridEl.style.setProperty('--pin-w', `${Math.floor(pin) - 1}px`);
-    gridEl.style.setProperty('--tile-w', `${Math.floor(side ? sideThumb : belowThumb) - 1}px`);
-    return side ? 'side' : 'below';
+    const pin = Math.floor(Math.max(side ? sidePin : belowPin, Math.min(width, MIN_TILE_WIDTH))) - 1;
+    const tile = Math.floor(side ? sideThumb : belowThumb) - 1;
+    if (!side) return { place: 'below', tile, pin, needWidth: pin, needHeight: tileHeight(pin) + belowRows * (tileHeight(tile) + TILE_GAP) };
+    const stack = Math.min(n, perColumn) * (tileHeight(tile) + TILE_GAP) - TILE_GAP;
+    return { place: 'side', tile, pin, needWidth: pin + Math.ceil(n / perColumn) * (tile + TILE_GAP), needHeight: Math.max(tileHeight(pin), stack) };
   }
 
   function togglePin(s) {
@@ -2407,7 +2436,7 @@
     unregister: (v) => { extraTiles.delete(v); if (pinnedKey === v.key) pinnedKey = null; },
     togglePin: (v) => togglePin(v),
     toggleFullscreen: (v) => toggleFullscreen(v),
-    focus: (tile) => { tile.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); tile.classList.remove('flash'); void tile.offsetWidth; tile.classList.add('flash'); },
+    focus: (tile) => revealTile(tile),
     changed: () => renderUsers(),
   }) || null;
 

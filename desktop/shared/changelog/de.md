@@ -1,3 +1,7 @@
+## 5.3.3
+
+- **Streams:** Wenn du einen weiteren ansiehst, zittern die anderen nicht mehr über den Bildschirm.
+
 ## 5.3.2
 
 - **Streams:** Nach einer Weile kann Windows Teile des aufgenommenen Tons verlieren, und der Stream stockt. Die App erkennt das jetzt und startet die Aufnahme von selbst neu, ohne den Ton zu unterbrechen.

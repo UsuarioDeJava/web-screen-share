@@ -1,3 +1,7 @@
+## 5.3.3
+
+- **Streams:** starting to watch another one no longer makes the others shake across the screen.
+
 ## 5.3.2
 
 - **Streams:** after a while, Windows can start dropping pieces of the captured sound, and the stream stutters. The app now notices and restarts the capture by itself, without stopping the sound.

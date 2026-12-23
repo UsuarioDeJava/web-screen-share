@@ -1,3 +1,7 @@
+## 5.3.3
+
+- **Transmisiones:** empezar a ver otra ya no hace que las demás tiemblen por la pantalla.
+
 ## 5.3.2
 
 - **Transmisiones:** después de un tiempo, Windows puede empezar a perder trozos del sonido capturado y la transmisión se entrecorta. La app ahora lo detecta y reinicia la captura sola, sin parar el sonido.

@@ -1,3 +1,7 @@
+## 5.3.3
+
+- **Trasmissioni:** iniziare a guardarne un'altra non fa più tremare le altre sullo schermo.
+
 ## 5.3.2
 
 - **Trasmissioni:** dopo un po', Windows può iniziare a perdere pezzi dell'audio catturato e la trasmissione va a scatti. Ora l'app se ne accorge e riavvia la cattura da sola, senza fermare l'audio.

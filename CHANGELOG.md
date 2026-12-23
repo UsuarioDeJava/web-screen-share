@@ -5,6 +5,10 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.3.3 — 2026-12-23
+
+- **Transmissões:** começar a assistir mais uma não faz mais as outras tremerem pela tela.
+
 ## 5.3.2 — 2026-12-23
 
 - **Transmissões:** depois de um tempo, o Windows pode começar a soltar buracos no som capturado, e a transmissão fica travando. O app agora percebe e refaz a captura sozinho, sem parar o som.
