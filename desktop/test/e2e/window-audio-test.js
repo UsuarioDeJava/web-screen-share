@@ -11,6 +11,7 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
 
 (async () => {
   const errors = [];
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-wa-'));
   // Uma janela de verdade pra transmitir (um Chromium com janela, no mesmo Xvfb).
   const other = await chromium.launch({ headless: false, args: ['--no-proxy-server'] });
   const otherPage = await other.newPage();
@@ -20,7 +21,7 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
     // WA_EXE: o app empacotado (pra ver que o processo do som acha tudo dentro do pacote).
     executablePath: process.env.WA_EXE || `${ROOT}/node_modules/electron/dist/electron`,
     args: process.env.WA_EXE ? ['--no-sandbox'] : ['--no-sandbox', ROOT],
-    env: { ...process.env, WSS_USER_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'wss-wa-')), WSS_SERVER: 'http://localhost:3002', WSS_FAKE_WINDOW_AUDIO: '1' },
+    env: { ...process.env, WSS_USER_DATA: data, WSS_SERVER: 'http://localhost:3002', WSS_FAKE_WINDOW_AUDIO: '1', WSS_FAKE_AUDIO_BREAKS: '500' },
   });
   const win = await app.firstWindow();
   win.on('pageerror', (e) => errors.push(`app: ${e.message}`));
@@ -95,6 +96,9 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
   check(!(await utility()).length, 'sem a opção: o som não vem do programa (como sempre)');
 
   await app.close();
+  // A captura de mentira estraga depois de meio segundo, como a do Windows: o app troca por outra.
+  const log = JSON.parse(fs.readFileSync(path.join(data, 'activity-log.json'), 'utf8')).rows.map((r) => r.message).filter((m) => /Captura refeita/.test(m));
+  check(log.length === 1 && /5 falhas em 10 s\. Captura refeita 1×/.test(log[0]), `o som com buracos: a captura foi refeita uma vez (${JSON.stringify(log)})`);
   await browser.close();
   await other.close();
   check(errors.length === 0, `sem erros nas páginas: ${JSON.stringify(errors.slice(0, 3))}`);
