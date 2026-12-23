@@ -1,5 +1,7 @@
 ## 5.3.2
 
+- **Transmisiones:** después de un tiempo, Windows puede empezar a perder trozos del sonido capturado y la transmisión se entrecorta. La app ahora lo detecta y reinicia la captura sola, sin parar el sonido.
+- **Transmisiones:** un tirón breve en el PC de quien transmite ya no descarta sonido que ya estaba listo.
 - **Chat:** al lado de la sala, el panel tiene el mismo cristal desenfocado que la lista de personas, en todos los temas.
 
 ## 5.3.1

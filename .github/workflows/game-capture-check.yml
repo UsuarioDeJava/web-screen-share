@@ -13,6 +13,7 @@ on:
       - desktop/build-native.cjs
       - desktop/window-audio-worker.js
       - desktop/window-audio.js
+      - desktop/steady-capture.js
       - desktop/test/helpers/window-audio-harness.cjs
       - desktop/test/helpers/window-audio-electron.cjs
       - scripts/build-wgc-encode-probe.ps1
@@ -451,7 +452,18 @@ jobs:
           Get-Service Audiosrv, AudioEndpointBuilder -ErrorAction SilentlyContinue | Format-Table -AutoSize
           node desktop/test/helpers/window-audio-harness.cjs $hwnd 3000
           Write-Host "exit: $LASTEXITCODE"
+          Write-Host '--- trocando a captura por uma nova a cada segundo, sem parar o som'
+          $env:WSS_AUDIO_REOPEN_MS = '1000'
+          $lines = node desktop/test/helpers/window-audio-harness.cjs $hwnd 6000
+          Remove-Item Env:WSS_AUDIO_REOPEN_MS
+          $lines | Where-Object { $_ -notmatch '"pcm"' } | Out-Host
+          $swaps = @($lines | Where-Object { $_ -match '"reopened"' }).Count
+          $bad = @($lines | Where-Object { $_ -match '"(error|retry)"' }).Count
+          $bytes = ($lines | Where-Object { $_ -match '"pcm":(\d+)' } | ForEach-Object { [int]([regex]::Match($_, '"pcm":(\d+)').Groups[1].Value) } | Measure-Object -Sum).Sum
+          Write-Host "trocas: $swaps, erros: $bad, som: $([math]::Round($bytes / 192000, 2)) s"
           Stop-Process -Id $game.Id -Force -ErrorAction SilentlyContinue
+          if ($swaps -lt 3 -or $bad -gt 0) { throw 'A captura do som não foi trocada por uma nova.' }
+          if ($bytes / 192000 -lt 5 -or $bytes / 192000 -gt 6.5) { throw 'O som parou ou se repetiu nas trocas.' }
           if ($electronCode -ne 0) { throw 'O som só do programa não funcionou dentro do Electron.' }
           if ($systemCode -ne 0) { throw 'O som do PC menos o app não funcionou dentro do Electron.' }
           exit 0

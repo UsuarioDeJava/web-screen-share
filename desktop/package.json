@@ -51,6 +51,7 @@
       "system-cursor.js",
       "window-rect.js",
       "window-audio.js",
+      "steady-capture.js",
       "wallpapers.js",
       "wallpaper-store.js",
       "clip-toast.js",

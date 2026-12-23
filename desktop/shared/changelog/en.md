@@ -1,5 +1,7 @@
 ## 5.3.2
 
+- **Streams:** after a while, Windows can start dropping pieces of the captured sound, and the stream stutters. The app now notices and restarts the capture by itself, without stopping the sound.
+- **Streams:** a short hiccup on the streamer's PC no longer discards sound that was already prepared.
 - **Chat:** at the side of the room, the panel has the same blurred glass as the people list, in every theme.
 
 ## 5.3.1

@@ -1,5 +1,7 @@
 ## 5.3.2
 
+- **Streams :** au bout d'un moment, Windows peut perdre des morceaux du son capturé, et le stream saccade. L'app le détecte maintenant et relance la capture toute seule, sans couper le son.
+- **Streams :** un bref à-coup sur le PC de la personne qui diffuse ne jette plus du son déjà prêt.
 - **Chat :** sur le côté du salon, le panneau a le même verre flouté que la liste des personnes, dans tous les thèmes.
 
 ## 5.3.1

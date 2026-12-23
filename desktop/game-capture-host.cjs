@@ -94,12 +94,17 @@ function peer(){
 let audioQueue=[],audioSeq=crypto.randomInt(0,65536),audioTs=crypto.randomInt(0,0xffffffff),audioSent=0,audioStart=0;
 function startAudio(ssrc){
   audioStart=performance.now();
-  audioTimer=setInterval(()=>{
-    if(!connected || !audio.isOpen())return;
+  // Depois de uma parada, o som que chegou nela ainda não foi lido: os timers rodam antes das
+  // mensagens. Se for faltar som, lê as mensagens primeiro (setImmediate) e só então completa.
+  const pump=(read)=>{
+    if(!connected || closing || !audio.isOpen())return;
     const due=Math.floor((performance.now()-audioStart)/20);
     // Ficou parado: não manda o atraso todo de uma vez, mas o relógio do som conta o tempo parado.
     if(due-audioSent>25){audioTs=(audioTs+960*(due-1-audioSent))>>>0;audioSent=due-1;}
-    if(audioQueue.length>8)audioQueue.splice(0,audioQueue.length-3); // fila longa: corta o atraso
+    if(!read && due-audioSent>audioQueue.length){setImmediate(pump,true);return;}
+    // Fila longa: corta o atraso. O que vai agora não conta.
+    const late=audioQueue.length-Math.max(0,due-audioSent);
+    if(late>8)audioQueue.splice(0,late-3);
     while(audioSent<due){
       const payload=audioQueue.shift()||SILENCE;
       const p=Buffer.alloc(12+payload.length);
@@ -108,7 +113,8 @@ function startAudio(ssrc){
       try{audio.sendMessageBinary(p);}catch{}
       audioSeq=(audioSeq+1)&65535;audioTs=(audioTs+960)>>>0;audioSent++;
     }
-  },5);
+  };
+  audioTimer=setInterval(pump,5);
 }
 
 // Relógio do vídeo: cada worker conta a partir do primeiro quadro dele, e um worker novo (o jogo

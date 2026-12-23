@@ -1,5 +1,7 @@
 ## 5.3.2
 
+- **Trasmissioni:** dopo un po', Windows può iniziare a perdere pezzi dell'audio catturato e la trasmissione va a scatti. Ora l'app se ne accorge e riavvia la cattura da sola, senza fermare l'audio.
+- **Trasmissioni:** un breve blocco sul PC di chi trasmette non scarta più l'audio già pronto.
 - **Chat:** a lato della stanza, il pannello ha lo stesso vetro sfocato dell'elenco delle persone, in tutti i temi.
 
 ## 5.3.1

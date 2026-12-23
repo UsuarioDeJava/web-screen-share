@@ -220,6 +220,23 @@ provoca reconexão. Reconexões dessa recuperação são limitadas a uma por min
 transmissão. O mecanismo não tenta corrigir engasgos de apresentação da GPU quando a
 decodificação continua avançando; esses casos ainda precisam de comparação no hardware.
 
+## Som capturado com buracos
+
+O loopback por processo do Windows estraga depois de um tempo: troca pedaços do som por silêncio,
+em blocos de 10 ms, várias vezes por segundo. É um defeito do Windows, que a captura de som por
+programa do OBS também tem (issue 8064 do obs-studio); uma captura nova volta limpa.
+`desktop/steady-capture.js` procura trechos de 4 a 120 ms de zeros exatos no meio do som e, com
+cinco em 10 s, abre outra captura, espera ela mandar som e troca. Se trocar não resolver, tenta
+cada vez menos (30 s, 1 min, 2 min, até 10 min). Cada troca vai para o registro do app.
+
+Nos testes: `WSS_FAKE_AUDIO_BREAKS=ms` estraga a primeira captura de mentira depois desse tempo,
+`WSS_FAKE_AUDIO_PPM` atrasa ou adianta o relógio do tom, e `WSS_AUDIO_REOPEN_MS` força a troca de
+tempos em tempos (usado no Windows do GitHub).
+
+O envio do som (`game-capture-host.cjs`) completa com 20 ms de silêncio quando não chegou nada.
+Antes de completar, lê as mensagens pendentes: depois de uma parada, os timers do Node rodam antes
+delas, e o som que já tinha chegado virava silêncio.
+
 ## Quadros-chave da captura nativa
 
 Um quadro-chave leva a imagem inteira e, com pouca banda para ele, sai borrado: cada um aparece

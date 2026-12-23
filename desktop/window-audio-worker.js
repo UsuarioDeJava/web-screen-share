@@ -7,10 +7,12 @@
 //   recebe { start: { hwnd } } (o som do programa da janela), { start: { excludePid } } (o som
 //   do PC menos o desse processo e dos filhos: a tela sem a voz da sala), { start: { includePid } }
 //   (só o som desse processo e dos filhos: o próprio app, para o wallpaper) e { stop: true }
-//   manda  { ready: { rate, channels } }, { error: '...' } e { pcm } (PCM 16 bits, estéreo
-//   intercalado, em pedaços de ~20 ms)
+//   manda  { ready: { rate, channels } }, { error: '...' }, { pcm } (PCM 16 bits, estéreo
+//   intercalado, em pedaços de ~20 ms) e { reopened: { holes, times } } ou { retry: '...' } quando
+//   a captura estraga e é trocada (steady-capture.js)
 // Com WSS_FAKE_WINDOW_AUDIO=1 (testes fora do Windows), manda um tom de 440 Hz; com
 // WSS_FAKE_WINDOW_AUDIO=error, finge que o Windows recusou.
+const { createSteadyCapture } = require('./steady-capture');
 const RATE = 48000;
 const CHANNELS = 2;
 const BYTES_PER_FRAME = CHANNELS * 2;
@@ -27,30 +29,70 @@ function send(message) {
   try { port.postMessage(message); } catch {}
 }
 
+// A captura ligada (de open), lida a cada 10 ms e mandada em pedaços de ~20 ms. Se estragar, é
+// trocada por uma nova. WSS_AUDIO_REOPEN_MS troca de tempos em tempos (teste no Windows).
+async function steady(open, info = {}) {
+  let pending = [];
+  let pendingBytes = 0;
+  let failed = false;
+  const capture = createSteadyCapture({
+    open,
+    onPcm(chunk) { pending.push(chunk); pendingBytes += chunk.length; },
+    onReopen: (reopened) => send({ reopened }),
+    onRetry: (error) => send({ retry: error.message || String(error) }),
+  });
+  await capture.start();
+  send({ ready: { rate: RATE, channels: CHANNELS, ...info } });
+  const timer = setInterval(() => {
+    if (failed) return;
+    try {
+      capture.tick();
+      if (pendingBytes < (RATE / 50) * BYTES_PER_FRAME) return;
+      send({ pcm: new Uint8Array(Buffer.concat(pending, pendingBytes)) });
+      pending = [];
+      pendingBytes = 0;
+    } catch (err) {
+      failed = true;
+      send({ error: err.message });
+    }
+  }, 10);
+  const every = Number(process.env.WSS_AUDIO_REOPEN_MS) || 0;
+  const forced = every ? setInterval(() => capture.reopen(), every) : null;
+  return { stop() { clearInterval(timer); clearInterval(forced); capture.stop(); } };
+}
+
 // ---------- tom de teste ----------
 
 // WSS_FAKE_AUDIO_PPM atrasa (negativo) ou adianta o relógio do tom, como uma placa de som de
-// verdade contra o relógio do PC.
+// verdade contra o relógio do PC. WSS_FAKE_AUDIO_BREAKS=ms: a primeira captura estraga depois
+// desse tempo, como a do Windows (20 ms de zeros a cada 200 ms), até ser trocada.
 function fakeCapture() {
-  let phase = 0;
-  let sent = 0;
   const frames = RATE / 50; // 20 ms
   const stepMs = 20 / (1 + (Number(process.env.WSS_FAKE_AUDIO_PPM) || 0) / 1e6);
-  const started = performance.now();
-  const tone = () => {
-    const pcm = Buffer.alloc(frames * BYTES_PER_FRAME);
-    for (let i = 0; i < frames; i += 1) {
-      const v = Math.round(Math.sin(phase) * 0.3 * 32767);
-      phase += (2 * Math.PI * 440) / RATE;
-      pcm.writeInt16LE(v, i * 4);
-      pcm.writeInt16LE(v, i * 4 + 2);
-    }
-    send({ pcm: new Uint8Array(pcm) });
-    sent += 1;
-  };
-  const timer = setInterval(() => { while (sent < (performance.now() - started) / stepMs) tone(); }, 10);
-  send({ ready: { rate: RATE, channels: CHANNELS } });
-  return { stop: () => clearInterval(timer) };
+  const breaks = Number(process.env.WSS_FAKE_AUDIO_BREAKS) || 0;
+  const origin = performance.now(); // o mesmo som para todas as capturas
+  let opened = 0;
+  return steady(async () => {
+    const first = (opened += 1) === 1, started = performance.now();
+    let sent = Math.floor((started - origin) / stepMs);
+    return {
+      read() {
+        const list = [];
+        for (; sent < (performance.now() - origin) / stepMs; sent += 1) {
+          const pcm = Buffer.alloc(frames * BYTES_PER_FRAME);
+          list.push(pcm);
+          if (first && breaks && performance.now() - started > breaks && sent % 10 === 0) continue;
+          for (let i = 0; i < frames; i += 1) {
+            const v = Math.round(Math.sin((2 * Math.PI * 440 * (sent * frames + i + 0.5)) / RATE) * 0.3 * 32767);
+            pcm.writeInt16LE(v, i * 4);
+            pcm.writeInt16LE(v, i * 4 + 2);
+          }
+        }
+        return list;
+      },
+      close() {},
+    };
+  });
 }
 
 // ---------- Windows ----------
@@ -154,22 +196,6 @@ async function windowsCapture(target) {
   const variant = Buffer.alloc(24);
   variant.writeUInt16LE(65, 0); // VT_BLOB
   variant.writeUInt32LE(params.length, 8);
-  variant.writeBigUInt64LE(koffi.address(params), 16);
-
-  const opOut = [null];
-  check(ActivateAudioInterfaceAsync('VAD\\Process_Loopback', IID_IAudioClient, variant, handler, opOut), 'ativar o som do programa');
-  const op = opOut[0];
-  const started = Date.now();
-  while (!activated) {
-    if (Date.now() - started > 5000) throw new Error('o Windows não respondeu');
-    await new Promise((resolve) => setTimeout(resolve, 15));
-  }
-  const hrOut = [0];
-  const clientOut = [null];
-  check(call(op, 3, P.GetActivateResult, hrOut, clientOut), 'resultado da ativação');
-  call(op, 2, P.Release);
-  check(hrOut[0], 'ativação do som do programa');
-  const client = clientOut[0];
 
   // PCM 16 bits, 48 kHz, estéreo (o Windows converte o que o programa tocar).
   const format = Buffer.alloc(18);
@@ -180,60 +206,59 @@ async function windowsCapture(target) {
   format.writeUInt16LE(BYTES_PER_FRAME, 12);
   format.writeUInt16LE(16, 14);
   const FLAGS = 0x00020000 | 0x00040000 | 0x80000000 | 0x08000000; // LOOPBACK | EVENTCALLBACK | AUTOCONVERTPCM | SRC_DEFAULT_QUALITY
-  check(call(client, 3, P.Initialize, 0, FLAGS, 2000000, 0, format, null), 'preparar o som do programa'); // 200 ms de folga
-  const event = CreateEventW(null, 0, 0, null);
-  check(call(client, 13, P.SetEventHandle, event), 'evento do som');
-  const captureOut = [null];
-  check(call(client, 14, P.GetService, IID_IAudioCaptureClient, captureOut), 'captura do som');
-  const capture = captureOut[0];
-  check(call(client, 10, P.Start), 'começar o som do programa');
-  send({ ready: { rate: RATE, channels: CHANNELS, pid } });
 
-  // Lê o que chegou a cada 10 ms e manda em pedaços de ~20 ms.
-  let pending = [];
-  let pendingBytes = 0;
-  let failed = false;
-  const flush = () => {
-    if (!pendingBytes) return;
-    send({ pcm: new Uint8Array(Buffer.concat(pending, pendingBytes)) });
-    pending = [];
-    pendingBytes = 0;
-  };
-  const timer = setInterval(() => {
-    if (failed) return;
-    try {
-      for (let guard = 0; guard < 64; guard += 1) {
-        const next = [0];
-        check(call(capture, 5, P.GetNextPacketSize, next), 'tamanho do pedaço');
-        if (!next[0]) break;
-        const data = [null];
-        const frames = [0];
-        const flags = [0];
-        const hr = check(call(capture, 3, P.GetBuffer, data, frames, flags, null, null), 'ler o som');
-        if (hr !== 0 || !frames[0]) break; // AUDCLNT_S_BUFFER_EMPTY
-        const bytes = frames[0] * BYTES_PER_FRAME;
-        // AUDCLNT_BUFFERFLAGS_SILENT: o que vem ali não vale, é silêncio.
-        const chunk = flags[0] & 2 ? Buffer.alloc(bytes) : Buffer.from(copy(data[0], bytes));
-        call(capture, 4, P.ReleaseBuffer, frames[0]);
-        pending.push(chunk);
-        pendingBytes += bytes;
-      }
-      if (pendingBytes >= (RATE / 50) * BYTES_PER_FRAME) flush();
-    } catch (err) {
-      failed = true;
-      send({ error: err.message });
+  return steady(async () => {
+    activated = false;
+    variant.writeBigUInt64LE(koffi.address(params), 16); // aqui: prende params na memória até a próxima troca
+    const opOut = [null];
+    check(ActivateAudioInterfaceAsync('VAD\\Process_Loopback', IID_IAudioClient, variant, handler, opOut), 'ativar o som do programa');
+    const op = opOut[0];
+    const started = Date.now();
+    while (!activated) {
+      if (Date.now() - started > 5000) throw new Error('o Windows não respondeu');
+      await new Promise((resolve) => setTimeout(resolve, 15));
     }
-  }, 10);
+    const hrOut = [0];
+    const clientOut = [null];
+    check(call(op, 3, P.GetActivateResult, hrOut, clientOut), 'resultado da ativação');
+    call(op, 2, P.Release);
+    check(hrOut[0], 'ativação do som do programa');
+    const client = clientOut[0];
 
-  return {
-    stop() {
-      clearInterval(timer);
-      try { call(client, 11, P.Stop); } catch {}
-      try { call(capture, 2, P.Release); } catch {}
-      try { call(client, 2, P.Release); } catch {}
-      try { CloseHandle(event); } catch {}
-    },
-  };
+    check(call(client, 3, P.Initialize, 0, FLAGS, 2000000, 0, format, null), 'preparar o som do programa'); // 200 ms de folga
+    const event = CreateEventW(null, 0, 0, null);
+    check(call(client, 13, P.SetEventHandle, event), 'evento do som');
+    const captureOut = [null];
+    check(call(client, 14, P.GetService, IID_IAudioCaptureClient, captureOut), 'captura do som');
+    const capture = captureOut[0];
+    check(call(client, 10, P.Start), 'começar o som do programa');
+    return {
+      read() {
+        const list = [];
+        for (let guard = 0; guard < 64; guard += 1) {
+          const next = [0];
+          check(call(capture, 5, P.GetNextPacketSize, next), 'tamanho do pedaço');
+          if (!next[0]) break;
+          const data = [null];
+          const frames = [0];
+          const flags = [0];
+          const hr = check(call(capture, 3, P.GetBuffer, data, frames, flags, null, null), 'ler o som');
+          if (hr !== 0 || !frames[0]) break; // AUDCLNT_S_BUFFER_EMPTY
+          const bytes = frames[0] * BYTES_PER_FRAME;
+          // AUDCLNT_BUFFERFLAGS_SILENT: o que vem ali não vale, é silêncio.
+          list.push(flags[0] & 2 ? Buffer.alloc(bytes) : Buffer.from(copy(data[0], bytes)));
+          call(capture, 4, P.ReleaseBuffer, frames[0]);
+        }
+        return list;
+      },
+      close() {
+        try { call(client, 11, P.Stop); } catch {}
+        try { call(capture, 2, P.Release); } catch {}
+        try { call(client, 2, P.Release); } catch {}
+        try { CloseHandle(event); } catch {}
+      },
+    };
+  }, { pid });
 }
 
 // ---------- mensagens do app ----------
@@ -249,7 +274,7 @@ port.on('message', async (event) => {
     try {
       if (process.env.WSS_FAKE_WINDOW_AUDIO === '1') {
         require('koffi'); // nos testes também: a koffi tem que carregar aqui (inclusive no app empacotado)
-        running = fakeCapture();
+        running = await fakeCapture();
       }
       else if (process.env.WSS_FAKE_WINDOW_AUDIO === 'error') throw new Error('teste: o Windows recusou');
       else if (process.platform === 'win32' && /^\d+$/.test(String(msg.start.hwnd))) running = await windowsCapture({ hwnd: String(msg.start.hwnd) });

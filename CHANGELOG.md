@@ -7,6 +7,8 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 
 ## 5.3.2 — 2026-12-23
 
+- **Transmissões:** depois de um tempo, o Windows pode começar a soltar buracos no som capturado, e a transmissão fica travando. O app agora percebe e refaz a captura sozinho, sem parar o som.
+- **Transmissões:** um engasgo curto no PC de quem transmite não descarta mais som que já estava pronto.
 - **Chat:** do lado da sala, o painel tem o mesmo vidro desfocado da lista de pessoas, em todos os temas.
 
 ## 5.3.1 — 2026-12-23

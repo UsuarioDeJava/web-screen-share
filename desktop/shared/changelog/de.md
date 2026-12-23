@@ -1,5 +1,7 @@
 ## 5.3.2
 
+- **Streams:** Nach einer Weile kann Windows Teile des aufgenommenen Tons verlieren, und der Stream stockt. Die App erkennt das jetzt und startet die Aufnahme von selbst neu, ohne den Ton zu unterbrechen.
+- **Streams:** Ein kurzer Hänger auf dem PC der streamenden Person verwirft keinen bereits fertigen Ton mehr.
 - **Chat:** An der Seite des Raums hat das Feld dasselbe unscharfe Glas wie die Personenliste, in allen Designs.
 
 ## 5.3.1

@@ -67,6 +67,10 @@ function createWindowAudio({ send, log = () => {} }) {
         else if (msg.ready) {
           clearTimeout(timer);
           resolve({ ok: true, rate: Number(msg.ready.rate) || 48000, channels: Number(msg.ready.channels) || 2 });
+        } else if (msg.reopened) {
+          log(__('Som capturado com {holes} falhas em 10 s. Captura refeita {times}×.', { holes: Number(msg.reopened.holes) || 0, times: Number(msg.reopened.times) || 0 }));
+        } else if (msg.retry) {
+          log(__('A captura do som não foi refeita: {error}', { error: String(msg.retry).slice(0, 200) }));
         } else if (msg.error) {
           clearTimeout(timer);
           log(__('Som só do programa: {String}', { String: String(msg.error).slice(0, 200) }));
