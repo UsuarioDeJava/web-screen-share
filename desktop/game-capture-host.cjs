@@ -20,7 +20,7 @@ const VIDEO_PT=96,AUDIO_PT=111;
 const MAX_FRAME=4194304;
 const SILENCE=Buffer.from([0xf8,0xff,0xfe]); // 20 ms de silêncio (Opus)
 // Pedidos de quadro-chave ao codificador: o motor aceita 4 a cada 10 s, com 500 ms entre eles.
-const KEY_WINDOW=10500,KEY_MAX=4,KEY_GAP=700,KEY_IDLE=10000;
+const KEY_WINDOW=10500,KEY_MAX=4,KEY_GAP=700,KEY_IDLE=60000;
 const EXIT_HOOK=3,EXIT_RESIZED=4;
 const SOURCE=/^(?:(?:game|window):\d+|(?:screen|follow):-?\d+,-?\d+)$/;
 

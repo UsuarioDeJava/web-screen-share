@@ -1,3 +1,12 @@
+## 5.3.1
+
+- **Streams:** Bei nativer und Spielaufnahme fällt die Qualität nicht mehr jede Sekunde kurz ab. Das ganze Bild wird nur gesendet, wenn jemand dazukommt oder einen Teil des Videos verliert.
+- **Streams:** Im Menü ⋯ des Fensters misst Diagnose speichern eine halbe Minute und lädt eine Datei zur Analyse herunter. Sie enthält keine Bilder, Namen oder Adressen.
+- **Verwaltung:** In der App öffnet sich die Verwaltung in einem eigenen Fenster, schon mit deinem Konto.
+- **Verwaltung:** Die Anmeldung mit dem Admin-Konto öffnet immer dessen Verwaltung, auch wenn vorher ein anderes Konto sie genutzt hat.
+- **Raum:** Die Verbindung ist jetzt ein Punkt auf deinem Foto, und nichts verdeckt mehr die Schaltflächen neben deinem Namen.
+- **Chat:** Öffnen und Schließen lässt den Bildschirm nicht mehr zur Seite springen.
+
 ## 5.3.0
 
 - **Chat:** Lösche deine Nachrichten über den Papierkorb. Mit Konten löschen Personen mit Verwaltungsrechten die aller anderen.

@@ -1,3 +1,12 @@
+## 5.3.1
+
+- **Transmisiones:** con la captura nativa y la de juegos, la calidad ya no baja un instante cada segundo. La imagen completa solo se envía cuando alguien entra o pierde parte del vídeo.
+- **Transmisiones:** en el menú ⋯ del cuadro, Guardar diagnóstico mide medio minuto y descarga un archivo para analizar. No incluye imágenes, nombres ni direcciones.
+- **Administración:** en la app, el panel se abre en su propia ventana, ya con tu cuenta.
+- **Administración:** entrar con la cuenta Admin abre siempre su panel, aunque otra cuenta lo haya usado antes.
+- **Sala:** la conexión ahora es un punto en tu foto, y nada tapa los botones junto a tu nombre.
+- **Chat:** abrirlo y cerrarlo ya no hace saltar la pantalla hacia un lado.
+
 ## 5.3.0
 
 - **Chat:** borra tus mensajes con la papelera. Con cuentas, quien tiene administración borra los de cualquiera.

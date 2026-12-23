@@ -5,7 +5,7 @@ const {formats,packet,media,release,createIngressWatch,negotiate,keyframeStart,k
 // Quadro-chave a cada pedido é caro: ele leva a imagem inteira, gasta a banda de vários quadros e a
 // qualidade cai por um instante. O servidor de mídia pede um a cada 2 s, com ou sem necessidade; com
 // um servidor que avisa quem precisa (info.keys), esse pedido só vale se faz muito que não vem um.
-const KEY_GAP=1000,KEY_FALLBACK=10000;
+const KEY_GAP=1000,KEY_FALLBACK=60000;
 const KEY_GAP_WARN=4000; // quadro-chave mais espaçado que isso: quem entra fica esse tempo no preto
 const LOSS_WARN=0.03; // perda média até o servidor, já no ritmo mais suave: falta banda
 // Reenvio: o MediaMTX só espera uns 64 pacotes por um que faltou. Mais velho que isso não

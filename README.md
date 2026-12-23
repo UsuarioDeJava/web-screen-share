@@ -717,6 +717,9 @@ da GPU. O padrão permanece Completo.
        até o próximo quadro-chave do OBS; se a imagem derrete sem perdas, o problema
        está no codificador de quem transmite (placa de vídeo sobrecarregada, por
        exemplo).
+     - **Salvar diagnóstico** (no menu **⋯**): mede a transmissão de perto por 30 segundos e
+       baixa um `.json` para analisar o que as estatísticas não mostram, como uma queda de
+       qualidade que se repete. Não leva imagem, nomes nem endereços.
      - **Fixar** (alfinete): deixa aquele quadro grande e as outras transmissões
        menores do lado (ou embaixo, em telas estreitas e no celular), todas
        continuando a tocar. Clique de novo pra desafixar; só um quadro fica fixado

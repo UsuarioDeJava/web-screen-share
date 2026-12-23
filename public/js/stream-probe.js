@@ -30,47 +30,38 @@
     for (let i = 1; i < samples.length; i += 1) if (samples[i].key > samples[i - 1].key) keys.push({ t: samples[i].t, n: samples[i].key - samples[i - 1].key, bytes: samples[i].bytes - samples[i - 1].bytes });
     const gaps = keys.slice(1).map((k, i) => k.t - keys[i].t);
     const rates = samples.slice(1).map((s, i) => ((s.bytes - samples[i].bytes) * 8) / Math.max(1, s.t - samples[i].t) / 1000);
-    // A nitidez de cada quadro contra a do meio segundo em volta: tira o efeito da cena.
+    // A nitidez de cada quadro contra a dos vizinhos (de 120 a 350 ms antes e depois): tira o efeito
+    // da cena, e uma queda curta não entra na própria referência.
     const rel = frames.map((f, i) => {
       const near = [];
-      for (let j = i; j >= 0 && f.t - frames[j].t <= 250; j -= 1) near.push(frames[j].sharp);
-      for (let j = i + 1; j < frames.length && frames[j].t - f.t <= 250; j += 1) near.push(frames[j].sharp);
+      for (let j = i; j >= 0 && f.t - frames[j].t <= 350; j -= 1) if (f.t - frames[j].t > 120) near.push(frames[j].sharp);
+      for (let j = i + 1; j < frames.length && frames[j].t - f.t <= 350; j += 1) if (frames[j].t - f.t > 120) near.push(frames[j].sharp);
       const mid = median(near);
       return mid > 0 ? f.sharp / mid : 1;
     });
-    // Quanto cai em cada faixa depois do quadro-chave (o tempo da amostra tem até 100 ms de folga).
-    const after = {};
-    for (let from = -200; from < 1000; from += 100) {
-      const list = [];
-      frames.forEach((f, i) => { if (keys.some((k) => f.t - k.t >= from && f.t - k.t < from + 100)) list.push(rel[i]); });
-      after[`${from}ms`] = list.length ? round(list.reduce((a, b) => a + b, 0) / list.length, 3) : null;
-    }
-    const dips = [];
-    rel.forEach((r, i) => { if (r < 0.85 && (!dips.length || frames[i].t - dips.at(-1) > 200)) dips.push(frames[i].t); });
-    // O ritmo da nitidez: o intervalo em que ela mais se repete, de 0,3 a 4 s.
-    let best = null;
-    if (rel.length > 120) {
-      const step = 50, grid = [];
-      let j = 0;
-      for (let t = frames[0].t; t <= frames.at(-1).t; t += step) { while (j < frames.length - 1 && frames[j + 1].t <= t) j += 1; grid.push(rel[j] - 1); }
-      const tries = [];
-      const power = grid.reduce((a, b) => a + b * b, 0) || 1;
-      for (let lag = 6; lag <= 80 && lag < grid.length / 2; lag += 1) {
-        let c = 0;
-        for (let i = lag; i < grid.length; i += 1) c += grid[i] * grid[i - lag];
-        c = (c / power) * (grid.length / (grid.length - lag));
-        tries.push({ ms: lag * step, force: round(c, 3) });
-      }
-      // O menor intervalo que se repete quase tanto quanto o melhor (os múltiplos dele também dão alto).
-      const top = Math.max(...tries.map((x) => x.force));
-      best = tries.find((x, i) => x.force >= top * 0.8 && x.force >= (tries[i - 1]?.force ?? -1) && x.force >= (tries[i + 1]?.force ?? -1)) || null;
-    }
+    // O fundo de cada queda: o ponto mais baixo em volta dele, e quanto tempo fica abaixo de 95%.
+    const dipAt = (from, to) => {
+      let low = -1;
+      frames.forEach((f, i) => { if (f.t >= from && f.t <= to && (low < 0 || rel[i] < rel[low])) low = i; });
+      if (low < 0) return null;
+      let a = low, b = low;
+      while (a > 0 && rel[a - 1] < 0.95) a -= 1;
+      while (b < frames.length - 1 && rel[b + 1] < 0.95) b += 1;
+      return { depth: rel[low], ms: frames[b].t - frames[a].t };
+    };
+    const atKeys = keys.map((k) => dipAt(k.t - 180, k.t + 180)).filter(Boolean);
+    const deep = atKeys.filter((d) => d.depth < 0.95);
+    let away = 0, low = 0;
+    rel.forEach((r, i) => { if (r >= 0.9) return; low += 1; if (!keys.some((k) => Math.abs(frames[i].t - k.t) <= 200)) away += 1; });
     const first = samples[0], last = samples.at(-1), seconds = (last.t - first.t) / 1000 || 1;
     return {
       seconds: round(seconds, 1), fps: round((last.decoded - first.decoded) / seconds, 1), mbps: round(((last.bytes - first.bytes) * 8) / seconds / 1e6),
       keyframes: last.key - first.key, keyframeGapMs: { median: median(gaps), min: gaps.length ? Math.min(...gaps) : null, max: gaps.length ? Math.max(...gaps) : null },
       peakMbps: round(Math.max(0, ...rates)), lost: last.lost - first.lost, nacks: last.nack - first.nack, plis: last.pli - first.pli, freezes: last.freezes - first.freezes, dropped: last.dropped - first.dropped,
-      sharpnessAfterKeyframe: after, sharpnessDips: { count: dips.length, gapMs: median(dips.slice(1).map((t, i) => t - dips[i])) }, sharpnessRhythm: best,
+      // Quantos quadros-chave vêm com queda de nitidez, quanto ela cai (1 = nada) e por quanto tempo; e
+      // quantos quadros ruins ficam longe de um quadro-chave (a causa é outra).
+      dipsAtKeyframes: { hit: deep.length, of: atKeys.length, depth: round(median(deep.map((d) => d.depth))), worst: round(Math.min(1, ...deep.map((d) => d.depth))), ms: median(deep.map((d) => d.ms)) },
+      lowFrames: { total: low, awayFromKeyframes: away },
     };
   }
 
@@ -84,8 +75,8 @@
       if (!running) return;
       video.requestVideoFrameCallback(onFrame);
       const at = performance.now(), w = video.videoWidth, h = video.videoHeight;
-      // Medir não pode pesar: se passar de 6 ms por quadro, mede um sim, um não.
-      if (!w || !h || (frames.length > 20 && spent / frames.length > 6 && meta.presentedFrames % 2)) return;
+      // Medir não pode pesar: a 6 ms por quadro, mede todos; mais lento que isso, pula alguns.
+      if (!w || !h || (frames.length > 20 && meta.presentedFrames % Math.min(4, Math.ceil(spent / frames.length / 6)))) return;
       const cw = Math.min(CROP_W, w), ch = Math.min(CROP_H, h);
       [[0.5, 0.35], [0.28, 0.6], [0.72, 0.6]].forEach(([x, y], i) => ctx.drawImage(video, Math.round(w * x - cw / 2), Math.round(h * y - ch / 2), cw, ch, 0, i * CROP_H, CROP_W, CROP_H));
       const { data } = ctx.getImageData(0, 0, CROP_W, CROP_H * 3);

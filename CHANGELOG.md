@@ -5,6 +5,15 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.3.1 — 2026-12-23
+
+- **Transmissões:** na captura nativa e na de jogo, a qualidade não cai mais por um instante a cada segundo. A imagem inteira só vai quando alguém entra ou perde um pedaço do vídeo.
+- **Transmissões:** no menu ⋯ do quadro, Salvar diagnóstico mede meio minuto e baixa um arquivo para analisar. Não leva imagem, nomes nem endereços.
+- **Administração:** no app, o painel abre numa janela própria, já com a sua conta.
+- **Administração:** entrar com a conta Admin abre sempre o painel dela, mesmo que outra conta tenha usado antes.
+- **Sala:** a conexão virou uma bolinha na sua foto, e nada mais fica por cima dos botões ao lado do nome.
+- **Chat:** abrir e fechar não faz mais a tela dar um salto para o lado.
+
 ## 5.3.0 — 2026-12-22
 
 - **Chat:** apague as suas mensagens pela lixeira. Com contas, quem tem administração apaga a de qualquer pessoa.

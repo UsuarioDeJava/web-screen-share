@@ -129,7 +129,7 @@ internal static class GameCaptureWorker {
       MftEncoderProbe.InitialBitRate = bitRate;
       CodecProbeControls.MaxHrdBytes = 2000000;
       MftEncoderProbe.ApplicationHrdBytes = Math.Max(50000u, Math.Min(2000000u, bitRate / 32));
-      MftEncoderProbe.ApplicationGopPictures = (uint)fps * 10; // os outros saem quando pedem (game-capture-host.cjs)
+      MftEncoderProbe.ApplicationGopPictures = (uint)fps * 60; // os outros saem quando pedem (game-capture-host.cjs)
       Environment.SetEnvironmentVariable("WSS_TEST_NATIVE_EVENTS", "1"); Environment.SetEnvironmentVariable("WSS_TEST_NATIVE_SCATTER_WRITE", "1");
       Environment.SetEnvironmentVariable("WSS_TEST_NATIVE_EVENT_STOP_PENDING", "0"); Environment.SetEnvironmentVariable("WSS_TEST_NATIVE_POLL_STATS", "0"); Environment.SetEnvironmentVariable("WSS_TEST_NATIVE_STAGE_TIMING", "0");
 

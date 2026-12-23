@@ -1,3 +1,12 @@
+## 5.3.1
+
+- **Streams:** with native and game capture, quality no longer drops for an instant every second. The full picture is only sent when someone joins or loses part of the video.
+- **Streams:** in the tile's ⋯ menu, Save diagnostics measures half a minute and downloads a file to analyze. It contains no images, names or addresses.
+- **Administration:** in the app, the panel opens in its own window, already with your account.
+- **Administration:** signing in with the Admin account always opens its own panel, even if another account used it before.
+- **Room:** the connection is now a dot on your photo, and nothing covers the buttons next to your name anymore.
+- **Chat:** opening and closing it no longer makes the screen jump sideways.
+
 ## 5.3.0
 
 - **Chat:** delete your messages with the trash can. With accounts, people with admin access can delete anyone's.

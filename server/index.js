@@ -931,7 +931,7 @@ const obs = MEDIAMTX_WEBRTC_URL && MEDIAMTX_API_URL && LOCAL_TURN_SECRET
 // qualidade cair por um instante a cada vez. O servidor avisa a sala de quem transmite, que pede ao
 // app (obs-local.js): alguém entrou, perdeu um pedaço do vídeo, ou o replay está gravando (o clipe
 // começa no quadro-chave anterior).
-const KEY_REPLAY_MS = 4000;
+const KEY_REPLAY_MS = 10000;
 const keyAsked = new Map(); // publicação -> quando pediu
 function askKeyframe(path) {
   const owner = typeof path === 'string' && path.startsWith('pub_') ? obsPublishers.info(path)?.ownerId : null;

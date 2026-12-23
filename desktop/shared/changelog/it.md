@@ -1,3 +1,12 @@
+## 5.3.1
+
+- **Trasmissioni:** con la cattura nativa e quella dei giochi, la qualità non cala più per un istante ogni secondo. L'immagine intera viene inviata solo quando qualcuno entra o perde una parte del video.
+- **Trasmissioni:** nel menu ⋯ del riquadro, Salva diagnostica misura mezzo minuto e scarica un file da analizzare. Non contiene immagini, nomi né indirizzi.
+- **Amministrazione:** nell'app, il pannello si apre in una finestra propria, già con il tuo account.
+- **Amministrazione:** entrare con l'account Admin apre sempre il suo pannello, anche se prima lo ha usato un altro account.
+- **Stanza:** la connessione ora è un punto sulla tua foto, e niente copre più i pulsanti accanto al tuo nome.
+- **Chat:** aprirla e chiuderla non fa più saltare lo schermo di lato.
+
 ## 5.3.0
 
 - **Chat:** elimina i tuoi messaggi con il cestino. Con gli account, chi ha l'amministrazione elimina quelli di chiunque.

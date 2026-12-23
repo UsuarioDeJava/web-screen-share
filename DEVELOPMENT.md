@@ -220,6 +220,18 @@ provoca reconexão. Reconexões dessa recuperação são limitadas a uma por min
 transmissão. O mecanismo não tenta corrigir engasgos de apresentação da GPU quando a
 decodificação continua avançando; esses casos ainda precisam de comparação no hardware.
 
+## Quadros-chave da captura nativa
+
+Um quadro-chave leva a imagem inteira e, com pouca banda para ele, sai borrado: cada um aparece
+como uma queda rápida de qualidade. Por isso eles saem só quando alguém precisa. A placa fica com
+um intervalo longo (`ApplicationGopPictures`, em `game-capture-worker.cs`; o padrão da NVIDIA é um
+por segundo a 60 fps), e o repasse (`obs-local.js`) ignora o pedido automático do MediaMTX, que vem
+a cada 2 s. Quem pede é a página de quem assiste (`obs:need-key`), ao entrar ou quando o navegador
+perde um pedaço do vídeo, e o servidor leva até o app de quem transmite (`obs:keyframe`). Com o
+replay gravando, sai um a cada 10 s, porque o clipe começa no quadro-chave anterior. O
+`public/js/stream-probe.js` (Salvar diagnóstico) mede tudo isso: `dipsAtKeyframes` diz quantos
+vieram com queda e quanto.
+
 ## Verificar
 
 A cada envio, o `.github/workflows/room-tests.yml` roda os testes de unidade

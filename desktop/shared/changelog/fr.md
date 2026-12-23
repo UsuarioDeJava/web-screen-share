@@ -1,3 +1,12 @@
+## 5.3.1
+
+- **Streams :** avec la capture native et celle des jeux, la qualité ne baisse plus un instant chaque seconde. L'image complète n'est envoyée que quand quelqu'un arrive ou perd une partie de la vidéo.
+- **Streams :** dans le menu ⋯ du cadre, Enregistrer le diagnostic mesure une demi-minute et télécharge un fichier à analyser. Il ne contient ni images, ni noms, ni adresses.
+- **Administration :** dans l'app, le panneau s'ouvre dans sa propre fenêtre, déjà avec votre compte.
+- **Administration :** se connecter avec le compte Admin ouvre toujours son panneau, même si un autre compte l'a utilisé avant.
+- **Salon :** la connexion est maintenant un point sur votre photo, et plus rien ne recouvre les boutons à côté de votre nom.
+- **Chat :** l'ouvrir et le fermer ne fait plus sauter l'écran sur le côté.
+
 ## 5.3.0
 
 - **Chat :** supprimez vos messages avec la corbeille. Avec des comptes, les personnes ayant l'administration suppriment ceux de tout le monde.
