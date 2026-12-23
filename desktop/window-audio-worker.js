@@ -29,10 +29,15 @@ function send(message) {
 
 // ---------- tom de teste ----------
 
+// WSS_FAKE_AUDIO_PPM atrasa (negativo) ou adianta o relógio do tom, como uma placa de som de
+// verdade contra o relógio do PC.
 function fakeCapture() {
   let phase = 0;
+  let sent = 0;
   const frames = RATE / 50; // 20 ms
-  const timer = setInterval(() => {
+  const stepMs = 20 / (1 + (Number(process.env.WSS_FAKE_AUDIO_PPM) || 0) / 1e6);
+  const started = performance.now();
+  const tone = () => {
     const pcm = Buffer.alloc(frames * BYTES_PER_FRAME);
     for (let i = 0; i < frames; i += 1) {
       const v = Math.round(Math.sin(phase) * 0.3 * 32767);
@@ -41,7 +46,9 @@ function fakeCapture() {
       pcm.writeInt16LE(v, i * 4 + 2);
     }
     send({ pcm: new Uint8Array(pcm) });
-  }, 20);
+    sent += 1;
+  };
+  const timer = setInterval(() => { while (sent < (performance.now() - started) / stepMs) tone(); }, 10);
   send({ ready: { rate: RATE, channels: CHANNELS } });
   return { stop: () => clearInterval(timer) };
 }
