@@ -57,6 +57,20 @@ internal static class CodecProbeControls {
       if(current.type!=19||current.number!=pictures)throw new InvalidOperationException("GOP size readback differs from request");
     }finally{VariantClear(ref value);VariantClear(ref current);if(api!=IntPtr.Zero)Marshal.Release(api);}
   }
+  // Quadro-chave só quando pedem (quem entra, perda): sem isto, cada placa manda os dela num
+  // intervalo próprio, e cada um gasta a banda dos quadros seguintes: a qualidade cai por um
+  // instante, sempre no mesmo ritmo. Guarda o padrão da placa. Não conseguiu: registra e segue.
+  internal static void TryGopSize(IntPtr transform,uint pictures,Dictionary<string,object> result){
+    IntPtr api=IntPtr.Zero;Variant value=new Variant(),before=new Variant(),after=new Variant();
+    try{
+      Guid iid=new Guid("901db4c7-31ce-41a2-85dc-8fa0bf41b8da");Marshal.ThrowExceptionForHR(Marshal.QueryInterface(transform,ref iid,out api));
+      Guid key=new Guid("95f31b26-95a4-41aa-9303-246a7fc6eef1");
+      int hr=Slot<ValueFn>(api,8)(api,ref key,ref before);if(!result.ContainsKey("default"))result["default"]=hr==0&&before.type==19?(object)before.number:hr.ToString("x8");
+      value.type=19;value.number=pictures;result["set"]=Slot<ValueFn>(api,9)(api,ref key,ref value).ToString("x8");
+      hr=Slot<ValueFn>(api,8)(api,ref key,ref after);result["read"]=hr==0&&after.type==19?(object)after.number:hr.ToString("x8");
+    }catch(Exception error){result["error"]=error.GetType().Name+": "+error.Message;}
+    finally{VariantClear(ref value);VariantClear(ref before);VariantClear(ref after);if(api!=IntPtr.Zero)Marshal.Release(api);}
+  }
   // Modo compatível: liga ou desliga a baixa latência antes do formato. Não conseguiu: fica
   // registrado e segue.
   internal static void TrySetLowLatency(IntPtr transform,bool on,Dictionary<string,object> result){

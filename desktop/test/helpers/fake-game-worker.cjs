@@ -3,6 +3,7 @@
 // (Annex B com AUD, em WSS_FAKE_GAME_H264) no protocolo WSSV v4, espera o ACK de cada um e
 // obedece aos pedidos de quadro-chave e de parar. WSS_FAKE_GAME_FAIL=hook: sai com 3 (o gancho
 // não ligou); =encoder: sai com 1 na etapa "encoder" (sem codificador na placa). WSS_FAKE_GAME_RESIZE_MS: depois desse tempo, sai com 4 (o jogo mudou de tamanho).
+// WSS_FAKE_GAME_KEYS: um arquivo que ganha uma linha por quadro-chave pedido.
 // follow:<x>,<y> (a "Ativa"): avisa a tela no stderr ({"event":"monitor",...}); com
 // WSS_FAKE_FOLLOW_RECTS (lista de [x, y, largura, altura]) e WSS_FAKE_FOLLOW_SWITCH_MS, vai
 // passando pelas telas da lista a cada tanto (como se o mouse mudasse de tela).
@@ -49,6 +50,7 @@ else {
       const ack = acked.subarray(0, 12); acked = acked.subarray(12);
       if (ack.readUInt32LE(0) !== waiting.sequence) done(1, { error: 'native frame ACK sequence differs' });
       const flags = ack.readUInt32LE(4);
+      if (flags & 1 && process.env.WSS_FAKE_GAME_KEYS) fs.appendFileSync(process.env.WSS_FAKE_GAME_KEYS, `${Date.now()}\n`);
       if (flags & 1) { report.keyRequests++; while (!units[index % units.length].key) index++; }
       if (flags & 4) stopping = true;
       const w = waiting; waiting = null; w.resolve();

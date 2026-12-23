@@ -2,6 +2,10 @@ require('./shared/i18n'); // __ e __n (textos traduzidos)
 const http=require('node:http');
 const crypto=require('node:crypto');
 const {formats,packet,media,release,createIngressWatch,negotiate,keyframeStart,keyframeRequest,receiverLoss,nackedSequences,withPlayoutDelay,PLAYOUT_DELAY_LINE}=require('./obs-rtp');
+// Quadro-chave a cada pedido é caro: ele leva a imagem inteira, gasta a banda de vários quadros e a
+// qualidade cai por um instante. O servidor de mídia pede um a cada 2 s, com ou sem necessidade; com
+// um servidor que avisa quem precisa (info.keys), esse pedido só vale se faz muito que não vem um.
+const KEY_GAP=1000,KEY_FALLBACK=10000;
 const KEY_GAP_WARN=4000; // quadro-chave mais espaçado que isso: quem entra fica esse tempo no preto
 const LOSS_WARN=0.03; // perda média até o servidor, já no ritmo mais suave: falta banda
 // Reenvio: o MediaMTX só espera uns 64 pacotes por um que faltou. Mais velho que isso não
@@ -26,7 +30,7 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
   function end(row) {
     if(!row || current!==row)return;
     current=null;
-    clearTimeout(row.retryTimer);
+    clearTimeout(row.retryTimer);clearTimeout(row.keyTimer);
     for(const key of row.outputs.keys())drop(row,key);
     row.pc.close();
     for(const track of row.inputs)release(track);
@@ -80,13 +84,23 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
           }
         }
         if(!keyframeRequest(bytes))return;
-        const now=Date.now();
-        if(now-(row.keyAskedAt||0)<1000 || !row.video?.isOpen())return;
-        row.keyAskedAt=now;row.keyPending=row.keyPending||now;
-        row.video.requestKeyframe();
+        if(key==='server' && row.info.keys && row.source!=='obs' && Date.now()-(row.keyAt||0)<KEY_FALLBACK)return;
+        askKey(row);
       });
     }
     return dest;
+  }
+  // Pede um quadro-chave à origem, no máximo um por segundo. Um pedido em cima do outro espera a vez,
+  // e cai se nesse meio tempo já veio um.
+  function askKey(row){
+    if(current!==row || !row.video?.isOpen())return;
+    const now=Date.now(),wait=KEY_GAP-(now-(row.keyAskedAt||0));
+    if(wait>0){
+      if(!row.keyTimer){row.keyTimer=setTimeout(()=>{row.keyTimer=null;if((row.keyAt||0)<now)askKey(row);},wait);row.keyTimer.unref?.();}
+      return;
+    }
+    row.keyAskedAt=now;row.keyPending=row.keyPending||now;
+    row.video.requestKeyframe();
   }
   // A conexão até o servidor caiu: a publicação antiga sai e o app tenta de novo, com espera
   // crescente. O OBS (ou a captura) continua ligado no app enquanto isso.
@@ -309,7 +323,13 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
     }catch(e){if(row.outputs.get(key)===dest)drop(row,key);throw e;}
   }
   function stop(){end(current);settings=null;listener?.close();listener?.closeAllConnections();listener=null;}
-  return {configure,direct,stop,active:()=>Boolean(current?.location),
+  // Alguém precisa de um quadro-chave desta publicação (o servidor avisa pela sala).
+  function keyframe(path){
+    if(!current || current.info.path!==path)return false;
+    askKey(current);
+    return true;
+  }
+  return {configure,direct,stop,keyframe,active:()=>Boolean(current?.location),
     // Câmera (a do PC ou a do celular pelo WSS Mobile): a sala manda a oferta; publica com a etiqueta Câmera.
     ready:()=>Boolean(settings),
     start:(body,input)=>start(body,input,settings,'camera'),

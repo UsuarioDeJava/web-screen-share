@@ -26,7 +26,7 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
   credentialLimit = (_req, _res, next) => next(), publicationAuth = (_req, _res, next) => next(),
   publisherAuth = (_req, res) => res.status(401).end(), publicationInfo = () => null,
   botAuth = (_req, res) => res.status(404).end(), onBotVoice = () => {},
-  onStreamUpdated = () => {}, httpClient = createObsHttp(),
+  onStreamUpdated = () => {}, onViewer = () => {}, httpClient = createObsHttp(),
   authorizePublish = (req, nick) => ({ nick }), authorizeView = () => true }) {
   const sdpBody = express.text({ type: ['application/sdp', 'application/trickle-ice-sdpfrag'], limit: '512kb' });
   // A API do MediaMTX exige usuário e senha (gerados pelo entrypoint a cada início).
@@ -46,7 +46,7 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
   }
 
   function forward(req, res, target, extraHeaders = {}) {
-    forwardInner(req, res, target, extraHeaders).catch(error => {
+    return forwardInner(req, res, target, extraHeaders).catch(error => {
       if (res.destroyed || res.writableEnded) return;
       if (!res.headersSent && error.code === 'OBS_BUSY') res.set('Retry-After', '1').status(503).type('text/plain').send(__('Servidor de mídia ocupado'));
       else if (!res.headersSent) res.status(502).type('text/plain').send(__('Servidor de mídia indisponível'));
@@ -69,6 +69,7 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
     if (contentType) res.set('Content-Type', contentType);
     if (upstream.status === 201) res.set(extraHeaders);
     res.status(upstream.status).send(upstream.body);
+    return upstream.status;
   }
 
   // No OBS: Configurações > Transmissão > Serviço "WHIP", servidor .../obs/SeuNick.
@@ -113,7 +114,7 @@ function setupObs({ app, webrtcUrl, apiUrl, apiAuth, cleanName, turnLink, onStre
       res.status(401).type('text/plain').send(__('Entre com a sua conta.'));
       return;
     }
-    forward(req, res, `/${req.params.pathId}/whep`);
+    void forward(req, res, `/${req.params.pathId}/whep`).then((status) => { if (status === 201 && !req.get('x-wss-viewer')) onViewer(req.params.pathId); });
   });
 
   const session = (req, res) => {

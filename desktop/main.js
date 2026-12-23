@@ -935,7 +935,7 @@ function saveSettings(value) {
 // ---------- seletor de tela/janela ----------
 function obsPublication(value){
   if(!value || !/^pub_[a-f0-9]{32}$/.test(value.path) || !/^[a-f0-9]{64}$/.test(value.token))throw Error(__('Publicação OBS inválida.'));
-  return {path:value.path,token:value.token,url:config.server+'/obs-publish/'+value.path.slice(4),expiresAt:Number(value.expiresAt)||0};
+  return {path:value.path,token:value.token,url:config.server+'/obs-publish/'+value.path.slice(4),expiresAt:Number(value.expiresAt)||0,keys:value.keys===true};
 }
 const relaySourceLabel=(source)=>source==='camera'?__('Câmera'):source==='game'?__('Captura de jogo'):source==='app'?__('Captura nativa'):'OBS';
 const relayLostReason=(state)=>state==='closed'?__('o servidor fechou'):state==='timeout'?__('não conectou'):state==='moved'?__('a sala renovou a publicação'):__('a rede falhou');
@@ -1235,6 +1235,11 @@ ipcMain.handle('desktop:camera-stop',(event)=>{
   logNow('stream',__('Câmera: desligando.'),'info');
   cameraRelay.stop();
   return true;
+});
+// Quem assiste entrou ou perdeu um pedaço do vídeo: o quadro-chave da captura nativa ou da câmera.
+ipcMain.handle('desktop:relay-keyframe',(event,path)=>{
+  if(!fromServer(event))throw Error(__('Origem não autorizada.'));
+  return typeof path==='string' && /^pub_[a-f0-9]{32}$/.test(path) && (obsLocal.keyframe(path) || cameraRelay.keyframe(path));
 });
 ipcMain.handle('desktop:obs-direct',(event,value)=>{
   if(!fromServer(event))throw Error(__('Origem não autorizada.'));

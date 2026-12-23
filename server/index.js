@@ -876,6 +876,8 @@ const obs = MEDIAMTX_WEBRTC_URL && MEDIAMTX_API_URL && LOCAL_TURN_SECRET
       : process.env.OBS_OPEN_PUBLISH === '1' ? (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }
       : (_req, res) => res.status(403).set('Cache-Control', 'no-store').type('text/plain')
         .send('Use o endereço e o token de Configurações > Conexão e testes.'),
+    // Quem entra sem a página da sala (bots, players) não pede: dois avisos, com a conexão já de pé.
+    onViewer: (path) => { for (const wait of [700, 2500]) setTimeout(() => askKeyframe(path), wait).unref(); },
     publicationInfo: (path, nick) => (path.startsWith('pub_') ? obsPublishers.info(path)
       : path.startsWith('bot_') ? botStreamInfo(path.slice(4)) : accountObsOwner(nick)),
     botAuth(req, res, next) {
@@ -925,6 +927,22 @@ const obs = MEDIAMTX_WEBRTC_URL && MEDIAMTX_API_URL && LOCAL_TURN_SECRET
   })
   : null;
 
+// Quadro-chave só quando alguém precisa: ele leva a imagem inteira, e um atrás do outro faz a
+// qualidade cair por um instante a cada vez. O servidor avisa a sala de quem transmite, que pede ao
+// app (obs-local.js): alguém entrou, perdeu um pedaço do vídeo, ou o replay está gravando (o clipe
+// começa no quadro-chave anterior).
+const KEY_REPLAY_MS = 4000;
+const keyAsked = new Map(); // publicação -> quando pediu
+function askKeyframe(path) {
+  const owner = typeof path === 'string' && path.startsWith('pub_') ? obsPublishers.info(path)?.ownerId : null;
+  const target = owner && io.sockets.sockets.get(owner);
+  const now = Date.now();
+  if (!target || now - (keyAsked.get(path) || 0) < 500) return;
+  if (keyAsked.size > 500) keyAsked.clear();
+  keyAsked.set(path, now);
+  target.emit('obs:keyframe', { path });
+}
+setInterval(() => { for (const path of replay.recording) askKeyframe(path); }, KEY_REPLAY_MS).unref();
 // Replay pelo servidor: grava o original das transmissões em que alguém ligou o replay.
 const replay = require('./replay').createReplay({
   apiUrl: obs ? MEDIAMTX_API_URL : null, apiAuth: process.env.MEDIAMTX_API_AUTH, playbackUrl: obs ? MEDIAMTX_PLAYBACK_URL : null,
@@ -2070,6 +2088,13 @@ io.on('connection', (socket) => {
     const refused = obsRefusal(user);
     if (refused) return ack({ error: refused.error });
     ack(obsPublishers.issue({ user, previous }));
+  });
+  // Quem assiste precisa de um quadro-chave: começou a assistir ou perdeu um pedaço do vídeo.
+  socket.on('obs:need-key', (msg) => {
+    const user = users.get(socket.id), path = msg?.stream;
+    if (!obs || !user || typeof path !== 'string' || !allow(socket, 'obs-need-key', 30, 10000)) return;
+    const owner = users.get(obs.list().find((s) => s.stream === path)?.ownerId);
+    if (owner && owner.room === user.room) askKeyframe(path);
   });
   // A câmera (app do PC: a do computador ou a do celular) numa publicação só dela, que fica
   // no ar junto com a da tela.

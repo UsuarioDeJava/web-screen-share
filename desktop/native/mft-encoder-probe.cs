@@ -110,6 +110,8 @@ internal static class MftEncoderProbe {
   // Buffer do codificador (bytes): pequeno = latência baixa; a captura de jogo aumenta pra
   // o quadro-chave de 1080p não sair borrado.
   internal static uint ApplicationHrdBytes=50000;
+  // Quadros entre dois quadros-chave que a placa manda por conta própria (0: o padrão dela).
+  internal static uint ApplicationGopPictures=0;
   internal static uint InitialBitRate=4000000;
   internal static Dictionary<string,object> Execute(ulong luid,string mode,Action<D3D11ProbeDevice,IntPtr,Dictionary<string,object>,List<Action>> external=null,uint width=1280,uint height=720,D3D11ProbeDevice borrowedDevice=null,bool longGop=false) {
     bool started = false; IntPtr attributes = IntPtr.Zero, array = IntPtr.Zero; uint count = 0; D3D11ProbeDevice device = null;
@@ -169,8 +171,12 @@ internal static class MftEncoderProbe {
                   try{CodecProbeControls.SetHrdBuffer(transform,ApplicationHrdBytes,hrd);hrd["acceptedBeforeTypes"]=true;}
                   catch(Exception error){hrd["acceptedBeforeTypes"]=false;hrd["error"]=error.GetType().Name+": "+error.Message;}
                 }
+                Dictionary<string,object> applicationGop=new Dictionary<string,object>();
+                bool setGop=MftTextureEncodeProbe.ApplicationMode&&ApplicationGopPictures>0;
+                if(setGop){entry["applicationGop"]=applicationGop;if(!Compatible)CodecProbeControls.TryGopSize(transform,ApplicationGopPictures,applicationGop);}
                 if(longGop){Dictionary<string,object> gop=new Dictionary<string,object>();entry["gopBeforeTypes"]=gop;CodecProbeControls.ConfigureGopSize(transform,120,gop,true);}
                 Negotiate(transform, entry,width,height);
+                if(setGop)CodecProbeControls.TryGopSize(transform,ApplicationGopPictures,applicationGop); // o formato pode desfazer
                 if(longGop){Dictionary<string,object> gop=new Dictionary<string,object>();entry["gopControl"]=gop;CodecProbeControls.ConfigureGopSize(transform,120,gop,false);}
                 if(mode=="external-sequence"||mode=="external-sequence-hrd"){
                   Dictionary<string,object> controls=new Dictionary<string,object>();entry["lowLatencyAfterTypes"]=controls;

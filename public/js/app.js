@@ -47,6 +47,7 @@
     edit: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
     scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="3.5" height="3.5" rx="0.6"/><rect x="13.5" y="7" width="3.5" height="3.5" rx="0.6"/><rect x="7" y="13.5" width="3.5" height="3.5" rx="0.6"/><path d="M14 14h.01M17 17h.01M14 17h.01M17 14h.01"/>',
+    download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
     clip: '<rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3"/><path d="M7 9.5v5l4-2.5z"/>',
     rec: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/>',
     layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
@@ -3028,6 +3029,9 @@
         const codec = video && stats.get(video.codecId)?.mimeType;
         checkBlackVideo(s, pc, video, codec);
         if (!video) return;
+        // O navegador pediu um quadro-chave (perdeu um pedaço do vídeo): leva até quem transmite.
+        if (s.kind === 'obs' && s.pliSeen?.pc === pc && (video.pliCount || 0) > s.pliSeen.count) needKey(s);
+        s.pliSeen = { pc, count: video.pliCount || 0 };
         logDecoding(s, pc, video, codec);
         // AV1 que chega e não decodifica nunca (10 bits, que o navegador não decodifica, ou
         // perda no caminho de quem transmite; o app de quem transmite avisa qual): mostra e
@@ -3274,6 +3278,20 @@
     }
   }
 
+  // O quadro-chave sai só quando alguém precisa: quem começa a assistir pede até a imagem aparecer, e
+  // quem perdeu um pedaço do vídeo pede de novo (startVideoHealth).
+  const needKey = (s) => { if (/^pub_/.test(s.stream || '')) socket.emit('obs:need-key', { stream: s.stream }); };
+  async function askFirstKey(s, pc) {
+    for (let i = 0; i < 40; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      if (s.pc !== pc || pc.connectionState === 'closed' || pc.connectionState === 'failed') return;
+      if (pc.connectionState !== 'connected') continue;
+      const stats = await pc.getStats().catch(() => null);
+      if (!stats || [...stats.values()].some((r) => r.type === 'inbound-rtp' && r.kind === 'video' && r.framesDecoded > 0)) return;
+      needKey(s);
+    }
+  }
+
   async function startWhep(s) {
     const attempt = s.attempt;
     const current = () => s.attempt === attempt && s.watching && streams.get(s.id) === s;
@@ -3300,7 +3318,7 @@
       if (!current()) return;
       const res = await fetch(`/mtx/${encodeURIComponent(s.stream)}/whep`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/sdp', ...authHeaders() },
+        headers: { 'Content-Type': 'application/sdp', 'X-WSS-Viewer': '1', ...authHeaders() }, // esta página pede os quadros-chave
         body: pc.localDescription.sdp,
       });
       const location = res.status === 201 && res.headers.get('Location');
@@ -3321,6 +3339,7 @@
       }
       s.whepUrl = location;
       await pc.setRemoteDescription({ type: 'answer', sdp: await res.text() });
+      askFirstKey(s, pc);
       s.hasAudio = media.getAudioTracks().length > 0;
       renderAudio(s);
     } catch (err) {
@@ -3333,11 +3352,14 @@
 
   // ---------- transmitir pelo OBS ----------
 
+  // Alguém precisa de um quadro-chave da minha transmissão: o app pede à captura ou à câmera.
+  socket.on('obs:keyframe', (msg) => { if (typeof msg?.path === 'string') desktop?.relayKeyframe?.(msg.path)?.catch(() => {}); });
+
   async function configureLocalObs() {
     const owner=me?.id;
     const publication=await getObsPublication();
     if(!desktop?.obsLocal || !publication.individual || me?.id!==owner)return null;
-    const endpoint=await desktop.obsLocal({path:publication.path,token:publication.token,expiresAt:publication.expiresAt-serverOffset});
+    const endpoint=await desktop.obsLocal({path:publication.path,token:publication.token,expiresAt:publication.expiresAt-serverOffset,keys:publication.keys===true});
     if(me?.id===owner) localObsEndpoint=endpoint;
     return endpoint;
   }
@@ -4257,6 +4279,19 @@
     s.statsOpen = false; s.statsGeneration = (s.statsGeneration || 0) + 1;
     s.stats.hidden = true;
     s.btnStats.classList.remove('active');
+  }
+
+  // Meio minuto desta transmissão medido de perto (stream-probe.js), num arquivo para analisar.
+  async function saveProbe(s) {
+    if (s.probing || !s.pc) return;
+    s.probing = true;
+    showToast(__('Medindo por 30 segundos. Deixe a transmissão visível.'));
+    try {
+      const report = await window.WssStreamProbe.record({ pc: s.pc, video: s.video, seconds: 30,
+        info: { version: sidebarVersionEl.textContent, app: desktop?.version || null, stream: s.kind === 'obs' ? s.tile.dataset.source || 'obs' : 'p2p', direct: Boolean(s.obsDirect?.active), quality: s.quality || null, health: s.healthStats || null } });
+      window.WssStreamProbe.save(report);
+      showToast(__('Diagnóstico salvo.'));
+    } catch { showToast(__('Não foi possível medir a transmissão. Tente de novo.')); } finally { s.probing = false; }
   }
 
   function describeStats(s) {
@@ -10874,6 +10909,9 @@
     if (s.btnCodes && (paused || away(s.btnCodes))) items.push({ label: __('Ler códigos'), iconEl: icon('scan'), hint: hint('codes'), run: () => readCodes(s) });
     if (s.sceneBtn && !s.sceneBtn.hidden) items.push({ label: __('Editar a cena'), iconEl: icon('layers'), run: () => s.sceneBtn.click() });
     if (s.btnStats && !s.btnStats.hidden) items.push({ label: __('Estatísticas da conexão'), iconEl: icon('info'), checked: !s.stats.hidden, run: () => s.btnStats.click() });
+    if (s.btnStats && !s.btnStats.hidden && s.pc && window.WssStreamProbe) {
+      items.push({ label: s.probing ? __('Medindo…') : __('Salvar diagnóstico'), iconEl: icon('download'), disabled: Boolean(s.probing), run: () => saveProbe(s) });
+    }
     if (s.btnPip) items.push({ label: __('Picture-in-picture'), iconEl: icon('pip'), checked: document.pictureInPictureElement === s.video, run: () => s.btnPip.click() });
     if (s.qualitySelect) {
       items.push({ label: __('Qualidade'), iconEl: icon('video'), hint: s.qualitySelect.selectedOptions[0]?.textContent || '', sub: () => [...s.qualitySelect.options].map((o) => ({ label: o.textContent, checked: o.selected,
@@ -11361,7 +11399,7 @@
     async read(section) {
       if (!me) return { available: false, reason: __('Entre na sala para acessar estas configurações.') };
       if(section==='obs-publication' && desktop?.obsLocal){
-        const p=await getObsPublication();return {path:p.path,token:p.token,expiresAt:p.expiresAt-serverOffset};
+        const p=await getObsPublication();return {path:p.path,token:p.token,expiresAt:p.expiresAt-serverOffset,keys:p.keys===true};
       }
       if (section === 'diagnostics') {
         const st = connTest().state();
@@ -11847,7 +11885,7 @@
     await pc.setLocalDescription(await pc.createOffer());
     await iceGatheringDone(pc, 2500);
     if (localCamera !== state) return;
-    const answer = await desktop.camera.publish({ path: creds.path, token: creds.token, expiresAt: creds.expiresAt - serverOffset, sdp: pc.localDescription.sdp });
+    const answer = await desktop.camera.publish({ path: creds.path, token: creds.token, expiresAt: creds.expiresAt - serverOffset, keys: creds.keys === true, sdp: pc.localDescription.sdp });
     if (localCamera !== state) return;
     await pc.setRemoteDescription({ type: 'answer', sdp: answer });
     pc.onconnectionstatechange = () => {
@@ -11868,7 +11906,7 @@
     if (!creds || creds.error) { stopCamera(); showToast(__('A câmera desligou ao voltar para a sala. Ligue de novo.')); return; }
     cameraCredentials = creds;
     state.path = creds.path;
-    await desktop.camera.renew({ path: creds.path, token: creds.token, expiresAt: creds.expiresAt - serverOffset }).catch(() => {});
+    await desktop.camera.renew({ path: creds.path, token: creds.token, expiresAt: creds.expiresAt - serverOffset, keys: creds.keys === true }).catch(() => {});
   }
 
   async function stopCamera() {

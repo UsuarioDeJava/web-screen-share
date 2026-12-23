@@ -61,7 +61,8 @@ function createObsPublishers({ now = Date.now, monotonic = () => performance.now
     if (entry.ownerKey && owners.get(entry.ownerKey) === entry) owners.delete(entry.ownerKey);
     entry.ownerId = user.id; entry.ownerKey = key; entry.name = user.name; entry.authorized = authorized;
     entry.reconnectDeadline = Infinity; owners.set(key, entry); arm(entry); onChanged(entry.path);
-    return { path: entry.path, token: entry.token, expiresAt: entry.expires, url: '/obs-publish/' + entry.path.slice(4) };
+    return { path: entry.path, token: entry.token, expiresAt: entry.expires, url: '/obs-publish/' + entry.path.slice(4),
+      keys: true }; // o servidor avisa quando alguém precisa de um quadro-chave (obs:keyframe)
   }
   function find(path, authorization) {
     if (typeof path !== 'string' || !PATH.test(path)) return null;

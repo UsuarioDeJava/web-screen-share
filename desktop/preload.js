@@ -142,6 +142,7 @@ if (receiverPage) {
     },
     obsLocal: value=>ipcRenderer.invoke('desktop:obs-local',value),
     obsDirect: value=>ipcRenderer.invoke('desktop:obs-direct',value),
+    relayKeyframe: path=>ipcRenderer.invoke('desktop:relay-keyframe',path),
     // Prévia direta da captura nativa (tela ou janela): o id da fonte para a sala capturar.
     previewSource: () => ipcRenderer.invoke('desktop:preview-source'),
     onObsWarning: (callback) => ipcRenderer.on('desktop:obs-warning', (_event, value) => callback(value)),
