@@ -84,6 +84,24 @@ const tokens = (target) => target.evaluate(() => {
   return { accent: cs.getPropertyValue('--accent').trim(), text: cs.getPropertyValue('--text').trim(), radius: cs.getPropertyValue('--radius-scale').trim() };
 });
 
+// O chat do lado tem o mesmo vidro da lista de pessoas: aberto por cima e fixado.
+const sameGlass = async (page, theme) => {
+  const seen = await page.evaluate(() => {
+    const app = document.getElementById('app'), before = app.className, out = {};
+    const read = (id) => { const s = getComputedStyle(document.getElementById(id)); return `${s.backgroundColor} ${s.backgroundImage} ${s.backdropFilter}`; };
+    app.classList.remove('chat-stage', 'sidebar-docked', 'chat-docked');
+    app.classList.add('show-sidebar', 'show-chat', 'chat-shown');
+    out.open = [read('sidebar'), read('chat')];
+    app.classList.remove('chat-shown');
+    app.classList.add('sidebar-docked', 'chat-docked');
+    out.docked = [read('sidebar'), read('chat')];
+    app.className = before;
+    return out;
+  });
+  check(seen.open[0] === seen.open[1] && /blur\(/.test(seen.open[1]), `${theme}: o chat aberto desfoca igual à lista (${seen.open[1]})`);
+  check(seen.docked[0] === seen.docked[1] && /blur\(/.test(seen.docked[1]), `${theme}: o chat fixado também (${seen.docked[1]})`);
+};
+
 (async () => {
   const errors = [];
   const browser = await chromium.launch({ args: ['--no-proxy-server'] });
@@ -109,6 +127,7 @@ const tokens = (target) => target.evaluate(() => {
   check(glass.accent === '#2075f3' && /themes\/vidro\.jpg/.test(glass.wall), `usar o Vidro: o azul e o papel de parede (${glass.accent})`);
   const wallOk = await page.evaluate(() => fetch('/themes/vidro.jpg').then((r) => r.ok && r.headers.get('content-type').startsWith('image/')));
   check(wallOk, 'o papel de parede do Vidro vem do servidor');
+  await sameGlass(page, 'Vidro');
   // O tema vale inteiro nas Configurações também (as regras de seletor, não só as cores): o
   // cartão de vidro com o papel de parede desfocado por baixo.
   const webWin = await windowGlass(frame);
@@ -118,6 +137,7 @@ const tokens = (target) => target.evaluate(() => {
   await frame.locator('.theme-option', { hasText: 'Padrão' }).click();
   await frame.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() === '#5b6cff', null, { timeout: 5000 });
   check(await frame.locator('.theme-option[aria-checked="true"] .theme-name').textContent() === 'Padrão', 'o Padrão está marcado');
+  await sameGlass(page, 'Padrão');
   const webPlain = await windowGlass(frame);
   check(webPlain.bg !== 'rgba(38, 39, 43, 0.45)' && webPlain.wall === 'none', `voltar ao Padrão tira o vidro das Configurações (${JSON.stringify(webPlain)})`);
   await importTheme(frame, page, 'qualquer-nome.css', PINK);
@@ -127,6 +147,7 @@ const tokens = (target) => target.evaluate(() => {
   check(await frame.locator('.theme-option[aria-checked="true"] .theme-author').textContent() === 'Teste', 'com o autor');
   const roomPink = await tokens(page);
   check(roomPink.accent === '#ec4899' && roomPink.radius === '0.5', `a sala segue o tema (${JSON.stringify(roomPink)})`);
+  await sameGlass(page, 'tema importado');
   const setPink = await tokens(frame);
   check(setPink.accent === '#ec4899' && setPink.radius === '0.5', `as Configurações seguem o tema (${JSON.stringify(setPink)})`);
   const sampleBar = await frame.locator('.theme-option[aria-checked="true"] .theme-sample-bar').evaluate((n) => n.style.background);
