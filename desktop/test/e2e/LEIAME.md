@@ -43,6 +43,7 @@ teste confere? Atualize o teste aqui antes de enviar o outro branch.
     node bot-commands-test.js                       # sobe um servidor próprio (não precisa do obs-env.sh)
     node chat-tools-test.js                         # sobe um servidor próprio, com contas
     node chat-motion-test.js                        # sobe um servidor próprio
+    node grid-steady-test.js                        # sobe um servidor próprio
     node backup-panel-test.js                       # sobe um servidor próprio, com contas
     node room-chat-test.js                          # só navegador
     node own-cursor-fx-test.js                      # só navegador
@@ -75,6 +76,9 @@ testes de unidade: `node --test desktop/test/*.test.js`, da raiz.
 
 - `chat-motion-test.js` (só navegador): abrir, fechar e trocar o chat de lugar não faz a janela
   rolar, medido a cada quadro.
+
+- `grid-steady-test.js` (só navegador): os quadros não tremem ao começar ou voltar a assistir, com a
+  barra de rolagem à vista, medido a cada quadro; e 70 tamanhos de janela, com e sem uma fixada.
 
 - `backup-panel-test.js` (só navegador): baixar o backup pelo painel, mudar as coisas e restaurar,
   com o servidor reiniciando.
