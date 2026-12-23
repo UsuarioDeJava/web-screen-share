@@ -60,6 +60,7 @@ teste confere? Atualize o teste aqui antes de enviar o outro branch.
     DISPLAY=:99 sh with-wm.sh node notices-test.js
     DISPLAY=:99 sh with-wm.sh node wallpaper-store-test.js
     DISPLAY=:99 sh with-wm.sh node app-files-test.js
+    DISPLAY=:99 sh with-wm.sh node keyframes-test.js
     DISPLAY=:99 sh with-wm.sh node admin-window-test.js  # sobe um servidor próprio, com contas
 
 Cada um termina com `TUDO OK` (o `window-audio-test.js` termina com `Tudo certo`) ou com o
@@ -80,6 +81,9 @@ testes de unidade: `node --test desktop/test/*.test.js`, da raiz.
 
 - `admin-window-test.js`: a administração numa janela do app, com a conta certa, e a bolinha da
   conexão na foto.
+
+- `keyframes-test.js`: na captura nativa, quadro-chave só quando alguém entra, e o Salvar
+  diagnóstico do menu do quadro.
 
 - `app-files-test.js`: os arquivos do chat no app: baixar, abrir o PDF no navegador do sistema e
   mandar.
