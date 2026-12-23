@@ -1,3 +1,7 @@
+## 5.3.2
+
+- **Chat:** al lado de la sala, el panel tiene el mismo cristal desenfocado que la lista de personas, en todos los temas.
+
 ## 5.3.1
 
 - **Transmisiones:** con la captura nativa y la de juegos, la calidad ya no baja un instante cada segundo. La imagen completa solo se envía cuando alguien entra o pierde parte del vídeo.

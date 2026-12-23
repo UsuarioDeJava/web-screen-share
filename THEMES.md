@@ -155,7 +155,7 @@ Valores `R G B` separados por espaço. Usados como `rgb(var(--ink-rgb) / 0.08)`.
 | `--bg` | Fundo da página. |
 | `--main` | Fundo das janelas: Configurações, seletor de tela, novidades, editor de cenas, editor de imagem. |
 | `--app-bg` | O fundo inteiro (padrão: duas luzes em degradê sobre `--bg`). |
-| `--sidebar`, `--panel`, `--panel-hover`, `--glass`, `--glass-strong` | Lista de pessoas, cartões, diálogos. |
+| `--sidebar`, `--panel`, `--panel-hover`, `--glass`, `--glass-strong` | Lista de pessoas e chat, cartões, diálogos. |
 | `--tile-bg` | Fundo de cada transmissão (a barra de baixo). |
 | `--video-bg` | Atrás do vídeo (as faixas quando a proporção não bate). |
 | `--border`, `--border-strong` | Bordas. |

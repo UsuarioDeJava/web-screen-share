@@ -5,6 +5,10 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.3.2 — 2026-12-23
+
+- **Chat:** do lado da sala, o painel tem o mesmo vidro desfocado da lista de pessoas, em todos os temas.
+
 ## 5.3.1 — 2026-12-23
 
 - **Transmissões:** na captura nativa e na de jogo, a qualidade não cai mais por um instante a cada segundo. A imagem inteira só vai quando alguém entra ou perde um pedaço do vídeo.

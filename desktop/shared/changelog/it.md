@@ -1,3 +1,7 @@
+## 5.3.2
+
+- **Chat:** a lato della stanza, il pannello ha lo stesso vetro sfocato dell'elenco delle persone, in tutti i temi.
+
 ## 5.3.1
 
 - **Trasmissioni:** con la cattura nativa e quella dei giochi, la qualità non cala più per un istante ogni secondo. L'immagine intera viene inviata solo quando qualcuno entra o perde una parte del video.

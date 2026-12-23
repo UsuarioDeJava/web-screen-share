@@ -1,3 +1,7 @@
+## 5.3.2
+
+- **Chat :** sur le côté du salon, le panneau a le même verre flouté que la liste des personnes, dans tous les thèmes.
+
 ## 5.3.1
 
 - **Streams :** avec la capture native et celle des jeux, la qualité ne baisse plus un instant chaque seconde. L'image complète n'est envoyée que quand quelqu'un arrive ou perd une partie de la vidéo.

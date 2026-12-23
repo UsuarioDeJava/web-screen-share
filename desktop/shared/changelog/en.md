@@ -1,3 +1,7 @@
+## 5.3.2
+
+- **Chat:** at the side of the room, the panel has the same blurred glass as the people list, in every theme.
+
 ## 5.3.1
 
 - **Streams:** with native and game capture, quality no longer drops for an instant every second. The full picture is only sent when someone joins or loses part of the video.

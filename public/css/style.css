@@ -2395,7 +2395,9 @@ kbd {
   }
   .app.chat-shown:not(.chat-docked) .chat { box-shadow: -1px 0 0 rgb(var(--accent-3-rgb) / 0.25), -18px 0 50px rgb(var(--shade-rgb) / 0.55); }
   .app.show-chat.chat-docked .content { padding-right: var(--chat-w, 340px); }
-  .app.show-chat.chat-docked .chat { background: linear-gradient(180deg, rgb(var(--surface-rgb) / 0.75), rgb(var(--surface-rgb) / 0.85)); }
+  .app.show-chat.chat-docked .chat { background: var(--sidebar); }
+  /* O mesmo vidro da lista. No meio da tela o chat é o conteúdo: sem vidro por cima do fundo. */
+  .app:not(.chat-stage) .chat { backdrop-filter: var(--blur); }
   .chat-resize { display: block; position: absolute; top: 0; bottom: 0; left: 0; z-index: 2; width: 6px; cursor: col-resize; touch-action: none; }
   .chat-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: transparent; transition: background 0.15s ease; }
   .chat-resize:hover::after, .app.chat-resizing .chat-resize::after { background: rgb(var(--accent-rgb) / 0.7); }

@@ -1,3 +1,7 @@
+## 5.3.2
+
+- **Chat:** An der Seite des Raums hat das Feld dasselbe unscharfe Glas wie die Personenliste, in allen Designs.
+
 ## 5.3.1
 
 - **Streams:** Bei nativer und Spielaufnahme fällt die Qualität nicht mehr jede Sekunde kurz ab. Das ganze Bild wird nur gesendet, wenn jemand dazukommt oder einen Teil des Videos verliert.
