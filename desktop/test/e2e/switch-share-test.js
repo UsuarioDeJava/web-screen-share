@@ -39,7 +39,7 @@ async function choose(picker, group, text) {
   await picker.waitForSelector(`.group[data-kind="${group}"] .source`, { timeout: 20000 });
   const card = text ? picker.locator(`.group[data-kind="${group}"] .source`, { hasText: text }) : picker.locator(`.group[data-kind="${group}"] .source`).first();
   await card.click();
-  await picker.click('#share');
+  await picker.click('#share').catch((e) => { if (!picker.isClosed()) throw e; }); // o seletor fecha no clique
 }
 
 async function pick(app, win, group, text) {
@@ -79,6 +79,9 @@ const directTile = (page) => page.evaluate(() => {
   const plain = await other.newPage();
   await plain.setViewportSize({ width: 640, height: 400 });
   await plain.setContent('<title>Janela comum</title><body style="background:#a63">janela</body>');
+  const game = await (await other.newContext()).newPage();
+  await game.setViewportSize({ width: 640, height: 400 });
+  await game.setContent('<title>Jogo de teste</title><body style="background:#36a">jogo</body>');
   const browser = await chromium.launch({ args: ['--no-proxy-server', '--autoplay-policy=no-user-gesture-required'] });
   const bruno = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
   bruno.on('pageerror', (e) => errors.push(`bruno: ${e.message}`));
@@ -101,7 +104,11 @@ const directTile = (page) => page.evaluate(() => {
   const relayInfo = () => [...relays.values()].filter((u) => u.source === 'app' || u.source === 'game').map((u) => ({ source: u.source, title: u.title ?? null }));
 
   // ---- 1) captura nativa: tela -> janela, na mesma publicação
-  let { app, win, toasts } = await openApp();
+  const soundLog = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wss-switch-sound-')), 'som.txt');
+  const sounds = () => (fs.existsSync(soundLog) ? fs.readFileSync(soundLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
+  let userData;
+  let { app, win, toasts, userData: firstData } = await openApp({}, { WSS_FAKE_AUDIO_LOG: soundLog, WSS_FAKE_GAME_HOOK_FAIL: '1' });
+  userData = firstData;
   win.on('pageerror', (e) => errors.push(`app: ${e.message}`));
   const hiddenBefore = await win.evaluate(() => document.getElementById('btn-share-more').hidden);
   check(!hiddenBefore, 'sem transmitir, a setinha aparece (Assistir YouTube)');
@@ -138,8 +145,22 @@ const directTile = (page) => page.evaluate(() => {
   const workers = require('child_process').execSync('ps -eo args').toString().split('\n').filter((l) => /fake-game-worker\.cjs --run/.test(l)).map((l) => /--run (\S+)/.exec(l)[1]);
   check(workers.length === 1 && /^window:\d+$/.test(workers[0]), `só o worker da janela continua ${JSON.stringify(workers)}`);
 
+  check(!toasts.some((t) => /Não foi possível/.test(t)), `trocou sem avisar erro ${JSON.stringify([...new Set(toasts)])}`);
+
+  // Para um jogo em que o gancho não pega: o worker segue pela janela dele, a sala avisa, e o som
+  // é só o do jogo.
+  const toGame = await openSwitch(app, win);
+  await choose(toGame.picker, 'game', 'Jogo de teste');
+  for (let i = 0; i < 40 && !/^Jogo de teste/.test(relayInfo()[0]?.title || ''); i++) await sleep(250);
+  await sleep(500);
+  check(relayInfo()[0]?.source === 'game' && /^Jogo de teste/.test(relayInfo()[0]?.title), `trocou para o jogo ${JSON.stringify(relayInfo())}`);
+  check(sounds()[0]?.excludePid > 0 && /^\d+$/.test(sounds().at(-1)?.hwnd || ''), `a tela com o som do PC, o jogo só com o dele ${JSON.stringify(sounds())}`);
+  check(toasts.includes('A captura de jogo não funcionou neste jogo. Usando a captura da janela.') && !toasts.some((t) => /Não foi possível|Captura de jogo ao vivo/.test(t)), `avisa que o jogo vai pela janela, sem erro ${JSON.stringify([...new Set(toasts)])}`);
+
   // ---- 2) a fonte nova não liga: a anterior continua
   await app.close();
+  const logged = JSON.parse(fs.readFileSync(path.join(userData, 'activity-log.json'), 'utf8')).rows.map((r) => r.message);
+  check(logged.some((m) => /^Som da transmissão: só o de Jogo de teste/.test(m)) && logged.some((m) => /A captura de jogo não pegou \(map\)/.test(m)) && !logged.some((m) => /Video was requested/.test(m)), 'o registro diz qual som foi e por que o jogo não pegou');
   ({ app, win, toasts } = await openApp({}, { WSS_FAKE_GAME_FAIL_SOURCE: '^window:' }));
   win.on('pageerror', (e) => errors.push(`app2: ${e.message}`));
   await pick(app, win, 'screen');
