@@ -1,3 +1,8 @@
+## 5.3.4
+
+- **Streams:** switching the stream no longer shows an error when the switch worked.
+- **Streams:** game capture waits for the game to finish setting up its screen instead of giving up right away. If it does not work, the room says so and the picture comes from the window.
+
 ## 5.3.3
 
 - **Streams:** starting to watch another one no longer makes the others shake across the screen.

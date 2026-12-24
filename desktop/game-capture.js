@@ -51,6 +51,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
 
   // Som: o da janela (processo do programa) ou o do PC menos o app vira Opus na janela escondida.
   function startAudio(row, sound) {
+    log(sound.system ? __('Som da transmissão: o do PC, sem o do app.') : __('Som da transmissão: só o de {name}.', { name: row.name }));
     const win = new BrowserWindow({ show: false, width: 200, height: 100, webPreferences: {
       preload: path.join(__dirname, 'game-audio-preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
     row.audioWin = win;
@@ -153,6 +154,15 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
         } catch (e) { row.done = true; tell({ type: 'error', error: e.message }); stop(); }
         return;
       }
+      // O gancho não pegou neste jogo: o worker segue pela janela dele. Uma vez por fonte (ele liga
+      // de novo a cada mudança de tamanho).
+      if (msg.type === 'hook-failed') {
+        if (row.hookTold === msg.source) return;
+        row.hookTold = msg.source;
+        log(__('A captura de jogo não pegou ({stage}): {error} Usando a janela.', { stage: msg.stage || '?', error: errorText(msg.error) || '' }));
+        tell({ type: 'hook-failed' });
+        return;
+      }
       if (msg.type === 'monitor') { if (msg.rect) onMonitor(msg.rect, row.token); return; }
       // A fonte nova entrou no ar: o som e o nome vão junto.
       if (msg.type === 'switched') {
@@ -160,7 +170,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
         row.next = null;
         if (next) {
           Object.assign(row, { kind: next.kind, sourceId: next.sourceId, name: next.name, title: next.title });
-          if (!sameSound(row.sound, next.sound)) { stopAudio(row); row.sound = next.sound; if (next.sound) startAudio(row, next.sound); }
+          if (!sameSound(row.sound, next.sound)) { stopAudio(row); row.sound = next.sound; if (next.sound) startAudio(row, next.sound); else log(__('Transmissão sem som.')); }
         }
         tell({ type: 'switched', name: row.name, kind: row.kind, title: row.title });
         return;
@@ -181,6 +191,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
     child.send({ type: 'initialize', executable, hookDir, source, ...settings });
     row.sound = soundFor(sound, kind, sourceId);
     if (row.sound) startAudio(row, row.sound);
+    else log(__('Transmissão sem som.'));
     return { token: row.token, name: row.name, kind, title: row.title };
   }
 

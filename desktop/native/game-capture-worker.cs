@@ -101,6 +101,8 @@ internal static class GameCaptureWorker {
           report["hookFailure"] = new Dictionary<string, object> { { "stage", error.Stage }, { "error", error.Message }, { "hookLog", hook.HookLog } };
           hook.Dispose(); hook = null;
           source.Kind = "window"; report["source"] = "window";
+          // O app avisa na hora (o relatório só sai no fim).
+          try { Console.Error.WriteLine(json.Serialize(new Dictionary<string, object> { { "event", "hook-failed" }, { "stage", error.Stage }, { "error", error.Message } })); Console.Error.Flush(); } catch { }
         }
       }
       if (source.Kind != "game" && source.Kind != "follow") {

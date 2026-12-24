@@ -156,13 +156,24 @@ internal sealed class ObsGameHook : IDisposable {
     if (ExistingHook) SetEvent(restart);
     Step("init signalled");
 
-    // "Pronto": o gancho criou a textura (só acontece com o jogo desenhando).
-    while (WaitForSingleObject(ready, 50) != WAIT_OBJECT_0) {
+    // "Pronto": o gancho criou a textura (só acontece com o jogo desenhando). O jogo pode refazer a
+    // tela logo ao abrir: a imagem do "pronto" já saiu e vem outra. Espera essa outra.
+    HookException missing = null;
+    while (true) {
+      if (WaitForSingleObject(ready, 50) == WAIT_OBJECT_0 || missing != null) {
+        try { OpenCapture(); return; }
+        catch (HookException error) {
+          if (error.Stage != "map") throw;
+          if (missing == null) { Step("image gone, waiting"); timeoutMs = (int)Math.Max(timeoutMs, clock.ElapsedMilliseconds + RemapMs); }
+          missing = error;
+        }
+      }
       CheckAlive();
-      if (clock.ElapsedMilliseconds > timeoutMs) throw new HookException("ready", "O jogo não respondeu ao gancho (está minimizado, ou não usa DirectX/OpenGL?).");
+      if (clock.ElapsedMilliseconds > timeoutMs) throw missing ?? new HookException("ready", "O jogo não respondeu ao gancho (está minimizado, ou não usa DirectX/OpenGL?).");
     }
-    OpenCapture();
   }
+  // Quanto espera por uma imagem nova quando a do "pronto" já não existe.
+  private const int RemapMs = 4000;
 
   // Lê a ficha depois de um "pronto" e abre o mapa da textura (ou da cópia pela memória).
   private void OpenCapture() {
@@ -195,9 +206,21 @@ internal sealed class ObsGameHook : IDisposable {
   // Devolve true se reabriu (tamanho/formato podem ter mudado).
   internal bool Poll() {
     CheckAlive();
-    if (WaitForSingleObject(ready, 0) == WAIT_OBJECT_0) { OpenCapture(); Reinitialized++; return true; }
-    return false;
+    bool signalled = WaitForSingleObject(ready, 0) == WAIT_OBJECT_0;
+    if (!signalled && remap == null) return false;
+    try { OpenCapture(); }
+    catch (HookException error) {
+      // A imagem já saiu e vem outra: fica com a última até ela chegar.
+      if (error.Stage != "map") throw;
+      if (remap == null) remap = Stopwatch.StartNew();
+      if (remap.ElapsedMilliseconds > RemapMs) throw;
+      return false;
+    }
+    remap = null;
+    Reinitialized++;
+    return true;
   }
+  private Stopwatch remap;
 
   private void CheckAlive() {
     if (process != IntPtr.Zero && WaitForSingleObject(process, 0) == WAIT_OBJECT_0) throw new HookException("exit", "O jogo fechou.");

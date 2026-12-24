@@ -2485,7 +2485,7 @@
     if (!localGame || value.token !== localGame.token) return;
     // Trocar transmissão pela captura nativa: a fonte nova liga ao lado e entra no lugar da
     // antiga, na mesma publicação.
-    if (value.type === 'switching') { localGame.switching = true; return; }
+    if (value.type === 'switching') { localGame.switching = true; localGame.fromWindow = false; return; }
     if (value.type === 'switched') {
       Object.assign(localGame, { switching: false, name: value.name || '', kind: value.kind || localGame.kind,
         title: typeof value.title === 'string' ? value.title : '', virtual: false, follow: value.kind === 'follow' });
@@ -2495,6 +2495,7 @@
       followDirectPreview();
       return;
     }
+    if (value.type === 'hook-failed') { localGame.fromWindow = true; showToast(__('A captura de jogo não funcionou neste jogo. Usando a captura da janela.'), 7000); return; }
     if (value.type === 'switch-failed') {
       localGame.switching = false;
       showToast(__('Não foi possível trocar a transmissão; a anterior continua no ar.'), 7000);
@@ -2503,7 +2504,7 @@
     if (value.type === 'live') {
       localGame.live = true;
       syncPresence();
-      if (localGame.kind === 'game') showToast(__('Captura de jogo ao vivo.'));
+      if (localGame.kind === 'game' && !localGame.fromWindow) showToast(__('Captura de jogo ao vivo.'));
       startDesktopOverlay();
     } else if (['ended', 'error', 'stopped'].includes(value.type)) {
       const { kind, live } = localGame;

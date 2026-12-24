@@ -3461,7 +3461,10 @@ if (!gotLock) {
     });
     ses.setPermissionCheckHandler((webContents, permission, origin) => PERMISSIONS.has(permission) && isServerUrl(origin));
     // "Compartilhar tela" na sala abre o seletor do app.
-    ses.setDisplayMediaRequestHandler(async (request, callback) => {
+    ses.setDisplayMediaRequestHandler(async (request, respond) => {
+      // Sem vídeo (cancelou, ou a captura nativa publica sozinha) a sala recebe a recusa, e o
+      // Electron também lança um erro aqui. Na troca, ele virava "não foi possível trocar".
+      const callback = (streams) => { try { respond(streams); } catch (e) { if (streams.video) throw e; } };
       const origin = request.securityOrigin || (request.frame ? request.frame.url : '');
       let choice = null, switching = false;
       if (isServerUrl(origin)) {

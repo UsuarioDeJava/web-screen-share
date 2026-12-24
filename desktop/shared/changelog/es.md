@@ -1,3 +1,8 @@
+## 5.3.4
+
+- **Transmisiones:** cambiar la transmisión ya no muestra un error cuando el cambio funcionó.
+- **Transmisiones:** la captura de juego espera a que el juego termine de preparar la pantalla en vez de rendirse al instante. Si no funciona, la sala avisa y la imagen viene de la ventana.
+
 ## 5.3.3
 
 - **Transmisiones:** empezar a ver otra ya no hace que las demás tiemblen por la pantalla.

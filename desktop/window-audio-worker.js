@@ -271,6 +271,8 @@ port.on('message', async (event) => {
     process.exit(0);
   }
   if (msg.start && !running) {
+    // Nos testes: qual som foi pedido, uma linha por captura.
+    if (process.env.WSS_FAKE_AUDIO_LOG) require('fs').appendFileSync(process.env.WSS_FAKE_AUDIO_LOG, `${JSON.stringify(msg.start)}\n`);
     try {
       if (process.env.WSS_FAKE_WINDOW_AUDIO === '1') {
         require('koffi'); // nos testes também: a koffi tem que carregar aqui (inclusive no app empacotado)

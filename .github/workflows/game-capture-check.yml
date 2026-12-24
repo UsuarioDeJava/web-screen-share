@@ -57,6 +57,17 @@ jobs:
           New-Item -ItemType Directory -Path $lib -Force | Out-Null
           Copy-Item desktop/native/bin/test-game.exe (Join-Path $lib 'test-game.exe')
 
+      # O jogo refez a tela e a imagem do "pronto" já não existe: espera a seguinte.
+      - name: Hook retry
+        shell: pwsh
+        run: |
+          $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+          $exe = Join-Path $env:RUNNER_TEMP 'hook-retry-test.exe'
+          & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /target:exe /platform:x64 /optimize+ /main:HookRetryTest "/out:$exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Core.dll desktop\native\obs-game-hook.cs desktop\native\game-compatibility.cs desktop\test\native\hook-retry-test.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Compilação do teste do gancho falhou.' }
+          & $exe (Resolve-Path desktop/native/obs-capture).Path | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw 'O gancho desistiu antes da imagem do jogo.' }
+
       # Jogo em OpenGL: a imagem vem de cabeça pra baixo e a captura vira (na placa e na memória).
       - name: Flip
         shell: pwsh

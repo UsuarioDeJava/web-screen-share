@@ -138,7 +138,8 @@ function worker(source,stop=stopEventFor(),next=false){
   stop.proc=proc;
   Object.assign(proc,{source,stop,parser:new NativeFrameParser({version:4,maxPayload:MAX_FRAME}),stderrText:'',got:0,drainSent:false,retired:false,failure:null});
   if(next)pending=proc;else child=proc;
-  // Avisos do worker no meio do caminho (uma linha de JSON): a captura "Ativa" foi pra outra tela.
+  // Avisos do worker no meio do caminho (uma linha de JSON): a captura "Ativa" foi pra outra tela, ou
+  // o gancho não pegou no jogo e a imagem vem da janela.
   let pendingLine='';
   proc.stderr.on('data',bytes=>{
     const text=bytes.toString();proc.stderrText=(proc.stderrText+text).slice(-262144);
@@ -146,6 +147,10 @@ function worker(source,stop=stopEventFor(),next=false){
     let at;
     while((at=pendingLine.indexOf('\n'))>=0){
       const line=pendingLine.slice(0,at).trim();pendingLine=pendingLine.slice(at+1);
+      if(line.startsWith('{"event":"hook-failed"')){
+        try{const e=JSON.parse(line);post({type:'hook-failed',source:proc.source,stage:String(e.stage||''),error:String(e.error||'')});}catch{}
+        continue;
+      }
       if(!line.startsWith('{"event":"monitor"'))continue;
       try{
         const e=JSON.parse(line);const n=[e.left,e.top,e.right,e.bottom];
@@ -215,7 +220,8 @@ function worker(source,stop=stopEventFor(),next=false){
       post({type:'switch-failed',error:proc.failure||report?.error||__k('A fonte nova não iniciou.'),stage:report?.stage||null,report});
       return;
     }
-    if(child!==proc){try{proc.stop.close();}catch{}return;}
+    // A fonte antiga, depois de uma troca: o relatório dela vai pro registro.
+    if(child!==proc){try{proc.stop.close();}catch{}if(report)post({type:'replaced',report});return;}
     child=null;
     lastReport=report;
     // Mudou de tamanho (o jogo, de tela cheia pra janela; a janela): liga de novo, mesma publicação.

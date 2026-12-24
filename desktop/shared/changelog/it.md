@@ -1,3 +1,8 @@
+## 5.3.4
+
+- **Trasmissioni:** cambiare trasmissione non mostra più un errore quando il cambio è riuscito.
+- **Trasmissioni:** la cattura del gioco aspetta che il gioco finisca di preparare lo schermo invece di arrendersi subito. Se non funziona, la stanza avvisa e l'immagine arriva dalla finestra.
+
 ## 5.3.3
 
 - **Trasmissioni:** iniziare a guardarne un'altra non fa più tremare le altre sullo schermo.

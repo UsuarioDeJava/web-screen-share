@@ -5,6 +5,11 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.3.4 — 2026-12-24
+
+- **Transmissões:** trocar a transmissão não avisa mais um erro quando a troca deu certo.
+- **Transmissões:** a captura de jogo espera o jogo terminar de montar a tela, em vez de desistir na hora. Se não funcionar, a sala avisa e a imagem vem da janela.
+
 ## 5.3.3 — 2026-12-23
 
 - **Transmissões:** começar a assistir mais uma não faz mais as outras tremerem pela tela.

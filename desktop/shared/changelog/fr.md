@@ -1,3 +1,8 @@
+## 5.3.4
+
+- **Streams :** changer de stream n'affiche plus d'erreur quand le changement a réussi.
+- **Streams :** la capture de jeu attend que le jeu ait fini de préparer son écran au lieu d'abandonner aussitôt. Si elle ne fonctionne pas, le salon l'indique et l'image vient de la fenêtre.
+
 ## 5.3.3
 
 - **Streams :** en regarder un de plus ne fait plus trembler les autres à l'écran.

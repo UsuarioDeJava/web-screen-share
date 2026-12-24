@@ -1,3 +1,8 @@
+## 5.3.4
+
+- **Streams:** Beim Wechseln des Streams erscheint kein Fehler mehr, wenn der Wechsel geklappt hat.
+- **Streams:** Die Spielaufnahme wartet, bis das Spiel seinen Bildschirm aufgebaut hat, statt sofort aufzugeben. Klappt es nicht, sagt der Raum Bescheid und das Bild kommt vom Fenster.
+
 ## 5.3.3
 
 - **Streams:** Wenn du einen weiteren ansiehst, zittern die anderen nicht mehr über den Bildschirm.

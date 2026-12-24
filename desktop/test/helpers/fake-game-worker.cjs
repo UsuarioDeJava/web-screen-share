@@ -25,6 +25,8 @@ if (args[1].startsWith('follow:')) {
 }
 // WSS_FAKE_GAME_FAIL_SOURCE: só essa fonte (expressão regular) falha como o gancho (trocar transmissão).
 const failSource = process.env.WSS_FAKE_GAME_FAIL_SOURCE ? new RegExp(process.env.WSS_FAKE_GAME_FAIL_SOURCE).test(args[1]) : false;
+// WSS_FAKE_GAME_HOOK_FAIL=1: o gancho não pega no jogo e o worker segue pela janela dele.
+if (process.env.WSS_FAKE_GAME_HOOK_FAIL === '1' && args[1].startsWith('game:')) process.stderr.write(JSON.stringify({ event: 'hook-failed', stage: 'map', error: 'Não achou a imagem do gancho (2).' }) + '\n');
 if (process.env.WSS_FAKE_GAME_FAIL === 'hook' || failSource) setTimeout(() => done(3, { error: 'O gancho não carregou no jogo (anti-cheat ou permissão).', stage: 'load', fallback: true }), 300);
 else if (process.env.WSS_FAKE_GAME_FAIL === 'encoder') setTimeout(() => done(1, { error: 'InvalidOperationException: nenhum codificador H.264 da placa aceitou', stage: 'encoder' }), 300);
 else {
