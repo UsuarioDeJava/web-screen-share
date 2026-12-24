@@ -1,12 +1,15 @@
 // Ler códigos numa transmissão: a Ana transmite uma tela de mentira com códigos QR desenhados e o
-// Caio lê. Cada código ganha um contorno no lugar certo e um cartão com os botões dele (abrir o
-// link, copiar o texto, a senha do Wi-Fi, o Pix, enviar e-mail); os cartões não passam um por
+// Caio lê. A luz pinta cada código aos poucos; com ele lido inteiro, o quadradinho vai até ele e
+// aparece o cartão com os botões (abrir o link, copiar o texto, a senha do Wi-Fi, o Pix, enviar
+// e-mail, o YouTube na sala); os cartões não passam um por
 // cima do outro; código pequeno também é lido; sem código, o aviso; Q abre e Esc fecha; num
 // quadro estreito o botão vai para o menu ⋯. Precisa do servidor (sh obs-env.sh).
+const fs = require('fs');
 const path = require('path');
 const qrcode = require(path.join(__dirname, '../../node_modules/qrcode-generator'));
 const { chromium } = require('./playwright.cjs');
 const BASE = process.env.WSS_BASE || 'http://localhost:3002';
+const FAKE = fs.readFileSync(path.join(__dirname, 'youtube-fake.html'), 'utf8');
 const SHOTS = process.env.SHOTS || null;
 let failures = 0;
 const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); if (!ok) failures += 1; };
@@ -34,11 +37,16 @@ const fakeScreen = () => {
       ctx.fillStyle = '#2f466b'; ctx.fillRect(60, 60, 1160, 600);
       ctx.fillStyle = '#fff'; ctx.font = 'bold 30px sans-serif'; ctx.fillText('Tela da transmissão', 90, 110);
       ctx.fillStyle = `hsl(${t % 360} 60% 50%)`; ctx.fillRect(1180, 620, 20, 20); t += 3;
-      for (const { x, y, size, rows } of window.__codes) {
+      for (const { x, y, size, rows, style } of window.__codes) {
         const m = size / (rows.length + 8);
-        ctx.fillStyle = '#fff'; ctx.fillRect(x, y, size, size);
-        ctx.fillStyle = '#000';
-        rows.forEach((row, r) => row.forEach((on, k) => { if (on) ctx.fillRect(x + (k + 4) * m, y + (r + 4) * m, m + 0.2, m + 0.2); }));
+        const n = rows.length, eye = (r, k) => (r < 7 && (k < 7 || k >= n - 7)) || (r >= n - 7 && k < 7);
+        ctx.fillStyle = style === 'dark' ? '#14151c' : '#fff'; ctx.fillRect(x, y, size, size);
+        ctx.fillStyle = style === 'dark' ? '#f4f4f4' : '#000';
+        rows.forEach((row, r) => row.forEach((on, k) => {
+          if (!on) return;
+          if (style !== 'dots' || eye(r, k)) { ctx.fillRect(x + (k + 4) * m, y + (r + 4) * m, m + 0.2, m + 0.2); return; }
+          ctx.beginPath(); ctx.arc(x + (k + 4.5) * m, y + (r + 4.5) * m, m * 0.46, 0, 7); ctx.fill();
+        }));
       }
     }, 50);
     return c.captureStream(20);
@@ -52,6 +60,8 @@ const fakeScreen = () => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
     if (init) await ctx.addInitScript(init);
     await ctx.route('https://*.exemplo.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: 'ok' }));
+    await ctx.route('https://www.youtube-nocookie.com/embed/**', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: FAKE }));
+    await ctx.route('https://i.ytimg.com/**', (route) => route.fulfill({ status: 404, body: '' }));
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(`${nick}: ${e.message}`));
     page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) blocked.push(m.text()); });
@@ -74,17 +84,42 @@ const fakeScreen = () => {
     const put = async (...codes) => { await ana.evaluate((list) => { window.__codes = list; }, codes); await sleep(900); };
     const cards = () => caio.evaluate(() => [...document.querySelectorAll('.code-lens:not(.is-closing) .cl-card.is-in')].map((c) => ({ title: c.querySelector('.cl-title').textContent, detail: c.querySelector('.cl-detail')?.textContent || '', action: c.querySelector('.cl-do').textContent, extra: [...c.querySelectorAll('.cl-extra')].map((b) => b.getAttribute('aria-label')) })));
     const ready = () => until(() => caio.evaluate(() => Boolean(document.querySelector('.code-lens.is-ready'))), 8000);
-    // A hora em que cada cartão aparece, contada do clique, e a altura da luz nela.
+    // A cada quadro: a altura da luz (de 0 a 1), quanto de cada código já está pintado e se o cartão
+    // dele apareceu. Os códigos ficam na ordem dos cartões na página.
     const watchLocks = () => caio.evaluate(() => {
-      const start = performance.now(); window.__locks = [];
-      window.__locksWatch?.disconnect();
-      window.__locksWatch = new MutationObserver((list) => { for (const { target: n } of list) {
-        if (!n.classList?.contains('cl-card') || !n.classList.contains('is-in') || n.__seen) continue;
-        n.__seen = true;
-        const beam = document.querySelector('.cl-beam'), stage = document.querySelector('.cl-stage').getBoundingClientRect();
-        window.__locks.push({ title: n.querySelector('.cl-title').textContent, at: Math.round(performance.now() - start), beam: Number((/translateY\(([\d.]+)px/.exec(beam.style.transform) || [])[1]) / stage.height });
-      } });
-      window.__locksWatch.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class'] });
+      window.__frames = [];
+      const run = window.__framesRun = {};
+      const start = performance.now();
+      const look = () => {
+        if (window.__framesRun !== run) return;
+        requestAnimationFrame(look);
+        const lens = document.querySelector('.code-lens:not(.is-closing)'), beam = lens?.querySelector('.cl-beam');
+        if (!lens?.classList.contains('is-scanning') || !beam) return;
+        const stage = lens.querySelector('.cl-stage').getBoundingClientRect(), inks = [...lens.querySelectorAll('.cl-ink')];
+        window.__frames.push({
+          at: Math.round(performance.now() - start), up: beam.classList.contains('is-up'),
+          beam: Number((/translateY\(([\d.]+)px/.exec(beam.style.transform) || [])[1]) / stage.height,
+          codes: [...lens.querySelectorAll('.cl-card')].map((n, i) => {
+            const ink = inks[i], box = ink.getBoundingClientRect();
+            let painted = 0;
+            if (ink.width && ink.height) { const d = ink.getContext('2d').getImageData(ink.width >> 1, 0, 1, ink.height).data; for (let k = 3; k < d.length; k += 4) painted += d[k] > 60 ? 1 : 0; painted /= ink.height; }
+            return { title: n.querySelector('.cl-title').textContent, painted, bottom: (box.bottom - 24 - stage.top) / stage.height, frame: Boolean(document.querySelectorAll('.cl-mark')[i]?.getAttribute('d')), card: n.classList.contains('is-in') };
+          }),
+        });
+      };
+      look();
+    });
+    // Por código: a luz pintou aos poucos, sem quadradinho nem cartão, e os dois só vieram com ele inteiro.
+    const story = () => caio.evaluate(() => {
+      window.__framesRun = null;
+      const last = window.__frames.at(-1), out = {};
+      last?.codes.forEach(({ title }, i) => {
+        const mine = window.__frames.map((f) => ({ ...f, ...f.codes[i] })).filter((f) => f.title);
+        const full = Math.max(...mine.map((f) => f.painted)), half = mine.filter((f) => f.painted > full * 0.15 && f.painted < full * 0.85);
+        const framed = mine.find((f) => f.frame), shown = mine.find((f) => f.card);
+        out[title] = { half: half.length, early: half.some((f) => f.frame || f.card), framed: framed && { painted: framed.painted / full, passed: framed.up || framed.beam >= framed.bottom - 0.01 }, shown: shown && { at: shown.at, after: shown.at - framed.at } };
+      });
+      return out;
     });
     const closed = () => until(() => caio.evaluate(() => !document.querySelector('.code-lens')), 2000);
     const toastSays = (text, ms = 6000) => until(() => caio.evaluate((t) => document.body.innerText.includes(t), text), ms);
@@ -125,16 +160,14 @@ const fakeScreen = () => {
     // Vários de uma vez, cada um com o seu botão.
     await put(qr('Texto simples, sem link', 90, 160, 230), qr('WIFI:T:WPA;S:Casa;P:senha123;;', 410, 160, 230), qr(PIX, 730, 140, 290), qr('mailto:ana@exemplo.com', 250, 430, 210));
     await hover(); await watchLocks(); await button.click();
-    const flying = await until(() => caio.evaluate(() => { const m = document.querySelector('.is-scanning .cl-mark:not(.is-in)'); return m?.getAttribute('d') && !document.querySelector('.cl-card.is-in') ? m.getBoundingClientRect().width : 0; }), 5000);
-    check(flying > 0, 'o quadradinho voa até o código antes de o cartão aparecer');
     const many = await until(async () => { const c = await cards(); return c.length >= 4 ? c : null; }, 12000) || await cards();
     const by = (title) => many.find((c) => c.title === title) || {};
     await ready();
-    const locks = await caio.evaluate(() => window.__locks);
-    // O centro de cada código na tela transmitida, de 0 a 1 (a borda branca fica fora da conta).
-    const middle = { 'Texto simples, sem link': 275 / 720, Casa: 275 / 720, 'Pix · LOJA EXEMPLO': 285 / 720, 'ana@exemplo.com': 535 / 720 };
-    check(locks.length === 4 && locks.every((l) => Math.abs(l.beam - middle[l.title]) < 0.12), `cada código acende quando a luz passa por ele (${JSON.stringify(locks)})`);
-    check(locks.at(-1)?.title === 'ana@exemplo.com' && locks.at(-1).at - locks[0].at > 150, 'o de baixo por último');
+    const seen = await story(), each = Object.values(seen);
+    check(each.length === 4 && each.every((c) => c.half > 1 && !c.early), `a luz pinta cada código aos poucos, ainda sem quadradinho nem cartão (${JSON.stringify(seen)})`);
+    check(each.every((c) => c.framed?.passed && c.framed.painted > 0.98), 'o quadradinho só vai até o código lido inteiro');
+    check(each.every((c) => c.shown?.after > 100), 'e o cartão só aparece com o quadradinho em cima');
+    check(Math.max(...each.map((c) => c.shown?.at || 0)) === seen['ana@exemplo.com']?.shown?.at, 'o de baixo por último');
     check(await caio.evaluate(() => !document.querySelector('.is-scanning')), 'lidos todos, a luz some');
     check(many.length === 4, `quatro códigos, quatro cartões (${many.map((c) => c.title).join(' | ')})`);
     check(by('Texto simples, sem link').action === 'Copiar texto', 'texto simples: copiar');
@@ -170,6 +203,36 @@ const fakeScreen = () => {
     if (SHOTS) await tile.screenshot({ path: `${SHOTS}/lens-pequeno.png` });
     await caio.keyboard.press('Escape');
     check(await closed(), 'Esc fecha');
+
+    // Outros jeitos de desenhar: bolinhas e claro no escuro, os dois de uma vez.
+    await put({ ...qr('https://exemplo.com/bolinhas', 160, 180, 300), style: 'dots' }, { ...qr('https://exemplo.com/escuro', 760, 180, 300), style: 'dark' });
+    await hover(); await watchLocks(); await button.click();
+    const styles = await until(async () => { const c = await cards(); return c.length >= 2 ? c : null; }, 12000) || await cards();
+    check(styles.map((c) => c.detail).sort().join() === '/bolinhas,/escuro', `lê bolinhas e código invertido (${JSON.stringify(styles.map((c) => c.detail))})`);
+    await ready();
+    const drawn = await caio.evaluate(() => { window.__framesRun = null; const f = window.__frames.find((x) => x.codes.some((c) => c.painted > 0.3)); return f?.codes.length || 0; });
+    check(drawn === 2, 'e a luz pinta os dois');
+    if (SHOTS) await tile.screenshot({ path: `${SHOTS}/lens-estilos.png` });
+    await caio.keyboard.press('Escape'); await closed();
+
+    // Link do YouTube: Assistir agora. Sem um YouTube que a pessoa controla, sem o botão da fila.
+    await put(qr('https://www.youtube.com/watch?v=aaaaaaaaaa1', 480, 200, 300));
+    await hover(); await button.click();
+    const tube = await until(async () => { const c = await cards(); return c.length ? c : null; }, 12000) || [];
+    check(tube[0]?.title === 'YouTube' && tube[0].action === 'Assistir agora' && !(await caio.locator('.cl-second').count()), `YouTube num código: Assistir agora (${JSON.stringify(tube)})`);
+    await caio.click('.cl-main');
+    check(await closed() && await until(() => caio.evaluate(() => /embed\/aaaaaaaaaa1/.test(document.querySelector('.tile-yt iframe')?.src || '')), 5000), 'o clique fecha a leitura e abre o YouTube na sala');
+    await put(qr('https://youtu.be/bbbbbbbbbb2', 480, 200, 300));
+    await sleep(600);
+    await hover(); await button.click();
+    await caio.locator('.cl-card.is-in .cl-second').waitFor({ timeout: 12000 }).catch(() => {});
+    check(await caio.locator('.cl-second').textContent().catch(() => '') === 'Adicionar à fila', 'com o YouTube aberto, também Adicionar à fila');
+    if (SHOTS) await tile.screenshot({ path: `${SHOTS}/lens-youtube.png` });
+    await caio.click('.cl-second');
+    check(await until(() => caio.evaluate(() => document.querySelector('.tile-yt .yt-queue-count')?.textContent.trim() === '1'), 4000) && await toastSays('Vídeo adicionado à fila.'), 'e ele entra na fila');
+    await caio.keyboard.press('Escape'); await closed();
+    await caio.locator('.tile-yt .close-btn').first().click().catch(() => {});
+    await caio.waitForFunction(() => !document.querySelector('.tile-yt'), null, { timeout: 4000 }).catch(() => {});
 
     // Nenhum código: tenta por um tempo e avisa.
     await put();

@@ -239,12 +239,17 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   app: tamanho da interface salvo e mantido ao recarregar, sem "Abrir com o Windows" fora
   dele, aviso de mensagem comum com o app atrás e print em JPG salvo como .jpg.
 - `code-lens-test.js` (só navegador): ler códigos numa transmissão, com códigos QR desenhados
-  pelo `qrcode-generator` do projeto: a luz que varre a tela e cada código acendendo
-  quando ela passa, o contorno em cima dele, abrir o link, copiar o
-  texto, a senha do Wi-Fi e o Pix, e-mail, vários de uma vez sem um cartão cobrir o outro,
+  pelo `qrcode-generator` do projeto (quadradinhos, bolinhas e claro no escuro): a luz pinta
+  cada código aos poucos, e o quadradinho e o cartão só vêm com ele lido inteiro; o contorno em
+  cima dele, abrir o link, o YouTube na sala e na fila, copiar o texto, a senha do Wi-Fi e o Pix, e-mail, vários de uma vez sem um cartão cobrir o outro,
   código pequeno, sem código, tela cheia, Q e Esc, o quadro estreito com o item no menu ⋯ e a
   transmissão acabando. Os outros formatos não têm imagem de teste. `WSS_BASE` troca o
   servidor e `SHOTS` guarda as fotos.
+- `youtube-add-test.js` (só navegador; servidor próprio): pôr um vídeo do YouTube na sala por
+  fora do quadro: Ctrl+V em qualquer lugar, um link largado na sala, os botões do link no chat,
+  quem não controla e dois YouTubes abertos (a pessoa escolhe).
+- `youtube-app-test.js` (com `with-wm.sh`; precisa do `xdotool`; servidor próprio): no app, o
+  Ctrl+V do teclado do sistema e uma miniatura arrastada da janela de um navegador.
 - `virtual-follow-test.js`: os cartões Ativa e Monitor virtual, os avisos de troca de tela do
   worker (WSS_FAKE_FOLLOW_RECTS), a instalação e o ligar/desligar do monitor de mentira
   (WSS_FAKE_VDISPLAY=1) e a prévia sem "Parar de assistir".
