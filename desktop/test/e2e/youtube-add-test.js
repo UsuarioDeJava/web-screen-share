@@ -1,5 +1,5 @@
 // Pôr um vídeo do YouTube na sala sem passar pelo campo do quadro: Ctrl+V em qualquer lugar, um
-// link largado na sala (arrastado do site), os botões do link no chat e o caso de dois YouTubes
+// link largado na sala (arrastado do site), o popup do link no chat e o caso de dois YouTubes
 // abertos (a pessoa escolhe). O player é o falso (youtube-fake.html). Servidor próprio.
 const fs = require('fs');
 const path = require('path');
@@ -18,8 +18,8 @@ const watchUrl = (id) => `https://www.youtube.com/watch?v=${id}&pp=ygUEdGVzdA%3D
   const room = await createRoomServer();
   const browser = await chromium.launch({ args: ['--no-proxy-server', '--autoplay-policy=no-user-gesture-required'] });
   const errors = [];
-  const open = async (nick) => {
-    const ctx = await browser.newContext({ viewport: { width: 1500, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const open = async (nick, options = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: 1500, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'], ...options });
     await ctx.route('https://www.youtube-nocookie.com/embed/**', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: FAKE }));
     await ctx.route('https://i.ytimg.com/**', (route) => route.fulfill({ status: 404, body: '' }));
     await ctx.addInitScript(() => { localStorage.setItem('wss-chat-docked', '1'); localStorage.setItem('wss-chat', '1'); }); // o chat fixado do lado
@@ -64,14 +64,35 @@ const watchUrl = (id) => `https://www.youtube.com/watch?v=${id}&pp=ygUEdGVzdA%3D
   check(!Object.keys(await state(ana)).length, 'sem YouTube na tela, colar não abre nada');
   const say = async (page, text) => { await page.evaluate(() => { if (!document.getElementById('app').classList.contains('show-chat')) document.getElementById('btn-chat').click(); }); await page.fill('#chat-input', text); await page.press('#chat-input', 'Enter'); };
   await say(bia, `olha esse ${watchUrl(V[0])} e o site https://exemplo.com/a`);
-  await ana.waitForSelector('.chat-yt', { timeout: 5000 });
-  const buttons = (page) => page.evaluate(() => [...document.querySelectorAll('.chat-msg:last-of-type .chat-yt button')].filter((b) => b.offsetParent).map((b) => b.textContent));
+  await ana.waitForSelector('a[data-yt]', { timeout: 5000 });
+  const gone = (page) => until(() => page.evaluate(() => getComputedStyle(document.querySelector('.link-pop')).display === 'none'), 1500);
+  // O popup do link: passa o mouse no último (ou no n-ésimo) e lê os botões.
+  const away = async (page) => { await page.mouse.move(420, 300); await gone(page); };
+  const pop = async (page, n = -1) => { await page.locator('.chat-msg:last-of-type a[data-yt]').nth(n).hover(); await page.waitForSelector('.link-pop:not([hidden])', { timeout: 3000 }).catch(() => {}); };
+  const press = async (page, text, n = -1) => { await pop(page, n); await page.locator('.link-pop-item', { hasText: text }).click(); };
+  const buttons = async (page) => { await away(page); await pop(page); const list = await page.evaluate(() => [...document.querySelectorAll('.link-pop:not([hidden]) button')].map((b) => b.textContent)); await away(page); return list; };
+  check(await ana.evaluate(() => !document.querySelector('.link-pop:not([hidden])') && !document.querySelector('.chat-msg button')), 'a mensagem fica só com o link');
   check((await buttons(ana)).join() === 'Assistir agora', `um link no chat, sem YouTube aberto: ${await buttons(ana)}`);
-  await ana.locator('.chat-yt-watch').last().click();
+  await press(ana, 'Assistir agora');
   const first = await until(async () => (await state(ana)).Ana?.video && state(ana));
   check(first?.Ana?.video === V[0], `Assistir agora abre um YouTube com o vídeo (${JSON.stringify(first)})`);
   check((await buttons(ana)).join() === 'Assistir agora,Adicionar à fila', `vendo um, aparece também a fila: ${await buttons(ana)}`);
   check((await buttons(bia)).join() === 'Assistir agora', 'quem não controla não vê a fila');
+  await pop(ana);
+  const spot = await ana.evaluate(() => { const a = document.querySelector('.chat-msg:last-of-type a[data-yt]').getBoundingClientRect(), p = document.querySelector('.link-pop').getBoundingClientRect(); return { apart: p.top >= a.bottom || p.bottom <= a.top, inside: p.left >= 0 && p.right <= innerWidth && p.bottom <= innerHeight }; });
+  check(spot.apart && spot.inside, `o popup não cobre o link nem sai da tela (${JSON.stringify(spot)})`);
+  if (SHOTS) { await sleep(300); await ana.screenshot({ path: `${SHOTS}/yt-popup.png` }); }
+  await ana.locator('.link-pop').hover(); await sleep(500);
+  check(await ana.isVisible('.link-pop'), 'o mouse chega nele sem ele sumir');
+  await away(ana);
+  check(!(await ana.isVisible('.link-pop')), 'some ao tirar o mouse');
+  await ana.locator('.chat-msg:last-of-type a[data-yt]').focus(); await ana.keyboard.press('Shift+Tab'); await ana.keyboard.press('Tab');
+  await ana.keyboard.press('ArrowDown');
+  check(await ana.evaluate(() => document.activeElement?.className === 'link-pop-item'), 'pelo teclado também: a seta entra no popup');
+  await ana.keyboard.press('Escape');
+  check(await gone(ana) && await ana.evaluate(() => Boolean(document.activeElement?.dataset.yt)), 'Esc fecha e volta para o link');
+  const other = await ana.evaluate(() => [...document.querySelectorAll('.chat-msg:last-of-type a')].map((a) => Boolean(a.dataset.yt)));
+  check(other.join() === 'true,false', 'link de outro site fica sem popup');
 
   // Ctrl+V em qualquer lugar da sala.
   await blur(ana);
@@ -123,7 +144,7 @@ const watchUrl = (id) => `https://www.youtube.com/watch?v=${id}&pp=ygUEdGVzdA%3D
   if (SHOTS) await ana.screenshot({ path: `${SHOTS}/yt-todos-on.png` });
   await ana.keyboard.press('Escape'); await ana.keyboard.press('Escape');
   check(await until(async () => (await buttons(bia)).join() === 'Assistir agora,Adicionar à fila'), 'a Bia passa a ver Adicionar à fila no chat');
-  await bia.locator('.chat-yt-queue').last().click();
+  await press(bia, 'Adicionar à fila');
   check(await until(async () => (await state(bia)).Ana.queue === 5), 'e adiciona pelo chat');
   await blur(bia);
   await paste(bia, watchUrl(V[6]));
@@ -160,23 +181,29 @@ const watchUrl = (id) => `https://www.youtube.com/watch?v=${id}&pp=ygUEdGVzdA%3D
   await bia.locator('.img-menu-item', { hasText: 'YouTube de Ana' }).click();
   check(await until(async () => (await state(bia)).Ana.queue === 5) && (await state(bia)).Bia.queue === 0, 'e vai para o escolhido');
   await say(ana, `https://youtu.be/${V[7]} e https://youtu.be/${V[0]}`);
-  await bia.waitForFunction(() => document.querySelectorAll('.chat-msg:last-of-type .chat-yt-row').length === 2, null, { timeout: 5000 }).catch(() => {});
-  const rows = await bia.evaluate(() => [...document.querySelectorAll('.chat-msg:last-of-type .chat-yt-row')].map((r) => r.querySelector('.chat-yt-name')?.textContent));
-  check(rows.join() === `youtu.be/${V[7]},youtu.be/${V[0]}`, `dois links numa mensagem: um par de botões para cada (${rows})`);
-  if (SHOTS) await bia.locator('#chat').screenshot({ path: `${SHOTS}/yt-chat.png` });
-  await bia.locator('.chat-msg:last-of-type .chat-yt-watch').first().click();
+  await bia.waitForFunction(() => document.querySelectorAll('.chat-msg:last-of-type a[data-yt]').length === 2, null, { timeout: 5000 }).catch(() => {});
+  await press(bia, 'Assistir agora', 0);
   await bia.locator('.img-menu-item', { hasText: 'O seu YouTube' }).click();
   const playing = () => Promise.all(bia.frames().filter((f) => /embed/.test(f.url())).map((f) => f.evaluate(() => window.__fake.videoId).catch(() => null)));
-  check(await until(async () => (await playing()).includes(V[7])), `Assistir agora troca o vídeo do escolhido (${await playing()})`);
+  check(await until(async () => (await playing()).includes(V[7])), `com dois links, o popup é o do link apontado: Assistir agora troca o vídeo do escolhido (${await playing()})`);
 
   // A escolha fica para o próximo YouTube da mesma pessoa.
   await openWho(); await everyone.click(); await sleep(300); await ana.keyboard.press('Escape'); await ana.keyboard.press('Escape');
   await ana.locator('.tile-yt[data-owner="Ana"] .close-btn').click();
   await until(async () => !(await state(ana)).Ana);
-  await ana.locator('.chat-yt-watch').last().click();
+  await press(ana, 'Assistir agora');
   await until(async () => (await state(ana)).Ana?.video);
   await openWho();
   check(await everyone.getAttribute('aria-checked') === 'true', 'aberto de novo, continua ligado');
+
+  // No celular, tocar no link abre o popup em vez do site.
+  const caio = await open('Caio', { viewport: { width: 400, height: 800 }, isMobile: true, hasTouch: true });
+  if (!(await caio.locator('a[data-yt]').first().isVisible())) await caio.locator('#btn-chat').tap();
+  await caio.locator('a[data-yt]').last().tap();
+  await caio.waitForSelector('.link-pop:not([hidden])', { timeout: 3000 }).catch(() => {});
+  const phone = await caio.evaluate(() => { const r = document.querySelector('.link-pop').getBoundingClientRect(); return { items: [...document.querySelectorAll('.link-pop button')].map((b) => b.textContent).join(), inside: r.left >= 0 && r.right <= innerWidth }; });
+  check(phone.items === 'Assistir agora,Adicionar à fila,Abrir no YouTube' && phone.inside && caio.context().pages().length === 1, `no toque, o popup com o link do site também (${JSON.stringify(phone)})`);
+  if (SHOTS) { await sleep(300); await caio.screenshot({ path: `${SHOTS}/yt-popup-celular.png` }); }
 
   check(!errors.length, `sem erros nas páginas (${errors.slice(0, 3).join('; ')})`);
   await browser.close();

@@ -246,9 +246,12 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   transmissão acabando. Os outros formatos não têm imagem de teste. `WSS_BASE` troca o
   servidor e `SHOTS` guarda as fotos.
 - `youtube-add-test.js` (só navegador; servidor próprio): pôr um vídeo do YouTube na sala por
-  fora do quadro: Ctrl+V em qualquer lugar, um link largado na sala, os botões do link no chat,
+  fora do quadro: Ctrl+V em qualquer lugar, um link largado na sala, o popup do link no chat (mouse, teclado e toque),
   quem não controla, o interruptor Todos podem adicionar à fila e dois YouTubes abertos (a
   pessoa escolhe).
+- `voice-volume-test.js` (só navegador; servidor próprio): o volume da voz de cada pessoa na
+  lista: o balão com a porcentagem, a rodinha no microfone, silenciar sem mexer na porcentagem
+  e tudo guardado ao recarregar.
 - `youtube-app-test.js` (com `with-wm.sh`; precisa do `xdotool`; servidor próprio): no app, o
   Ctrl+V do teclado do sistema e uma miniatura arrastada da janela de um navegador.
 - `virtual-follow-test.js`: os cartões Ativa e Monitor virtual, os avisos de troca de tela do
