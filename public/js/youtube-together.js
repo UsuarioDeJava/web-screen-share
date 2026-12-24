@@ -15,6 +15,7 @@
   const DRIFT = 1.2; // segundos de diferença tolerados tocando (parado: 0.4)
   const AUDIO_KEY = 'wss-yt-audio';
   const HIDDEN_KEY = 'wss-yt-hidden';
+  const OPEN_KEY = 'wss-yt-open-queue'; // a última escolha de Todos podem adicionar à fila
   const pad = (n) => String(n).padStart(2, '0');
   const clock = (t) => {
     const s = Math.max(0, Math.floor(t || 0));
@@ -101,6 +102,7 @@
     };
     const isOwner = (st) => st.owner && st.owner === myId();
     const canControl = (st) => isOwner(st) || (st.controllers || []).includes(myId());
+    const canAdd = (st) => canControl(st) || Boolean(st.openQueue); // pôr na fila
 
     // ---------- o quadro ----------
     function build(st) {
@@ -344,7 +346,7 @@
 
     function renderEmpty(v) {
       const st = v.state;
-      const kind = st.video ? 'none' : canControl(st) ? 'control' : 'wait';
+      const kind = st.video ? 'none' : canControl(st) ? 'control' : canAdd(st) ? 'add' : 'wait';
       v.tile.classList.toggle('yt-is-empty', !st.video);
       if (kind === v.emptyKind && kind !== 'wait') return;
       v.emptyKind = kind;
@@ -352,9 +354,9 @@
       if (kind === 'none') { v.empty.replaceChildren(); return; }
       const mark = el('span', 'yt-empty-mark');
       mark.append(icon('youtube'));
-      if (kind === 'control') {
+      if (kind !== 'wait') {
         v.empty.replaceChildren(mark, el('p', 'yt-empty-title', __('O que vamos assistir?')),
-          linkForm(v, { queue: false, placeholder: __('Cole o link de um vídeo do YouTube'), button: __('Assistir') }));
+          linkForm(v, { queue: kind === 'add', placeholder: __('Cole o link de um vídeo do YouTube'), button: __('Assistir') }));
       } else {
         v.empty.replaceChildren(mark, el('p', 'yt-empty-title', __('Esperando {ownerName} escolher um vídeo', { ownerName: st.ownerName })));
       }
@@ -363,9 +365,9 @@
     function renderQueue(v) {
       if (v.queuePanel.hidden) return;
       const st = v.state;
-      const control = canControl(st);
+      const control = canControl(st), add = canAdd(st);
       // O campo de adicionar fica o mesmo (não perde o que está sendo digitado).
-      if (control && !v.queueForm) v.queueForm = linkForm(v, { queue: true, placeholder: __('Cole um link do YouTube'), button: __('Adicionar') });
+      if (add && !v.queueForm) v.queueForm = linkForm(v, { queue: true, placeholder: __('Cole um link do YouTube'), button: __('Adicionar') });
       const head = el('div', 'yt-queue-head');
       head.append(el('b', null, __('Fila')));
       const close = iconButton('close', __('Fechar a fila'));
@@ -396,11 +398,11 @@
       if (st.video) list.append(item(st.video, { now: true }));
       for (const entry of st.queue) list.append(item(entry));
       const parts = [head, list];
-      if (!st.queue.length) parts.push(el('p', 'yt-queue-empty', control ? __('Nada na fila. Cole um link para tocar depois deste.') : __('Nada na fila.')));
+      if (!st.queue.length) parts.push(el('p', 'yt-queue-empty', add ? __('Nada na fila. Cole um link para tocar depois deste.') : __('Nada na fila.')));
       for (const node of [...v.queuePanel.children]) if (node !== v.queueForm) node.remove();
       v.queuePanel.prepend(...parts);
-      if (control && v.queueForm.parentNode !== v.queuePanel) v.queuePanel.append(v.queueForm);
-      if (!control && v.queueForm) { v.queueForm.remove(); v.queueForm = null; }
+      if (add && v.queueForm.parentNode !== v.queuePanel) v.queuePanel.append(v.queueForm);
+      if (!add && v.queueForm) { v.queueForm.remove(); v.queueForm = null; }
     }
 
     function paintProgress(v) {
@@ -424,7 +426,7 @@
       setIcon(v.btnPlay, st.playing ? 'pause' : 'play', st.playing ? __('Pausar') : __('Reproduzir'));
       v.btnPlay.disabled = !st.video;
       v.btnNext.hidden = !control || !st.queue.length;
-      v.btnQueue.hidden = !control && !st.queue.length;
+      v.btnQueue.hidden = !canAdd(st) && !st.queue.length;
       v.queueCount.textContent = st.queue.length ? String(st.queue.length) : '';
       setIcon(v.btnClose, 'close', owner ? __('Encerrar o YouTube') : __('Parar de assistir'));
       v.progress.classList.toggle('is-seekable', control && Boolean(st.video));
@@ -577,14 +579,18 @@
       if (isOwner(st)) {
         items.push({ label: __('Quem controla'), iconEl: icon('users'), sub: () => {
           const list = people().filter((u) => u.id !== myId() && !u.bot && !u.kind);
-          if (!list.length) return [{ label: __('Ninguém mais na sala'), disabled: true, run: () => {} }];
-          return list.map((u) => {
+          const everyone = { label: __('Todos podem adicionar à fila'), iconEl: icon('list'), switch: Boolean(v.state.openQueue), run: async (on) => {
+            const ok = fail(await ask('yt:options', { id: v.id, openQueue: on }));
+            if (ok) saveJson(OPEN_KEY, on);
+            return ok;
+          } };
+          return [everyone, { sep: true }, ...(list.length ? list.map((u) => {
             const on = (v.state.controllers || []).includes(u.id);
             return { label: u.name, checked: on, iconEl: avatar(u.name), run: () => ask('yt:controllers', { id: v.id, user: u.id, on: !on }).then(fail) };
-          });
+          }) : [{ label: __('Ninguém mais na sala'), disabled: true, run: () => {} }])];
         } });
       }
-      if (canControl(st)) items.push({ label: __('Fila'), iconEl: icon('list'), run: () => setQueueOpen(v, true) });
+      if (canAdd(st)) items.push({ label: __('Fila'), iconEl: icon('list'), run: () => setQueueOpen(v, true) });
       if (st.video) items.push({ label: __('Legendas'), iconEl: icon('captions'), checked: Boolean(audio.captions), run: () => {
         audio.captions = !audio.captions;
         saveJson(AUDIO_KEY, audio);
@@ -682,7 +688,7 @@
 
     const mine = () => [...views.values()].find((v) => isOwner(v.state)) || null;
     async function start(url) {
-      const res = await ask('yt:start', url ? { url } : {});
+      const res = await ask('yt:start', { ...(url && { url }), openQueue: loadJson(OPEN_KEY, false) === true });
       if (!fail(res)) return;
       const v = views.get(res.id);
       if (!v) return;
@@ -710,6 +716,7 @@
     // ---------- um vídeo de fora do quadro: colado, largado, do chat ou de um código ----------
     const watching = () => [...views.values()].filter((v) => !v.tile.hidden);
     const targets = () => watching().filter((v) => canControl(v.state));
+    const queues = () => watching().filter((v) => canAdd(v.state));
     let pointer = { x: innerWidth / 2, y: innerHeight / 2 };
     for (const type of ['pointermove', 'pointerdown', 'dragover']) window.addEventListener(type, (e) => { pointer = { x: e.clientX, y: e.clientY }; }, { capture: true, passive: true });
     // Vendo um só: é nele. Mais de um: a pessoa escolhe, no menu ao lado do mouse.
@@ -727,7 +734,7 @@
       choose(list, __('Assistir em qual?'), (v) => ask('yt:load', { id: v.id, url, queue: false }).then((res) => { if (fail(res)) deps.focus(v.tile); }));
     }
     function queue(url) {
-      const list = targets();
+      const list = queues();
       if (!list.length) { toast(__('Só quem abriu o YouTube e quem ele escolheu controlam isso.')); return; }
       choose(list, __('Adicionar em qual fila?'), async (v) => {
         const waiting = Boolean(v.state.video);
@@ -762,7 +769,7 @@
       if (!isLink(e) || typing(e.target) || (overChat(e) && files(e)) || document.querySelector('dialog[open]')) { hideDrop(); return; }
       e.preventDefault();
       e.dataTransfer.dropEffect = /copy|all|uninitialized/i.test(e.dataTransfer.effectAllowed) ? 'copy' : 'link';
-      dropText.textContent = targets().length ? __('Solte para adicionar à fila') : __('Solte para assistir');
+      dropText.textContent = queues().length ? __('Solte para adicionar à fila') : __('Solte para assistir');
       const host = document.fullscreenElement || document.body;
       if (drop.parentNode !== host) host.append(drop);
       drop.classList.add('is-on');
@@ -780,11 +787,11 @@
       e.stopPropagation();
       document.getElementById('chat')?.classList.remove('drop-target');
       if (!link) toast(__('Esse não é um link de vídeo do YouTube.'));
-      else if (targets().length) queue(link.url);
+      else if (queues().length) queue(link.url);
       else watch(link.url);
     }, true);
 
-    return { start, stop, mine: () => Boolean(mine()), ofUser, show, list: () => [...views.values()], canQueue: () => targets().length > 0, watch, queue, paste };
+    return { start, stop, mine: () => Boolean(mine()), ofUser, show, list: () => [...views.values()], canQueue: () => queues().length > 0, watch, queue, paste };
   }
 
   window.WssYouTube = Object.freeze({ create });

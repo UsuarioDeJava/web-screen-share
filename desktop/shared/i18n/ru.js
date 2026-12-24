@@ -2950,6 +2950,7 @@
   'Todo mundo': 'Все',
   'Todos os jogos': 'Все игры',
   'Todos os níveis': 'Все уровни',
+  'Todos podem adicionar à fila': 'Все могут добавлять в очередь',
   'Token de {name}. Ele não será exibido novamente.': 'Токен {name}. Больше он не будет показан.',
   'Token de bot inválido.': 'Недопустимый токен бота.',
   'Token de publicação OBS ausente ou inválido.': 'Токен публикации OBS отсутствует или недопустим.',

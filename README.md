@@ -965,6 +965,9 @@ o servidor guarda só o vídeo, a posição e a fila.
   um YouTube que você controla na tela, abre um seu com ele.
 - **No chat**, um link do YouTube ganha **Assistir agora** (toca no que você controla ou abre
   um seu) e **Adicionar à fila**. Vendo mais de um, a sala pergunta qual.
+- **Todos podem adicionar à fila**, em **Quem controla**: a sala inteira põe vídeos na fila;
+  tirar, pular e avançar continuam com quem controla. A escolha vale para os próximos que você
+  abrir.
 - **Volume e legendas** são de cada um.
 - **Parar de assistir** fecha o quadro só para você; ele volta pelo **Assistir** ao lado
   de quem abriu, na lista de pessoas.

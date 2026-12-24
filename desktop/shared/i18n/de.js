@@ -2950,6 +2950,7 @@
   'Todo mundo': 'Alle',
   'Todos os jogos': 'Alle Spiele',
   'Todos os níveis': 'Alle Stufen',
+  'Todos podem adicionar à fila': 'Alle können zur Warteschlange hinzufügen',
   'Token de {name}. Ele não será exibido novamente.': 'Token für {name}. Er wird nicht erneut angezeigt.',
   'Token de bot inválido.': 'Ungültiger Bot-Token.',
   'Token de publicação OBS ausente ou inválido.': 'OBS-Veröffentlichungstoken fehlt oder ist ungültig.',

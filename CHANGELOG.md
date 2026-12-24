@@ -10,6 +10,7 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 - **YouTube juntos:** com um link copiado, Ctrl+V em qualquer lugar da sala põe o vídeo na fila.
 - **YouTube juntos:** arraste um vídeo do site do YouTube e solte na sala para pôr na fila. Sem nenhum aberto, ele abre um.
 - **YouTube juntos:** links do YouTube no chat têm Assistir agora e Adicionar à fila. Com mais de um aberto, a sala pergunta em qual.
+- **YouTube juntos:** em Quem controla, ligue Todos podem adicionar à fila para a sala inteira pôr vídeos. Tirar, pular e avançar continuam só com quem controla.
 - **Ler códigos:** a luz pinta o código enquanto passa por ele. O quadrado e os botões só aparecem com ele lido inteiro.
 - **Ler códigos:** um vídeo do YouTube num código toca na sala ou vai para a fila.
 

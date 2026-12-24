@@ -1,6 +1,6 @@
 // Assistir YouTube juntos: uma atividade da sala, como uma transmissão. Quem abre é o dono:
-// escolhe o vídeo, avança, mexe na fila e escolhe quem mais controla. Qualquer pessoa da
-// sala pausa e retoma. Ninguém transmite vídeo: cada um toca o player do YouTube na própria
+// escolhe o vídeo, avança, mexe na fila e escolhe quem mais controla e se todos adicionam à
+// fila. Qualquer pessoa da sala pausa e retoma. Ninguém transmite vídeo: cada um toca o player do YouTube na própria
 // página, e o servidor guarda só o estado (o vídeo, tocando ou não, a posição num instante e
 // a fila), que vai para a sala a cada mudança. Cada página acerta o seu player por ele.
 //
@@ -35,6 +35,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
       id: s.id, room: s.room, since: s.since,
       owner: s.away ? null : s.owner.id, ownerName: s.owner.name, away: Boolean(s.away),
       controllers: here.filter((u) => s.controllers.has(keyOf(u)) && u.id !== s.owner.id).map((u) => u.id),
+      openQueue: s.openQueue,
       video: s.video ? { id: s.video.id, title: s.video.title || '', duration: s.video.duration || 0 } : null,
       playing: s.playing, pos: Math.round(s.pos * 1000) / 1000, at: s.at,
       queue: s.queue.map((q) => ({ uid: q.uid, id: q.id, title: q.title || '' })),
@@ -102,7 +103,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
       const first = msg.url !== undefined ? parseVideo(msg.url) : null;
       if (msg.url !== undefined && !first) return reply({ error: __('Esse não é um link de vídeo do YouTube.') });
       const s = { id: uid(), room: user.room, since: now(), owner: { id: user.id, key: keyOf(user), name: user.name },
-        controllers: new Set(), video: null, playing: false, pos: 0, at: now(), queue: [], away: false, graceTimer: null, last: null };
+        controllers: new Set(), openQueue: msg.openQueue === true, video: null, playing: false, pos: 0, at: now(), queue: [], away: false, graceTimer: null, last: null };
       sessions.set(s.id, s);
       if (first) play(s, first);
       logEvent(`${user.name} abriu o YouTube`);
@@ -114,12 +115,15 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
       end(s);
       reply({ ok: true });
     });
-    // Um vídeo: toca agora ou, com { queue: true } e algo tocando, vai para o fim da fila.
+    // Um vídeo: toca agora ou, com { queue: true } e algo tocando, vai para o fim da fila. Com a
+    // fila aberta a todos, quem não controla também adiciona (só com { queue: true }).
     on('yt:load', (user, msg, reply, s) => {
-      if (!canControl(user, s)) return denied(reply);
+      if (!canControl(user, s) && !(s.openQueue && msg.queue === true)) return denied(reply);
       const item = parseVideo(msg.url);
       if (!item) return reply({ error: __('Esse não é um link de vídeo do YouTube.') });
-      if (msg.queue === true && s.video) {
+      // O último da fila já terminou: não há o que esperar.
+      const over = Boolean(s.video && !s.playing && s.video.duration && !s.queue.length && s.pos >= s.video.duration - 0.5);
+      if (msg.queue === true && s.video && !over) {
         if (s.queue.length >= queueMax) return reply({ error: __('A fila tem no máximo {queueMax} vídeos.', { queueMax }) });
         const queued = { uid: uid(), id: item.id, start: item.start, title: '' };
         s.queue.push(queued);
@@ -205,6 +209,14 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
       const who = users.get(msg.user);
       if (!who || who.room !== s.room || who.bot || who.kind === 'obs' || who.id === user.id) return reply({ error: __('Essa pessoa não está na sala.') });
       if (msg.on) s.controllers.add(keyOf(who)); else s.controllers.delete(keyOf(who));
+      broadcast(s);
+      reply({ ok: true });
+    });
+    // A fila aberta a todos da sala: { openQueue: true | false }. Só o dono escolhe.
+    on('yt:options', (user, msg, reply, s) => {
+      if (!isOwner(user, s)) return reply({ error: __('Só quem abriu o YouTube escolhe quem controla.') });
+      if (typeof msg.openQueue !== 'boolean') return reply({ error: __('Operação inválida.') });
+      s.openQueue = msg.openQueue;
       broadcast(s);
       reply({ ok: true });
     });

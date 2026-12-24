@@ -2950,6 +2950,7 @@
   'Todo mundo': '全員',
   'Todos os jogos': 'すべてのゲーム',
   'Todos os níveis': 'すべてのレベル',
+  'Todos podem adicionar à fila': '全員がキューに追加できる',
   'Token de {name}. Ele não será exibido novamente.': '{name}のトークン。再表示はできません。',
   'Token de bot inválido.': '無効なボットのトークンです。',
   'Token de publicação OBS ausente ou inválido.': 'OBSの送信トークンがないか無効です。',

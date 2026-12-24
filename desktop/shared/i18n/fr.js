@@ -2950,6 +2950,7 @@
   'Todo mundo': 'Tout le monde',
   'Todos os jogos': 'Tous les jeux',
   'Todos os níveis': 'Tous les niveaux',
+  'Todos podem adicionar à fila': 'Tout le monde peut ajouter à la file',
   'Token de {name}. Ele não será exibido novamente.': 'Jeton de {name}. Il ne sera plus affiché.',
   'Token de bot inválido.': 'Jeton de bot invalide.',
   'Token de publicação OBS ausente ou inválido.': 'Jeton de publication OBS absent ou invalide.',

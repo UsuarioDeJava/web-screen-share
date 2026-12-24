@@ -119,6 +119,43 @@ test('youtube: quem controla, fila, fim do vídeo', async () => {
   assert.match((await bia.ask('yt:seek', { id, pos: 5 })).error, /Só quem abriu/);
 });
 
+test('youtube: com a fila aberta a todos, quem não controla só adiciona', async () => {
+  const h = harness();
+  const ana = h.join('s1', 'Ana');
+  const bia = h.join('s2', 'Bia');
+  const { id } = await ana.ask('yt:start', { url: 'dQw4w9WgXcQ' });
+  assert.equal(h.last().openQueue, false, 'começa desligada');
+  assert.match((await bia.ask('yt:load', { id, url: 'jNQXAC9IVRw', queue: true })).error, /Só quem abriu/);
+  assert.match((await bia.ask('yt:options', { id, openQueue: true })).error, /Só quem abriu/);
+  assert.match((await ana.ask('yt:options', { id, openQueue: 'sim' })).error, /inválida/);
+  assert.ok((await ana.ask('yt:options', { id, openQueue: true })).ok);
+  assert.equal(h.last().openQueue, true);
+  assert.ok((await bia.ask('yt:load', { id, url: 'jNQXAC9IVRw', queue: true })).ok);
+  let st = h.last();
+  assert.deepEqual([st.video.id, st.queue.map((q) => q.id), st.last.what, st.last.name], ['dQw4w9WgXcQ', ['jNQXAC9IVRw'], 'queue', 'Bia']);
+  // O resto continua só de quem controla.
+  const uid = st.queue[0].uid;
+  for (const [event, msg] of [['yt:load', { url: '9bZkp7q19f0' }], ['yt:next', {}], ['yt:seek', { pos: 5 }], ['yt:queue', { op: 'play', uid }], ['yt:queue', { op: 'remove', uid }]]) {
+    assert.match((await bia.ask(event, { id, ...msg })).error, /Só quem abriu/, event);
+  }
+  // A fila acabou e o vídeo parou no fim: o próximo adicionado toca já.
+  await ana.ask('yt:next', { id });
+  await ana.ask('yt:meta', { id, video: 'jNQXAC9IVRw', duration: 19 });
+  h.tick(20000);
+  await ana.ask('yt:ended', { id, video: 'jNQXAC9IVRw' });
+  assert.equal(h.last().playing, false);
+  assert.ok((await bia.ask('yt:load', { id, url: '9bZkp7q19f0', queue: true })).ok);
+  st = h.last();
+  assert.deepEqual([st.video.id, st.playing, st.queue.length], ['9bZkp7q19f0', true, 0]);
+  assert.ok((await ana.ask('yt:options', { id, openQueue: false })).ok);
+  assert.match((await bia.ask('yt:load', { id, url: 'jNQXAC9IVRw', queue: true })).error, /Só quem abriu/);
+  // Abrir já com ela ligada; num YouTube sem vídeo, o primeiro da fila toca.
+  await ana.ask('yt:stop', { id });
+  const again = await ana.ask('yt:start', { openQueue: true });
+  assert.ok((await bia.ask('yt:load', { id: again.id, url: 'jNQXAC9IVRw', queue: true })).ok);
+  assert.deepEqual([h.last().openQueue, h.last().video.id, h.last().playing], [true, 'jNQXAC9IVRw', true]);
+});
+
 test('youtube: dono sai, cai e volta, troca de sala; permissão e limite', async () => {
   const h = harness({ graceMs: 1000 });
   const ana = h.join('s1', 'Ana', 'sala', { account: 'a_1' });

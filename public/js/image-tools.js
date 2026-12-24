@@ -204,7 +204,9 @@
     // items: [{ label, icon, run } | { label, icon, sub: () => items } | { sep: true }]
     //   icon: o nome de um ícone daqui, ou iconEl: um ícone pronto (de quem chama);
     //   checked: ligado (✓ à direita); hint: o atalho, à direita; badge: um número num selinho;
-    //   danger: na cor de apagar/encerrar.
+    //   danger: na cor de apagar/encerrar;
+    //   switch: true | false, um interruptor: run(ligado) sem fechar o menu; run devolve false
+    //   (ou uma promessa de false) quando não deu, e ele volta.
     // onClose: quando este menu fecha (por escolha, Esc ou clique fora). up: abre para cima de y.
     // anchor: um botão; o menu abre em cima dele, alinhado pela direita (embaixo, se não couber),
     // sem nunca cobrir o botão.
@@ -219,8 +221,9 @@
         const b = el('button', it.danger ? 'img-menu-item is-danger' : 'img-menu-item');
         b.type = 'button';
         b.disabled = it.disabled === true;
-        b.setAttribute('role', typeof it.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem');
-        if (typeof it.checked === 'boolean') b.setAttribute('aria-checked', String(it.checked));
+        const toggles = typeof it.switch === 'boolean', state = toggles ? it.switch : it.checked;
+        b.setAttribute('role', typeof state === 'boolean' ? 'menuitemcheckbox' : 'menuitem');
+        if (typeof state === 'boolean') b.setAttribute('aria-checked', String(state));
         const i = el('span', 'img-menu-icon');
         if (it.iconEl) i.append(it.iconEl);
         else i.innerHTML = it.icon ? svg(it.icon) : '';
@@ -244,6 +247,15 @@
           };
           b.addEventListener('click', () => { clearTimeout(intentTimer); openSub(true); });
           b.addEventListener('pointerenter', () => intent(level, b, () => openSub(false)));
+        } else if (toggles) {
+          b.classList.add('is-switch');
+          b.append(el('span', 'switch-track'));
+          b.addEventListener('click', async () => {
+            const on = b.getAttribute('aria-checked') !== 'true';
+            b.setAttribute('aria-checked', String(on));
+            if (await it.run(on) === false) b.setAttribute('aria-checked', String(!on));
+          });
+          b.addEventListener('pointerenter', () => intent(level, b, () => closeMenus(level + 1)));
         } else {
           b.addEventListener('click', () => { closeMenus(); it.run(); });
           b.addEventListener('pointerenter', () => intent(level, b, () => closeMenus(level + 1)));

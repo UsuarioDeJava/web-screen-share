@@ -2950,6 +2950,7 @@
   'Todo mundo': 'Todos',
   'Todos os jogos': 'Todos los juegos',
   'Todos os níveis': 'Todos los niveles',
+  'Todos podem adicionar à fila': 'Todos pueden añadir a la cola',
   'Token de {name}. Ele não será exibido novamente.': 'Token de {name}. No se volverá a mostrar.',
   'Token de bot inválido.': 'Token de bot no válido.',
   'Token de publicação OBS ausente ou inválido.': 'Token de publicación OBS ausente o no válido.',

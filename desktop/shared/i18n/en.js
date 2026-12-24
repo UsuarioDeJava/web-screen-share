@@ -2950,6 +2950,7 @@
   'Todo mundo': 'Everyone',
   'Todos os jogos': 'All games',
   'Todos os níveis': 'All levels',
+  'Todos podem adicionar à fila': 'Everyone can add to the queue',
   'Token de {name}. Ele não será exibido novamente.': 'Token for {name}. It won\'t be shown again.',
   'Token de bot inválido.': 'Invalid bot token.',
   'Token de publicação OBS ausente ou inválido.': 'OBS publication token missing or invalid.',

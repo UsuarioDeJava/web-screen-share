@@ -2950,6 +2950,7 @@
   'Todo mundo': '所有人',
   'Todos os jogos': '所有游戏',
   'Todos os níveis': '所有级别',
+  'Todos podem adicionar à fila': '所有人都可以添加到队列',
   'Token de {name}. Ele não será exibido novamente.': '{name} 的令牌。之后不会再次显示。',
   'Token de bot inválido.': '机器人令牌无效。',
   'Token de publicação OBS ausente ou inválido.': 'OBS 发布令牌缺失或无效。',
