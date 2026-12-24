@@ -1,3 +1,11 @@
+## 5.4.0
+
+- **YouTube juntos:** con un enlace copiado, Ctrl+V en cualquier parte de la sala añade el vídeo a la cola.
+- **YouTube juntos:** arrastra un vídeo desde el sitio de YouTube y suéltalo en la sala para añadirlo a la cola. Si no hay ninguno abierto, abre uno.
+- **YouTube juntos:** los enlaces de YouTube en el chat tienen Ver ahora y Añadir a la cola. Con más de uno abierto, la sala pregunta en cuál.
+- **Leer códigos:** la luz colorea el código al pasar por él. El recuadro y los botones solo aparecen cuando se ha leído entero.
+- **Leer códigos:** un vídeo de YouTube en un código se reproduce en la sala o va a la cola.
+
 ## 5.3.4
 
 - **Transmisiones:** cambiar la transmisión ya no muestra un error cuando el cambio funcionó.

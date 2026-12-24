@@ -697,7 +697,8 @@ da GPU. O padrão permanece Completo.
      na resolução que está chegando.
    - **Ler códigos** (ao lado do print, ou a tecla **Q**): congela o quadro, acha os códigos
      da tela transmitida (QR, Data Matrix, Aztec, PDF417, MaxiCode e códigos de barras) e
-     mostra um cartão em cada um: abrir o link, copiar o texto, a senha do Wi-Fi, o Pix ou a
+     mostra um cartão em cada um, depois de a luz passar por ele inteiro: abrir o link, tocar
+     o vídeo do YouTube na sala ou pôr na fila, copiar o texto, a senha do Wi-Fi, o Pix ou a
      linha digitável do boleto, salvar o contato ou o evento, enviar e-mail, pesquisar o
      produto. Só links http(s) e e-mail abrem; qualquer outro endereço só copia. A leitura é
      feita no próprio navegador (zxing-cpp, em `public/vendor/zxing`): a imagem não sai dele.
@@ -958,7 +959,12 @@ o servidor guarda só o vídeo, a posição e a fila.
 - **Qualquer pessoa** pausa e retoma, clicando no vídeo, no botão da barra ou com espaço.
 - **Quem abriu** escolhe o vídeo, avança pela barra vermelha, mexe na fila e escolhe
   **Quem controla** junto, no menu do quadro.
-- **Fila**: links colados nela tocam depois do vídeo atual, na ordem.
+- **Fila**: links colados nela tocam depois do vídeo atual, na ordem. Vendo um YouTube que
+  você controla, **Ctrl+V** com um link em qualquer lugar da sala também põe na fila.
+- **Arrastar**: um vídeo arrastado do site do YouTube e largado na sala vai para a fila. Sem
+  um YouTube que você controla na tela, abre um seu com ele.
+- **No chat**, um link do YouTube ganha **Assistir agora** (toca no que você controla ou abre
+  um seu) e **Adicionar à fila**. Vendo mais de um, a sala pergunta qual.
 - **Volume e legendas** são de cada um.
 - **Parar de assistir** fecha o quadro só para você; ele volta pelo **Assistir** ao lado
   de quem abriu, na lista de pessoas.

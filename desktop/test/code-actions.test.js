@@ -12,6 +12,14 @@ test('códigos: link abre no domínio de verdade', () => {
   assert.equal(brief('exemplo.com/a').does, 'https://exemplo.com/a');
   assert.equal(parse('HTTPS://EXEMPLO.COM').primary.type, 'open');
 });
+test('códigos: vídeo do YouTube toca na sala ou vai para a fila', () => {
+  const c = parse('https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL1&t=90');
+  assert.deepEqual([c.kind, c.title, c.primary.type, c.primary.url], ['youtube', 'YouTube', 'watch', 'https://youtu.be/dQw4w9WgXcQ?t=90']);
+  assert.deepEqual(c.extra.map((a) => a.type), ['queue', 'open', 'copy']);
+  assert.equal(c.extra[0].url, c.primary.url);
+  assert.equal(parse('https://www.youtube.com/@canal').kind, 'link');
+  assert.equal(parse('dQw4w9WgXcQ').kind, 'text');
+});
 test('códigos: outro esquema nunca abre, só copia', () => {
   for (const text of ['javascript:alert(1)', 'file:///C:/Windows/system.ini', 'steam://run/440', 'data:text/html,oi', 'wssmobile://pair?c=abc', 'ms-settings:display']) {
     const c = parse(text);

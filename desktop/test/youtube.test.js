@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createYouTube, parseVideo, parseTime } = require('../../server/youtube');
+const { link } = require('../../public/js/youtube-link');
 
 test('youtube: links aceitos e recusados', () => {
   const id = 'dQw4w9WgXcQ';
@@ -16,6 +17,18 @@ test('youtube: links aceitos e recusados', () => {
     `https://www.youtube.com/watch?v=${id}x`, `https://www.youtube.com/channel/${id}`, 'x'.repeat(3000)]) {
     assert.equal(parseVideo(bad), null, bad);
   }
+});
+
+test('youtube: no chat, no Ctrl+V e no arraste, só vale um endereço inteiro, e ele sai limpo', () => {
+  const id = 'dQw4w9WgXcQ';
+  assert.deepEqual(link(`https://www.youtube.com/watch?v=${id}&list=RD${id}&pp=ygUEdGVzdA%3D%3D`), { id, start: 0, url: `https://youtu.be/${id}` });
+  assert.deepEqual(link(`  https://youtu.be/${id}?si=abc&t=1m30s\n`), { id, start: 90, url: `https://youtu.be/${id}?t=90` });
+  assert.equal(link(`youtube.com/shorts/${id}`).url, `https://youtu.be/${id}`);
+  // Uma palavra de 11 letras é texto, não um vídeo.
+  for (const other of [id, `olha https://youtu.be/${id}`, `https://youtu.be/${id} muito bom`, 'https://www.youtube.com/', `https://www.youtube.com/@canal`, `https://exemplo.com/watch?v=${id}`, '', null, undefined]) {
+    assert.equal(link(other), null, String(other));
+  }
+  assert.equal(parseVideo(link(`https://youtu.be/${id}?t=90`).url).start, 90, 'o servidor aceita o endereço limpo');
 });
 
 // Uma sala de mentira: sockets que guardam o que receberam e um relógio que a gente anda.

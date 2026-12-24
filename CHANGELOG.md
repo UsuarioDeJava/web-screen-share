@@ -5,6 +5,14 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.4.0 — 2026-12-24
+
+- **YouTube juntos:** com um link copiado, Ctrl+V em qualquer lugar da sala põe o vídeo na fila.
+- **YouTube juntos:** arraste um vídeo do site do YouTube e solte na sala para pôr na fila. Sem nenhum aberto, ele abre um.
+- **YouTube juntos:** links do YouTube no chat têm Assistir agora e Adicionar à fila. Com mais de um aberto, a sala pergunta em qual.
+- **Ler códigos:** a luz pinta o código enquanto passa por ele. O quadrado e os botões só aparecem com ele lido inteiro.
+- **Ler códigos:** um vídeo do YouTube num código toca na sala ou vai para a fila.
+
 ## 5.3.4 — 2026-12-24
 
 - **Transmissões:** trocar a transmissão não avisa mais um erro quando a troca deu certo.

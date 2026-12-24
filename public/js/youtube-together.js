@@ -6,7 +6,10 @@
 //
 // Quem abriu escolhe o vídeo, avança, mexe na fila e escolhe quem controla junto; qualquer
 // pessoa pausa e retoma (clique no vídeo, espaço ou o botão da barra). Volume é de cada um.
-//   WssYouTube.create(deps) -> { start(), stop(), mine(), ofUser(id), show(id), list() }
+//   WssYouTube.create(deps) -> { start(url?), stop(), mine(), ofUser(id), show(id), list(),
+//     canQueue() (está vendo um que você controla), watch(url), queue(url), paste(evento) }
+// Um vídeo entra pelo campo do quadro, colado em qualquer lugar da sala (Ctrl+V), largado nela
+// (arrastado do site do YouTube), pelos botões do link no chat e pelos de um código QR.
 (() => {
   const ORIGIN = 'https://www.youtube-nocookie.com';
   const DRIFT = 1.2; // segundos de diferença tolerados tocando (parado: 0.4)
@@ -335,7 +338,7 @@
         input.value = '';
       });
       // Colar um link já manda (no vazio: começa na hora).
-      input.addEventListener('paste', () => setTimeout(() => { if (/youtu\.?be/i.test(input.value)) form.requestSubmit(); }, 0));
+      input.addEventListener('paste', () => setTimeout(() => { if (window.WssYouTubeLink.link(input.value)) form.requestSubmit(); }, 0));
       return form;
     }
 
@@ -678,12 +681,13 @@
     // Caiu a conexão: os quadros ficam até a lista nova chegar (a sala volta a mesma).
 
     const mine = () => [...views.values()].find((v) => isOwner(v.state)) || null;
-    async function start() {
-      const res = await ask('yt:start', {});
+    async function start(url) {
+      const res = await ask('yt:start', url ? { url } : {});
       if (!fail(res)) return;
       const v = views.get(res.id);
       if (!v) return;
       show(v.id);
+      if (url) return;
       // O campo do link com o foco: a grade pode estar aparecendo (o chat saindo do meio da
       // tela), então tenta algumas vezes, enquanto a pessoa não clicou em outra coisa.
       const free = () => !document.activeElement || document.activeElement === document.body || document.activeElement.closest('.img-menu, .share-split');
@@ -702,7 +706,85 @@
       const v = [...views.values()].find((x) => x.state.owner === userId);
       return v ? { id: v.id, hidden: v.tile.hidden, title: v.state.video ? (v.state.video.title || v.title.textContent || '') : '' } : null;
     }
-    return { start, stop, mine: () => Boolean(mine()), ofUser, show, list: () => [...views.values()] };
+
+    // ---------- um vídeo de fora do quadro: colado, largado, do chat ou de um código ----------
+    const watching = () => [...views.values()].filter((v) => !v.tile.hidden);
+    const targets = () => watching().filter((v) => canControl(v.state));
+    let pointer = { x: innerWidth / 2, y: innerHeight / 2 };
+    for (const type of ['pointermove', 'pointerdown', 'dragover']) window.addEventListener(type, (e) => { pointer = { x: e.clientX, y: e.clientY }; }, { capture: true, passive: true });
+    // Vendo um só: é nele. Mais de um: a pessoa escolhe, no menu ao lado do mouse.
+    function choose(list, title, act) {
+      if (list.length === 1) { act(list[0]); return; }
+      popup({ clientX: pointer.x, clientY: pointer.y, preventDefault() {}, stopPropagation() {} }, [{ label: title, disabled: true, run: () => {} }, ...list.map((v) => ({
+        label: isOwner(v.state) ? __('O seu YouTube') : __('YouTube de {name}', { name: v.state.ownerName }),
+        iconEl: avatar(v.state.ownerName), run: () => act(v),
+      }))]);
+    }
+    // Toca já: no que você está vendo, se controla; senão, abre um seu com esse vídeo.
+    function watch(url) {
+      const list = targets();
+      if (!list.length) { start(url); return; }
+      choose(list, __('Assistir em qual?'), (v) => ask('yt:load', { id: v.id, url, queue: false }).then((res) => { if (fail(res)) deps.focus(v.tile); }));
+    }
+    function queue(url) {
+      const list = targets();
+      if (!list.length) { toast(__('Só quem abriu o YouTube e quem ele escolheu controlam isso.')); return; }
+      choose(list, __('Adicionar em qual fila?'), async (v) => {
+        const waiting = Boolean(v.state.video);
+        if (fail(await ask('yt:load', { id: v.id, url, queue: true })) && waiting) toast(__('Vídeo adicionado à fila.'));
+      });
+    }
+    // Ctrl+V fora de um campo de texto, com um link do YouTube: vai para a fila.
+    const typing = (node) => Boolean(node?.closest?.('textarea, select, [contenteditable]:not([contenteditable="false"]), input:not([type=range], [type=checkbox], [type=radio], [type=button], [type=submit])'));
+    function paste(e) {
+      if (e.defaultPrevented || typing(e.target) || !watching().length) return;
+      const link = window.WssYouTubeLink.link(e.clipboardData?.getData('text/plain'));
+      if (!link) return;
+      e.preventDefault();
+      queue(link.url);
+    }
+
+    // Um vídeo arrastado do site do YouTube (ou um link) e largado em qualquer lugar da sala. Só dá
+    // para ler o endereço ao largar: até lá, o aviso aparece para qualquer link.
+    const drop = el('div', 'yt-drop');
+    const dropText = el('span');
+    drop.append(icon('youtube'), dropText);
+    let inside = false; // arrastando algo daqui mesmo (uma imagem, uma camada da cena)
+    let dropTimer = null;
+    const isLink = (e) => !inside && [...(e.dataTransfer?.types || [])].some((t) => t === 'text/uri-list' || t === 'text/x-moz-url');
+    const files = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+    const overChat = (e) => Boolean(e.target?.closest?.('#chat'));
+    function hideDrop() { clearTimeout(dropTimer); drop.classList.remove('is-on'); }
+    document.addEventListener('dragstart', (e) => { inside = !window.WssYouTubeLink.link(e.target?.closest?.('a')?.href || ''); }, true);
+    document.addEventListener('dragend', () => { inside = false; hideDrop(); }, true);
+    document.addEventListener('dragover', (e) => {
+      // Num campo de texto, o link entra no texto; uma imagem em cima do chat é do chat.
+      if (!isLink(e) || typing(e.target) || (overChat(e) && files(e)) || document.querySelector('dialog[open]')) { hideDrop(); return; }
+      e.preventDefault();
+      e.dataTransfer.dropEffect = /copy|all|uninitialized/i.test(e.dataTransfer.effectAllowed) ? 'copy' : 'link';
+      dropText.textContent = targets().length ? __('Solte para adicionar à fila') : __('Solte para assistir');
+      const host = document.fullscreenElement || document.body;
+      if (drop.parentNode !== host) host.append(drop);
+      drop.classList.add('is-on');
+      clearTimeout(dropTimer);
+      dropTimer = setTimeout(hideDrop, 900); // saiu da janela sem avisar
+    });
+    document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) hideDrop(); });
+    document.addEventListener('drop', (e) => {
+      hideDrop();
+      if (!isLink(e) || typing(e.target) || document.querySelector('dialog[open]')) return;
+      const list = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').split(/\r?\n/).filter((l) => l && !l.startsWith('#'));
+      const link = window.WssYouTubeLink.link(list[0] || '');
+      if (!link && overChat(e) && files(e)) return; // uma imagem para o chat
+      e.preventDefault();
+      e.stopPropagation();
+      document.getElementById('chat')?.classList.remove('drop-target');
+      if (!link) toast(__('Esse não é um link de vídeo do YouTube.'));
+      else if (targets().length) queue(link.url);
+      else watch(link.url);
+    }, true);
+
+    return { start, stop, mine: () => Boolean(mine()), ofUser, show, list: () => [...views.values()], canQueue: () => targets().length > 0, watch, queue, paste };
   }
 
   window.WssYouTube = Object.freeze({ create });

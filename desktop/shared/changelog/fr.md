@@ -1,3 +1,11 @@
+## 5.4.0
+
+- **YouTube ensemble :** avec un lien copié, Ctrl+V n'importe où dans la salle ajoute la vidéo à la file.
+- **YouTube ensemble :** faites glisser une vidéo du site YouTube et déposez-la dans la salle pour l'ajouter à la file. Si aucun n'est ouvert, elle en ouvre un.
+- **YouTube ensemble :** les liens YouTube du chat ont Regarder maintenant et Ajouter à la file. S'il y en a plusieurs d'ouverts, la salle demande lequel.
+- **Lire les codes :** la lumière colore le code en passant dessus. Le cadre et les boutons n'apparaissent qu'une fois le code lu en entier.
+- **Lire les codes :** une vidéo YouTube dans un code se lit dans la salle ou va dans la file.
+
 ## 5.3.4
 
 - **Streams :** changer de stream n'affiche plus d'erreur quand le changement a réussi.

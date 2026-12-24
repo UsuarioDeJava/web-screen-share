@@ -1,10 +1,12 @@
 // Ler códigos numa transmissão (como o Google Lens): o quadro congela e uma luz passa por ele
-// inteiro. A moldura da imagem solta um quadradinho para cada código, que voa até ele e trava
-// quando a luz passa por cima: o código acende, solta uma onda, e o cartão dele aparece com os
-// botões (abrir o link, copiar, salvar o contato...). O que cada um é sai do code-actions.js;
-// quem lê é o code-worker.js, só carregado no primeiro uso. A leitura costuma acabar antes da
-// luz: os códigos esperam a vez deles.
-//   const lens = WssCodeLens.create({ frame(s) -> Promise<canvas>, toast(texto), copy(texto) -> Promise<bool>, onOpen(s), onClose(s) })
+// inteiro. Por onde ela passa em cima de um código, a parte escura dele acende (pela cor de cada
+// ponto: serve para quadradinhos, bolinhas ou barras). Com o código todo lido, um quadradinho sai
+// da moldura da imagem, voa até ele e trava, e o cartão aparece com os botões (abrir o link,
+// copiar, salvar o contato...). O que cada um é sai do code-actions.js; quem lê é o
+// code-worker.js, só carregado no primeiro uso. A leitura costuma acabar antes da luz: um código
+// que chega com ela já em cima espera a volta.
+//   const lens = WssCodeLens.create({ frame(s) -> Promise<canvas>, toast(texto), copy(texto) -> Promise<bool>, onOpen(s), onClose(s),
+//     youtube: { canQueue(), watch(url), queue(url) } })
 //   lens.toggle(s), lens.close(), lens.warm() (carrega o leitor), lens.current   s: { media: elemento do vídeo, video }
 (function () {
   const PATHS = {
@@ -23,13 +25,17 @@
     copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     save: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
+    youtube: '<rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/>',
+    watch: '<path d="M7 4.5v15l12-7.5z"/>',
+    queue: '<path d="M4 6h12M4 11h12M4 16h7M18 13v7M14.5 16.5h7"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name] || PATHS.text}</svg>`;
   const NS = 'http://www.w3.org/2000/svg';
   const el = (tag, className, text) => { const n = document.createElement(tag); if (className) n.className = className; if (text != null) n.textContent = text; return n; };
   const TRY_FOR = 2600; // sem achar nada, tenta os quadros seguintes por este tempo (ms)
   const INTRO = 200, INTRO_MAX = 480; // a moldura entra; a luz espera a primeira leitura até aqui (ms)
-  const SWEEP = 1050; // a luz de uma ponta à outra (ms)
+  const SWEEP = 1700; // a luz de uma ponta à outra (ms)
+  const INK_SIDE = 720; // a parte escura de um código, desenhada até este tamanho (px)
   const FLY = 360; // o voo do quadradinho até o código (ms)
   const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || document.documentElement.hasAttribute('data-wss-economy');
   const touch = () => window.matchMedia?.('(hover: none)').matches;
@@ -58,7 +64,46 @@
   const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - ((-2 * x + 2) ** 3) / 2);
   const boxOf = (corners) => { const xs = corners.map((c) => c[0]), ys = corners.map((c) => c[1]); const l = Math.min(...xs), t = Math.min(...ys); return { l, t, r: Math.max(...xs), b: Math.max(...ys), w: Math.max(...xs) - l, h: Math.max(...ys) - t }; };
 
-  function create({ frame, toast = () => {}, copy = async () => false, onOpen = () => {}, onClose = () => {} }) {
+  // A parte escura do código (ou a clara, num código invertido) como uma máscara: branco onde
+  // acende. O corte entre as duas cores sai do próprio código (Otsu), então vale para qualquer cor
+  // e formato, e a borda de cada ponto fica suave.
+  function inkOf(source, code) {
+    const b = code.box, scale = Math.min(1, INK_SIDE / Math.max(b.w, b.h));
+    const w = Math.max(1, Math.round(b.w * scale)), h = Math.max(1, Math.round(b.h * scale));
+    const mask = document.createElement('canvas');
+    mask.width = w; mask.height = h;
+    const ctx = mask.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(source, b.l, b.t, b.w, b.h, 0, 0, w, h);
+    const image = ctx.getImageData(0, 0, w, h), px = image.data;
+    const count = new Uint32Array(256), light = new Uint8Array(w * h);
+    for (let i = 0; i < light.length; i += 1) { light[i] = (px[i * 4] * 77 + px[i * 4 + 1] * 150 + px[i * 4 + 2] * 29) >> 8; count[light[i]] += 1; }
+    let sum = 0; for (let v = 0; v < 256; v += 1) sum += v * count[v];
+    let below = 0, sumBelow = 0, best = -1, dark = 0, bright = 255;
+    for (let v = 0; v < 255; v += 1) {
+      below += count[v]; sumBelow += v * count[v];
+      const above = light.length - below;
+      if (!below || !above) continue;
+      const a = sumBelow / below, z = (sum - sumBelow) / above, apart = below * above * (a - z) ** 2;
+      if (apart > best) { best = apart; dark = a; bright = z; }
+    }
+    const from = dark + (bright - dark) * 0.35, to = dark + (bright - dark) * 0.65, span = Math.max(1, to - from);
+    for (let i = 0; i < light.length; i += 1) {
+      const ink = Math.max(0, Math.min(1, (to - light[i]) / span));
+      px[i * 4] = 255; px[i * 4 + 1] = 255; px[i * 4 + 2] = 255;
+      px[i * 4 + 3] = Math.round((code.inverted ? 1 - ink : ink) * 255);
+    }
+    ctx.putImageData(image, 0, 0);
+    // Só dentro do contorno: num código girado, os cantos da caixa são da imagem.
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.beginPath();
+    code.corners.forEach(([x, y], n) => ctx[n ? 'lineTo' : 'moveTo']((x - b.l) * scale, (y - b.t) * scale));
+    ctx.closePath();
+    ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.fill();
+    return mask;
+  }
+
+  function create({ frame, toast = () => {}, copy = async () => false, onOpen = () => {}, onClose = () => {}, youtube = null }) {
     let worker = null, reads = 0;
     let now = null; // { s, root, codes: [], ... }
 
@@ -114,6 +159,11 @@
         copy(action.text).then((ok) => { if (ok) { window.WssMotion?.confirm(button.querySelector('.cl-do') || button); toast(__('Copiado.')); } else toast(__('Não foi possível copiar.')); });
         return;
       }
+      if (action.type === 'watch' || action.type === 'queue') {
+        youtube?.[action.type](action.url);
+        if (action.type === 'watch') close();
+        return;
+      }
       if (action.type === 'open') {
         if (/^https?:/i.test(action.href)) window.open(action.href, '_blank', 'noopener,noreferrer');
         else { const a = el('a'); a.href = action.href; a.click(); }
@@ -142,6 +192,16 @@
       node.append(main);
       for (const action of info.extra) {
         if (action.touch && !touch()) continue; // ligar e mandar mensagem: só no celular
+        if (action.type === 'queue') { // só vendo um YouTube que você controla
+          if (!youtube?.canQueue()) continue;
+          const q = el('button', 'cl-second');
+          q.type = 'button';
+          q.innerHTML = svg('queue');
+          q.append(el('span', null, action.label));
+          q.addEventListener('click', () => run(action, q));
+          node.append(q);
+          continue;
+        }
         const b = el('button', 'icon-btn cl-extra');
         b.type = 'button';
         b.innerHTML = svg(action.type === 'open' && action.touch ? 'phone' : action.type);
@@ -153,8 +213,9 @@
       // Cresce com o mouse em cima (is-compact): perto da borda, cresce para o outro lado.
       const hot = (on) => () => {
         code.mark.classList.toggle('is-hot', on); node.classList.toggle('is-hot', on);
-        const over = on ? node.offsetLeft + node.offsetWidth - (node.parentNode.clientWidth - 8) : 0;
-        node.style.translate = over > 0 ? `${-over}px` : '';
+        const over = (from, size, room) => (on ? Math.max(0, from + size - (room - 8)) : 0);
+        const x = over(node.offsetLeft, node.offsetWidth, node.parentNode.clientWidth), y = over(node.offsetTop, node.offsetHeight, node.parentNode.clientHeight);
+        node.style.translate = x || y ? `${-x}px ${-y}px` : '';
       };
       for (const n of [node, code.mark]) { n.addEventListener('pointerenter', hot(true)); n.addEventListener('pointerleave', hot(false)); }
       node.addEventListener('focusin', hot(true)); node.addEventListener('focusout', hot(false));
@@ -170,11 +231,61 @@
         code.mark.setAttribute('class', 'cl-mark');
         state.marks.append(code.mark);
         code.node = card(code);
+        code.ink = el('canvas', 'cl-ink');
+        if (!state.still) { try { code.mask = inkOf(state.canvas, code); } catch { /* fica sem o efeito */ } }
+        state.over.before(code.ink);
         state.root.append(code.node);
       }
       layout();
     }
-    // A luz chegou no código: ele acende e o cartão sai dele.
+
+    // A parte do código por onde a luz já passou (share: de 0 a 1), acesa; perto da luz, mais clara.
+    // O papel em volta também volta a ficar claro.
+    function paint(code, share, hot = 0) {
+      const state = now, { ink, mask, view: v } = code;
+      if (!mask || !v) return;
+      code.share = share;
+      const dpr = Math.min(2, window.devicePixelRatio || 1), edge = code.pad + 12;
+      const k = Math.min(dpr, (INK_SIDE * 1.4) / Math.max(v.w, v.h)), W = Math.round((v.w + edge * 2) * k), H = Math.round((v.h + edge * 2) * k);
+      if (ink.width !== W || ink.height !== H) { ink.width = W; ink.height = H; }
+      const ctx = ink.getContext('2d');
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      if (share <= 0) return;
+      ctx.setTransform(k, 0, 0, k, edge * k, edge * k);
+      // Do topo (ou de baixo, na volta) até a luz, com a folga em volta do código.
+      const reach = share >= 1 ? v.h + edge : v.h * share, top = code.up ? v.h - reach : -edge, tall = reach + edge;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(-edge, top, v.w + edge * 2, tall); ctx.clip();
+      ctx.save();
+      ctx.clip(new Path2D(outline(code.at.map(([x, y]) => [x - v.l, y - v.t]), code.pad)));
+      const s = state.canvas.width / state.pic.w;
+      ctx.drawImage(state.canvas, (v.l - state.pic.x - edge) * s, (v.t - state.pic.y - edge) * s, (v.w + edge * 2) * s, (v.h + edge * 2) * s, -edge, -edge, v.w + edge * 2, v.h + edge * 2);
+      ctx.restore();
+      // A cor, recortada pela máscara, com um brilho em volta de cada ponto.
+      const lit = code.lit ||= document.createElement('canvas');
+      const lw = Math.max(1, Math.round(v.w * k)), lh = Math.max(1, Math.round(v.h * k));
+      if (lit.width !== lw || lit.height !== lh) { lit.width = lw; lit.height = lh; }
+      const paintCtx = lit.getContext('2d');
+      paintCtx.globalCompositeOperation = 'source-over';
+      const wide = paintCtx.createLinearGradient(0, 0, lw, lh);
+      wide.addColorStop(0, state.colors[0]); wide.addColorStop(1, state.colors[1]);
+      paintCtx.fillStyle = wide; paintCtx.fillRect(0, 0, lw, lh);
+      if (hot > 0) {
+        const line = (code.up ? 1 - share : share) * lh, tail = Math.min(lh, Math.max(26, lh * 0.32)), away = code.up ? line + tail : line - tail;
+        const heat = paintCtx.createLinearGradient(0, line, 0, away);
+        // Num código claro no escuro, quase branco; num comum, a cor mais viva (branco sumiria no papel).
+        const spark = code.inverted ? '255 255 255' : state.colors[0].slice(4, -1);
+        heat.addColorStop(0, `rgb(${spark} / ${hot})`); heat.addColorStop(0.45, `rgb(${spark} / ${0.7 * hot})`); heat.addColorStop(1, `rgb(${spark} / 0)`);
+        paintCtx.fillStyle = heat; paintCtx.fillRect(0, 0, lw, lh);
+      }
+      paintCtx.globalCompositeOperation = 'destination-in';
+      paintCtx.drawImage(mask, 0, 0, lw, lh);
+      ctx.shadowColor = state.colors[0]; ctx.shadowBlur = (code.inverted ? 7 : 2 + hot * 3) * k;
+      ctx.drawImage(lit, 0, 0, v.w, v.h);
+      ctx.restore();
+    }
+    // Lido inteiro e com o quadradinho em cima: ele trava e o cartão sai do código.
     function lock(code) {
       const state = now;
       code.locked = true;
@@ -187,10 +298,6 @@
       const { view: v, pad } = code;
       const fx = el('div', 'cl-hit');
       Object.assign(fx.style, { left: `${v.l - pad}px`, top: `${v.t - pad}px`, width: `${v.w + pad * 2}px`, height: `${v.h + pad * 2}px` });
-      // Por dentro, uma luz que segue a varredura, cortada no formato do código.
-      const glint = el('i', `cl-glint${state.up ? ' is-up' : ''}`);
-      glint.style.clipPath = `polygon(${code.at.map(([x, y]) => `${(x - v.l + pad).toFixed(1)}px ${(y - v.t + pad).toFixed(1)}px`).join(',')})`;
-      fx.append(glint, el('i', 'cl-flare'));
       // Quadradinhos do tamanho dos do código saltam da borda dele.
       const size = Math.max(4, Math.min(9, v.w / 24));
       for (let i = 0; i < 18; i += 1) {
@@ -212,8 +319,9 @@
       }
     }
 
-    // A varredura, quadro a quadro. A luz vai e volta com a mesma curva; dá para saber quando
-    // ela cruza cada código, e o quadradinho sai antes para chegar junto.
+    // A varredura, quadro a quadro. A luz vai e volta com a mesma curva. Cada código passa por:
+    // esperar a luz entrar por uma ponta, acender conforme ela passa (share), e, com ela já do outro
+    // lado, o quadradinho voa até ele (fly) e trava.
     function tick() {
       const state = now;
       if (!state) return;
@@ -233,32 +341,36 @@
       }
       const run = (t - state.start) / SWEEP, lap = Math.floor(run), part = run - lap;
       const p = (1 - Math.cos(Math.PI * part)) / 2;
-      state.up = lap % 2 === 1;
-      const y = state.up ? 1 - p : p;
-      state.beam.classList.toggle('is-up', state.up);
-      state.beam.style.transform = `translateY(${(y * state.pic.h).toFixed(1)}px)${state.up ? ' scaleY(-1)' : ''}`;
+      const up = lap % 2 === 1, y = up ? 1 - p : p;
+      state.beam.classList.toggle('is-up', up);
+      state.beam.style.transform = `translateY(${(y * state.pic.h).toFixed(1)}px)${up ? ' scaleY(-1)' : ''}`;
+      const line = state.pic.y + y * state.pic.h;
       for (const c of state.codes) {
-        if (c.when == null) {
-          // O próximo cruzamento que ainda dá tempo de voar até lá.
-          const f = Math.max(0.02, Math.min(0.98, (c.box.t + c.box.b) / 2 / state.canvas.height));
-          for (let n = lap; c.when == null; n += 1) {
-            const at = state.start + (n + Math.acos(1 - 2 * (n % 2 ? 1 - f : f)) / Math.PI) * SWEEP;
-            if (at >= t + FLY * 0.55) { c.when = at; c.fly = Math.min(FLY, at - t); }
-          }
+        if (c.done || !c.view) continue;
+        const { t: top, b: bottom } = c.view;
+        if (c.read == null) {
+          // A volta em que a luz passa por ele inteiro: esta, se ela ainda não chegou.
+          if (c.lap == null) c.lap = (up ? line > bottom : line < top) ? lap : lap + 1;
+          if (lap < c.lap) continue;
+          c.up = c.lap % 2 === 1;
+          const share = lap > c.lap ? 1 : Math.max(0, Math.min(1, (c.up ? bottom - line : line - top) / Math.max(1, bottom - top)));
+          if (share < 1) { if (share > 0) paint(c, share, 1); continue; }
+          c.read = t;
         }
-        const go = t - (c.when - c.fly);
-        if (go < 0 || c.done) continue;
-        if (!c.locked && t >= c.when) lock(c);
-        if (!c.locked) {
+        // Acabou de ler: o branco da luz esfria enquanto o quadradinho vem.
+        const past = t - c.read - FLY;
+        if (t - c.read < 420) paint(c, 1, 1 - (t - c.read) / 420);
+        else if (!c.cool) { c.cool = true; paint(c, 1); }
+        if (past < 0) {
           // Da moldura da imagem até o código, canto por canto.
-          const k = ease(go / c.fly), b = state.pic, from = [[b.x + 12, b.y + 12], [b.x + b.w - 12, b.y + 12], [b.x + b.w - 12, b.y + b.h - 12], [b.x + 12, b.y + b.h - 12]];
+          const k = ease(1 + past / FLY), b = state.pic, from = [[b.x + 12, b.y + 12], [b.x + b.w - 12, b.y + 12], [b.x + b.w - 12, b.y + b.h - 12], [b.x + 12, b.y + b.h - 12]];
           const at = straight(c.at).map((q, i) => [from[i][0] + (q[0] - from[i][0]) * k, from[i][1] + (q[1] - from[i][1]) * k]);
           c.mark.setAttribute('d', brackets(at, c.pad * k, 0.3, 34));
           c.mark.style.opacity = String(Math.min(1, 0.15 + k * 1.1));
           continue;
         }
         // Travou: aperta, volta, e os cantos se encontram.
-        const past = t - c.when;
+        if (!c.locked) lock(c);
         c.mark.style.opacity = '';
         if (past > 460) { c.done = true; c.mark.setAttribute('d', outline(c.at, c.pad)); continue; }
         const squeeze = -9 * Math.exp(-past / 95) * Math.sin(past / 42);
@@ -292,7 +404,7 @@
       Object.assign(state.stage.style, { left: `${x0}px`, top: `${y0}px`, width: `${w}px`, height: `${h}px` });
       state.finder.setAttribute('d', brackets([[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]], -14, 0.3, Math.min(46, h * 0.16)));
       Object.assign(state.canvas.style, { left: `${x0}px`, top: `${y0}px`, width: `${w}px`, height: `${h}px` });
-      state.art.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      for (const svgNode of [state.art, state.over]) svgNode.setAttribute('viewBox', `0 0 ${W} ${H}`);
       const shown = state.codes.filter((c) => c.node);
       let holes = '';
       for (const c of shown) {
@@ -302,6 +414,9 @@
         const d = outline(c.at, c.pad);
         if (c.done || (state.still && c.locked)) c.mark.setAttribute('d', d);
         if (c.locked) holes += d;
+        const edge = c.pad + 12;
+        Object.assign(c.ink.style, { left: `${c.view.l - edge}px`, top: `${c.view.t - edge}px`, width: `${c.view.w + edge * 2}px`, height: `${c.view.h + edge * 2}px` });
+        if (c.cool) paint(c, 1); // mudou de tamanho
       }
       state.shade.setAttribute('d', `M0 0H${W}V${H}H0Z${holes}`);
       // Muitos códigos ou quadro pequeno: só o título; o resto aparece com o mouse em cima.
@@ -317,9 +432,6 @@
         const best = places.reduce((a, p, i) => { const n = cost(p, i); return !a || n < a.n ? { p, n } : a; }, null).p;
         taken.push(best);
         c.node.style.left = `${best.l}px`; c.node.style.top = `${best.t}px`;
-        // De onde ele sai: do meio do código.
-        c.node.style.setProperty('--from-x', `${Math.max(-60, Math.min(60, mx - (best.l + best.r) / 2)).toFixed(0)}px`);
-        c.node.style.setProperty('--from-y', `${Math.max(-46, Math.min(46, my - (best.t + best.b) / 2)).toFixed(0)}px`);
       }
     }
 
@@ -333,27 +445,35 @@
       const shade = document.createElementNS(NS, 'path'); shade.setAttribute('class', 'cl-shade'); shade.setAttribute('fill-rule', 'evenodd');
       const marks = document.createElementNS(NS, 'g');
       const finder = document.createElementNS(NS, 'path'); finder.setAttribute('class', 'cl-finder');
-      art.append(shade, finder, marks);
+      art.append(shade, finder);
+      // Os quadradinhos ficam por cima da parte acesa dos códigos.
+      const over = document.createElementNS(NS, 'svg'); over.setAttribute('class', 'cl-art cl-over');
+      over.append(marks);
       const stage = el('div', 'cl-stage'), beam = el('div', 'cl-beam');
       stage.append(beam);
       const live = el('p', 'cl-live'); live.setAttribute('role', 'status');
       const x = el('button', 'icon-btn cl-close'); x.type = 'button'; x.innerHTML = svg('close');
       x.setAttribute('aria-label', __('Fechar')); x.dataset.tip = __('Fechar'); x.dataset.tipSub = 'Esc';
       x.addEventListener('click', close);
-      root.append(canvas, art, stage, live, x);
+      root.append(canvas, art, over, stage, live, x);
       // Clique fora de tudo fecha; nada daqui passa para a transmissão (ponteiro, desenho, controle).
       for (const type of ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'wheel', 'contextmenu', 'touchstart']) root.addEventListener(type, (e) => { e.stopPropagation(); if (type === 'contextmenu') e.preventDefault(); }, { passive: type !== 'contextmenu' });
       root.addEventListener('click', (e) => { if (e.target === root || e.target === canvas || e.target === art || e.target === shade) close(); });
       s.media.append(root);
       const sizes = new ResizeObserver(() => layout());
       sizes.observe(root);
-      now = { s, root, canvas, art, shade, finder, marks, stage, beam, live, sizes, keyboard, codes: [], since: performance.now(), reading: 0, still: still() };
+      now = { s, root, canvas, art, over, shade, finder, marks, stage, beam, live, sizes, keyboard, codes: [], since: performance.now(), reading: 0, still: still(), colors: tint(root) };
       // Saiu do ar, ou a pessoa parou de assistir: fecha junto.
       now.watch = setInterval(() => { if (now && !now.root.getClientRects().length) close(); }, 500);
       window.addEventListener('keydown', onKey, true);
       onOpen(s);
       now.frame = requestAnimationFrame(tick);
       shoot(now);
+    }
+    // As duas cores do tema para a parte escura.
+    function tint(node) {
+      const style = getComputedStyle(node), pick = (name, other) => { const v = style.getPropertyValue(name).trim(); return /^[\d\s.]+$/.test(v) ? `rgb(${v})` : other; };
+      return [pick('--accent-2-rgb', 'rgb(25 182 255)'), pick('--accent-rgb', 'rgb(91 108 255)')];
     }
     function onKey(e) {
       if (e.key !== 'Escape') return;

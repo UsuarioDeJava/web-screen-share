@@ -3279,6 +3279,13 @@ body.gallery-window { height: 100vh; overflow: hidden; }
 .chat-share-text b { font-size: 13.5px; }
 .chat-share-text small { color: var(--muted); font-size: 12px; }
 .chat-msg.grouped .chat-share { margin-top: 2px; }
+/* Um link do YouTube no chat: assistir ou pôr na fila (youtubeActions). */
+.chat-yt { display: grid; gap: 6px; margin: 5px 0 5px 30px; }
+.chat-yt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chat-yt-name { flex-basis: 100%; color: var(--muted); font-size: 11.5px; }
+.chat-yt .btn { gap: 6px; height: 30px; padding: 0 11px 0 9px; font-size: 12.5px; }
+.chat-yt .btn .icon svg { width: 15px; height: 15px; }
+.app:not(.can-queue) .chat-yt-queue { display: none; }
 
 /* ---------- Wallpaper animado (wallpaper.js, só no app) ----------
    Atrás de tudo, por baixo do escurecido do tema (body::before). Aparece montado, ainda
@@ -3452,6 +3459,13 @@ html.wp-on body::before {
    O quadro de uma atividade: o player do YouTube por baixo e, por cima dele, a camada que
    pega o clique (pausa e retoma para todos), o título, o aviso de quem mexeu, a barra de
    progresso (quem controla arrasta), o vazio com o campo do link e a fila do lado. */
+/* Arrastando um vídeo do site do YouTube por cima da sala. */
+.yt-drop { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: rgb(var(--shade-rgb) / 0.6); color: #fff; font-size: 20px; font-weight: 700; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.16s ease, visibility 0s linear 0.16s; }
+.yt-drop::before { content: ""; position: absolute; inset: 14px; border: 2px dashed rgb(var(--accent-2-rgb) / 0.9); border-radius: calc(18px * var(--radius-scale)); transform: scale(1.015); transition: transform 0.22s var(--motion-out, ease-out); }
+.yt-drop.is-on { opacity: 1; visibility: visible; transition: opacity 0.16s ease; }
+.yt-drop.is-on::before { transform: none; }
+.yt-drop .icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; background: #ff0033; }
+.yt-drop .icon svg { width: 26px; height: 26px; }
 .tile-yt .tile-media { overflow: hidden; }
 .yt-frame, .yt-iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .yt-shield { position: absolute; inset: 0; z-index: 1; cursor: pointer; outline: none; }

@@ -21,7 +21,7 @@ async function read(frame, scale, formats) {
   const found = await ZXingWASM.readBarcodes(pixels(frame, scale), { formats, tryHarder: true, tryRotate: true, tryInvert: true, tryDownscale: true, minLineCount: 3, maxNumberOfSymbols: 24 });
   return found.filter((r) => r.isValid && r.text).map((r) => {
     const p = r.position;
-    return { text: r.text, format: r.format, lineCount: r.lineCount || 0,
+    return { text: r.text, format: r.format, lineCount: r.lineCount || 0, inverted: Boolean(r.isInverted),
       corners: [p.topLeft, p.topRight, p.bottomRight, p.bottomLeft].map((c) => [c.x / scale, c.y / scale]) };
   });
 }

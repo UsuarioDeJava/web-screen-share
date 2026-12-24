@@ -2,6 +2,7 @@
 //   WssCodeActions.parse(texto, formato) ->
 //     { kind, title, detail, primary: ação, extra: [ação] }
 //   ação: { type: 'open', href, label } | { type: 'copy', text, label } | { type: 'save', name, mime, text, label }
+//     | { type: 'watch' | 'queue', url, label } (um vídeo do YouTube)
 // Só abre endereço http(s), e-mail e telefone: outro esquema (steam:, file:...) só copia.
 if (typeof __ === 'undefined' && typeof require === 'function') require('../../desktop/shared/i18n.js');
 (function (root, factory) {
@@ -13,6 +14,15 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('../../d
   const open = (href, label) => ({ type: 'open', href, label });
   const line = (text) => String(text || '').replace(/\s+/g, ' ').trim();
   const isBarcode = (format) => /^(EAN|UPC|ISBN)/.test(format);
+
+  // ---------- YouTube: assistir na sala ou pôr na fila (code-lens.js faz os dois) ----------
+  const yt = () => (typeof WssYouTubeLink !== 'undefined' ? WssYouTubeLink : typeof require === 'function' ? require('./youtube-link') : null);
+  function youtube(text) {
+    const video = yt()?.link(text);
+    if (!video) return null;
+    return { kind: 'youtube', title: 'YouTube', detail: video.url.replace('https://', ''), primary: { type: 'watch', url: video.url, label: __('Assistir agora') },
+      extra: [{ type: 'queue', url: video.url, label: __('Adicionar à fila') }, open(video.url, __('Abrir link')), copy(video.url, __('Copiar link'))] };
+  }
 
   // ---------- links ----------
   function link(text) {
@@ -203,7 +213,7 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('../../d
     return { kind: 'product', title: n, detail: /^97[89]/.test(n) ? __('Livro') : __('Produto'), primary: open(`https://www.google.com/search?q=${n}`, __('Pesquisar')), extra: [copy(n, __('Copiar número'))] };
   }
 
-  const READERS = [link, wifi, pix, boleto, contact, calendar, email, phone, place, otp, product];
+  const READERS = [youtube, link, wifi, pix, boleto, contact, calendar, email, phone, place, otp, product];
   function parse(value, format = '') {
     const text = String(value ?? '');
     if (!text.trim()) return null;

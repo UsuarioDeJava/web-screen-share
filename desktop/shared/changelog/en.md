@@ -1,3 +1,11 @@
+## 5.4.0
+
+- **YouTube together:** with a link copied, Ctrl+V anywhere in the room adds the video to the queue.
+- **YouTube together:** drag a video from the YouTube site and drop it on the room to queue it. With none open, it opens one.
+- **YouTube together:** YouTube links in the chat have Watch now and Add to queue. With more than one open, the room asks which.
+- **Read codes:** the light colors the code as it passes over it. The frame and the buttons only appear once it has been fully read.
+- **Read codes:** a YouTube video in a code plays in the room or goes to the queue.
+
 ## 5.3.4
 
 - **Streams:** switching the stream no longer shows an error when the switch worked.

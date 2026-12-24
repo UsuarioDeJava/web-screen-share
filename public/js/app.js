@@ -2437,8 +2437,10 @@
     togglePin: (v) => togglePin(v),
     toggleFullscreen: (v) => toggleFullscreen(v),
     focus: (tile) => revealTile(tile),
-    changed: () => renderUsers(),
+    changed: () => { renderUsers(); appEl.classList.toggle('can-queue', Boolean(youtubeTogether?.canQueue())); },
   }) || null;
+  // Controlando o PC de alguém, o Ctrl+V vai para lá.
+  document.addEventListener('paste', (e) => { if (me && !controlling) youtubeTogether?.paste(e); });
 
   // Captura nativa (app no Windows): tela, janela e jogo pela placa; o app publica sozinho
   // pelo repasse do OBS. Se não ligar, vai pela captura do navegador (sem abrir o seletor de novo).
@@ -5114,6 +5116,7 @@
     frame: (s) => frameOf(s),
     toast: (text) => showToast(text),
     copy: copyText,
+    youtube: youtubeTogether && { canQueue: () => youtubeTogether.canQueue(), watch: (url) => youtubeTogether.watch(url), queue: (url) => youtubeTogether.queue(url) },
     onOpen: (s) => { if (controlling === s.id) { controlPause = s.id; stopControlling(); } },
     onClose: () => setTimeout(resumeControl, 0),
   }) : null;
@@ -6366,6 +6369,33 @@
     quote.querySelector('.chat-reply-text').textContent = reply.deleted ? __('Mensagem apagada') : reply.media ? mediaText(reply.media) : reply.text;
   }
 
+  // Os vídeos do YouTube de uma mensagem (até 3), com os botões de cada um. Adicionar à fila só
+  // aparece vendo um YouTube que você controla (.can-queue).
+  function youtubeLinks(text) {
+    const found = new Map();
+    for (const match of text.matchAll(URL_PATTERN)) {
+      const link = window.WssYouTubeLink.link(match[0].replace(/[.,;:!?)\]]+$/, ''));
+      if (link && !found.has(link.id)) found.set(link.id, link);
+    }
+    return [...found.values()].slice(0, 3);
+  }
+  function youtubeActions(videos) {
+    const box = el('div', 'chat-yt');
+    for (const video of videos) {
+      const row = el('div', 'chat-yt-row');
+      if (videos.length > 1) row.append(el('span', 'chat-yt-name', video.url.replace('https://', '')));
+      for (const [name, sign, label, run] of [['watch', 'play', __('Assistir agora'), () => youtubeTogether.watch(video.url)], ['queue', 'plus', __('Adicionar à fila'), () => youtubeTogether.queue(video.url)]]) {
+        const b = el('button', `btn chat-yt-${name}`);
+        b.type = 'button';
+        b.append(icon(sign), el('span', null, label));
+        b.addEventListener('click', run);
+        row.append(b);
+      }
+      box.append(row);
+    }
+    return box;
+  }
+
   function renderChatBody(li, msg) {
     const body = li.querySelector('.chat-text');
     body.replaceChildren();
@@ -6377,6 +6407,9 @@
     li.querySelector('.chat-image')?.remove();
     li.querySelector('.chat-share')?.remove();
     li.querySelector('.chat-files')?.remove();
+    li.querySelector('.chat-yt')?.remove();
+    const videos = youtubeTogether && msg.text ? youtubeLinks(msg.text) : [];
+    if (videos.length) body.after(youtubeActions(videos));
     if (msg.files?.length && chatFiles) body.after(chatFiles.node(msg.files));
     if (msg.images?.length > 1) body.after(chatMosaicNode(msg.images, msg));
     else if (msg.image) body.after(chatImageNode(msg.image, msg));
