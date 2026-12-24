@@ -3,6 +3,7 @@
 // dez. A barrinha avisa como se fosse arrastada: "input" a cada passo e "change" quando a
 // rodinha para. Rolando a página e passando por cima de uma barrinha, a página continua
 // rolando (a barrinha só pega a rodinha que começa nela). Sala, Configurações e editores.
+// Um botão com data-wheel recebe a rodinha do mesmo jeito, no evento "wheelstep" ({ dir, big }).
 (() => {
   if (window.WssRangeWheel) return;
   const SETTLE = 280; // ms sem rodinha: o "change"
@@ -33,8 +34,10 @@
     timers.set(input, setTimeout(() => input.dispatchEvent(new Event('change', { bubbles: true })), SETTLE));
   }
 
+  const step = (target, dir, big) => (target.matches('input') ? nudge(target, dir, big) : target.dispatchEvent(new CustomEvent('wheelstep', { detail: { dir, big } })));
+
   document.addEventListener('wheel', (e) => {
-    const input = e.target instanceof Element && e.target.closest('input[type="range"]');
+    const input = e.target instanceof Element && e.target.closest('input[type="range"], [data-wheel]');
     const now = performance.now();
     if (!input || input.disabled || e.ctrlKey) {
       lastPageWheel = now;
@@ -52,14 +55,14 @@
     const dir = d < 0 ? 1 : -1;
     if (e.deltaMode !== 0 || Math.abs(d) >= NOTCH) {
       acc = 0;
-      nudge(input, dir, e.shiftKey);
+      step(input, dir, e.shiftKey);
       return;
     }
     // Touchpad: movimentos pequenos somam até virar um passo.
     if (accTarget !== input) { accTarget = input; acc = 0; }
     acc += d;
     while (Math.abs(acc) >= NOTCH) {
-      nudge(input, acc < 0 ? 1 : -1, e.shiftKey);
+      step(input, acc < 0 ? 1 : -1, e.shiftKey);
       acc -= Math.sign(acc) * NOTCH;
     }
   }, { capture: true, passive: false });

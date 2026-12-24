@@ -2,10 +2,12 @@
 
 - **YouTube insieme:** con un link copiato, Ctrl+V in qualsiasi punto della stanza aggiunge il video alla coda.
 - **YouTube insieme:** trascina un video dal sito di YouTube e rilascialo nella stanza per metterlo in coda. Se non ce n'è uno aperto, lo apre.
-- **YouTube insieme:** i link di YouTube nella chat hanno Guarda ora e Aggiungi alla coda. Con più di uno aperto, la stanza chiede quale.
+- **YouTube insieme:** passa il mouse su un link di YouTube nella chat per Guarda ora o Aggiungi alla coda. Con più di uno aperto, la stanza chiede quale.
 - **YouTube insieme:** in Chi controlla, attiva Tutti possono aggiungere alla coda per far aggiungere video a tutta la stanza. Togliere, saltare e avanzare restano a chi controlla.
 - **Leggi codici:** la luce colora il codice mentre ci passa sopra. Il riquadro e i pulsanti compaiono solo quando è stato letto per intero.
 - **Leggi codici:** un video di YouTube in un codice si guarda nella stanza o va in coda.
+- **Voce:** nella lista, il microfono di ogni persona mostra il suo volume, e la rotellina del mouse sopra lo cambia.
+- **Voce:** l'altoparlante accanto alla barra silenzia la persona solo per te e riporta l'audio allo stesso volume.
 
 ## 5.3.4
 

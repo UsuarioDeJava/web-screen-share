@@ -2,10 +2,12 @@
 
 - **YouTube together:** with a link copied, Ctrl+V anywhere in the room adds the video to the queue.
 - **YouTube together:** drag a video from the YouTube site and drop it on the room to queue it. With none open, it opens one.
-- **YouTube together:** YouTube links in the chat have Watch now and Add to queue. With more than one open, the room asks which.
+- **YouTube together:** hover a YouTube link in the chat to Watch now or Add to queue. With more than one open, the room asks which.
 - **YouTube together:** under Who controls, turn on Everyone can add to the queue to let the whole room add videos. Removing, skipping and seeking stay with those in control.
 - **Read codes:** the light colors the code as it passes over it. The frame and the buttons only appear once it has been fully read.
 - **Read codes:** a YouTube video in a code plays in the room or goes to the queue.
+- **Voice:** in the list, each person's microphone shows their volume, and scrolling over it changes it.
+- **Voice:** the speaker next to the slider mutes that person just for you and brings the sound back at the same volume.
 
 ## 5.3.4
 

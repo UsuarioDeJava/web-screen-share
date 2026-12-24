@@ -810,9 +810,10 @@ da GPU. O padrão permanece Completo.
     voz, os botões de **microfone** (tecla **V**), **ensurdecer** (para de ouvir a voz
     e desliga o microfone) e **sair da voz**. O microfone se escolhe na setinha ao lado
     deles ou, antes de entrar, em **Configurações › Voz e vídeo**. Na lista de pessoas, quem está na voz
-    ganha o ícone do microfone (vermelho se estiver mudo); com você na voz, clicar
-    nesse ícone abre ali mesmo o **volume da voz daquela pessoa** (só pra você; fica
-    guardado neste navegador). Se a sua conexão cair (ou o app for atualizado), você
+    ganha o ícone do microfone (vermelho se estiver mudo); com você na voz, o
+    balão desse ícone diz o **volume da voz daquela pessoa** e a rodinha do mouse muda (de 5
+    em 5%); clicar abre a barrinha ali mesmo, com o alto-falante que silencia a pessoa sem
+    perder a porcentagem (só pra você; fica guardado neste navegador). Se a sua conexão cair (ou o app for atualizado), você
     volta pra voz sozinho, do jeito que estava. Sem microfone, dá pra entrar só pra
     ouvir. O áudio vai direto entre as pessoas (pelo TURN do servidor quando precisa),
     com cancelamento de eco e de ruído do navegador. Quem transmite a tela com o áudio
@@ -963,8 +964,8 @@ o servidor guarda só o vídeo, a posição e a fila.
   você controla, **Ctrl+V** com um link em qualquer lugar da sala também põe na fila.
 - **Arrastar**: um vídeo arrastado do site do YouTube e largado na sala vai para a fila. Sem
   um YouTube que você controla na tela, abre um seu com ele.
-- **No chat**, um link do YouTube ganha **Assistir agora** (toca no que você controla ou abre
-  um seu) e **Adicionar à fila**. Vendo mais de um, a sala pergunta qual.
+- **No chat**, passar o mouse num link do YouTube (ou tocar nele) mostra **Assistir agora**
+  (toca no que você controla ou abre um seu) e **Adicionar à fila**. Vendo mais de um, a sala pergunta qual.
 - **Todos podem adicionar à fila**, em **Quem controla**: a sala inteira põe vídeos na fila;
   tirar, pular e avançar continuam com quem controla. A escolha vale para os próximos que você
   abrir.

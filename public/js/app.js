@@ -2437,7 +2437,7 @@
     togglePin: (v) => togglePin(v),
     toggleFullscreen: (v) => toggleFullscreen(v),
     focus: (tile) => revealTile(tile),
-    changed: () => { renderUsers(); appEl.classList.toggle('can-queue', Boolean(youtubeTogether?.canQueue())); },
+    changed: () => { renderUsers(); fillLinkPop(); },
   }) || null;
   // Controlando o PC de alguém, o Ctrl+V vai para lá.
   document.addEventListener('paste', (e) => { if (me && !controlling) youtubeTogether?.paste(e); });
@@ -5965,7 +5965,7 @@
     chatTimer = setTimeout(() => {
       chatTimer = null;
       if (!chatShown || chatDocked) return;
-      if (chatEl.matches(':hover') || chatTyping() || chatPickerOpen()) return; // em cima, digitando ou escolhendo reação: espera
+      if (chatEl.matches(':hover') || chatTyping() || chatPickerOpen() || linkPopFor) return; // em cima, digitando ou escolhendo reação: espera
       // Com uma imagem do chat aberta: fica, para a imagem voltar para a miniatura ao fechar.
       if (document.getElementById('image-view')?.open) { scheduleChatHide(1000); return; }
       setChatShown(false);
@@ -6315,6 +6315,8 @@
       link.href = url;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
+      const video = window.WssYouTubeLink?.link(url);
+      if (video && youtubeTogether) link.dataset.yt = video.url;
       node.append(link);
       last = match.index + url.length;
     }
@@ -6369,33 +6371,6 @@
     quote.querySelector('.chat-reply-text').textContent = reply.deleted ? __('Mensagem apagada') : reply.media ? mediaText(reply.media) : reply.text;
   }
 
-  // Os vídeos do YouTube de uma mensagem (até 3), com os botões de cada um. Adicionar à fila só
-  // aparece vendo um YouTube que você controla (.can-queue).
-  function youtubeLinks(text) {
-    const found = new Map();
-    for (const match of text.matchAll(URL_PATTERN)) {
-      const link = window.WssYouTubeLink.link(match[0].replace(/[.,;:!?)\]]+$/, ''));
-      if (link && !found.has(link.id)) found.set(link.id, link);
-    }
-    return [...found.values()].slice(0, 3);
-  }
-  function youtubeActions(videos) {
-    const box = el('div', 'chat-yt');
-    for (const video of videos) {
-      const row = el('div', 'chat-yt-row');
-      if (videos.length > 1) row.append(el('span', 'chat-yt-name', video.url.replace('https://', '')));
-      for (const [name, sign, label, run] of [['watch', 'play', __('Assistir agora'), () => youtubeTogether.watch(video.url)], ['queue', 'plus', __('Adicionar à fila'), () => youtubeTogether.queue(video.url)]]) {
-        const b = el('button', `btn chat-yt-${name}`);
-        b.type = 'button';
-        b.append(icon(sign), el('span', null, label));
-        b.addEventListener('click', run);
-        row.append(b);
-      }
-      box.append(row);
-    }
-    return box;
-  }
-
   function renderChatBody(li, msg) {
     const body = li.querySelector('.chat-text');
     body.replaceChildren();
@@ -6407,9 +6382,6 @@
     li.querySelector('.chat-image')?.remove();
     li.querySelector('.chat-share')?.remove();
     li.querySelector('.chat-files')?.remove();
-    li.querySelector('.chat-yt')?.remove();
-    const videos = youtubeTogether && msg.text ? youtubeLinks(msg.text) : [];
-    if (videos.length) body.after(youtubeActions(videos));
     if (msg.files?.length && chatFiles) body.after(chatFiles.node(msg.files));
     if (msg.images?.length > 1) body.after(chatMosaicNode(msg.images, msg));
     else if (msg.image) body.after(chatImageNode(msg.image, msg));
@@ -7006,6 +6978,99 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !chatPicker.hidden) { e.stopPropagation(); closeChatPicker(); } }, true);
   chatList.addEventListener('scroll', closeChatPicker, { passive: true });
   window.addEventListener('resize', closeChatPicker);
+
+  // ---------- link do YouTube no chat ----------
+
+  // Com o mouse (ou o foco) no link, um popup embaixo dele: assistir na sala ou pôr na fila (só
+  // vendo um YouTube em que você pode adicionar). No toque, tocar no link abre o popup, com o
+  // link do site também.
+  const linkPop = el('div', 'link-pop motion-pop');
+  linkPop.hidden = true;
+  linkPop.setAttribute('role', 'menu');
+  document.body.append(linkPop);
+  let linkPopFor = null; // o link com o popup aberto
+  let linkPopTimer = null;
+  let linkPopTouch = false;
+  function fillLinkPop() {
+    if (!linkPopFor) return;
+    const url = linkPopFor.dataset.yt, href = linkPopFor.href;
+    const items = [['play', __('Assistir agora'), () => youtubeTogether.watch(url)]];
+    if (youtubeTogether.canQueue()) items.push(['plus', __('Adicionar à fila'), () => youtubeTogether.queue(url)]);
+    if (linkPopTouch) items.push(['youtube', __('Abrir no YouTube'), () => window.open(href, '_blank', 'noopener,noreferrer')]);
+    if (linkPop.childElementCount === items.length && linkPop.dataset.url === url) return;
+    linkPop.dataset.url = url;
+    linkPop.replaceChildren(...items.map(([sign, label, run]) => {
+      const b = el('button', 'link-pop-item');
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.append(icon(sign), el('span', null, label));
+      b.addEventListener('click', () => { closeLinkPop(); run(); });
+      return b;
+    }));
+    placeLinkPop();
+  }
+  function placeLinkPop() {
+    const a = linkPopFor.getBoundingClientRect(), w = linkPop.offsetWidth, h = linkPop.offsetHeight;
+    const below = a.bottom + 5, fits = below + h <= window.innerHeight - 8;
+    linkPop.style.left = `${Math.round(Math.max(8, Math.min(window.innerWidth - w - 8, a.left)))}px`;
+    linkPop.style.top = `${Math.round(fits ? below : Math.max(8, a.top - h - 5))}px`;
+    window.WssMotion?.originFrom(linkPop, { x: a.left + Math.min(40, a.width / 2), y: fits ? a.bottom : a.top });
+  }
+  function openLinkPop(link, { touch = false } = {}) {
+    clearTimeout(linkPopTimer);
+    if (linkPopFor === link) return;
+    linkPopFor = link;
+    linkPopTouch = touch;
+    linkPop.replaceChildren();
+    linkPop.hidden = false;
+    fillLinkPop();
+  }
+  function closeLinkPop() {
+    clearTimeout(linkPopTimer);
+    if (!linkPopFor) return;
+    linkPopFor = null;
+    linkPop.hidden = true;
+    if (chatShown && !chatDocked && !chatEl.matches(':hover')) scheduleChatHide(CHAT_LEAVE_MS);
+  }
+  const ytLinkOf = (node) => node.closest?.('a[data-yt]');
+  chatEl.addEventListener('pointerover', (e) => {
+    const link = e.pointerType !== 'touch' && ytLinkOf(e.target);
+    if (!link) return;
+    clearTimeout(linkPopTimer);
+    // Só de passagem para outro lugar, não abre.
+    linkPopTimer = setTimeout(() => { if (link.isConnected && link.matches(':hover')) openLinkPop(link); }, 140);
+  });
+  chatEl.addEventListener('pointerout', (e) => {
+    if (e.pointerType === 'touch' || !ytLinkOf(e.target) || ytLinkOf(e.target).contains(e.relatedTarget)) return;
+    clearTimeout(linkPopTimer);
+    linkPopTimer = setTimeout(closeLinkPop, 260); // o tempo de o mouse chegar no popup
+  });
+  linkPop.addEventListener('pointerenter', () => clearTimeout(linkPopTimer));
+  linkPop.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') linkPopTimer = setTimeout(closeLinkPop, 260); });
+  chatEl.addEventListener('click', (e) => {
+    const link = ytLinkOf(e.target);
+    if (!link || !(isTouch || e.pointerType === 'touch')) { if (link) closeLinkPop(); return; }
+    e.preventDefault();
+    if (linkPopFor === link) closeLinkPop(); else openLinkPop(link, { touch: true });
+  });
+  // Pelo teclado: o foco no link abre, a seta para baixo entra no popup e Esc volta para o link.
+  let linkPopBack = false; // Esc devolveu o foco ao link: não abre de novo
+  chatEl.addEventListener('focusin', (e) => { const link = ytLinkOf(e.target); if (link?.matches(':focus-visible') && !linkPopBack) openLinkPop(link); });
+  chatEl.addEventListener('focusout', (e) => { if (ytLinkOf(e.target) === linkPopFor && !linkPop.contains(e.relatedTarget) && !linkPop.matches(':hover')) closeLinkPop(); });
+  document.addEventListener('keydown', (e) => {
+    if (!linkPopFor) return;
+    const inside = linkPop.contains(document.activeElement), items = [...linkPop.children], at = items.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const link = linkPopFor; closeLinkPop(); if (inside) { linkPopBack = true; link.focus(); linkPopBack = false; } }
+    else if (e.key === 'ArrowDown' && document.activeElement === linkPopFor) { e.preventDefault(); e.stopPropagation(); items[0]?.focus(); }
+    else if (inside && /^Arrow/.test(e.key)) { e.preventDefault(); e.stopPropagation(); items[(at + (/Right|Down/.test(e.key) ? 1 : items.length - 1)) % items.length].focus(); }
+    else if (inside && e.key === 'Tab') closeLinkPop();
+  }, true);
+  document.addEventListener('pointerdown', (e) => { if (linkPopFor && !linkPop.contains(e.target) && !ytLinkOf(e.target)) closeLinkPop(); }, true);
+  document.addEventListener('dragstart', closeLinkPop, true);
+  chatList.addEventListener('scroll', closeLinkPop, { passive: true });
+  window.addEventListener('resize', closeLinkPop);
+  // A mensagem saiu da tela (apagada, editada, outra sala): o popup vai junto.
+  new MutationObserver(() => { if (linkPopFor && !linkPopFor.isConnected) closeLinkPop(); }).observe(chatList, { childList: true, subtree: true });
 
   // ---------- @ no campo do chat ----------
 
@@ -8126,6 +8191,9 @@
   setInterval(syncVoiceClip, 1000);
   let voiceVolumes = {}; // nick -> volume da voz dessa pessoa (só pra você)
   try { voiceVolumes = JSON.parse(localStorage.getItem('wss-voice-volumes') || '{}') || {}; } catch {}
+  let voiceMuted = new Set(); // nicks que você silenciou (só pra você), cada um com o volume dele guardado
+  try { voiceMuted = new Set(JSON.parse(localStorage.getItem('wss-voice-muted') || '[]')); } catch {}
+  const voiceVolumeOf = (name) => (Number.isFinite(voiceVolumes[name]) ? voiceVolumes[name] : 1);
 
   // noClip: a pessoa não quer a voz dela nos clipes dos outros (Configurações › Voz e vídeo).
   // Silenciado pela administração: o microfone não liga até ela liberar.
@@ -8310,14 +8378,27 @@
     const peer = voicePeers.get(id);
     const user = users.get(id);
     if (!peer || !peer.audio) return;
-    const volume = user ? voiceVolumes[user.name] : undefined;
-    peer.audio.volume = Number.isFinite(volume) ? volume : 1;
-    peer.audio.muted = voice.deafened || voice.phone || Boolean(user?.silenced); // com a voz no celular, o PC fica quieto
+    peer.audio.volume = user ? voiceVolumeOf(user.name) : 1;
+    peer.audio.muted = voice.deafened || voice.phone || Boolean(user?.silenced) || Boolean(user && voiceMuted.has(user.name)); // com a voz no celular, o PC fica quieto
   }
 
+  // Aumentar o volume tira do mudo; diminuir, não.
   function setVoiceVolume(name, value) {
+    if (value > voiceVolumeOf(name)) voiceMuted.delete(name);
     voiceVolumes[name] = value;
-    try { localStorage.setItem('wss-voice-volumes', JSON.stringify(voiceVolumes)); } catch {}
+    saveVoiceVolume(name);
+  }
+  function setVoiceMuted(name, on) {
+    if (on) voiceMuted.add(name); else voiceMuted.delete(name);
+    saveVoiceVolume(name);
+  }
+  const voicePainters = new WeakMap(); // o que mostra o volume na lista -> como se atualiza
+  function saveVoiceVolume(name) {
+    try {
+      localStorage.setItem('wss-voice-volumes', JSON.stringify(voiceVolumes));
+      localStorage.setItem('wss-voice-muted', JSON.stringify([...voiceMuted]));
+    } catch {}
+    for (const node of userListEl.querySelectorAll('.user-voice-btn, .user-volume')) voicePainters.get(node)?.(name);
     for (const [id] of voicePeers) {
       const user = users.get(id);
       if (user && user.name === name) applyPeerVolume(id);
@@ -8697,19 +8778,38 @@
   // Volume da voz de cada pessoa, só pra você (no iPhone o navegador não deixa).
   const canAdjustVoice = (u) => voice.joined && Boolean(me) && u.id !== me.id && canSetVolume && desktopLayout.matches;
 
-  // Ícone do microfone na lista da sala. Com você na voz, clicar nele abre ali mesmo o
-  // volume da voz daquela pessoa.
+  // Ícone do microfone na lista da sala. Com você na voz, o balão dele diz o volume da voz
+  // daquela pessoa, a rodinha muda (de 5 em 5%) e clicar abre o volume ali mesmo.
   function voiceIndicator(u) {
     const state = voiceStateIcon(u.voice, 'user-voice');
     if (u.silenced) { state.classList.add('is-silenced'); state.title = __('Microfone silenciado pela administração'); }
     if (!canAdjustVoice(u)) return state;
     const btn = el('button', 'user-voice-btn');
     btn.type = 'button';
-    btn.dataset.tip = __('{state}. Clique para mudar o volume', { state: state.title });
+    btn.dataset.wheel = '';
+    btn.dataset.tipSub = __('Clique ou use a rodinha para mudar');
+    const label = state.title;
     state.removeAttribute('title');
+    const paint = (name) => {
+      if (name !== u.name) return;
+      const muted = voiceMuted.has(name);
+      btn.dataset.tip = muted ? __('{state} · silenciado para você', { state: label }) : __('{state} · volume {percent}%', { state: label, percent: Math.round(voiceVolumeOf(name) * 100) });
+      if (btn.classList.contains('is-muted') === muted && btn.firstChild) return;
+      btn.classList.toggle('is-muted', muted);
+      const off = icon('volumeX');
+      off.classList.add('user-voice', 'is-off');
+      btn.replaceChildren(muted ? off : state);
+    };
+    voicePainters.set(btn, paint);
+    paint(u.name);
     btn.setAttribute('aria-label', __('Volume da voz de {name}', { name: u.name }));
     btn.setAttribute('aria-expanded', String(volumeOpenFor === u.id));
-    btn.append(state);
+    btn.addEventListener('wheelstep', (e) => {
+      const at = Math.round(voiceVolumeOf(u.name) * 100);
+      const next = e.detail.dir > 0 ? Math.floor(at / 5) * 5 + 5 : Math.ceil(at / 5) * 5 - 5;
+      setVoiceVolume(u.name, Math.min(100, Math.max(0, next)) / 100);
+      window.WssTips?.now(btn);
+    });
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       volumeOpenFor = volumeOpenFor === u.id ? null : u.id;
@@ -8726,18 +8826,26 @@
     slider.max = '100';
     slider.setAttribute('aria-label', __('Volume da voz de {name}', { name: u.name }));
     const value = el('span', 'user-volume-value');
-    const show = (volume) => {
-      slider.value = String(Math.round(volume * 100));
-      slider.style.setProperty('--fill', `${slider.value}%`);
-      value.textContent = `${slider.value}%`;
-    };
-    show(Number.isFinite(voiceVolumes[u.name]) ? voiceVolumes[u.name] : 1);
-    slider.addEventListener('input', () => {
-      const volume = Number(slider.value) / 100;
-      setVoiceVolume(u.name, volume);
-      show(volume);
+    const mute = iconButton('volume', __('Silenciar'));
+    mute.classList.add('user-volume-mute');
+    // Em 0%, o botão também devolve o som, na metade.
+    mute.addEventListener('click', () => {
+      if (!voiceMuted.has(u.name) && !voiceVolumeOf(u.name)) setVoiceVolume(u.name, 0.5);
+      else setVoiceMuted(u.name, !voiceMuted.has(u.name));
     });
-    row.append(icon('volume'), slider, value);
+    const paint = (name) => {
+      if (name !== u.name) return;
+      const percent = Math.round(voiceVolumeOf(name) * 100), muted = voiceMuted.has(name), silent = muted || !percent;
+      slider.value = String(percent);
+      slider.style.setProperty('--fill', `${percent}%`);
+      value.textContent = `${percent}%`;
+      row.classList.toggle('is-muted', muted);
+      if (mute.dataset.icon !== (silent ? 'volumeX' : 'volume')) setIcon(mute, silent ? 'volumeX' : 'volume', silent ? __('Ativar som') : __('Silenciar'));
+    };
+    voicePainters.set(row, paint);
+    paint(u.name);
+    slider.addEventListener('input', () => setVoiceVolume(u.name, Number(slider.value) / 100));
+    row.append(mute, slider, value);
     // Mexer no volume não conta como clique na pessoa (que levaria até a transmissão).
     row.addEventListener('click', (e) => e.stopPropagation());
     row.addEventListener('keydown', (e) => e.stopPropagation());

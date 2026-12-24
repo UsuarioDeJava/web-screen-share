@@ -2,10 +2,12 @@
 
 - **YouTube zusammen:** Mit einem kopierten Link fügt Strg+V überall im Raum das Video zur Warteschlange hinzu.
 - **YouTube zusammen:** Ziehe ein Video von der YouTube-Seite in den Raum, um es einzureihen. Ist keins offen, wird eins geöffnet.
-- **YouTube zusammen:** YouTube-Links im Chat haben Jetzt ansehen und Zur Warteschlange. Sind mehrere offen, fragt der Raum, welches.
+- **YouTube zusammen:** Fahre im Chat mit der Maus über einen YouTube-Link für Jetzt ansehen oder Zur Warteschlange. Sind mehrere offen, fragt der Raum, welches.
 - **YouTube zusammen:** Unter Wer steuert lässt Alle können zur Warteschlange hinzufügen den ganzen Raum Videos einreihen. Entfernen, Überspringen und Spulen bleiben bei denen, die steuern.
 - **Codes lesen:** Das Licht färbt den Code, während es darüberfährt. Rahmen und Schaltflächen erscheinen erst, wenn er ganz gelesen ist.
 - **Codes lesen:** Ein YouTube-Video in einem Code läuft im Raum oder kommt in die Warteschlange.
+- **Sprache:** In der Liste zeigt das Mikrofon jeder Person ihre Lautstärke, und das Mausrad darüber ändert sie.
+- **Sprache:** Der Lautsprecher neben dem Regler schaltet die Person nur für dich stumm und stellt den Ton mit derselben Lautstärke wieder her.
 
 ## 5.3.4
 

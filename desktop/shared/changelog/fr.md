@@ -2,10 +2,12 @@
 
 - **YouTube ensemble :** avec un lien copié, Ctrl+V n'importe où dans la salle ajoute la vidéo à la file.
 - **YouTube ensemble :** faites glisser une vidéo du site YouTube et déposez-la dans la salle pour l'ajouter à la file. Si aucun n'est ouvert, elle en ouvre un.
-- **YouTube ensemble :** les liens YouTube du chat ont Regarder maintenant et Ajouter à la file. S'il y en a plusieurs d'ouverts, la salle demande lequel.
+- **YouTube ensemble :** survolez un lien YouTube dans le chat pour Regarder maintenant ou Ajouter à la file. S'il y en a plusieurs d'ouverts, la salle demande lequel.
 - **YouTube ensemble :** dans Qui contrôle, activez Tout le monde peut ajouter à la file pour que toute la salle ajoute des vidéos. Retirer, passer et avancer restent réservés à ceux qui contrôlent.
 - **Lire les codes :** la lumière colore le code en passant dessus. Le cadre et les boutons n'apparaissent qu'une fois le code lu en entier.
 - **Lire les codes :** une vidéo YouTube dans un code se lit dans la salle ou va dans la file.
+- **Voix :** dans la liste, le micro de chaque personne affiche son volume, et la molette au-dessus le change.
+- **Voix :** le haut-parleur à côté de la barre coupe le son de la personne pour vous seul et le rétablit au même volume.
 
 ## 5.3.4
 

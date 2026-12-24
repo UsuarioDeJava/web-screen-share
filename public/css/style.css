@@ -1762,6 +1762,7 @@ body.is-tile-dragging, body.is-tile-dragging * { cursor: move !important; user-s
   background: transparent;
 }
 .user-voice-btn:hover, .user-voice-btn[aria-expanded="true"] { background: rgb(var(--ok-rgb) / 0.14); }
+.user-voice-btn.is-muted:hover, .user-voice-btn.is-muted[aria-expanded="true"] { background: rgb(var(--live-rgb) / 0.14); }
 .user.has-volume { flex-wrap: wrap; row-gap: 4px; }
 .user-volume {
   flex-basis: 100%;
@@ -1773,6 +1774,9 @@ body.is-tile-dragging, body.is-tile-dragging * { cursor: move !important; user-s
   cursor: default;
 }
 .user-volume .icon svg { width: 15px; height: 15px; }
+.user-volume-mute { flex: none; width: 25px; height: 25px; margin: -2px -5px; }
+.user-volume.is-muted .user-volume-mute { color: var(--live-text); }
+.user-volume.is-muted .volume, .user-volume.is-muted .user-volume-value { opacity: 0.45; }
 .user-volume .volume { flex: 1; margin: 0; }
 .user-volume-value { width: 34px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; }
 
@@ -3289,13 +3293,13 @@ body.gallery-window { height: 100vh; overflow: hidden; }
 .chat-share-text b { font-size: 13.5px; }
 .chat-share-text small { color: var(--muted); font-size: 12px; }
 .chat-msg.grouped .chat-share { margin-top: 2px; }
-/* Um link do YouTube no chat: assistir ou pôr na fila (youtubeActions). */
-.chat-yt { display: grid; gap: 6px; margin: 5px 0 5px 30px; }
-.chat-yt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.chat-yt-name { flex-basis: 100%; color: var(--muted); font-size: 11.5px; }
-.chat-yt .btn { gap: 6px; height: 30px; padding: 0 11px 0 9px; font-size: 12.5px; }
-.chat-yt .btn .icon svg { width: 15px; height: 15px; }
-.app:not(.can-queue) .chat-yt-queue { display: none; }
+/* Um link do YouTube no chat, com o mouse em cima: assistir ou pôr na fila (linkPop, em app.js). */
+.link-pop { position: fixed; z-index: 2600; display: flex; gap: 2px; max-width: calc(100vw - 16px); padding: 4px; border: 1px solid rgb(var(--ink-rgb) / 0.12); border-radius: calc(10px * var(--radius-scale)); background: rgb(var(--surface-rgb) / 0.97); backdrop-filter: var(--blur); box-shadow: 0 14px 34px -12px rgb(var(--shade-rgb) / 0.9); }
+.link-pop-item { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 11px 0 9px; border: 0; border-radius: calc(7px * var(--radius-scale)); background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.link-pop-item .icon { color: var(--accent-2-text, var(--accent-2)); }
+.link-pop-item .icon svg { width: 15px; height: 15px; }
+.link-pop-item:hover, .link-pop-item:focus-visible { background: rgb(var(--ink-rgb) / 0.09); outline: none; }
+@media (hover: none) { .link-pop { flex-wrap: wrap; } .link-pop-item { min-height: 40px; } }
 
 /* ---------- Wallpaper animado (wallpaper.js, só no app) ----------
    Atrás de tudo, por baixo do escurecido do tema (body::before). Aparece montado, ainda

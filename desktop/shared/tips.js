@@ -100,5 +100,12 @@
   document.addEventListener('scroll', hide, true);
   window.addEventListener('blur', hide);
 
-  window.WssTips = { hide };
+  // Já, com o texto novo: quem muda o valor pela rodinha mostra ele no balão (a rodinha o esconde).
+  function now(node) {
+    hide();
+    if (!wanted(node)) return;
+    current = node;
+    show(node);
+  }
+  window.WssTips = { hide, now };
 })();
