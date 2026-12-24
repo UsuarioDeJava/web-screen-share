@@ -247,7 +247,8 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   servidor e `SHOTS` guarda as fotos.
 - `youtube-add-test.js` (só navegador; servidor próprio): pôr um vídeo do YouTube na sala por
   fora do quadro: Ctrl+V em qualquer lugar, um link largado na sala, os botões do link no chat,
-  quem não controla e dois YouTubes abertos (a pessoa escolhe).
+  quem não controla, o interruptor Todos podem adicionar à fila e dois YouTubes abertos (a
+  pessoa escolhe).
 - `youtube-app-test.js` (com `with-wm.sh`; precisa do `xdotool`; servidor próprio): no app, o
   Ctrl+V do teclado do sistema e uma miniatura arrastada da janela de um navegador.
 - `virtual-follow-test.js`: os cartões Ativa e Monitor virtual, os avisos de troca de tela do

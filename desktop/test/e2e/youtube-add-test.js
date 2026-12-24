@@ -110,6 +110,35 @@ const watchUrl = (id) => `https://www.youtube.com/watch?v=${id}&pp=ygUEdGVzdA%3D
   await blur(bia);
   await paste(bia, watchUrl(V[5]));
   check(await until(async () => (await toasts(bia)).some((t) => /quem ele escolheu controlam/.test(t))), 'sem controlar, colar diz por quê');
+
+  // Quem controla › Todos podem adicionar à fila: a Bia adiciona, e só isso.
+  const openWho = async () => { await ana.evaluate(() => document.querySelector('.tile-yt[data-owner="Ana"] .more-btn').click()); await ana.locator('.img-menu-item', { hasText: 'Quem controla' }).click(); };
+  const everyone = ana.locator('.img-menu-item.is-switch', { hasText: 'Todos podem adicionar à fila' });
+  await openWho();
+  check(await everyone.getAttribute('aria-checked') === 'false', 'Todos podem adicionar à fila começa desligado');
+  if (SHOTS) { await sleep(400); await ana.screenshot({ path: `${SHOTS}/yt-todos-off.png` }); }
+  await everyone.click();
+  await sleep(400);
+  check(await everyone.isVisible() && await everyone.getAttribute('aria-checked') === 'true', 'liga sem fechar o menu');
+  if (SHOTS) await ana.screenshot({ path: `${SHOTS}/yt-todos-on.png` });
+  await ana.keyboard.press('Escape'); await ana.keyboard.press('Escape');
+  check(await until(async () => (await buttons(bia)).join() === 'Assistir agora,Adicionar à fila'), 'a Bia passa a ver Adicionar à fila no chat');
+  await bia.locator('.chat-yt-queue').last().click();
+  check(await until(async () => (await state(bia)).Ana.queue === 5), 'e adiciona pelo chat');
+  await blur(bia);
+  await paste(bia, watchUrl(V[6]));
+  check(await until(async () => (await state(bia)).Ana.queue === 6), 'e com Ctrl+V');
+  check((await drag(bia, '.topbar', { url: watchUrl(V[6]) }, 'over')).text === 'Solte para adicionar à fila', 'e largando na sala');
+  const may = await bia.evaluate(() => { const t = document.querySelector('.tile-yt'), p = t.querySelector('.yt-queue'); if (p.hidden) t.querySelector('.yt-queue-btn').click(); return { field: Boolean(p.querySelector('form')), edit: p.querySelectorAll('.yt-queue-item button').length, seek: t.querySelector('.yt-progress').classList.contains('is-seekable') }; });
+  check(may.field && may.edit === 0 && !may.seek, `na fila, a Bia tem o campo, mas não tira nem pula (${JSON.stringify(may)})`);
+  if (SHOTS) { await sleep(300); await bia.screenshot({ path: `${SHOTS}/yt-todos-bia.png` }); }
+  await bia.evaluate(() => document.querySelector('.tile-yt .yt-queue-btn').click());
+  await openWho(); await everyone.click(); await ana.keyboard.press('Escape'); await ana.keyboard.press('Escape');
+  check(await until(async () => (await buttons(bia)).join() === 'Assistir agora'), 'desligou: o botão some para a Bia');
+  await ana.evaluate(() => { const t = document.querySelector('.tile-yt[data-owner="Ana"]'); if (t.querySelector('.yt-queue').hidden) t.querySelector('.yt-queue-btn').click(); });
+  for (const left of [5, 4]) { await ana.locator('.tile-yt[data-owner="Ana"] .yt-queue-item button').last().click(); await until(async () => (await state(ana)).Ana.queue === left); }
+  await ana.evaluate(() => document.querySelector('.tile-yt[data-owner="Ana"] .yt-queue-btn').click());
+
   const asViewer = await drag(bia, '.topbar', { url: watchUrl(V[5]) }, 'over');
   check(asViewer.text === 'Solte para assistir', `sem controlar, largar assiste (${asViewer.text})`);
   await drag(bia, '.topbar', { url: watchUrl(V[5]) }, 'drop');
@@ -139,6 +168,15 @@ const watchUrl = (id) => `https://www.youtube.com/watch?v=${id}&pp=ygUEdGVzdA%3D
   await bia.locator('.img-menu-item', { hasText: 'O seu YouTube' }).click();
   const playing = () => Promise.all(bia.frames().filter((f) => /embed/.test(f.url())).map((f) => f.evaluate(() => window.__fake.videoId).catch(() => null)));
   check(await until(async () => (await playing()).includes(V[7])), `Assistir agora troca o vídeo do escolhido (${await playing()})`);
+
+  // A escolha fica para o próximo YouTube da mesma pessoa.
+  await openWho(); await everyone.click(); await sleep(300); await ana.keyboard.press('Escape'); await ana.keyboard.press('Escape');
+  await ana.locator('.tile-yt[data-owner="Ana"] .close-btn').click();
+  await until(async () => !(await state(ana)).Ana);
+  await ana.locator('.chat-yt-watch').last().click();
+  await until(async () => (await state(ana)).Ana?.video);
+  await openWho();
+  check(await everyone.getAttribute('aria-checked') === 'true', 'aberto de novo, continua ligado');
 
   check(!errors.length, `sem erros nas páginas (${errors.slice(0, 3).join('; ')})`);
   await browser.close();
