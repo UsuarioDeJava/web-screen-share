@@ -124,8 +124,10 @@ async function until(fn, ms = 8000) {
 
   // Navegador: as mesmas opções, e o molde baixa direto.
   const web = await webSettings(page, 'profile');
-  const webFrames = await web.evaluate(() => [...document.querySelectorAll('#photo-frames [role="radio"]')].filter((b) => !b.hidden).length);
-  check(webFrames === options.frames.length, `no navegador, as mesmas molduras (${webFrames})`);
+  // A da data festiva só aparece no app: ele usa o dia de verdade, e o navegador dos testes, um comum.
+  const plain = (list) => list.filter((v) => !/^(santa|party|carnival|bunny|cupid|straw|witch)$/.test(v)).join();
+  const webFrames = await web.evaluate(() => [...document.querySelectorAll('#photo-frames [role="radio"]')].filter((b) => !b.hidden).map((b) => b.dataset.value));
+  check(plain(webFrames) === plain(options.frames), `no navegador, as mesmas molduras (${webFrames.length})`);
   await web.click('#photo-frames [data-value="custom"]');
   const download = page.waitForEvent('download', { timeout: 8000 }).catch(() => null);
   await web.click('#frame-template');
