@@ -1,6 +1,6 @@
 // O elfo da neve do Natal (js/snow.js): mora ao lado da árvore, no canto. Quando o chão junta neve
 // demais, ele passa duas ou três vezes com a pá, joga a neve longe e volta para o lado da árvore.
-//   WssSnowElf.create() -> { step(dt, sala), drawTree(g), drawElf(g), visits(), state() }
+//   WssSnowElf.create() -> { step(dt, sala), drawTree(g), drawElf(g), visits(), cheer(), state() }
 //     sala: { W, H, right, avg, max, high, busy, top(x), clear(x0, x1, sobra), powder(x, y, vx, vy, r) }
 //       right: onde o canto visível termina; avg e max: a altura média da neve e a que chama o elfo;
 //       high: o monte mais alto; busy: alguém está brincando com a neve, ele espera
@@ -203,7 +203,9 @@
       arm(3, cheer ? { x: 20 + Math.sin(clock * 15) * 2.5, y: -52 } : hand, '#2b9558');
       g.restore();
     }
-    return { step, drawTree, drawElf, visits: () => visits, state: () => ({ mode, x, y, dir, pass, passes, visits, tree: treeX, load }) };
+    // Alguém entrou ou mandou mensagem: ele dá dois pulinhos e acena.
+    const cheer = () => { if (mode === 'home' && clock - cheerAt > 3) cheerAt = clock; };
+    return { step, drawTree, drawElf, cheer, visits: () => visits, state: () => ({ mode, x, y, dir, pass, passes, visits, tree: treeX, load, cheering: clock - cheerAt < 1.9 }) };
   }
   window.WssSnowElf = Object.freeze({ create });
 })();

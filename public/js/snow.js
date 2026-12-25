@@ -19,8 +19,10 @@
   const KICK_MAX = 520; // e a força maior do pulo
   const SLOPE = 1.05; // o monte mais inclinado que fica em pé
   const LEAN = 0.62; // a frente de um monte empurrado desce mais deitada, para onde a mão vai
-  const PILE = 118; // px do monte mais alto no chão (em cima de uma coisa, PILE_ON): o que passa rola para a frente
+  const PILE = 108; // px de um monte grande no chão (em cima de uma coisa, PILE_ON): perto disso a neve segura menos
   const PILE_ON = 44;
+  const LOAD = 7800; // px² de neve que a mão leva na frente dela; o resto escorre para trás
+  const LOAD_ON = 1500; // em cima de uma coisa
   const ROUND = 0.16; // e o bico mais agudo: acima disso, o topo arredonda
   const BRUSH = 14; // o raio do mouse empurrando
   const SCOOP = 32; // e do punhado que ele pega (maior: chegar com o mouse já afasta a neve)
@@ -28,6 +30,9 @@
   const BALLS = 16;
   const rand = (a, b) => a + Math.random() * (b - a);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  // O grão da neve: onde ela segura mais ou menos. Sem isso, todo monte teria a mesma ladeira reta.
+  const GRAIN = Float32Array.from({ length: 2048 }, (_, i) => Math.sin(i * 0.31) * 0.3 + Math.sin(i * 0.117 + 1.3) * 0.4 + Math.sin(i * 0.733 + 4.1) * 0.2);
+  const grain = (i) => GRAIN[i & 2047];
 
   function create({ surfaces, floorAim, floorMax = () => floorAim() * 0.9, corner = () => window.innerWidth, free }) {
     let canvas = null, g = null, raf = 0, last = 0, W = 0, H = 0;
@@ -69,8 +74,8 @@
       for (let pass = 0, passes = steep > max * 2 ? 10 : 2; pass < passes; pass += 1) {
         for (let k = 0; k < h.length - 1; k += 1) {
           const i = pass % 2 ? h.length - 2 - k : k;
-          const d = h[i] - h[i + 1];
-          if (d > max) { const m = (d - max) * 0.42; h[i] -= m; h[i + 1] += m; } else if (d < -max) { const m = (-d - max) * 0.42; h[i] += m; h[i + 1] -= m; }
+          const d = h[i] - h[i + 1], holds = max * (1 + grain(i) * 0.3);
+          if (d > holds) { const m = (d - holds) * 0.42; h[i] -= m; h[i + 1] += m; } else if (d < -holds) { const m = (-d - holds) * 0.42; h[i] += m; h[i + 1] -= m; }
         }
       }
       // Perto do topo a neve segura menos: o monte fica arredondado, não reto como uma mesa.
@@ -78,7 +83,7 @@
       for (let k = 0; k < h.length - 1; k += 1) {
         const d = h[k] - h[k + 1], up = Math.max(h[k], h[k + 1]) / tall;
         if (up < 0.45) continue;
-        const holds = max * Math.max(0.12, 1.25 - up * 1.13), over = Math.abs(d) - holds;
+        const holds = max * Math.max(0.16, 1.25 - up * 1.05) * (1 + grain(k) * 0.4), over = Math.abs(d) - holds;
         if (over > 0) { const m = Math.sign(d) * over * 0.3; h[k] -= m; h[k + 1] += m; }
       }
       let before = h[0];
@@ -193,41 +198,46 @@
       for (let i = 0; i < n; i += 1) chunk(x + dir * rand(4, BRUSH), y - rand(0, 8), fly / n, dir * rand(30, 90) + mouse.vx * 0.22, -rand(50, 150) + Math.min(0, mouse.vy * 0.25));
       const ahead = x + dir * (BRUSH + 5);
       if (ahead < s.x0 || ahead > s.x1) chunk(clamp(ahead, s.x0 - 4, s.x1 + 4), s.y - 4, moved - fly, dir * 50, 0, true);
-      else { put(s, ahead, moved - fly, 4); topple(s, ahead, dir); }
+      else { put(s, clamp(ahead + dir * 9, s.x0, s.x1), moved - fly, 8); topple(s, ahead, dir); spill(s, x, dir); }
     }
     // O monte na frente da mão: a neve escorrega para onde ela vai. Assim ele anda com a mão em vez
     // de subir.
     function topple(s, x, dir) {
       const { h } = s, from = col(s, x), low = LEAN * CELL;
-      s.push = dir; s.pushAt = clock;
-      for (let pass = 0; pass < 6; pass += 1) {
+      // Até a ladeira inteira parar de escorregar: num empurrão rápido, sobraria uma agulha.
+      for (let pass = 0, most = 1; pass < 30 && most > 0.35; pass += 1) {
+        most = 0;
         for (let i = from - dir * 4, n = 0; n < 90; i += dir, n += 1) {
           if (i < 0 || i >= h.length || i + dir < 0 || i + dir >= h.length) continue;
-          const d = h[i] - h[i + dir];
-          if (d > low) { const m = (d - low) * 0.5; h[i] -= m; h[i + dir] += m; }
+          const d = h[i] - h[i + dir], holds = low * (1 + grain(i) * 0.45);
+          if (d > holds) { const m = (d - holds) * 0.6; h[i] -= m; h[i + dir] += m; most = Math.max(most, m); }
         }
       }
-      level(s);
     }
-    // O que passa da altura de um monte cai dele: para onde a mão empurrou há pouco ou, sem ela, para
-    // os dois lados, na primeira neve mais baixa. Uma parte vai pelo ar, rolando.
+    // A mão só leva um tanto de neve. O que passa disso escorre em volta dela e fica para trás, em montinhos
+    // desiguais; um pouco rola por cima, para logo ali na frente. O monte encolhe inteiro, sem perder a forma.
+    function spill(s, x, dir) {
+      const { h } = s, cap = s === floor ? LOAD : LOAD_ON, base = s === floor ? Math.min(24, s.avg * 0.7) : 4, from = col(s, x);
+      let sum = 0, peak = from;
+      for (let i = from, n = 0; n < 96 && i >= 0 && i < h.length; i += dir, n += 1) { sum += Math.max(0, h[i] - base); if (h[i] > h[peak]) peak = i; }
+      sum *= CELL;
+      if (sum <= cap) return;
+      const share = 1 - cap / sum;
+      let out = 0;
+      for (let i = from, n = 0; n < 96 && i >= 0 && i < h.length; i += dir, n += 1) { const take = Math.max(0, h[i] - base) * share; h[i] -= take; out += take * CELL; }
+      const roll = out > 16 && Math.random() < 0.3 ? out * 0.3 : 0;
+      if (roll) chunk(s.x0 + peak * CELL + dir * rand(6, 30), base0(s, peak) - h[peak] - rand(2, 8), roll, dir * rand(40, 130), -rand(10, 60));
+      const back = clamp(x - dir * rand(BRUSH + 8, 64), s.x0 + 2, s.x1 - 2);
+      put(s, back, out - roll, rand(3, 9));
+    }
+    // Um monte alto demais desmorona aos poucos, para perto e para os dois lados.
     function level(s) {
-      const { h } = s, tall = highest(s), pushed = s.push && clock - s.pushAt < 0.8 ? s.push : 0;
-      let rolled = 0;
+      const { h } = s, tall = highest(s);
       for (let i = 0; i < h.length; i += 1) {
-        let over = h[i] - tall;
+        const over = (h[i] - tall * (1 + grain(i) * 0.1)) * 0.3;
         if (over <= 0) continue;
-        h[i] = tall;
-        const dirs = pushed ? [pushed] : [-1, 1];
-        if (over * CELL > 12 && rolled < 5) { const m = over * 0.25 * CELL, dir = dirs[rolled % dirs.length]; rolled += 1; over *= 0.75; chunk(s.x0 + i * CELL + dir * rand(12, 40), base0(s, i) - tall + rand(0, 14), m, dir * rand(110, 260), -rand(0, 40)); }
-        for (const dir of dirs) {
-          let left = over / dirs.length;
-          for (let k = i + dir; left > 0.01; k += dir) {
-            if (k < 0 || k >= h.length) { if (s === floor) h[clamp(i - dir, 0, h.length - 1)] += left; break; } // no canto da janela, volta
-            const away = Math.abs(k - i) * CELL / 170, fits = Math.min(left, Math.max(0, tall * Math.max(0.5, 0.95 - away * away) - h[k]) * 0.5);
-            h[k] += fits; left -= fits;
-          }
-        }
+        h[i] -= over;
+        put(s, clamp(s.x0 + i * CELL + rand(12, 84) * (Math.random() < 0.5 ? -1 : 1), s.x0 + 1, s.x1 - 1), over * CELL, 5);
       }
     }
 
@@ -574,7 +584,7 @@
     }
     const state = () => ({ holding: Boolean(held), chunks: chunks.length, highest: chunks.reduce((a, c) => Math.min(a, c.y), Infinity), floor: floor ? Array.from(floor.h) : [], shelves: [...shelves].map(([key, s]) => ({ name: key.id || key.classList?.[0] || '', y: s.y, avg: mean(s), round: Boolean(s.c) })),
       balls: balls.map((b) => ({ x: b.x, y: b.y, r: b.r, up: base(b) !== b, resting: Boolean(b.on), dressed: Boolean(b.dressed) })), elf: elf?.state() || null });
-    return { start, stop, step, state, depthAt: (x) => depth(floor, x) };
+    return { start, stop, step, state, cheer: () => elf?.cheer(), depthAt: (x) => depth(floor, x) };
   }
   window.WssSnow = Object.freeze({ create });
 })();
