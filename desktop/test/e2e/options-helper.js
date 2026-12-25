@@ -1,6 +1,7 @@
 // As opções da sala nas Configurações: em que aba cada campo fica e a volta por todos os valores.
 // [campo, chave, aba, só no app?]
 const FIELDS = [
+  ['pref-mouse-share', 'mouseShare', 'watch'], ['pref-mouse-see', 'mouseSee', 'watch'],
   ['pref-clock', 'clock', 'appearance'], ['pref-fs-hide', 'fsHide', 'appearance'], ['pref-festive', 'festive', 'appearance'], ['pref-controls-at', 'controlsAt', 'appearance'],
   ['pref-chat-text', 'chatText', 'appearance'], ['pref-chat-images', 'chatImages', 'appearance'], ['pref-chat-gifs', 'chatGifs', 'appearance'],
   ['pref-chat-peek', 'chatPeek', 'appearance'], ['pref-chat-leave', 'chatLeave', 'appearance'], ['pref-spelling', 'spelling', 'appearance', true],
