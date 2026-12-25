@@ -82,6 +82,8 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
     check(now.avg < 9 && now.balls.length === 2 && now.balls[1].up && now.balls[1].dressed, 'ele limpa em volta e o boneco continua de pé');
     await shot(page, 'boneco');
 
+    await until(page, 't > 4'); await page.evaluate(() => window.WssFestiveRoom.cheer('join')); check((await until(page, 't > 0.5')).elf.cheering, 'alguém entrou: ele acena');
+
     // ---------- desliga e volta ----------
     const set = (prefs) => page.evaluate((c) => window.wssRoomSettings.action({ type: 'prefs-set', prefs: c }), prefs);
     await set({ festive: false }); const off = await page.evaluate(() => [Boolean(document.querySelector('canvas.festive-fx')), window.WssFestiveRoom.snow().state().elf]);

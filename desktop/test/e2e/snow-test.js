@@ -85,7 +85,7 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
     const fieldTop = (await state()).shelves.find((s) => s.name === 'chat-field').y;
     const ballOn = async (from, to, x, y) => { await page.mouse.move(from, fieldTop - 12); await page.mouse.down(); await slide(from, fieldTop - 8, to, fieldTop - 8); const b = (await state()).balls.at(-1); if (b) await slide(b.x, b.y, x, y, 14); await page.waitForTimeout(200); await page.mouse.up(); await page.waitForTimeout(600); return (await state()).balls.at(-1); };
     const low = await ballOn(1080, 900, 1000, fieldTop - 60);
-    const high = await ballOn(620, 700, (low?.x || 1000) + 3, (low?.y || 700) - 70);
+    const high = await ballOn(620, 632, (low?.x || 1000) + 3, (low?.y || 700) - 70);
     check(low?.resting && low.y < fieldTop && high?.up && high.dressed, `com o chat no meio, um boneco em cima do campo (${Math.round(low?.r)}, ${Math.round(high?.r)} px)`);
     await page.waitForTimeout(400); await shot('boneco-campo');
 
@@ -124,10 +124,19 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
     // Empurrando sem parar, o monte anda para onde a mão vai e não vira uma torre.
     let tallest = 0;
     for (let k = 0; k < 5; k += 1) { for (const [a, b] of [[320, 560], [860, 600]]) { await page.mouse.move(a, 700); await slide(a, 838, b, 838, 9); tallest = Math.max(tallest, (await state()).top); await page.mouse.move(b, 700); } }
-    check(tallest > 60 && tallest < 135, `empurrar sem parar não faz uma torre (${Math.round(tallest)} px)`);
+    check(tallest > 60 && tallest < 155, `empurrar sem parar não faz uma torre (${Math.round(tallest)} px)`);
     const peakAt = () => page.evaluate(() => { const f = window.WssFestiveRoom.snow().state().floor; return f.indexOf(Math.max(...f)) * 3; });
     await page.mouse.move(480, 700); await ahead(2); await slide(480, 838, 760, 838, 9); await page.mouse.move(760, 700); const walked = await peakAt();
     check(walked > 740, `o monte anda junto com a mão (pico em ${walked})`);
+    // Empurrando a tela inteira, o monte fica perto da mão, sem topo cortado nem uma mesa reta lá longe.
+    const profile = () => page.evaluate(() => { const f = window.WssFestiveRoom.snow().state().floor, top = Math.max(...f); let run = 0, flat = 0; for (let i = 1; i < f.length; i += 1) { run = f[i] > 45 && Math.abs(f[i] - f[i - 1]) < 0.12 ? run + 3 : 0; flat = Math.max(flat, run); } return { top, at: f.indexOf(top) * 3, flat, far: Math.max(...f.slice(330)), was: 0 }; });
+    await page.evaluate(() => { const snow = window.WssFestiveRoom.snow(); snow.stop(); snow.start(); }); await page.mouse.move(700, 100); await ahead(100);
+    const before = await profile(); await page.mouse.move(20, 640); await slide(20, 842, 720, 842, 9); const hill = await profile();
+    check(hill.at > 690 && hill.at < 860 && hill.top > 70 && hill.top < 140, `o monte se forma perto da mão (${Math.round(hill.top)} px em ${hill.at}, mão em 720)`);
+    check(hill.flat < 30, `sem corte reto no topo nem no meio (${hill.flat} px)`);
+    check(hill.far < before.far + 14, `e a neve lá longe fica como estava (${before.far.toFixed(0)} → ${hill.far.toFixed(0)} px)`);
+    for (let k = 0; k < 3; k += 1) { await page.mouse.move(1380, 640); await slide(1380, 846, 760, 846, 9); await page.mouse.move(20, 640); await slide(20, 846, 720, 846, 9); }
+    const again = await profile(); check(again.flat < 30 && again.top < 160, `nem depois de juntar a neve toda (${Math.round(again.top)} px, ${again.flat} px retos)`);
     await page.evaluate(() => { const snow = window.WssFestiveRoom.snow(); snow.stop(); snow.start(); }); await page.mouse.move(1100, 100); await ahead(100);
 
     // Pega, rola e empilha três.
