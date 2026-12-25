@@ -214,10 +214,48 @@
   }
 
   let started = false;
+  let snowNow = null;
   function start({ check }) {
     if (started) return;
     started = true;
     const effects = createEffects();
+    // A neve tem o motor dela (js/snow.js): acumula nos quadros e no chão e reage ao mouse.
+    const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+    const app = document.getElementById('app'), grid = document.getElementById('grid');
+    const list = document.getElementById('chat-list'), field = document.getElementById('chat-field');
+    // Com o chat no meio da sala, o que tem nele também segura neve: as fotos, as imagens, os cartões
+    // e o campo de digitar. A lista do que está perto da vista se refaz algumas vezes por segundo.
+    const middle = () => app.classList.contains('chat-stage') && Boolean(list.offsetParent);
+    let near = [], nearAt = 0;
+    const THINGS = '.chat-meta .avatar, .chat-mosaic, .chat-msg > .chat-image, .chat-file, .chat-share';
+    function chatThings() {
+      const area = list.getBoundingClientRect(), t = performance.now();
+      if (t - nearAt > 200) {
+        nearAt = t;
+        near = [...list.querySelectorAll(THINGS)].filter((node) => { const r = node.getBoundingClientRect(); return r.bottom > area.top - 500 && r.top < area.bottom + 500; });
+      }
+      const out = [];
+      for (const node of near) {
+        const r = node.getBoundingClientRect();
+        if (!r.width || r.top < area.top + 2 || r.top > area.bottom - 4) continue;
+        const round = node.classList.contains('avatar'), edge = round ? 1 : 5;
+        out.push({ key: node, x0: r.left + edge, x1: r.right - edge, y: r.top + 1, aim: round ? 3 : 10, round });
+      }
+      const r = field.getBoundingClientRect();
+      if (r.width) out.push({ key: field, x0: r.left + 6, x1: r.right - 6, y: r.top + 1, aim: 20, solid: true });
+      return out;
+    }
+    const snow = snowNow = window.WssSnow && !still?.matches ? window.WssSnow.create({
+      surfaces() {
+        const area = grid.getBoundingClientRect();
+        const tiles = [...grid.querySelectorAll('.tile:not([hidden])')].map((tile) => ({ tile, r: tile.getBoundingClientRect() }))
+          .filter(({ r }) => r.width && r.top > area.top - 2 && r.top < window.innerHeight)
+          .map(({ tile, r }) => ({ key: tile, x0: r.left + 5, x1: r.right - 5, y: r.top + 1 }));
+        return middle() ? [...tiles, ...chatThings()] : tiles;
+      },
+      floorAim: () => (middle() ? 13 : 44),
+      free: (node) => Boolean(node?.matches?.('html, body, .app, .main, .content, .stage, .grid, .grid-inner, .empty, .chat-stage :is(.chat-list, .chat-empty, .chat-msg, .chat-meta, .chat-form, .chat-typing)')),
+    }) : null;
     let pill = null;
     let festivalId = null;
     let lastLeft = null;
@@ -239,7 +277,10 @@
       const festival = F.active(t);
       if ((festival && festival.id) !== festivalId) {
         festivalId = festival && festival.id;
-        effects.set(festival ? festival.effect : null);
+        const snowing = festival?.effect === 'snow' && snow;
+        if (snowing) snow.start(); else snow?.stop();
+        document.documentElement.classList.toggle('is-snowing', Boolean(snowing));
+        effects.set(festival && !snowing ? festival.effect : null);
         check();
       }
       const ny = F.newYear(t);
@@ -260,5 +301,5 @@
   }
 
   sync();
-  window.WssFestiveRoom = { now, sync, frameFor, activeFrame, start };
+  window.WssFestiveRoom = { now, sync, frameFor, activeFrame, start, snow: () => snowNow };
 })();

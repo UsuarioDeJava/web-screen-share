@@ -7033,15 +7033,20 @@
     if (chatShown && !chatDocked && !chatEl.matches(':hover')) scheduleChatHide(CHAT_LEAVE_MS);
   }
   const ytLinkOf = (node) => node.closest?.('a[data-yt]');
-  chatEl.addEventListener('pointerover', (e) => {
+  let linkPopOver = null; // o link em que o mouse está e que já foi visto: aberto, ou fechado de propósito
+  function hoverLink(e) {
     const link = e.pointerType !== 'touch' && ytLinkOf(e.target);
-    if (!link) return;
+    if (!link || (e.type === 'pointermove' && linkPopOver === link)) return;
+    linkPopOver = link;
     clearTimeout(linkPopTimer);
     // Só de passagem para outro lugar, não abre.
     linkPopTimer = setTimeout(() => { if (link.isConnected && link.matches(':hover')) openLinkPop(link); }, 140);
-  });
+  }
+  chatEl.addEventListener('pointerover', hoverLink);
+  chatEl.addEventListener('pointermove', hoverLink); // a conversa rolou com o mouse parado no link: mexer nele abre
   chatEl.addEventListener('pointerout', (e) => {
     if (e.pointerType === 'touch' || !ytLinkOf(e.target) || ytLinkOf(e.target).contains(e.relatedTarget)) return;
+    linkPopOver = null;
     clearTimeout(linkPopTimer);
     linkPopTimer = setTimeout(closeLinkPop, 260); // o tempo de o mouse chegar no popup
   });
@@ -7069,7 +7074,7 @@
   }, true);
   document.addEventListener('pointerdown', (e) => { if (linkPopFor && !linkPop.contains(e.target) && !ytLinkOf(e.target)) closeLinkPop(); }, true);
   document.addEventListener('dragstart', closeLinkPop, true);
-  chatList.addEventListener('scroll', closeLinkPop, { passive: true });
+  chatList.addEventListener('scroll', () => { closeLinkPop(); linkPopOver = null; }, { passive: true });
   window.addEventListener('resize', closeLinkPop);
   // A mensagem saiu da tela (apagada, editada, outra sala): o popup vai junto.
   new MutationObserver(() => { if (linkPopFor && !linkPopFor.isConnected) closeLinkPop(); }).observe(chatList, { childList: true, subtree: true });

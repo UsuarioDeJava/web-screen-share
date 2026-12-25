@@ -1041,9 +1041,16 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .topbar-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .topbar h2 { margin: 0; overflow: hidden; font-size: 16px; letter-spacing: 0.01em; text-overflow: ellipsis; white-space: nowrap; }
 .live-count { color: var(--live-text); font-size: 12px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
-/* Datas festivas (js/festive.js): o efeito por cima da sala, sem pegar cliques, e a
+/* Datas festivas (js/festive.js): o efeito atrás da sala, em cima só do
+   fundo e do papel de parede (não cobre transmissão nem texto), e a
    contagem para o Ano Novo ao lado do título. */
-.festive-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 30; pointer-events: none; }
+.festive-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
+/* Nevando: o mouse vira a mão em cima da neve do fundo, e o chat do meio deixa ela aparecer. */
+.snow-grab :is(.app, .main, .content, .stage, .grid, .grid-inner, .empty, .chat-list, .chat-msg, .chat-meta, .chat-form) { cursor: grab; }
+.snow-holding, .snow-holding * { cursor: grabbing !important; user-select: none; }
+.is-snowing .app.chat-stage.chat-stage .chat { background: rgb(var(--surface-rgb) / 0.2); }
+.is-snowing .app.chat-stage .chat-list { padding-bottom: 40px; }
+.is-snowing .app.chat-stage :is(.chat-text, .chat-meta, .chat-typing) { text-shadow: 0 0 2px rgb(var(--surface-rgb)), 0 0 4px rgb(var(--surface-rgb)), 0 0 7px rgb(var(--surface-rgb) / 0.8); }
 .festive-count { display: inline-flex; align-items: center; padding: 2px 10px; border: 1px solid rgb(255 210 74 / 0.45); border-radius: 999px; background: linear-gradient(90deg, rgb(255 210 74 / 0.16), rgb(255 95 162 / 0.16)); color: #ffe27a; font-size: 12px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .festive-count.is-done { border-color: rgb(255 95 162 / 0.6); color: #fff; }
 .topbar-actions { display: flex; align-items: center; gap: 10px; min-width: 0; }
