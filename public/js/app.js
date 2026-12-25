@@ -944,6 +944,7 @@
         socket.emit('voice:join', voiceState());
       }
       showApp();
+      hereHub.refresh({ again: true });
       reporting.joined();
       maybeAskConsent();
       if(obsIdentitySupported && desktop?.obsLocal) configureLocalObs().catch(e=>showToast(__('Entrada OBS local indisponível: {message}', { message: e.message })));
@@ -1558,6 +1559,7 @@
 
   function renderUsers() {
     indexProfiles();
+    hereHub.repaint();
     const myId = me && me.id;
     const list = roomEntries().sort((a, b) =>
       (b.user.id === myId) - (a.user.id === myId) || b.live - a.live || a.user.name.localeCompare(b.user.name));
@@ -1565,6 +1567,7 @@
     userListEl.replaceChildren(...list.map((entry) => {
       const u = entry.user;
       const li = el('li', entry.live ? 'user is-live' : 'user');
+      li.dataset.person = u.name;
       // Ao vivo: anel vermelho na foto e "AO VIVO" embaixo dela. "você" e "OBS" vão numa
       // linha pequena embaixo do nick, sem tirar espaço do nome.
       const face = el('span', entry.live ? 'user-face is-live' : 'user-face');
@@ -4637,7 +4640,7 @@
   // ou tela de toque), abre por cima da sala.
   let sceneWin = null;
   let sceneWinOpts = null;
-  window.wssSceneHost = Object.freeze({ options: () => sceneWinOpts });
+  window.wssSceneHost = Object.freeze({ options: () => sceneWinOpts, me: () => me?.name || null });
   const sceneWindowOpen = () => (sceneWin && !sceneWin.closed ? sceneWin : null);
   function closeSceneEditors() {
     window.WssSceneEditor?.close();
@@ -6618,7 +6621,7 @@
     reactEmojis: [...WssEmoji.STREAM], chatEmojis: [...WssEmoji.CHAT], // Aparência › Reações
     micVolume: 100, voiceVolume: 100, outputStreams: 'same', outputSounds: 'same', cameraFps: 30, // Voz e vídeo
     dnd: 'off', noticeAt: 'top-right', noticeTime: 'normal', // Notificações
-    watchVolume: 100, rememberVolume: true, autoYoutube: true, // Assistir
+    watchVolume: 100, rememberVolume: true, autoYoutube: true, mouseShare: true, mouseSee: true, // Assistir
     clipToast: 'top-right', fileName: 'game-nick-date', clipSpace: 0, jpgQuality: 92, // Clipes e prints
     echo: true, noise: true, agc: true, output: '', camera: '720p', voiceInClips: true, voiceOnSwitch: true, // Voz e vídeo
     autoWatch: true, startMuted: true, watchQuality: DEFAULT_QUALITY, // Assistir
@@ -6681,6 +6684,7 @@
       syncKeyCapture();
     }
     if (changed('gamepadLimit')) sendGamepadLimit(true);
+    if (changed('mouseShare') || changed('mouseSee')) hereHub.refresh({ hide: !userPrefs.mouseShare });
     if (changed('voiceInClips') && voice.joined) sendVoiceState();
     if (changed('clipVoice')) syncVoiceClip();
     if (changed('controlsAt')) applyControlsAt();
@@ -10691,6 +10695,59 @@
     });
     showPeerCursor(msg);
   });
+
+  // ---------- o mouse de todos pelo app (shared/here.js) ----------
+  // Cada um vê quem está no mesmo lugar: a sala, o chat aberto, uma janela por cima, a aba das
+  // Configurações, a galeria ou a cena de alguém. Em cima de um vídeo, vale o ponteiro da transmissão.
+  function hereWho(id) {
+    const u = users.get(id);
+    if (!u || u.id === me?.id) return null;
+    const color = markFill(toneOf(u.name)), photo = profileAvatars.get(u.name);
+    return { name: u.name, letter: [...u.name][0] || '?', color, ink: inkFor({ color }), photo: photo ? new URL(photo, location.href).href : null, style: overlayStyle(u.name) };
+  }
+  const hereHub = window.WssHere.hub({ socket, who: hereWho, prefs: () => ({ share: Boolean(me) && userPrefs.mouseShare, see: Boolean(me) && userPrefs.mouseSee }) });
+  window.wssHere = hereHub; // as outras janelas (Configurações, Galeria, Cenas) falam com a sala por aqui
+  if (!matchMedia('(hover: none) and (pointer: coarse)').matches) {
+    const topDialog = () => [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal')).at(-1) || null;
+    // Uma imagem do chat aberta: cada imagem é um lugar.
+    const dialogPlace = (d) => { const url = d.id === 'image-view' && imageViewer?.current?.url; return url ? `imagem/${url.replace(/[^\w.-]+/g, '_').slice(-80)}` : `janela/${d.id || d.className.split(' ')[0] || 'aberta'}`; }; // i18n-ok
+    const chatPlace = () => (chatRoomId() && chatVisible() ? `chat/${chatRoomId()}` : null);
+    const tileId = (tile) => { for (const [id, s] of streams) if (s.tile === tile) return id; return null; };
+    const chatIds = () => [...chatList.querySelectorAll('.chat-msg[data-id]')].map((n) => Number(n.dataset.id));
+    window.WssHere.side({
+      connect: (listen) => hereHub.port('room', listen).post,
+      views() {
+        if (!me || document.fullscreenElement) return [];
+        const d = topDialog();
+        if (d) return d === settingsLayer ? [] : [dialogPlace(d)];
+        return ['sala', chatPlace()]; // i18n-ok
+      },
+      place(target) {
+        const d = topDialog();
+        if (d) return d.contains(target) && d !== settingsLayer ? dialogPlace(d) : null;
+        return (target.closest('#chat') && chatPlace()) || 'sala'; // i18n-ok
+      },
+      skip: (target) => Boolean(target.closest('.tile-media, iframe')),
+      root() {
+        const d = topDialog(); if (d) return d.getBoundingClientRect();
+        const main = document.querySelector('.main').getBoundingClientRect(), top = document.querySelector('.content').getBoundingClientRect().top, side = chatOpen && !chatOnStage() ? $('chat').getBoundingClientRect() : null;
+        const right = side?.width && side.height > innerHeight / 2 ? Math.min(main.right, side.left) : main.right;
+        return { left: main.left, top, width: Math.max(1, right - main.left), height: Math.max(1, innerHeight - top) };
+      },
+      host: () => topDialog() || document.body,
+      rules: [
+        { p: 'msg', sel: '.chat-msg[data-id]', within: '#chat-list', key: (n) => n.dataset.id, find: chatLine, list: () => chatList,
+          missing: (id) => { const ids = chatIds(); return !ids.length ? 0 : Number(id) < ids[0] ? -1 : Number(id) > ids.at(-1) ? 1 : 0; } },
+        { p: 'imagem', sel: '.iv-stage', key: () => '1', at: (n) => n.querySelector('.iv-img'), find: () => document.querySelector('.image-view[open] .iv-img') },
+        { p: 'tela', sel: '.tile', key: tileId, find: (id) => { const t = streams.get(id)?.tile; return t && !t.hidden ? t : null; } }, // i18n-ok
+        { p: 'pessoa', sel: 'li[data-person]', key: (n) => n.dataset.person, find: (name) => [...userListEl.children].find((n) => n.dataset.person === name) },
+        { p: 'lugar', sel: '[data-room]', key: (n) => n.dataset.room, find: (id) => [...document.querySelectorAll('[data-room]')].find((n) => n.dataset.room === id) },
+        { p: 'item', sel: '.gallery-item[data-id]', within: '.gallery-body', key: (n) => n.dataset.id, find: (id) => [...document.querySelectorAll('.gallery-item[data-id]')].find((n) => n.dataset.id === id) },
+      ],
+    });
+  }
+  // No app, as Configurações são outra página: o app leva e traz.
+  if (typeof desktop?.here === 'function') { let port = null; const send = desktop.here((msg) => port?.post(msg)); port = hereHub.port('config', send); }
 
   // ---- quem transmite: dar e tirar o controle
 

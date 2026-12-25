@@ -1,3 +1,9 @@
+## 5.5.0
+
+- **Souris de tous :** la souris de chaque personne apparaît dans le salon, le chat, les Paramètres, la Galerie et les Scènes. Seules les personnes au même endroit la voient.
+- **Souris de tous :** hors de votre vue, un point avec la photo de la personne indique la direction.
+- **Souris de tous :** dans Paramètres, Regarder, choisissez si la vôtre apparaît et si vous voyez celles des autres.
+
 ## 5.4.1
 
 - **App :** ajustements internes.

@@ -67,7 +67,7 @@ jobs:
           - name: chat
             tests: chat chat-motion chat-image chat-images room-chat text-channel image-zoom
           - name: conversas e salas
-            tests: chat-tools voice-volume options settings-profile backup-panel bot-commands rooms account-session
+            tests: chat-tools here voice-volume options settings-profile backup-panel bot-commands rooms account-session
           - name: transmissão
             tests: self-preview stage-column grid-steady tile-order quick-menu scene-crop scene-print code-lens festive-scenes
           - name: atividades e línguas

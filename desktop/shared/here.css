@@ -1,0 +1,18 @@
+/* O mouse das outras pessoas pelo app (here.js): a setinha de cada uma e, com ela fora da vista, um
+   pontinho com a foto na direção. Vale em todas as janelas, com ou sem o CSS da sala. */
+.here-layer { position: fixed; inset: 0; z-index: 2147483000; overflow: hidden; pointer-events: none; contain: strict; }
+.here-mouse, .here-dot { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; transition: opacity 0.25s ease; }
+.here-mouse[hidden], .here-dot[hidden] { display: none; }
+.here-mouse.is-still, .here-dot.is-still { opacity: 0.4; }
+.here-mouse > .wfx-arrow { position: absolute; }
+.here-mouse > .cursor-badge, .here-face {
+  position: absolute; display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px;
+  border: 2px solid var(--c); border-radius: 50%; background: var(--c) center / cover no-repeat; color: var(--ink, #fff);
+  font: 800 10px/1 Inter, system-ui, sans-serif; text-transform: uppercase; box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
+}
+.here-face { left: -13px; top: -13px; width: 26px; height: 26px; font-size: 12px; }
+/* A pontinha do lado de fora do círculo, para onde a pessoa está. */
+.here-point { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.here-point::after { content: ""; position: absolute; left: 14px; top: -5px; border: 5px solid transparent; border-left: 7px solid var(--c); border-right: 0; }
+.here-dot { transition: opacity 0.25s ease; }
+@media (prefers-reduced-motion: reduce) { .here-mouse, .here-dot { transition: none; } }

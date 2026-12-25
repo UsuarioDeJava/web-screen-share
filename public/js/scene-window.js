@@ -15,10 +15,11 @@
   }
 
   let switching = false;
+  let editor = null;
   async function start() {
     const opts = host.options();
     if (!opts) { window.close(); return; }
-    const editor = await window.WssSceneEditor.open({
+    editor = await window.WssSceneEditor.open({
       ...opts,
       windowed: true,
       onClose: () => { if (!switching) window.close(); },
@@ -51,4 +52,24 @@
     window.WssSceneEditor.close();
   });
   start();
+
+  // O mouse dos outros: a cena de cada pessoa é um lugar. No quadro e nas camadas, só para quem está na
+  // mesma cena; em cima do quadro, a posição é a do quadro, não a da janela.
+  const central = (() => { try { return window.opener.wssHere; } catch { return null; } })();
+  if (central && window.WssHere) {
+    const base = () => { const p = editor?.place?.(); const name = p && (p.owner || host.me?.()); return name ? `cena/${encodeURIComponent(name)}` : null; };
+    const inner = () => base() && `${base()}/${encodeURIComponent(editor.place().scene)}`;
+    const byId = (list) => (id) => [...document.querySelectorAll(list)].find((n) => n.dataset.id === id);
+    window.WssHere.side({
+      connect: (listen) => central.port('cena', listen).post,
+      views: () => [base(), inner()],
+      place: (target) => (target.closest('.sce-stagewrap, .sce-layers, .sce-right') ? inner() : base()),
+      rules: [
+        { p: 'quadro', sel: '.sce-stagewrap', key: () => '1', at: (n) => n.querySelector('.sce-stage'), find: () => document.querySelector('.sce-stage') },
+        { p: 'camada', sel: '.sce-layers [data-id]', key: (n) => n.dataset.id, find: byId('.sce-layers [data-id]') }, // i18n-ok
+        { p: 'cena', sel: '.sce-scene[data-id]', key: (n) => n.dataset.id, find: byId('.sce-scene[data-id]') },
+        { p: 'parte', sel: '.sce-toolbar, .sce-left, .sce-right, .sce-head', key: (n) => n.className.split(' ')[0], find: (c) => document.querySelector(`.${/^sce-[a-z]+$/.test(c) ? c : 'sce-none'}`) },
+      ],
+    });
+  }
 })();

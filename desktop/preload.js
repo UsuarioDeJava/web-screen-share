@@ -212,6 +212,8 @@ if (receiverPage) {
     onNotificationClick: (callback) => ipcRenderer.on('desktop:notification-click', (_event, value) => callback(value)),
     changeServer: () => ipcRenderer.send('desktop:change-server'),
     diagnosticFault: enabled => ipcRenderer.invoke('desktop:diagnostic-fault', enabled === true),
+    // O mouse dos outros nas Configurações (shared/here.js): ouve a janela delas e devolve por onde mandar.
+    here: (listen) => { ipcRenderer.on('desktop:here', (_event, msg) => listen(msg)); return (msg) => ipcRenderer.send('desktop:here', msg); },
     // As Configurações do app, numa aba (perfil, OBS, atalhos...): a sala abre elas no
     // lugar dos diálogos dela, pra ficar igual no navegador e no app.
     openSettings: (section) => ipcRenderer.send('desktop:settings-open', typeof section === 'string' ? section : 'profile'),

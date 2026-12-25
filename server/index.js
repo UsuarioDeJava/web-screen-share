@@ -737,6 +737,10 @@ function cleanStoredExtras(m, message) {
   }
 }
 
+// O mouse de cada um pelo app. Numa conversa direta, só as duas pessoas dela.
+const here = require('./here').createHere({ users, send: (id, data) => (data.gone ? io.to(id) : io.to(id).volatile).emit('here', data),
+  allowed: (user, at) => { const talk = /^chat\/(d_[a-f0-9]+)$/.exec(at)?.[1]; return !talk || Boolean(direct && user.account && direct.includes(talk, user.account)); } });
+
 // Limite por pessoa: no máximo `max` eventos de um tipo a cada `windowMs`.
 function allow(socket, kind, max, windowMs) {
   const now = Date.now();
@@ -1041,6 +1045,7 @@ function moveUser(socket, to, how = 'switch') {
   if (!user || !room || !rooms.canEnter(to)) return false;
   const from = user.room;
   if (from === to) return true;
+  here.leave(user, from);
   revokeControlFor(socket.id);
   guided.cancel(socket.id);
   if (!user.bot) user.voice = null;
@@ -1051,6 +1056,7 @@ function moveUser(socket, to, how = 'switch') {
   toRoom(to).emit('user:joined', publicUser(user));
   socket.join(roomKey(to));
   socket.emit('room:moved', { ...snapshotOf(to), how });
+  here.enter(user);
   if (user.commands) { commandsChanged(from); commandsChanged(to); }
   scenes.onMove(socket, user, from);
   youtube.onMove(socket, user, from);
@@ -1928,6 +1934,7 @@ function removeUser(socket, revokePublication = true) {
     releaseAvatar(user.pingImg);
     releaseAvatar(user.frameImg);
   }
+  if (user) here.forget(user);
   if (!users.delete(socket.id)) return;
   socket.leave(roomKey(user.room));
   socket.leave(MEMBERS);
@@ -2364,6 +2371,15 @@ io.on('connection', (socket) => {
   const unit = (v) => Number.isFinite(v) && v >= 0 && v <= 1;
   // sleft/sright: rolagem pros lados (Shift + rodinha, touchpad).
   const CLICKS = new Set(['left', 'middle', 'right', 'up', 'down', 'sleft', 'sright']);
+
+  // O mouse pelo app (here.js): o que a pessoa está vendo e onde está o mouse dela.
+  socket.on('here:views', (list) => { const user = users.get(socket.id); if (user && allow(socket, 'here-views', 30, 5000)) here.views(user, list); });
+  socket.on('here', (msg) => {
+    const user = users.get(socket.id);
+    if (!user || !msg) return;
+    if (msg.gone) { here.gone(user); return; }
+    if (allow(socket, 'here', 40, 1000)) here.move(user, msg);
+  });
 
   // Mouse de quem assiste passando por cima da transmissão: vai pra sala toda (quem
   // assiste vê nos quadros; quem transmite, pelo app, vê na tela dela).

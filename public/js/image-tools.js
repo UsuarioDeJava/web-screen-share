@@ -9,7 +9,7 @@
 // janela, arrasta para ver o resto. Ctrl+C copia; Ctrl+S salva onde salvou da última vez.
 //   WssImageTools.create({ doc, desktop, notify(kind, text, action?) })
 //     -> { menu(event, image, { view }), popup(event, items),
-//          viewer(dialog) -> { open(list, index, { thumb, actions, onClose }), close(), note(text), isOpen, index },
+//          viewer(dialog) -> { open(list, index, { thumb, actions, onClose }), close(), note(text), isOpen, index, current },
 //          copy(image), save(image, where), canCopy(image) }
 //   copy(image) também aceita { blob, noun } (uma imagem já pronta, como o print).
 //   image: { url, stem (o nome do arquivo, sem extensão), noun ('imagem' ou 'foto'), title, subtitle }
@@ -612,6 +612,7 @@
         note,
         get isOpen() { return dialog.open; },
         get index() { return index; },
+        get current() { return (dialog.open && current()) || null; },
       };
     }
 

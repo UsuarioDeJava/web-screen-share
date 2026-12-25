@@ -1,3 +1,9 @@
+## 5.5.0
+
+- **Mouse di tutti:** il mouse di ogni persona compare nella stanza, nella chat, nelle Impostazioni, nella Galleria e nelle Scene. Lo vede solo chi è nello stesso posto.
+- **Mouse di tutti:** quando è fuori dalla tua vista, un punto con la foto della persona mostra la direzione.
+- **Mouse di tutti:** in Impostazioni, Guarda, scegli se il tuo compare e se vedi quello degli altri.
+
 ## 5.4.1
 
 - **App:** modifiche interne.

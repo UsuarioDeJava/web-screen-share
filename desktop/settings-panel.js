@@ -9,7 +9,7 @@ const { pathToFileURL } = require('node:url');
 // desenha o fundo escurecido e o cartão). Fecha no X, no Esc, clicando fora ou no Ctrl+,;
 // minimiza, muda de tamanho e fecha junto com a janela. `getInset` é a altura da barra de
 // título própria (janela sem bordas), que continua de fora pra minimizar e fechar.
-function createSettingsPanel({ getParent, getInset = () => 0, getZoom = () => 1, stepZoom = () => {}, getState, readGamepadProfiles, saveGamepadProfile, drivers = async () => ({}), driverAction = async () => { throw new Error(__('Indisponível.')); }, save, restart, checkUpdate, setAutoUpdate, setCloseToTray = () => ({ on: false }), setAppOption = () => { throw new Error(__('Indisponível.')); }, language = () => ({ choice: 'auto' }), setLanguage = () => ({ ok: false }), captureDirAction = async () => { throw new Error(__('Indisponível.')); }, imageDirAction = async () => { throw new Error(__('Indisponível.')); }, gamesAction = () => { throw new Error(__('Indisponível.')); }, wallpaperStore = () => { throw new Error(__('Indisponível.')); }, mobile = null, openChangelog = () => ({ ok: false }), room, activity, getShortcuts, shortcutAction }) {
+function createSettingsPanel({ onHere = () => {}, getParent, getInset = () => 0, getZoom = () => 1, stepZoom = () => {}, getState, readGamepadProfiles, saveGamepadProfile, drivers = async () => ({}), driverAction = async () => { throw new Error(__('Indisponível.')); }, save, restart, checkUpdate, setAutoUpdate, setCloseToTray = () => ({ on: false }), setAppOption = () => { throw new Error(__('Indisponível.')); }, language = () => ({ choice: 'auto' }), setLanguage = () => ({ ok: false }), captureDirAction = async () => { throw new Error(__('Indisponível.')); }, imageDirAction = async () => { throw new Error(__('Indisponível.')); }, gamesAction = () => { throw new Error(__('Indisponível.')); }, wallpaperStore = () => { throw new Error(__('Indisponível.')); }, mobile = null, openChangelog = () => ({ ok: false }), room, activity, getShortcuts, shortcutAction }) {
   let view = null;
   let parent = null;
   let timer = null;
@@ -61,6 +61,7 @@ function createSettingsPanel({ getParent, getInset = () => 0, getZoom = () => 1,
     }
     parent = null;
     if (!closing.webContents.isDestroyed()) closing.webContents.close();
+    onHere({ t: 'views', list: [] }); // fechou: o mouse volta a ser o da sala
   }
 
   // Com o foco no popup, os atalhos da janela principal não chegam: os que fazem sentido
@@ -145,7 +146,11 @@ function createSettingsPanel({ getParent, getInset = () => 0, getZoom = () => 1,
     });
   }
 
+  // O mouse pelo app (shared/here.js): da página para a sala e da sala para a página.
+  ipcMain.on('settings:here', (event, msg) => { if (allowed(event) && msg && typeof msg === 'object') onHere(msg); });
+
   return {
+    here(msg) { contents()?.send('settings:here', msg); },
     open(section = 'profile') {
       const current = contents();
       if (current && parentAlive()) {

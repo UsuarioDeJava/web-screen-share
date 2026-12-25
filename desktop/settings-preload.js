@@ -55,5 +55,7 @@ contextBridge.exposeInMainWorld('desktopSettings', {
   close: () => ipcRenderer.invoke('settings:close'),
   copyText: (text) => ipcRenderer.invoke('settings:copy', String(text ?? '')),
   onSection: (callback) => { ipcRenderer.on('settings:section', (_event, value) => callback(value)); },
+  // O mouse dos outros (shared/here.js): ouve a sala e devolve por onde mandar.
+  here: (listen) => { ipcRenderer.on('settings:here', (_event, msg) => listen(msg)); return (msg) => ipcRenderer.send('settings:here', msg); },
   onLog: (callback) => { ipcRenderer.on('settings:log', (_event, data) => callback(data)); },
 });

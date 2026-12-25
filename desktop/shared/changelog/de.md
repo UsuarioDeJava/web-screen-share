@@ -1,3 +1,9 @@
+## 5.5.0
+
+- **Mäuse aller:** Die Maus jeder Person erscheint im Raum, im Chat, in den Einstellungen, in der Galerie und in den Szenen. Nur wer am selben Ort ist, sieht sie.
+- **Mäuse aller:** Ist sie außerhalb deiner Ansicht, zeigt ein Punkt mit dem Foto der Person die Richtung.
+- **Mäuse aller:** Unter Einstellungen, Ansehen wählst du, ob deine erscheint und ob du die der anderen siehst.
+
 ## 5.4.1
 
 - **App:** interne Anpassungen.

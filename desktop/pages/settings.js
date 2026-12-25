@@ -1015,6 +1015,7 @@ const PREF_FIELDS = [
   ['pref-output-streams', 'outputStreams', 'text', 'voice-prefs-status'], ['pref-output-sounds', 'outputSounds', 'text', 'voice-prefs-status'], ['pref-camera-fps', 'cameraFps', 'number', 'camera-status'],
   ['pref-dnd', 'dnd', 'text', 'dnd-status'], ['pref-notice-at', 'noticeAt', 'text', 'notice-prefs-status'], ['pref-notice-time', 'noticeTime', 'text', 'notice-prefs-status'],
   ['pref-watch-volume', 'watchVolume', 'range', 'watch-prefs-status'], ['pref-remember-volume', 'rememberVolume', 'check', 'watch-prefs-status'], ['pref-auto-youtube', 'autoYoutube', 'check', 'watch-prefs-status'],
+  ['pref-mouse-share', 'mouseShare', 'check', 'mouse-prefs-status'], ['pref-mouse-see', 'mouseSee', 'check', 'mouse-prefs-status'],
   ['pref-clip-toast', 'clipToast', 'text', 'clip-prefs-status'], ['pref-jpg-quality', 'jpgQuality', 'number', 'capture-prefs-status'],
   ['pref-file-name', 'fileName', 'text', 'files-prefs-status'], ['pref-clip-space', 'clipSpace', 'number', 'files-prefs-status'],
 ];
@@ -2256,4 +2257,19 @@ function renderFx() {
       } : null,
     });
   } else fxEditor.refresh();
+}
+
+// O mouse dos outros nas Configurações (shared/here.js): em cima das abas, aparece para quem estiver em
+// qualquer uma; no conteúdo, só para quem está na mesma aba.
+if (typeof api.here === 'function' && window.WssHere) {
+  const cards = (panel) => [...(panel?.querySelectorAll('.card') || [])];
+  window.WssHere.side({
+    connect: (listen) => api.here(listen),
+    views: () => (api.hereOpen && !api.hereOpen() ? [] : ['config', `config/${activeTab}`]),
+    place: (target) => (target.closest('main') ? `config/${activeTab}` : 'config'),
+    root: () => document.querySelector('.sheet-body').getBoundingClientRect(),
+    host: () => [...document.querySelectorAll('dialog[open]')].at(-1) || document.body,
+    rules: [{ p: 'cartao', sel: 'main .card', key: (n) => { const panel = n.closest('section[role=tabpanel]'); return panel && `${panel.id}.${cards(panel).indexOf(n)}`; },
+      find: (key) => { const [id, i] = key.split('.'); return cards(document.getElementById(id))[Number(i)]; } }],
+  });
 }

@@ -47,6 +47,7 @@ const TOPICS = [
   [/lista|pessoas|alfinete|painel|fixa/i, '150 170 255', ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8']],
   [/foto|avatar|tema|cor\b|visual|anima|fundo/i, '255 140 90', ['M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-2a2 2 0 0 0-1.5 3.3A2 2 0 0 1 12 22z', 'M7.5 10.5h.01M12 7.5h.01M16.5 10.5h.01']],
   [/tela|transmiss|captura|seletor|prévia|obs\b|repasse|quadros?\b/i, '139 123 255', ['M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M8 21h8M12 17v4']],
+  [/\bmouses?\b|ponteiro|cursor/i, '94 220 255', ['M5 3l14 8-6 1.6L9.6 19z']],
 ];
 const SPARKLES = ['M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z', 'M19 3v4M17 5h4M5 17v4M3 19h4'];
 // O assunto sai do título primeiro ("Tocando agora flutuando" é música, mesmo falando do

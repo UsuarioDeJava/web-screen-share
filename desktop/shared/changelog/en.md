@@ -1,3 +1,9 @@
+## 5.5.0
+
+- **Everyone's mouse:** each person's mouse shows up in the room, the chat, Settings, the Gallery and Scenes. Only people in the same place see it.
+- **Everyone's mouse:** when it is out of your view, a dot with the person's photo shows the direction.
+- **Everyone's mouse:** in Settings, Watch, choose whether yours shows up and whether you see the others'.
+
 ## 5.4.1
 
 - **App:** internal adjustments.

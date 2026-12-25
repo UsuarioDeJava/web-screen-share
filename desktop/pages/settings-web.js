@@ -32,6 +32,9 @@
     readRoom: async (section) => copy(await roomApi().read(section)),
     roomAction: async (value) => copy(await roomApi().action(copy(value))),
     close: async () => { if (room && room.WssSettings) room.WssSettings.close(); },
+    // O mouse dos outros (shared/here.js), pela sala; com o popup fechado, esta página só espera.
+    here: (listen) => (room?.wssHere ? room.wssHere.port('config', listen).post : () => {}),
+    hereOpen: () => Boolean(window.frameElement?.closest('dialog')?.open),
     // Idioma: neste navegador; a sala (e esta página) recarregam na língua nova.
     language: async () => ({ choice: window.WssI18n.choice(), lang: window.WssI18n.lang() }),
     setLanguage: async (value) => {

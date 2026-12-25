@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="../shared/motion.css">
   <link rel="stylesheet" href="common.css">
   <link rel="stylesheet" href="../shared/fx.css">
+  <link rel="stylesheet" href="../shared/here.css">
   <link rel="stylesheet" href="../shared/image-editor.css">
   <link rel="stylesheet" href="settings.css">
   <link rel="stylesheet" href="../shared/gamepad.css">
@@ -209,7 +210,8 @@
         <div data-pref="watchVolume"><label for="pref-watch-volume">Volume inicial <output id="pref-watch-volume-value" for="pref-watch-volume"></output></label><input id="pref-watch-volume" class="room-control" type="range" min="5" max="100" step="5"></div>
         <label for="pref-watch-quality">Qualidade padrão</label><select id="pref-watch-quality" class="room-control"></select>
         <p id="watch-prefs-status" class="hint" role="status"></p></section>
-      <section class="card"><h2>Seu ponteiro</h2><label class="switch"><input id="share-cursor" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Mostrar o meu ponteiro nas transmissões</label><p class="hint">Vale para as transmissões em que você não escolheu no botão do ponteiro.</p></section>
+      <section class="card"><h2>Seu ponteiro</h2><label class="switch"><input id="share-cursor" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Mostrar o meu ponteiro nas transmissões</label><p class="hint">Vale para as transmissões em que você não escolheu no botão do ponteiro.</p>
+        <div class="switch-list"><label class="switch" data-pref="mouseShare"><input id="pref-mouse-share" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Mostrar o meu mouse no resto do app</label><label class="switch" data-pref="mouseSee"><input id="pref-mouse-see" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Ver o mouse dos outros</label></div><p id="mouse-prefs-status" class="hint" role="status"></p></section>
     </section>
     <section id="panel-control" role="tabpanel" aria-labelledby="tab-control" hidden>
       <p class="room-unavailable hint" hidden></p>
@@ -389,6 +391,7 @@
   <script src="../shared/gamepad-client.js"></script>
   <script src="../shared/gamepad-feedback.js"></script>
   <script src="../shared/fx.js"></script>
+  <script src="../shared/here.js"></script>
   <script src="../shared/fx-image.js"></script>
   <script src="../shared/image-editor.js"></script>
   <script src="../shared/visual-policy.js"></script>

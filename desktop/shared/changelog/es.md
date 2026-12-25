@@ -1,3 +1,9 @@
+## 5.5.0
+
+- **Ratón de todos:** el ratón de cada persona aparece en la sala, en el chat, en Ajustes, en la Galería y en las Escenas. Solo lo ve quien está en el mismo lugar.
+- **Ratón de todos:** cuando está fuera de tu vista, un punto con la foto de la persona muestra la dirección.
+- **Ratón de todos:** en Ajustes, Ver, elige si el tuyo aparece y si ves el de los demás.
+
 ## 5.4.1
 
 - **App:** ajustes internos.

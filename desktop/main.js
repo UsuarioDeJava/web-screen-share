@@ -897,6 +897,7 @@ function openSettings(section = 'profile') {
   if (borderlessFullscreen && borderlessFullscreen.active) exitBorderlessFullscreen();
   if (settingsPanel) settingsPanel.open(section);
 }
+ipcMain.on('desktop:here', (event, msg) => { if (fromServer(event) && msg && typeof msg === 'object') settingsPanel?.here(msg); });
 ipcMain.on('desktop:settings-open', (event, section) => {
   if (fromServer(event) || fromSetup(event)) openSettings(section);
 });
@@ -3471,6 +3472,7 @@ if (!gotLock) {
       },
     });
     settingsPanel = createSettingsPanel({
+      onHere: (msg) => toPage('desktop:here', msg),
       // "Ver novidades" (Configurações > Aplicativo): fecha as Configurações e mostra tudo.
       openChangelog: () => { setImmediate(() => { settingsPanel.close(); changelogPanel.open('all'); }); return { ok: true }; },
       readGamepadProfiles, saveGamepadProfile,

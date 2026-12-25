@@ -919,7 +919,9 @@
       if (!state.owner) { open(); return; }
       if (state.viewing) stale = true; else load({ quiet: true });
     }
-    return { open, close, usersChanged, ownChanged, othersChanged, incomingChanged, suspend, refresh, get isOpen() { return isShown(); } };
+    // Onde esta janela está (o mouse dos outros, shared/here.js): de quem, clipes ou prints e o item aberto.
+    const place = () => ({ owner: isSelf() ? me()?.id : state.owner, kind: state.kind, viewing: printViewer?.current?.galleryId || state.viewing });
+    return { place, open, close, usersChanged, ownChanged, othersChanged, incomingChanged, suspend, refresh, get isOpen() { return isShown(); } };
   }
 
   // ---------- na sala: o que serve a Galeria e o que responde aos outros ----------
@@ -1098,12 +1100,14 @@
     let pending = null; // o que a janela abre ao carregar: { ownerId, itemId }
     let win = null;
     let inline = null;
-    const setExpanded = (on) => { if (button) button.setAttribute('aria-expanded', String(on)); };
+    let shown = false; // no app, a janela continua viva depois de fechada
+    const setExpanded = (on) => { shown = on; if (button) button.setAttribute('aria-expanded', String(on)); };
     const host = Object.freeze({
       socket, me, users, desktop, showToast, openSettings, share, sendImage, saveFrame, saveClip, makeThumbs, log,
       incoming: () => [...incoming.values()],
       pending: () => { const p = pending; pending = null; return p; },
       closed: () => setExpanded(false),
+      shown: () => shown,
     });
     window.wssGalleryHost = host;
     const windowOpen = () => (win && !win.closed ? win : null);

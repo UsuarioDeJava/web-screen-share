@@ -394,6 +394,7 @@
       if (hadFocus) requestAnimationFrame(() => sceneList.querySelector('.sce-scene.active')?.focus({ preventScroll: true }));
       for (const scene of st.doc.scenes) {
         const item = el('div', 'sce-scene');
+        item.dataset.id = scene.id;
         item.setAttribute('role', 'option');
         item.setAttribute('aria-selected', String(scene.id === st.cur));
         item.classList.toggle('active', scene.id === st.cur);
@@ -1344,7 +1345,7 @@
     renderSync();
     renderAll();
     requestAnimationFrame(fitStage);
-    current = { close, focus: () => (windowed ? window.focus() : dialog.focus()), key: st.key, chat: () => renderer.chat() };
+    current = { place: () => ({ owner: st.owner.self ? null : st.owner.name, scene: st.cur }), close, focus: () => (windowed ? window.focus() : dialog.focus()), key: st.key, chat: () => renderer.chat() };
     return current;
   }
 

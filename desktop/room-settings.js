@@ -282,6 +282,7 @@ const ROOM_PREFS = {
   noticeAt: (v) => CORNERS.includes(v), noticeTime: (v) => ['short', 'normal', 'long'].includes(v),
   // Assistir
   watchVolume: (v) => Number.isInteger(v) && v >= 5 && v <= 100, rememberVolume: (v) => typeof v === 'boolean', autoYoutube: (v) => typeof v === 'boolean',
+  mouseShare: (v) => typeof v === 'boolean', mouseSee: (v) => typeof v === 'boolean',
   // Clipes e prints
   clipToast: (v) => v === 'off' || CORNERS.includes(v),
   fileName: (v) => ['game-nick-date', 'date-game-nick', 'game-date'].includes(v),
