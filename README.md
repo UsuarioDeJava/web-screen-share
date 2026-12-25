@@ -972,7 +972,9 @@ o servidor guarda só o vídeo, a posição e a fila.
 - **Todos podem adicionar à fila**, em **Quem controla**: a sala inteira põe vídeos na fila;
   tirar, pular e avançar continuam com quem controla. A escolha vale para os próximos que você
   abrir.
-- **Volume e legendas** são de cada um.
+- **Volume e legendas** são de cada um. As legendas vêm na língua do app, se o vídeo tiver; senão, na
+  do vídeo.
+- A **tecla de mídia** do teclado pausa e continua para a sala, mesmo com o app atrás de outra janela.
 - **Parar de assistir** fecha o quadro só para você; ele volta pelo **Assistir** ao lado
   de quem abriu, na lista de pessoas.
 - O quadro acaba quando quem abriu encerra, troca de sala ou sai. Se a conexão dessa
@@ -992,9 +994,13 @@ que o navegador não faz:
 
 - **Configurações** (a engrenagem ao lado do seu nome, clique no seu avatar/nome ou
   **Ctrl+,**): abre como um popup por cima da sala (não é uma janela a mais: fecha no
-  ×, no **Esc** ou clicando fora), com **Perfil** (foto, cor, estilo do nick, moldura, mouse e efeitos), **Aplicativo** (ponteiro, sons, gamepad, desempenho, tela cheia e monitor das marcações do OBS), **Conexão e testes** (servidor e publicação OBS), **Experimental** (comandos e vídeo) e **Log em tempo real** (relatos, teste de conexão, ambiente e versões, registro de atividade, quem entrou e saiu,
-  transmissões, conexões e erros, com busca, filtros e exportação em JSON; nada de
-  conteúdo do chat ou da mídia) e **Atalhos**. A sala continua conectada enquanto
+  ×, no **Esc** ou clicando fora), com **Perfil** (foto, nick, cor,
+  moldura, ponteiro), **Atividade** (o jogo na lista e os jogos reconhecidos), **Aparência**
+  (idioma, tema, wallpaper, hora, chat, reações), **Voz e vídeo** (microfone, volumes, saídas de
+  áudio, câmera), **Notificações** (não perturbe, avisos, sons), **Transmitir**, **Assistir**,
+  **Controle remoto**, **Clipes e prints** (replay, formato, nome dos arquivos, espaço, pastas),
+  **Atalhos**, **Aplicativo**, **Conexão**, **Diagnóstico** (relatos, registro de atividade, com
+  busca, filtros e exportação em JSON; nada de conteúdo do chat ou da mídia) e **Experimental**. A sala continua conectada enquanto
   você mexe; servidor, tela cheia e aceleração valem depois de **Salvar e reiniciar**.
   Em telas 2K e 4K ele abre maior; o tamanho também dá para fixar em **Aparência › Tamanho das
   Configurações**, ou com **Ctrl +**, **Ctrl −** e **Ctrl 0** (automático).

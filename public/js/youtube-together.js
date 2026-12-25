@@ -15,6 +15,7 @@
   const DRIFT = 1.2; // segundos de diferença tolerados tocando (parado: 0.4)
   const AUDIO_KEY = 'wss-yt-audio';
   const HIDDEN_KEY = 'wss-yt-hidden';
+  const OPENED_KEY = 'wss-yt-opened'; // os que você abriu com o Abrir sozinho desligado
   const OPEN_KEY = 'wss-yt-open-queue'; // a última escolha de Todos podem adicionar à fila
   const pad = (n) => String(n).padStart(2, '0');
   const clock = (t) => {
@@ -27,7 +28,7 @@
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---------- o player (iframe + mensagens) ----------
-  function createPlayer(host, { onReady, onInfo, onState, onError, onFail }) {
+  function createPlayer(host, { onReady, onInfo, onState, onError, onFail, onApi = () => {} }) {
     const iframe = document.createElement('iframe');
     iframe.className = 'yt-iframe';
     iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
@@ -52,9 +53,11 @@
         clearInterval(listen);
         post({ event: 'command', func: 'addEventListener', args: ['onStateChange'] });
         post({ event: 'command', func: 'addEventListener', args: ['onError'] });
+        post({ event: 'command', func: 'addEventListener', args: ['onApiChange'] });
         for (const [func, args] of pending.splice(0)) post({ event: 'command', func, args });
         onReady();
       } else if (d.event === 'infoDelivery' || d.event === 'initialDelivery') onInfo(d.info && typeof d.info === 'object' ? d.info : {});
+      else if (d.event === 'apiInfoDelivery') onApi(d.info && typeof d.info === 'object' ? d.info : {});
       else if (d.event === 'onStateChange') onState(Number(d.info));
       else if (d.event === 'onError') onError(Number(d.info));
     }
@@ -90,6 +93,7 @@
     const { socket, el, icon, iconButton, setIcon, avatar, popup, toast, serverNow, me, people } = deps;
     const views = new Map(); // id da atividade -> quadro
     const hidden = new Set(loadJson(HIDDEN_KEY, []).filter((x) => typeof x === 'string').slice(-20));
+    const opened = new Set(loadJson(OPENED_KEY, []).filter((x) => typeof x === 'string').slice(-20));
     let audio = { volume: 100, muted: false, captions: false, ...loadJson(AUDIO_KEY, {}) };
     const myId = () => me()?.id || null;
     const ask = (event, msg) => new Promise((resolve) => socket.timeout(8000).emit(event, msg, (err, res) => resolve(err ? { error: __('O servidor não respondeu. Tente de novo.') } : res || {})));
@@ -274,11 +278,46 @@
     }
 
     // Legendas: cada um escolhe (o YouTube liga sozinho pela região).
+    // Legendas. Desligar é tirar a faixa; depois disso, só carregar o módulo de novo não a traz de
+    // volta: para ligar, escolhe uma das que o vídeo tem (o player manda a lista, onCaptionTracks).
     function applyCaptions(v) {
       if (!v.player) return;
-      if (audio.captions) { v.player.command('loadModule', ['captions']); return; }
-      v.player.command('setOption', ['captions', 'track', {}]);
-      v.player.command('unloadModule', ['captions']);
+      if (!audio.captions) {
+        v.captionsAsk = null;
+        if (v.tracks) v.tracks.now = null;
+        v.player.command('setOption', ['captions', 'track', {}]);
+        v.player.command('unloadModule', ['captions']);
+        return;
+      }
+      v.captionsAsk = null;
+      v.player.command('loadModule', ['captions']);
+      pickCaptions(v);
+      // O módulo leva um instante para carregar e ignora a faixa pedida antes disso.
+      for (const ms of [500, 1500]) setTimeout(() => pickCaptions(v), ms);
+    }
+    // A língua do app, a que o próprio vídeo usa por padrão, inglês ou a primeira. As que alguém
+    // escreveu antes das automáticas (asr) da mesma língua.
+    function pickCaptions(v) {
+      const video = v.state.video?.id;
+      const list = v.tracks?.video === video ? v.tracks.list : [];
+      if (!audio.captions || !list.length || !v.player) return;
+      const base = (code) => String(code || '').toLowerCase().split('-')[0];
+      const sorted = [...list].sort((a, b) => (a.kind === 'asr') - (b.kind === 'asr'));
+      const lang = WssI18n.locale();
+      const track = sorted.find((t) => t.languageCode === lang) || sorted.find((t) => base(t.languageCode) === base(lang))
+        || sorted.find((t) => t.languageCode === v.tracks.first) || sorted.find((t) => base(t.languageCode) === 'en') || sorted[0];
+      if (v.captionsAsk?.video !== video) v.captionsAsk = { video, tries: 0 };
+      if (v.tracks.now === track.languageCode || v.captionsAsk.tries >= 6) return;
+      v.captionsAsk.tries += 1;
+      v.player.command('setOption', ['captions', 'track', track]);
+    }
+    function onCaptionTracks(v, info) {
+      const c = info.captions;
+      if (!c || !Array.isArray(c.tracklist)) return;
+      const list = c.tracklist.filter((t) => t && typeof t.languageCode === 'string').slice(0, 200);
+      const video = v.state.video?.id;
+      v.tracks = { video, list, first: v.tracks?.video === video ? v.tracks.first : c.track?.languageCode || null, now: c.track?.languageCode || null };
+      pickCaptions(v);
     }
     const duration = (v) => v.state.video?.duration || Number(v.info.duration) || 0;
     // A posição do player daqui: a última que ele mandou, mais o tempo desde então (tocando).
@@ -466,6 +505,7 @@
           onInfo: (info) => onInfo(v, info),
           onState: (state) => onState(v, state),
           onError: (code) => onPlayerError(v, code),
+          onApi: (info) => onCaptionTracks(v, info),
           onFail: () => { v.failed = true; deps.setStatus(v, __('Não foi possível abrir o player do YouTube. Confira a internet e recarregue a página.')); },
         });
         v.player.open(st.video.id, want);
@@ -595,6 +635,8 @@
         audio.captions = !audio.captions;
         saveJson(AUDIO_KEY, audio);
         for (const x of views.values()) applyCaptions(x);
+        // Ligou num vídeo sem legenda: diz, em vez de não acontecer nada.
+        if (audio.captions) setTimeout(() => { if (audio.captions && v.state.video && v.tracks?.video !== v.state.video.id) toast(__('Este vídeo não tem legendas.')); }, 3000);
       } });
       if (st.video) {
         items.push({ label: __('Abrir no YouTube'), iconEl: icon('youtube'), run: () => {
@@ -620,6 +662,8 @@
       const was = v.state;
       v.state = st;
       if (fresh || was.owner !== st.owner) v.tile.querySelector('.tile-name').textContent = st.owner === myId() ? __('Você') : st.ownerName;
+      // Sem abrir sozinho (Configurações › Assistir): fica na lista da sala, como um que você fechou.
+      if (fresh && !isOwner(st) && deps.autoOpen && !deps.autoOpen() && !opened.has(st.id)) hidden.add(st.id);
       const hide = hidden.has(st.id) && !isOwner(st);
       if (fresh) {
         v.tile.hidden = hide;
@@ -647,6 +691,7 @@
       if (!v) return;
       hidden.add(id);
       saveJson(HIDDEN_KEY, [...hidden]);
+      if (opened.delete(id)) saveJson(OPENED_KEY, [...opened]);
       if (document.fullscreenElement === v.tile) document.exitFullscreen().catch(() => {});
       v.player?.destroy();
       v.player = null;
@@ -661,6 +706,8 @@
       if (!v) return;
       hidden.delete(id);
       saveJson(HIDDEN_KEY, [...hidden]);
+      opened.add(id);
+      saveJson(OPENED_KEY, [...opened].slice(-20));
       v.tile.hidden = false;
       deps.layout();
       render(v);
@@ -726,6 +773,21 @@
       const v = current();
       if (v) v.toggle();
       return Boolean(v);
+    }
+
+    // A tecla de mídia vale com a sala atrás de outra janela: o que está em tela cheia, o último em
+    // que você clicou, o que está tocando ou o primeiro.
+    function onMedia() {
+      const list = [...views.values()].filter((v) => !v.tile.hidden && v.state.video);
+      return list.find((v) => document.fullscreenElement === v.tile) || list.find((v) => v.id === lastUsed) || list.find((v) => v.state.playing) || list[0] || null;
+    }
+    // Para o controle de mídia do sistema (js/media-session.js).
+    function media() {
+      const v = onMedia();
+      if (!v) return null;
+      const { video, playing } = v.state;
+      return { title: video.title || v.title.textContent || 'YouTube', artist: v.info.videoData?.author || 'YouTube', album: '', cover: `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/mqdefault.jpg`,
+        duration: video.duration || 0, position: Math.max(0, expected(v.state)), paused: !playing };
     }
 
     // ---------- um vídeo de fora do quadro: colado, largado, do chat ou de um código ----------
@@ -806,7 +868,7 @@
       else watch(link.url);
     }, true);
 
-    return { start, stop, mine: () => Boolean(mine()), ofUser, show, list: () => [...views.values()], toggle: togglePlay, canToggle: () => Boolean(current()), canQueue: () => queues().length > 0, watch, queue, paste };
+    return { start, stop, mine: () => Boolean(mine()), ofUser, show, list: () => [...views.values()], toggle: togglePlay, media, toggleMedia: () => onMedia()?.toggle(), canToggle: () => Boolean(current()), canQueue: () => queues().length > 0, watch, queue, paste };
   }
 
   window.WssYouTube = Object.freeze({ create });

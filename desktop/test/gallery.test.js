@@ -187,3 +187,33 @@ test('galeria: clipes com voz em pasta própria, na raiz e dentro de um momento;
   await g.remove(by['Cid_15-12-26_13-30-02.mp4'].id, trash);
   assert.equal(fs.existsSync(path.join(clips, 'Fortnite_15-12-26_13-30')), true, 'apagar um clipe do momento não apaga o momento');
 });
+
+test('galeria: os outros modelos de nome também dizem o jogo, quem e quando', () => {
+  const a = fromName('clip', '2026-12-08_17-03-48_Google Chrome_Ana.mp4', '');
+  assert.deepEqual([a.game, a.people, new Date(a.savedAt).getSeconds()], ['Google Chrome', ['Ana'], 48]);
+  const b = fromName('print', '2026-12-08_17-03-48_Bia (2).png', '');
+  assert.deepEqual([b.game, b.people, new Date(b.savedAt).getDate()], ['', ['Bia'], 8]);
+  const c = fromName('clip', 'Counter-Strike 2_2026-12-08_17-03-48.mp4', '');
+  assert.deepEqual([c.game, c.people, new Date(c.savedAt).getHours()], ['Counter-Strike 2', [], 17]);
+});
+
+test('galeria: o espaço para os clipes tira só os mais antigos que o app salvou', async () => {
+  const clip = tmp(), data = tmp(), gone = [];
+  const g = createGallery({ dirs: () => ({ clip, print: null }), dataDir: data });
+  const trash = async (file) => { gone.push(path.basename(file)); fs.unlinkSync(file); };
+  const add = (name, kb, at) => { const abs = path.join(clip, name); fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, Buffer.alloc(kb * 1024)); return at ? g.record('clip', abs, { people: ['Ana'], savedAt: at }) : null; };
+  add('da pessoa.mp4', 500); // não foi o app que salvou
+  add('velho/velho.mp4', 10, 1000); fs.writeFileSync(path.join(clip, 'velho', 'velho_voz.wav'), Buffer.alloc(30 * 1024)); // com a voz: 40 KB
+  add('meio.mp4', 20, 2000);
+  const last = add('novo.mp4', 60, 3000);
+  assert.equal(await g.makeRoom(0, trash, [last]), 0); // sem limite
+  assert.equal(await g.makeRoom(120 * 1024, trash, [last]), 0); // cabe
+  assert.equal(await g.makeRoom(90 * 1024, trash, [last]), 1);
+  assert.deepEqual(gone, ['velho.mp4', 'velho_voz.wav']);
+  assert.equal(await g.makeRoom(10 * 1024, trash, [last]), 1); // o que acabou de salvar fica, mesmo maior que o limite
+  assert.deepEqual(fs.readdirSync(clip).sort(), ['da pessoa.mp4', 'novo.mp4']);
+  const busy = add('preso.mp4', 50, 1500);
+  assert.ok(busy);
+  assert.equal(await g.makeRoom(70 * 1024, async () => { throw new Error('em uso'); }, [last]), 0);
+  assert.ok(fs.existsSync(path.join(clip, 'preso.mp4')));
+});

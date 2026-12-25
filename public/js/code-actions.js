@@ -182,7 +182,7 @@ if (typeof __ === 'undefined' && typeof require === 'function') require('../../d
     let when = '';
     if (m) {
       const at = m[7] ? new Date(Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5])) : new Date(m[1], m[2] - 1, m[3], m[4] || 0, m[5] || 0);
-      if (!Number.isNaN(at.getTime())) when = at.toLocaleString(WssI18n.locale(), m[4] ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' });
+      if (!Number.isNaN(at.getTime())) when = at.toLocaleString(m[4] ? WssI18n.times() : WssI18n.locale(), m[4] ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' });
     }
     const file = /^BEGIN:VCALENDAR/i.test(body) ? body : `BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Web Screen Share//QR//EN\n${body}\nEND:VCALENDAR`;
     return { kind: 'event', title, detail: [when, clean(prop(body, 'LOCATION'))].filter(Boolean).join(' · '),

@@ -5,6 +5,8 @@
 - **YouTube juntos:** pasa el ratón por un enlace de YouTube en el chat para Ver ahora o Añadir a la cola. Con más de uno abierto, la sala pregunta en cuál.
 - **YouTube juntos:** en Quién controla, activa Todos pueden añadir a la cola para que toda la sala añada vídeos. Quitar, saltar y avanzar siguen siendo de quien controla.
 - **YouTube juntos:** Espacio pausa y continúa el vídeo que estás viendo.
+- **YouTube juntos:** la tecla multimedia del teclado pausa y continúa el vídeo para la sala.
+- **YouTube juntos:** los subtítulos vuelven a aparecer, en el idioma de la app cuando el vídeo lo tiene.
 - **Leer códigos:** la luz colorea el código al pasar por él. El recuadro y los botones solo aparecen cuando se ha leído entero.
 - **Leer códigos:** un vídeo de YouTube en un código se reproduce en la sala o va a la cola.
 - **Voz:** en la lista, el micrófono de cada persona muestra su volumen, y la rueda del ratón encima lo cambia.
@@ -12,6 +14,14 @@
 - **Perfil:** en Ajustes, haz clic en la foto para cambiarla, editarla o quitarla. Sin foto, el clic abre directamente la elección del archivo.
 - **Perfil:** con cuentas, haz clic en tu nombre para cambiar tu apodo ahí mismo.
 - **Actividad:** tiene su propia pestaña en Ajustes, con el icono, el nombre y la búsqueda de los juegos reconocidos.
+- **Voz:** el volumen de cada persona llega al 200%. En Voz y vídeo, el de tu micrófono y el de todas las voces.
+- **Voz y vídeo:** salidas de audio separadas para la voz, las transmisiones y los sonidos de la sala, y cámara a 60 fotogramas por segundo.
+- **Notificaciones:** No molestar, activado o solo durante un juego. Elige también la esquina y la duración de los avisos.
+- **Apariencia:** formato de hora, cuándo ocultar los controles en pantalla completa, cuándo ocultar el chat y los emojis de las reacciones.
+- **Chat:** corrector ortográfico en la app, con sugerencias en el clic derecho. Actívalo en Apariencia.
+- **Ver:** la sala recuerda el volumen de cada transmisión. Elige el volumen inicial y si el YouTube de los demás se abre solo.
+- **Clips y capturas:** elige el nombre de los archivos, la calidad del JPG, el espacio para los clips y la esquina del aviso sobre el juego.
+- **Administración:** elige en cuánto tiempo se cierra la sesión de una cuenta sin uso.
 - **Teclado:** Espacio ya no vuelve a pulsar el último botón en el que hiciste clic con el ratón.
 - **Moderación:** al liberar el micrófono de un bot, desaparece de la lista el aviso de micrófono apagado.
 

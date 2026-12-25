@@ -12,6 +12,8 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 - **YouTube juntos:** passe o mouse num link do YouTube no chat para Assistir agora ou Adicionar à fila. Com mais de um aberto, a sala pergunta em qual.
 - **YouTube juntos:** em Quem controla, ligue Todos podem adicionar à fila para a sala inteira pôr vídeos. Tirar, pular e avançar continuam só com quem controla.
 - **YouTube juntos:** Espaço pausa e continua o vídeo que você está vendo.
+- **YouTube juntos:** a tecla de mídia do teclado pausa e continua o vídeo para a sala.
+- **YouTube juntos:** as legendas voltaram a aparecer, na língua do app quando o vídeo tem.
 - **Ler códigos:** a luz pinta o código enquanto passa por ele. O quadrado e os botões só aparecem com ele lido inteiro.
 - **Ler códigos:** um vídeo do YouTube num código toca na sala ou vai para a fila.
 - **Voz:** na lista, o microfone de cada pessoa mostra o volume dela, e a rodinha do mouse em cima dele muda.
@@ -19,6 +21,14 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 - **Perfil:** nas Configurações, clique na foto para trocar, editar ou remover. Sem foto, o clique já abre a escolha do arquivo.
 - **Perfil:** com contas, clique no seu nome para mudar o nick ali mesmo.
 - **Atividade:** tem uma aba própria nas Configurações, com o ícone, o nome e a busca dos jogos reconhecidos.
+- **Voz:** o volume de cada pessoa vai até 200%. Em Voz e vídeo, o do seu microfone e o de todas as vozes.
+- **Voz e vídeo:** saídas de áudio separadas para voz, transmissões e sons da sala, e câmera a 60 quadros por segundo.
+- **Notificações:** Não perturbe, ligado ou só durante um jogo. Escolha também o canto e o tempo dos avisos.
+- **Aparência:** formato da hora, quando esconder os controles em tela cheia, quando recolher o chat e os emojis das reações.
+- **Chat:** corretor ortográfico no app, com as sugestões no botão direito. Ligue em Aparência.
+- **Assistir:** a sala lembra o volume de cada transmissão. Escolha o volume inicial e se o YouTube dos outros abre sozinho.
+- **Clipes e prints:** escolha o nome dos arquivos, a qualidade do JPG, o espaço para os clipes e o canto do aviso por cima do jogo.
+- **Administração:** escolha em quanto tempo uma conta sem uso sai sozinha.
 - **Teclado:** Espaço não aperta mais de novo o último botão clicado com o mouse.
 - **Moderação:** liberar o microfone de um bot tira o aviso de microfone desligado na lista.
 

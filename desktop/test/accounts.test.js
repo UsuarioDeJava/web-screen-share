@@ -134,3 +134,18 @@ test('contas: o "Usuário de testes" saiu (a marca antiga some e não volta)', a
   again.flush();
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).accounts.some((x) => 'tester' in x), false);
 });
+
+test('contas: a sessão sai sozinha no tempo escolhido na administração, ou nunca', async () => {
+  const file = tempFile();
+  const day = 24 * 3600 * 1000;
+  let at = 1e12, days = 7;
+  const acc = createAccounts({ file, log: () => {}, now: () => at, sessionDays: () => days });
+  await acc.create({ nick: 'Ana', password: 'senha-da-ana' });
+  const enter = async () => (await acc.login('Ana', 'senha-da-ana', '1.1.1.1')).token;
+  let token = await enter();
+  at += 6 * day; assert.ok(acc.resume(token)); // usar renova
+  at += 6 * day; assert.ok(acc.resume(token));
+  at += 8 * day; assert.equal(acc.resume(token), null);
+  token = await enter(); days = 0;
+  at += 4000 * day; assert.ok(acc.resume(token));
+});

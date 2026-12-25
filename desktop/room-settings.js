@@ -247,7 +247,9 @@ async function applyRoomAction(command) {
   }
 }
 
-// Opções da sala (wss-prefs na página): o que cada uma aceita.
+const emoji = require('./shared/emoji');
+const CORNERS = ['top-right', 'top-left', 'bottom-right', 'bottom-left'];
+// Opções da sala (wss-prefs na página): o que cada uma aceita. A sala repete a conta (app.js).
 const ROOM_PREFS = {
   echo: (v) => typeof v === 'boolean', noise: (v) => typeof v === 'boolean', agc: (v) => typeof v === 'boolean',
   output: (v) => typeof v === 'string' && v.length <= 300,
@@ -263,6 +265,27 @@ const ROOM_PREFS = {
   printFormat: (v) => ['png', 'jpg'].includes(v),
   saveNotify: (v) => typeof v === 'boolean',
   clipGameFolder: (v) => typeof v === 'boolean',
+  // Aparência
+  festive: (v) => typeof v === 'boolean',
+  clock: (v) => ['auto', '24', '12'].includes(v),
+  fsHide: (v) => [1, 2.5, 5, 10, 0].includes(v),
+  chatPeek: (v) => [3, 6, 10, 20, 0].includes(v), chatLeave: (v) => [0.3, 1.2, 3, 6].includes(v),
+  spelling: (v) => typeof v === 'boolean',
+  reactEmojis: (v) => Boolean(emoji.list(v, emoji.STREAM.length)), chatEmojis: (v) => Boolean(emoji.list(v, emoji.CHAT.length)),
+  // Voz e vídeo
+  micVolume: (v) => Number.isInteger(v) && v >= 10 && v <= 200, voiceVolume: (v) => Number.isInteger(v) && v >= 0 && v <= 200,
+  outputStreams: (v) => typeof v === 'string' && v.length <= 300, outputSounds: (v) => typeof v === 'string' && v.length <= 300,
+  cameraFps: (v) => [30, 60].includes(v),
+  // Notificações
+  dnd: (v) => ['off', 'on', 'game'].includes(v),
+  noticeAt: (v) => CORNERS.includes(v), noticeTime: (v) => ['short', 'normal', 'long'].includes(v),
+  // Assistir
+  watchVolume: (v) => Number.isInteger(v) && v >= 5 && v <= 100, rememberVolume: (v) => typeof v === 'boolean', autoYoutube: (v) => typeof v === 'boolean',
+  // Clipes e prints
+  clipToast: (v) => v === 'off' || CORNERS.includes(v),
+  fileName: (v) => ['game-nick-date', 'date-game-nick', 'game-date'].includes(v),
+  clipSpace: (v) => [0, 5, 10, 20, 50, 100, 200, 500].includes(v),
+  jpgQuality: (v) => [80, 92, 100].includes(v),
   clipVoice: (v) => typeof v === 'boolean', voiceInClips: (v) => typeof v === 'boolean', voiceOnSwitch: (v) => typeof v === 'boolean',
 };
 const ROOM_SOUNDS = ['join', 'leave', 'live', 'message', 'mention', 'ping', 'voiceJoin', 'voiceLeave', 'mute', 'unmute'];

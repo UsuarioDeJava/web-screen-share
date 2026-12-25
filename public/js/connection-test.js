@@ -640,7 +640,7 @@
   function toText(report) {
     if (!report) return '';
     const mark = { ok: '✓', warn: '!', fail: '✗', skip: '–' };
-    const lines = [__('Teste de conexão do Web Screen Share · {date}', { date: new Date(report.generatedAt).toLocaleString(WssI18n.locale()) }),
+    const lines = [__('Teste de conexão do Web Screen Share · {date}', { date: new Date(report.generatedAt).toLocaleString(WssI18n.times()) }),
       __('Sala {version} · {origin} · {seconds} s', { version: report.version || '—', origin: report.origin || '', seconds: Math.round(report.durationMs / 1000) }), ''];
     for (const s of report.sections) {
       lines.push(`${mark[s.status] || '?'} ${s.title}: ${s.summary || ''}`);

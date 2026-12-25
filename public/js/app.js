@@ -77,7 +77,6 @@
   };
 
   // Reações que sobem por cima da transmissão (o servidor aceita só estas).
-  const REACTIONS = ['🔥', '😂', '😮', '👏', '❤️', '💀'];
 
   const CONNECTION_LABELS = {
     new: __('iniciando'),
@@ -768,7 +767,7 @@
   // Expulso por um tempo: até quando, no relógio daqui (com o dia, se não for hoje).
   function bannedText({ until, by }) {
     const d = new Date(until);
-    const time = d.toLocaleTimeString(WssI18n.locale(), { hour: '2-digit', minute: '2-digit' });
+    const time = d.toLocaleTimeString(WssI18n.times(), { hour: '2-digit', minute: '2-digit' });
     const when = d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString(WssI18n.locale(), { day: 'numeric', month: 'long' })}, ${time}`;
     return by && by !== 'Administração' ? __('{name} expulsou você da sala até {when}.', { name: by, when }) : __('Você foi expulso da sala até {when}.', { when }); // i18n-ok
   }
@@ -945,7 +944,7 @@
         socket.emit('voice:join', voiceState());
       }
       showApp();
-      window.WssFestiveRoom?.start({ check: festiveFrame });
+      window.WssFestiveRoom?.start({ check: festiveFrame, on: () => userPrefs.festive });
       reporting.joined();
       maybeAskConsent();
       if(obsIdentitySupported && desktop?.obsLocal) configureLocalObs().catch(e=>showToast(__('Entrada OBS local indisponível: {message}', { message: e.message })));
@@ -997,6 +996,24 @@
 
   // watching: a transmissão abre sozinha ao entrar no ar (a sua própria do OBS, não:
   // pra ver, é o Assistir na lista).
+  // O volume que você deixou em cada transmissão (Configurações › Assistir › Lembrar o volume), pela
+  // pessoa: a próxima dela começa igual.
+  let streamVolumes = {};
+  try { streamVolumes = Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem('wss-stream-volumes') || '{}') || {}).filter(([, v]) => v > 0 && v <= 1)); } catch {}
+  let streamVolumesTimer = null;
+  function keepStreamVolume(s) {
+    if (!userPrefs.rememberVolume || !s.prefs || !(s.volume > 0)) return;
+    const key = streamKey(s);
+    delete streamVolumes[key]; // no fim: as 200 mais recentes ficam
+    streamVolumes = Object.fromEntries([...Object.entries(streamVolumes), [key, Math.round(s.volume * 100) / 100]].slice(-200));
+    clearTimeout(streamVolumesTimer);
+    streamVolumesTimer = setTimeout(() => { try { localStorage.setItem('wss-stream-volumes', JSON.stringify(streamVolumes)); } catch {} }, 300);
+  }
+  function forgetStreamVolumes() {
+    streamVolumes = {};
+    clearTimeout(streamVolumesTimer);
+    try { localStorage.removeItem('wss-stream-volumes'); } catch {}
+  }
   function prefsFor(key, watching = true) {
     const saved = streamPrefs.get(key);
     if (saved && (saved.endedAt == null || Date.now() - saved.endedAt < RESUME_WINDOW_MS)) {
@@ -1004,7 +1021,7 @@
       return saved;
     }
     if (pinnedKey === key) pinnedKey = null;
-    const prefs = { watching, muted: userPrefs.startMuted, volume: 1, quality: userPrefs.watchQuality, endedAt: null };
+    const prefs = { watching, muted: userPrefs.startMuted, volume: streamVolumes[key] ?? userPrefs.watchVolume / 100, quality: userPrefs.watchQuality, endedAt: null };
     streamPrefs.set(key, prefs);
     return prefs;
   }
@@ -1869,20 +1886,30 @@
     botLag.timer = setInterval(measure, 2000);
   }
   function syncMediaSession() {
-    if (!window.wssDesktop || !window.WssMediaSession) return;
+    if (!window.WssMediaSession) return;
+    // Um YouTube na tela é dono da tecla de mídia: ela pausa e continua para a sala. Pausado, a música
+    // do bot (se houver) volta a aparecer no Windows, e a tecla continua sendo do YouTube.
+    const yt = me ? youtubeTogether?.media() || null : null;
     let bot = null;
+    let shownMedia = yt; // o que o Windows mostra
+    window.WssMediaSession.control(yt ? (action) => {
+      const now = youtubeTogether.media();
+      if (now && (shownMedia !== yt || (action === 'play') === now.paused)) youtubeTogether.toggleMedia();
+    } : null);
+    if (!window.wssDesktop) { window.WssMediaSession.update(yt); return; }
     if (me && voice.joined && !voice.deafened) {
       for (const u of users.values()) if (u.bot && u.voice && u.nowPlaying) { bot = u; break; }
     }
     const np = bot && bot.nowPlaying;
     watchBotLag(np ? bot.id : null);
-    if (!np) { window.WssMediaSession.update(null); wallpaper?.nowPlaying(null); return; }
+    if (!np) { window.WssMediaSession.update(yt); wallpaper?.nowPlaying(null); return; }
     botLag.applied = np.paused ? 0 : botLag.s;
     const elapsed = np.paused ? np.position : Math.max(0, np.position + Math.max(0, (Date.now() + serverOffset - np.at) / 1000) - botLag.applied);
     const cover = safeCover(np.cover);
     const track = { title: np.title, artist: np.artist || bot.name, album: np.album || '', cover,
       duration: np.duration || 0, position: elapsed, paused: Boolean(np.paused) };
-    window.WssMediaSession.update(track);
+    shownMedia = yt && (!yt.paused || track.paused) ? yt : track;
+    window.WssMediaSession.update(shownMedia);
     wallpaper?.nowPlaying({ ...track, cover: cover ? new URL(cover, location.href).href : '' });
   }
 
@@ -2437,7 +2464,8 @@
     togglePin: (v) => togglePin(v),
     toggleFullscreen: (v) => toggleFullscreen(v),
     focus: (tile) => revealTile(tile),
-    changed: () => { renderUsers(); fillLinkPop(); },
+    autoOpen: () => userPrefs.autoYoutube,
+    changed: () => { renderUsers(); fillLinkPop(); syncMediaSession(); },
   }) || null;
   // Controlando o PC de alguém, o Ctrl+V vai para lá.
   document.addEventListener('paste', (e) => { if (me && !controlling) youtubeTogether?.paste(e); });
@@ -3736,13 +3764,7 @@
     }
     const reactPop = el('div', 'react-pop motion-pop');
     reactPop.hidden = true;
-    REACTIONS.forEach((emoji, i) => {
-      const choice = el('button', 'react-choice', emoji);
-      choice.type = 'button';
-      choice.title = emoji;
-      choice.addEventListener('click', () => sendReaction(s.id, emoji));
-      reactPop.append(choice);
-    });
+    reactPop.replaceChildren(...reactChoices(s));
     base.tile.append(reactPop);
     // Sensibilidade do mouse por movimento.
     const mousePop = btnMouse ? el('div', 'mouse-pop motion-pop') : null;
@@ -3804,6 +3826,7 @@
         } else {
           s.volume = value;
           s.muted = false;
+          keepStreamVolume(s);
         }
         renderAudio(s);
       });
@@ -4156,7 +4179,7 @@
   // ---------- tela cheia ----------
 
   const FS_EDGE_PX = 8; // encostar o mouse a até 8px da borda de baixo mostra a barra
-  const FS_IDLE_MS = 2500; // mouse parado: somem a barra e o cursor
+  const fsIdleMs = () => userPrefs.fsHide * 1000; // mouse parado: somem a barra e o cursor (0: ficam)
   const FS_BAR_HIDE_MS = 600; // atraso pra esconder a barra depois que o mouse sai dela
   const fs = { idleTimer: null, barTimer: null };
 
@@ -4169,8 +4192,10 @@
   // transmissão, ela só aparece na borda de baixo, para não cobrir a tela de lá.
   function fsActivity(tile) {
     tile.classList.remove('is-idle');
-    if (!tile.classList.contains('is-controlling') && !tile.classList.contains('hud-hidden')) fsShowBar(tile, FS_IDLE_MS);
+    const own = tile.classList.contains('is-controlling') || tile.classList.contains('hud-hidden');
+    if (!own) fsShowBar(tile, fsIdleMs());
     clearTimeout(fs.idleTimer);
+    if (!own && !fsIdleMs()) return; // Nunca: a barra fica
     fs.idleTimer = setTimeout(() => {
       if (fullscreenTile() !== tile) return;
       if (tile.querySelector('.img-menu')) {
@@ -4178,7 +4203,7 @@
         return;
       }
       if (!tile.classList.contains('show-bar')) tile.classList.add('is-idle');
-    }, FS_IDLE_MS);
+    }, fsIdleMs() || 2500);
   }
 
   function fsCancelBarHide() {
@@ -4213,7 +4238,7 @@
     const tile = fullscreenTile();
     if (!tile) return;
     // Mostra tudo por um instante ao entrar, pra deixar claro onde as coisas estão.
-    fsShowBar(tile, 2000);
+    fsShowBar(tile, fsIdleMs() && 2000);
     fsActivity(tile);
   });
 
@@ -4221,7 +4246,7 @@
     const tile = fullscreenTile();
     if (!tile) return;
     fsActivity(tile);
-    if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'touch' || (!fsIdleMs() && !tile.classList.contains('is-controlling') && !tile.classList.contains('hud-hidden'))) return;
     const fromBottom = window.innerHeight - e.clientY;
     const barHeight = tile.querySelector('.tile-bar').offsetHeight;
     if (fromBottom <= FS_EDGE_PX) {
@@ -4240,7 +4265,7 @@
   // a página não recebe mais o movimento do mouse.
   function hideOverlays() {
     const tile = fullscreenTile();
-    if (tile) {
+    if (tile && fsIdleMs()) {
       clearTimeout(fs.idleTimer);
       fsCancelBarHide();
       tile.classList.remove('show-bar');
@@ -4518,7 +4543,7 @@
   }
 
   socket.on('react', ({ stream, emoji, name }) => {
-    if (!REACTIONS.includes(emoji)) return;
+    if (!WssEmoji.clean(emoji)) return;
     const tone = toneOf(name);
     toDesktopOverlay(stream, { type: 'react', emoji, name, hue: tone.hue, color: markFill(tone) });
     const target = fxTarget(stream);
@@ -5069,10 +5094,6 @@
     fx.append(mark);
   });
 
-  function fileStamp(date) {
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}.${pad(date.getMinutes())}.${pad(date.getSeconds())}`;
-  }
 
   // Miniatura para a Galeria: o quadro de agora (de um vídeo ou canvas), até 480 px, em JPEG.
   function frameThumb(source) {
@@ -5151,16 +5172,16 @@
       return;
     }
     const jpg = userPrefs.printFormat === 'jpg';
-    const name = `${s.name.replace(/[\\/:*?"<>|]+/g, '_')} ${fileStamp(new Date())}.${jpg ? 'jpg' : 'png'}`;
     const own = s.mine || s === selfTile;
     const info = { game: clipTitle(own ? 'own:print' : s.id, own), people: [own ? me?.name || s.name : s.name].filter(Boolean), width: canvas.width, height: canvas.height };
+    const name = window.wssClipNames.file(info.game === info.people[0] ? '' : info.game, info.people[0], new Date(), { ext: jpg ? 'jpg' : 'png' });
     canvas.toBlob(async (blob) => {
       if (!blob) return;
       const thumb = await frameThumb(canvas);
       storeCaptures('print', [{ name, blob, info, thumb }])
         .then((r) => { if (r && !r.canceled && !r.error) flyToGallery(s, canvas); })
         .catch(() => showToast(__('Não foi possível salvar o print; confira a pasta em Configurações › Clipes e prints.')));
-    }, jpg ? 'image/jpeg' : 'image/png', 0.92);
+    }, jpg ? 'image/jpeg' : 'image/png', userPrefs.jpgQuality / 100);
   }
 
   // ---------- replay: os últimos segundos das transmissões, para salvar como clipe ----------
@@ -5436,7 +5457,7 @@
       const packed = await Promise.all(files.map(async (f) => ({ name: f.name, ...(f.file ? { file: f.file } : { data: await f.blob.arrayBuffer() }),
         ...(f.voice ? { voice: await f.voice.arrayBuffer() } : {}),
         ...(f.info ? { info: f.info } : {}), ...(f.thumb ? { thumb: new Uint8Array(await f.thumb.arrayBuffer()) } : {}) })));
-      const result = await desktopApi.saveCaptures({ kind, files: packed, notify: userPrefs.saveNotify && notify, ...(folder ? { folder } : {}) });
+      const result = await desktopApi.saveCaptures({ kind, files: packed, notify: userPrefs.saveNotify && notify, ...(folder ? { folder } : {}), ...(kind === 'clip' && userPrefs.clipSpace ? { limitGb: userPrefs.clipSpace } : {}) });
       // Sem pasta, o app não salva: avisa e, com a sala na frente, abre onde escolher (o
       // clipe avisa no aviso dele).
       if (result?.error === 'no-folder') {
@@ -5444,6 +5465,7 @@
         if (document.hasFocus()) openSettings('clips');
         return { canceled: true, noFolder: true };
       }
+      if (result?.removed) notices.show({ id: 'clip-space', kind: 'info', text: __n(result.removed, 'Um clipe antigo foi para a Lixeira para caber no espaço escolhido.', '{n} clipes antigos foram para a Lixeira para caber no espaço escolhido.') });
       return result;
     }
     // No navegador, cada arquivo baixa separado: o vídeo e, com a voz, o WAV com o mesmo nome.
@@ -5655,7 +5677,7 @@
     if (state === 'saving' && progress != null) { if (clipNotice?.open) clipNotice.update({ text, progress }); }
     else if (state === 'saving') clipNotice = notices.show({ id: 'clip-save', kind: 'info', text, timeout: 0, progress: true });
     else { clipNotice = null; notices.show({ id: 'clip-save', kind: state === 'saved' ? 'ok' : 'error', text, timeout: state === 'saved' ? 6000 : 8000, actions }); }
-    window.wssDesktop?.clipStatus?.({ state, text, ...(progress != null ? { progress } : {}) });
+    window.wssDesktop?.clipStatus?.({ state, text, at: userPrefs.clipToast, ...(progress != null ? { progress } : {}) });
   }
   async function saveClips(ids, { quiet = false, group = false } = {}) {
     const saving = __n(ids.length, 'Salvando clipe…', 'Salvando {n} clipes…');
@@ -5712,7 +5734,7 @@
       saved.push(...files);
       for (const f of files) { flashTile(f.target); flyToGallery(f.target); }
     }
-    const beat = quiet ? null : setInterval(() => window.wssDesktop?.clipStatus?.({ state: 'saving', text: now.text, ...(now.progress != null ? { progress: now.progress } : {}) }), 20000);
+    const beat = quiet ? null : setInterval(() => window.wssDesktop?.clipStatus?.({ state: 'saving', text: now.text, at: userPrefs.clipToast, ...(now.progress != null ? { progress: now.progress } : {}) }), 20000);
     try {
       if (!LOCAL_REPLAY) {
         // A miniatura é o quadro da hora que apertou.
@@ -5839,8 +5861,10 @@
   // No computador, o chat é um painel do lado direito (igual à lista de pessoas): ligado, ele
   // aparece uns segundos e recolhe pra direita sozinho (volta encostando o mouse na borda);
   // fixado, a área das transmissões abre espaço pra ele. No celular, fica embaixo.
-  const CHAT_PEEK_MS = 6000; // ao ligar: tempo aberto antes de recolher (sem o mouse em cima)
-  const CHAT_LEAVE_MS = 1200; // o mouse saiu de cima: recolhe depois disso
+  // Configurações › Aparência › Chat: o tempo aberto antes de recolher (0: não recolhe sozinho) e o
+  // de depois que o mouse sai de cima.
+  const chatPeekMs = () => userPrefs.chatPeek * 1000;
+  const chatLeaveMs = () => userPrefs.chatLeave * 1000;
   const CHAT_EDGE_PX = 8;
   let chatDocked = false;
   let chatShown = false; // o painel aparecendo (sem estar fixado)
@@ -5901,7 +5925,7 @@
     const left = stageWas && !on;
     stageWas = mode;
     // Alguém começou a transmitir: o chat volta para o lado, aparecendo uns segundos.
-    if (left && chatOpen && !chatDocked && chatSide()) setChatShown(true, CHAT_PEEK_MS);
+    if (left && chatOpen && !chatDocked && chatSide()) setChatShown(true, chatPeekMs());
     // A área das transmissões mudou de tamanho: os quadros se arrumam de novo.
     requestAnimationFrame(() => { layoutGrid(); notices.place(); });
     if (on) { markChatRead(); scrollChat(); }
@@ -5934,7 +5958,7 @@
     btnChat.setAttribute('aria-expanded', String(open));
     btnChat.setAttribute('aria-label', open ? __('Desligar o chat') : __('Ligar o chat'));
     try { localStorage.setItem('wss-chat', open ? '1' : '0'); } catch {}
-    setChatShown(open && peek && !chatDocked, CHAT_PEEK_MS);
+    setChatShown(open && peek && !chatDocked, chatPeekMs());
     renderRoomChatButtons();
     renderChatStage();
     if (open) {
@@ -5962,6 +5986,8 @@
   const chatTyping = () => document.activeElement === chatInput && chatInput.value.trim() !== '';
   function scheduleChatHide(ms) {
     clearTimeout(chatTimer);
+    chatTimer = null;
+    if (!ms) return; // Não recolher: espera o mouse passar por cima e sair
     chatTimer = setTimeout(() => {
       chatTimer = null;
       if (!chatShown || chatDocked) return;
@@ -5987,7 +6013,7 @@
     try { localStorage.setItem('wss-chat-docked', docked ? '1' : '0'); } catch {}
     renderChatPin();
     setChatShown(!docked && chatOpen);
-    if (!docked) scheduleChatHide(CHAT_LEAVE_MS);
+    if (!docked) scheduleChatHide(chatLeaveMs());
     layoutGrid(); // as transmissões ganham (ou perdem) o espaço do chat
   }
   btnChatPin.addEventListener('click', () => setChatDocked(!chatDocked));
@@ -5995,14 +6021,14 @@
     if (e.key === 'Escape' && chatShown && !chatDocked && !document.querySelector('dialog[open]')) setChatShown(false);
   });
   chatEl.addEventListener('pointerenter', () => { if (chatShown) { clearTimeout(chatTimer); chatTimer = null; } });
-  chatEl.addEventListener('pointerleave', (e) => { if (chatShown && !chatDocked && e.pointerType !== 'touch') scheduleChatHide(CHAT_LEAVE_MS); });
+  chatEl.addEventListener('pointerleave', (e) => { if (chatShown && !chatDocked && e.pointerType !== 'touch') scheduleChatHide(chatLeaveMs()); });
   // Mandou a mensagem (o campo esvaziou): volta a contar o tempo pra recolher.
   chatInput.addEventListener('input', () => {
     if (!chatShown || chatDocked) return;
-    if (chatInput.value.trim()) { clearTimeout(chatTimer); chatTimer = null; } else if (!chatEl.matches(':hover')) scheduleChatHide(CHAT_PEEK_MS);
+    if (chatInput.value.trim()) { clearTimeout(chatTimer); chatTimer = null; } else if (!chatEl.matches(':hover')) scheduleChatHide(chatPeekMs());
   });
   chatEl.addEventListener('focusout', () => setTimeout(() => {
-    if (chatShown && !chatDocked && !chatTyping() && !chatEl.matches(':hover')) scheduleChatHide(CHAT_LEAVE_MS);
+    if (chatShown && !chatDocked && !chatTyping() && !chatEl.matches(':hover')) scheduleChatHide(chatLeaveMs());
   }, 0));
   // Encostou o mouse na borda direita, com o chat ligado: ele aparece.
   document.addEventListener('pointermove', (e) => {
@@ -6266,7 +6292,6 @@
   const replyExcerpt = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 140);
 
   // Reações à mão no chat (o servidor aceita qualquer emoji: os bots usam outros).
-  const CHAT_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎉', '💀', '🤔', '👀', '✅'];
   const chatById = new Map(); // id -> mensagem (a mesma do histórico do celular)
   const chatLine = (id) => chatList.querySelector(`.chat-msg[data-id="${Number(id)}"]`);
 
@@ -6323,7 +6348,8 @@
     if (last < text.length) appendMentions(node, text.slice(last), pattern);
   }
 
-  const chatTime = (at) => new Date(at).toLocaleTimeString(WssI18n.locale(), { hour: '2-digit', minute: '2-digit' });
+  const chatTime = (at) => new Date(at).toLocaleTimeString(WssI18n.times(), { hour: '2-digit', minute: '2-digit' });
+  const timeNode = (name, at) => { const node = el('time', name, chatTime(at)); node.dataset.at = at; return node; };
 
   function scrollChat() {
     chatList.scrollTop = chatList.scrollHeight;
@@ -6439,10 +6465,10 @@
       meta.append(avatar(msg.name), name);
       if (msg.bot) meta.append(el('span', 'tag tag-bot', 'BOT'));
       if (msg.private) meta.append(el('span', 'chat-private', __('Só você vê')));
-      meta.append(el('time', 'chat-time', chatTime(msg.at)));
+      meta.append(timeNode('chat-time', msg.at));
       li.append(meta);
     } else {
-      li.append(el('time', 'chat-side-time', chatTime(msg.at)));
+      li.append(timeNode('chat-side-time', msg.at));
     }
     li.append(el('div', 'chat-text'));
     renderChatBody(li, msg);
@@ -6458,7 +6484,7 @@
     if (now - (recentNotes.get(text) || 0) < 120000) return; // OBS caindo e voltando não enche o chat
     recentNotes.set(text, now);
     const li = el('li', 'chat-note');
-    li.append(el('span', null, text), el('time', 'chat-time', chatTime(now)));
+    li.append(el('span', null, text), timeNode('chat-time', now));
     pushChatLine(li);
     chatLast = null;
   }
@@ -6541,9 +6567,9 @@
     const mention = talk || mentionsMe(msg);
     if (mention) sounds.play('mention');
     else if (!visible && mine) sounds.play('message');
-    if (desktop && notifyPrefs.flash && (mine || mention) && (!visible || !document.hasFocus())) desktop.attention();
+    if (desktop && notifyPrefs.flash && !isQuiet() && (mine || mention) && (!visible || !document.hasFocus())) desktop.attention();
     // Chat fechado (ou em outra sala), com a sala na tela: a prévia, se ligada.
-    const previewed = !visible && (mine || shown) && notifyPrefs.preview && onScreen() && !fullscreenTile();
+    const previewed = !visible && (mine || shown) && notifyPrefs.preview && !isQuiet() && onScreen() && !fullscreenTile();
     if (previewed) chatPreview(room, msg, mention);
     if (!mention && mine) notify('messages', { title: msg.name, body: messageSummary(msg), kind: 'mention', room });
     const mentionTitle = () => (talk ? msg.name : mine ? __('{name} marcou você', { name: msg.name }) : __('{name} marcou você em {room}', { name: msg.name, room: roomList.find((r) => r.id === room)?.name || __('outra sala') }));
@@ -6551,6 +6577,7 @@
       visible || previewed ? null : { id: `mention:${room}:${talk ? '' : msg.id}`, kind: talk ? 'chat' : 'mention', title: mentionTitle(), text: messageSummary(msg), onClick: () => openChatAt(room) });
   });
 
+  let userPrefsReady = false; // as opções (userPrefs) nascem mais embaixo
   // ---------- "Jogando X": o jogo na frente (o app vê no Windows) vai para a lista ----------
   // Dá para esconder (Configurações › Aplicativo); fica neste app (wss-presence).
   let presenceOn = true;
@@ -6558,6 +6585,7 @@
   let gameInFront = null; // { name } do app
   let presenceSent = '';
   function syncPresence(force = false) {
+    if (userPrefsReady) syncQuiet();
     if (!me) return;
     const live = localGame && localGame.kind === 'game' && localGame.live ? localGame.name : '';
     const playing = presenceOn ? (live || gameInFront?.name || '') : '';
@@ -6584,7 +6612,14 @@
 
   // ---------- Configurações: o resto das escolhas (wss-prefs, neste navegador ou app) ----------
   // Os padrões repetem o comportamento de antes de cada opção existir.
+  const CORNERS = ['top-right', 'top-left', 'bottom-right', 'bottom-left'];
   const PREF_DEFAULTS = {
+    festive: true, clock: 'auto', fsHide: 2.5, chatPeek: 6, chatLeave: 1.2, spelling: false, // Aparência
+    reactEmojis: [...WssEmoji.STREAM], chatEmojis: [...WssEmoji.CHAT], // Aparência › Reações
+    micVolume: 100, voiceVolume: 100, outputStreams: 'same', outputSounds: 'same', cameraFps: 30, // Voz e vídeo
+    dnd: 'off', noticeAt: 'top-right', noticeTime: 'normal', // Notificações
+    watchVolume: 100, rememberVolume: true, autoYoutube: true, // Assistir
+    clipToast: 'top-right', fileName: 'game-nick-date', clipSpace: 0, jpgQuality: 92, // Clipes e prints
     echo: true, noise: true, agc: true, output: '', camera: '720p', voiceInClips: true, voiceOnSwitch: true, // Voz e vídeo
     autoWatch: true, startMuted: true, watchQuality: DEFAULT_QUALITY, // Assistir
     systemKeys: true, gamepadLimit: 4, // Controle remoto
@@ -6592,8 +6627,12 @@
     controlsAt: 'top', // Aparência › Barra de controles
     printFormat: 'png', saveNotify: true, clipGameFolder: false, clipVoice: true, // Clipes e prints
   };
-  const PREF_CHOICES = { camera: ['480p', '720p', '1080p'], watchQuality: Object.keys(PRESETS), chatText: ['small', 'normal', 'large'],
+  const PREF_CHOICES = { clock: ['auto', '24', '12'], fsHide: [1, 2.5, 5, 10, 0], chatPeek: [3, 6, 10, 20, 0], chatLeave: [0.3, 1.2, 3, 6], cameraFps: [30, 60],
+    dnd: ['off', 'on', 'game'], noticeAt: CORNERS, noticeTime: ['short', 'normal', 'long'], clipToast: [...CORNERS, 'off'],
+    fileName: window.wssClipNames.MODELS, clipSpace: [0, 5, 10, 20, 50, 100, 200, 500], jpgQuality: [80, 92, 100],
+    camera: ['480p', '720p', '1080p'], watchQuality: Object.keys(PRESETS), chatText: ['small', 'normal', 'large'],
     chatImages: ['show', 'click'], chatGifs: ['always', 'hover'], printFormat: ['png', 'jpg'], controlsAt: ['top', 'bottom'] };
+  const PREF_RANGES = { gamepadLimit: [1, 4], micVolume: [10, 200], voiceVolume: [0, 200], watchVolume: [5, 100] };
   const CAMERA_SIZES = { '480p': [854, 480], '720p': [1280, 720], '1080p': [1920, 1080] };
   let userPrefs = { ...PREF_DEFAULTS };
   try {
@@ -6606,8 +6645,9 @@
     for (const [key, def] of Object.entries(PREF_DEFAULTS)) {
       const v = value[key];
       if (typeof def === 'boolean') out[key] = typeof v === 'boolean' ? v : def;
-      else if (key === 'gamepadLimit') out[key] = Number.isInteger(v) && v >= 1 && v <= 4 ? v : def;
-      else if (key === 'output') out[key] = typeof v === 'string' && v.length <= 300 ? v : def;
+      else if (PREF_RANGES[key]) out[key] = Number.isInteger(v) && v >= PREF_RANGES[key][0] && v <= PREF_RANGES[key][1] ? v : def;
+      else if (Array.isArray(def)) out[key] = WssEmoji.list(v, def.length) || def;
+      else if (key.startsWith('output')) out[key] = typeof v === 'string' && v.length <= 300 ? v : def;
       else out[key] = PREF_CHOICES[key]?.includes(v) ? v : def;
     }
     return out;
@@ -6615,13 +6655,22 @@
   function setPrefs(change = {}) {
     const before = userPrefs;
     const next = cleanPrefs({ ...userPrefs, ...change });
-    for (const key of Object.keys(change)) if (!(key in PREF_DEFAULTS) || next[key] !== change[key]) throw new Error(__('Configuração inválida.'));
+    for (const key of Object.keys(change)) if (!(key in PREF_DEFAULTS) || JSON.stringify(next[key]) !== JSON.stringify(change[key])) throw new Error(__('Configuração inválida.'));
     userPrefs = next;
     try { localStorage.setItem('wss-prefs', JSON.stringify(userPrefs)); } catch {}
     const changed = (key) => before[key] !== userPrefs[key];
     // Filtros do microfone: na voz, pega o microfone de novo com eles.
     if ((changed('echo') || changed('noise') || changed('agc')) && (voice.joined || clipMic)) switchMic(micDevice);
-    if (changed('output')) applySinkAll();
+    if (changed('output') || changed('outputStreams') || changed('outputSounds')) applySinkAll();
+    if (changed('micVolume')) tuneMics();
+    if (changed('voiceVolume')) for (const id of voicePeers.keys()) applyPeerVolume(id);
+    if (changed('rememberVolume') && !userPrefs.rememberVolume) forgetStreamVolumes();
+    if (changed('clock')) { WssI18n.clock(userPrefs.clock); repaintTimes(); }
+    if (changed('spelling')) applySpelling();
+    if (changed('noticeAt') || changed('noticeTime')) applyNotices();
+    if (changed('dnd')) syncQuiet();
+    if (changed('festive')) window.WssFestiveRoom?.refresh?.();
+    if (JSON.stringify([before.reactEmojis, before.chatEmojis]) !== JSON.stringify([userPrefs.reactEmojis, userPrefs.chatEmojis])) paintEmojis();
     if (changed('systemKeys')) {
       if (keysCaptured && desktop && typeof desktop.captureKeys === 'function') desktop.captureKeys(userPrefs.systemKeys).catch(() => {});
       syncKeyCapture();
@@ -6633,21 +6682,25 @@
     applyChatPrefs();
     return { ...userPrefs };
   }
-  // A saída de áudio escolhida: em todo som da sala (voz, transmissões, avisos).
-  function applySink(node) { if (typeof node.setSinkId === 'function') node.setSinkId(userPrefs.output || '').catch(() => {}); }
+  // As saídas de áudio escolhidas: a da voz (e, sem outra escolha, de tudo), a das transmissões e
+  // clipes e a dos sons da sala.
+  const sinkOf = (kind) => { const v = kind === 'voice' ? userPrefs.output : userPrefs[kind === 'sounds' ? 'outputSounds' : 'outputStreams']; return (v === 'same' ? userPrefs.output : v) || ''; };
+  const sinksChosen = () => Boolean(sinkOf('voice') || sinkOf('streams') || sinkOf('sounds'));
+  function applySink(node) { if (typeof node.setSinkId === 'function') node.setSinkId(sinkOf(voiceAudio.contains(node) ? 'voice' : 'streams')).catch(() => {}); }
   function applySinkAll() {
     for (const node of document.querySelectorAll('audio, video')) applySink(node);
-    sounds.setSink?.(userPrefs.output);
+    sounds.setSink?.(sinkOf('sounds'));
+    voiceBoost?.setSinkId?.(sinkOf('voice')).catch(() => {});
   }
   new MutationObserver((records) => {
-    if (!userPrefs.output) return;
+    if (!sinksChosen()) return;
     for (const record of records) for (const node of record.addedNodes) {
       if (node.nodeType !== 1) continue;
       if (node.matches('audio, video')) applySink(node);
       for (const media of node.querySelectorAll?.('audio, video') || []) applySink(media);
     }
   }).observe(document.body, { childList: true, subtree: true });
-  if (userPrefs.output) setTimeout(applySinkAll, 0);
+  if (sinksChosen()) setTimeout(applySinkAll, 0);
   // Quando você transmite: quantas pessoas podem usar gamepad. O servidor guarda por conexão e
   // começa em 4; ao entrar, só manda quando a escolha é outra.
   function sendGamepadLimit(force = false) {
@@ -6657,6 +6710,44 @@
   // Chat: tamanho do texto; imagens e GIFs valem para as mensagens que chegarem.
   function applyChatPrefs() { document.documentElement.dataset.chatText = userPrefs.chatText; }
   applyChatPrefs();
+  // As horas que já estão no chat, no formato novo.
+  function repaintTimes() { for (const node of chatList.querySelectorAll('time[data-at]')) node.textContent = chatTime(Number(node.dataset.at)); }
+  // Corretor ortográfico (só no app: no navegador, é o dele). O dicionário é o do Chromium; a palavra
+  // errada clicada com o botão direito abre as sugestões no menu da sala.
+  function applySpelling() {
+    if (!desktop?.spelling) return;
+    chatInput.spellcheck = userPrefs.spelling;
+    desktop.spelling({ on: userPrefs.spelling }).catch(() => {});
+  }
+  if (userPrefs.spelling) setTimeout(applySpelling, 0);
+  window.wssDesktop?.onSpelling?.(({ x, y, word, suggestions }) => {
+    const field = document.activeElement;
+    if (!field?.matches?.('input, textarea') || !imageTools) return;
+    // A palavra clicada: a que o Chromium selecionou, ou a mais perto do cursor.
+    const caret = field.selectionStart ?? 0;
+    let at = field.value.slice(field.selectionStart, field.selectionEnd) === word ? caret : -1;
+    if (at < 0) for (let i = field.value.indexOf(word); i >= 0; i = field.value.indexOf(word, i + 1)) if (at < 0 || Math.abs(i - caret) < Math.abs(at - caret)) at = i;
+    if (at < 0) return;
+    const put = (text) => { field.focus(); field.setSelectionRange(at, at + word.length); document.execCommand('insertText', false, text); };
+    imageTools.popup(null, [...(suggestions.length ? suggestions.map((text) => ({ label: text, run: () => put(text) })) : [{ label: __('Sem sugestões'), disabled: true, run: () => {} }]),
+      { sep: true }, { label: __('Adicionar ao dicionário'), run: () => { desktop.spelling({ learn: word }).catch(() => {}); field.focus(); } }], { at: { x, y } });
+  });
+  // Os avisos da sala: o canto e o tempo na tela.
+  function applyNotices() { notices.configure({ at: userPrefs.noticeAt, scale: { short: 0.6, normal: 1, long: 2 }[userPrefs.noticeTime] }); }
+  applyNotices();
+  // Não perturbe: ligado, ou durante um jogo (o que você transmite ou o que está na frente). Sem
+  // avisos, prévias, sons do que os outros fazem e sem piscar; a conta de não lidas continua.
+  const playingNow = () => Boolean((localGame && localGame.kind === 'game' && localGame.live) || gameInFront);
+  const isQuiet = () => userPrefs.dnd === 'on' || (userPrefs.dnd === 'game' && playingNow());
+  function syncQuiet() {
+    const btn = $('btn-dnd');
+    btn.hidden = !isQuiet();
+    btn.dataset.tip = userPrefs.dnd === 'on' ? __('Não perturbe ligado. Clique para desligar.') : __('Não perturbe: você está jogando');
+  }
+  $('btn-dnd').addEventListener('click', () => { if (userPrefs.dnd === 'on') setPrefs({ dnd: 'off' }); else openSettings('notifications'); });
+  sounds.setQuiet?.(isQuiet);
+  userPrefsReady = true;
+  syncQuiet();
   // Com o app (ou a aba) na frente, o aviso aparece dentro dele (local); em segundo plano,
   // no Windows (só no app).
   // A janela do app minimizada ou na bandeja não conta como na frente (o app avisa; a página
@@ -6667,7 +6758,7 @@
   const onScreen = () => !document.hidden && windowShown;
   const inFront = () => onScreen() && document.hasFocus();
   function notify(kind, value, local) {
-    if (!notifyPrefs[kind]) return;
+    if (!notifyPrefs[kind] || isQuiet()) return;
     if (inFront()) { if (local) notices.show(local); return; }
     window.wssDesktop?.notify?.(value);
   }
@@ -6679,7 +6770,7 @@
     if (isTalk(room)) { openTextChannel(room); return; }
     if (textView) closeTextChannel();
     if (!chatOpen) setChat(true, { focus: true });
-    else if (!chatVisible()) setChatShown(true, CHAT_PEEK_MS);
+    else if (!chatVisible()) setChatShown(true, chatPeekMs());
     if (room !== chatRoomId()) showRoomChat(room);
   }
   function chatPreview(room, msg, mention) {
@@ -6935,17 +7026,30 @@
   chatPicker.hidden = true;
   chatPicker.setAttribute('role', 'menu');
   let pickerFor = null;
-  for (const emoji of CHAT_EMOJIS) {
-    const pick = el('button', 'chat-picker-emoji', emoji);
-    pick.type = 'button';
-    pick.setAttribute('role', 'menuitem');
-    pick.addEventListener('click', () => {
-      const msg = pickerFor;
-      closeChatPicker();
-      if (msg) reactTo(msg.id, emoji);
-    });
-    chatPicker.append(pick);
+  // Os emojis de Configurações › Aparência › Reações: os do chat e os dos quadros abertos.
+  const reactChoices = (s) => userPrefs.reactEmojis.map((emoji) => {
+    const choice = el('button', 'react-choice', emoji);
+    choice.type = 'button';
+    choice.setAttribute('aria-label', emoji);
+    choice.addEventListener('click', () => sendReaction(s.id, emoji));
+    return choice;
+  });
+  function paintEmojis() {
+    chatPicker.replaceChildren(...userPrefs.chatEmojis.map((emoji) => {
+      const pick = el('button', 'chat-picker-emoji', emoji);
+      pick.type = 'button';
+      pick.setAttribute('role', 'menuitem');
+      pick.addEventListener('click', () => {
+        const msg = pickerFor;
+        closeChatPicker();
+        if (msg) reactTo(msg.id, emoji);
+      });
+      return pick;
+    }));
+    for (const s of [selfTile, ...streams.values()]) s?.tile?.querySelector('.react-pop')?.replaceChildren(...reactChoices(s));
+    window.WssMobileHost?.changed?.();
   }
+  paintEmojis();
   document.body.append(chatPicker);
 
   function openChatPicker(anchor) {
@@ -6965,7 +7069,7 @@
     chatPicker.hidden = true;
     pickerFor = null;
     if (!chatList.matches(':hover')) hideChatActions();
-    if (chatShown && !chatDocked && !chatEl.matches(':hover')) scheduleChatHide(CHAT_LEAVE_MS);
+    if (chatShown && !chatDocked && !chatEl.matches(':hover')) scheduleChatHide(chatLeaveMs());
   }
   // O seletor fica fora do painel: aberto, o chat recolhível não recolhe.
   function chatPickerOpen() {
@@ -7030,7 +7134,7 @@
     if (!linkPopFor) return;
     linkPopFor = null;
     linkPop.hidden = true;
-    if (chatShown && !chatDocked && !chatEl.matches(':hover')) scheduleChatHide(CHAT_LEAVE_MS);
+    if (chatShown && !chatDocked && !chatEl.matches(':hover')) scheduleChatHide(chatLeaveMs());
   }
   const ytLinkOf = (node) => node.closest?.('a[data-yt]');
   let linkPopOver = null; // o link em que o mouse está e que já foi visto: aberto, ou fechado de propósito
@@ -7741,10 +7845,10 @@
     });
   }
   // A imagem para o menu e o visualizador: quem mandou, quando, e o nome do arquivo ao salvar.
-  const fullDate = (t) => { const d = new Date(t); return `${d.toLocaleDateString(WssI18n.locale())} ${d.toLocaleTimeString(WssI18n.locale(), { hour: '2-digit', minute: '2-digit' })}`; };
+  const fullDate = (t) => { const d = new Date(t); return `${d.toLocaleDateString(WssI18n.locale())} ${d.toLocaleTimeString(WssI18n.times(), { hour: '2-digit', minute: '2-digit' })}`; };
   function chatImageItem(d) {
     return { url: d.url, width: d.width, height: d.height, noun: 'imagem', title: d.author || '', subtitle: d.at ? fullDate(d.at) : '',
-      stem: window.wssClipNames.file('', d.author || __('Imagem'), new Date(d.at || Date.now())).replace(/\.mp4$/i, '') };
+      stem: window.wssClipNames.file('', d.author || __('Imagem'), new Date(d.at || Date.now()), { model: 'game-nick-date' }).replace(/\.mp4$/i, '') };
   }
   // Abrir uma imagem do chat: o visualizador passa pelas outras da mesma conversa (← e →).
   function openChatImage(button) {
@@ -7801,7 +7905,7 @@
       const b = el('button', 'chat-media-item');
       b.type = 'button';
       b.setAttribute('aria-label', __('Imagem de {name}, {fullDate}', { name: img.name, fullDate: fullDate(img.at) }));
-      b.dataset.tip = `${img.name} · ${new Date(img.at).toLocaleTimeString(WssI18n.locale(), { hour: '2-digit', minute: '2-digit' })}`;
+      b.dataset.tip = `${img.name} · ${new Date(img.at).toLocaleTimeString(WssI18n.times(), { hour: '2-digit', minute: '2-digit' })}`;
       const pic = el('img');
       pic.alt = '';
       pic.loading = 'lazy';
@@ -7834,7 +7938,7 @@
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
     sendChat(chatInput);
-    if (chatShown && !chatDocked && !chatEl.matches(':hover')) scheduleChatHide(CHAT_PEEK_MS); // mandou: volta a contar
+    if (chatShown && !chatDocked && !chatEl.matches(':hover')) scheduleChatHide(chatPeekMs()); // mandou: volta a contar
   });
   chatInput.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -8068,7 +8172,7 @@
     else if (action === 'copyShot') capture(s, { copy: true });
     else if (action === 'clip') saveClip(s);
     else if (action === 'codes') readCodes(s, { keyboard: true });
-    else if (reaction) sendReaction(s.id, REACTIONS[Number(key) - 1]);
+    else if (reaction) sendReaction(s.id, userPrefs.reactEmojis[Number(key) - 1]);
     else return;
     e.preventDefault();
   });
@@ -8200,6 +8304,7 @@
   try { voiceVolumes = JSON.parse(localStorage.getItem('wss-voice-volumes') || '{}') || {}; } catch {}
   let voiceMuted = new Set(); // nicks que você silenciou (só pra você), cada um com o volume dele guardado
   try { voiceMuted = new Set(JSON.parse(localStorage.getItem('wss-voice-muted') || '[]')); } catch {}
+  const VOICE_MAX = 200; // % de cada pessoa
   const voiceVolumeOf = (name) => (Number.isFinite(voiceVolumes[name]) ? voiceVolumes[name] : 1);
 
   // noClip: a pessoa não quer a voz dela nos clipes dos outros (Configurações › Voz e vídeo).
@@ -8245,7 +8350,7 @@
       c.width = bitmap.width; c.height = bitmap.height;
       c.getContext('2d').drawImage(bitmap, 0, 0);
       bitmap.close?.();
-      blob = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.92));
+      blob = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', userPrefs.jpgQuality / 100));
       name = name.replace(/\.png$/, '.jpg');
     }
     const thumb = await frameThumb(await createImageBitmap(blob).catch(() => null));
@@ -8381,12 +8486,61 @@
     if (voice.stream) voice.stream.getAudioTracks().forEach((t) => { t.enabled = micOn(); });
   }
 
+  // O volume de cada voz: o da pessoa vezes o geral (Configurações › Voz e vídeo). Até 100% é o do
+  // próprio <audio>; acima, ele fica mudo (o Chromium só entrega a voz com um tocando) e o som passa
+  // por um ganho, com um limitador para não estourar.
+  let voiceBoost = null; // { ctx, out }
+  function boostOut() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!voiceBoost && AudioCtx) {
+      try {
+        const ctx = new AudioCtx({ latencyHint: 'interactive' });
+        const out = limiter(ctx);
+        out.connect(ctx.destination);
+        voiceBoost = { ctx, out, setSinkId: (id) => (ctx.setSinkId ? ctx.setSinkId(id) : Promise.resolve()) };
+        const sink = sinkOf('voice');
+        if (sink) voiceBoost.setSinkId(sink).catch(() => {});
+        // Só começa depois de um clique em alguns navegadores: até lá, vale 100%.
+        ctx.onstatechange = () => { for (const id of voicePeers.keys()) applyPeerVolume(id); };
+      } catch { return null; }
+    }
+    if (voiceBoost?.ctx.state === 'suspended') voiceBoost.ctx.resume().catch(() => {});
+    return voiceBoost?.ctx.state === 'running' ? voiceBoost : null;
+  }
+  function limiter(ctx) {
+    const node = ctx.createDynamicsCompressor();
+    node.threshold.value = -3; node.knee.value = 0; node.ratio.value = 20; node.attack.value = 0.003; node.release.value = 0.12;
+    return node;
+  }
+  function dropBoost(peer) {
+    if (!peer.boost) return;
+    peer.boost.source.disconnect();
+    peer.boost.gain.disconnect();
+    peer.boost = null;
+  }
+  function boostPeer(peer, level) {
+    const stream = peer.audio.srcObject;
+    const out = stream && boostOut();
+    if (!out) { dropBoost(peer); return false; }
+    if (peer.boost?.stream !== stream) {
+      dropBoost(peer);
+      const source = out.ctx.createMediaStreamSource(stream), gain = out.ctx.createGain();
+      source.connect(gain).connect(out.out);
+      peer.boost = { stream, source, gain };
+    }
+    peer.boost.gain.gain.value = level;
+    return true;
+  }
   function applyPeerVolume(id) {
     const peer = voicePeers.get(id);
     const user = users.get(id);
     if (!peer || !peer.audio) return;
-    peer.audio.volume = user ? voiceVolumeOf(user.name) : 1;
-    peer.audio.muted = voice.deafened || voice.phone || Boolean(user?.silenced) || Boolean(user && voiceMuted.has(user.name)); // com a voz no celular, o PC fica quieto
+    const level = (user ? voiceVolumeOf(user.name) : 1) * (userPrefs.voiceVolume / 100);
+    const silent = voice.deafened || voice.phone || Boolean(user?.silenced) || Boolean(user && voiceMuted.has(user.name)); // com a voz no celular, o PC fica quieto
+    const boosted = level > 1 && !silent && boostPeer(peer, level);
+    if (!boosted) dropBoost(peer);
+    peer.audio.volume = Math.min(1, level);
+    peer.audio.muted = silent || boosted;
   }
 
   // Aumentar o volume tira do mudo; diminuir, não.
@@ -8525,6 +8679,7 @@
     if (peer.whepUrl) fetch(peer.whepUrl, { method: 'DELETE', keepalive: true }).catch(() => {});
     peer.pending.length = 0;
     clearTimeout(peer.retryTimer);
+    dropBoost(peer);
     peer.pc.close();
     if (peer.audio) {
       peer.audio.srcObject = null;
@@ -8814,7 +8969,7 @@
     btn.addEventListener('wheelstep', (e) => {
       const at = Math.round(voiceVolumeOf(u.name) * 100);
       const next = e.detail.dir > 0 ? Math.floor(at / 5) * 5 + 5 : Math.ceil(at / 5) * 5 - 5;
-      setVoiceVolume(u.name, Math.min(100, Math.max(0, next)) / 100);
+      setVoiceVolume(u.name, Math.min(VOICE_MAX, Math.max(0, next)) / 100);
       window.WssTips?.now(btn);
     });
     btn.addEventListener('click', (e) => {
@@ -8830,7 +8985,7 @@
     const slider = el('input', 'volume');
     slider.type = 'range';
     slider.min = '0';
-    slider.max = '100';
+    slider.max = String(VOICE_MAX);
     slider.setAttribute('aria-label', __('Volume da voz de {name}', { name: u.name }));
     const value = el('span', 'user-volume-value');
     const mute = iconButton('volume', __('Silenciar'));
@@ -8844,14 +8999,15 @@
       if (name !== u.name) return;
       const percent = Math.round(voiceVolumeOf(name) * 100), muted = voiceMuted.has(name), silent = muted || !percent;
       slider.value = String(percent);
-      slider.style.setProperty('--fill', `${percent}%`);
+      slider.style.setProperty('--fill', `${(percent / VOICE_MAX) * 100}%`);
       value.textContent = `${percent}%`;
       row.classList.toggle('is-muted', muted);
       if (mute.dataset.icon !== (silent ? 'volumeX' : 'volume')) setIcon(mute, silent ? 'volumeX' : 'volume', silent ? __('Ativar som') : __('Silenciar'));
     };
     voicePainters.set(row, paint);
     paint(u.name);
-    slider.addEventListener('input', () => setVoiceVolume(u.name, Number(slider.value) / 100));
+    // Perto do meio, gruda em 100%.
+    slider.addEventListener('input', () => { const at = Number(slider.value); setVoiceVolume(u.name, (Math.abs(at - 100) <= 4 ? 100 : at) / 100); });
     row.append(mute, slider, value);
     // Mexer no volume não conta como clique na pessoa (que levaria até a transmissão).
     row.addEventListener('click', (e) => e.stopPropagation());
@@ -11844,8 +12000,38 @@
 
   const micConstraints = (deviceId = micDevice) => ({ echoCancellation: userPrefs.echo, noiseSuppression: userPrefs.noise, autoGainControl: userPrefs.agc,
     ...(deviceId ? { deviceId: { exact: deviceId } } : {}) });
+  // O volume do microfone (Configurações › Voz e vídeo): fora de 100%, o som passa por um ganho, com
+  // limitador, antes de ir para a voz e para os clipes. Parar a faixa que sai para o microfone.
+  const tunedMics = new Map(); // o microfone que sai -> o ganho dele
+  async function tuneMic(raw) {
+    if (userPrefs.micVolume === 100) return raw;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    let ctx = null;
+    try {
+      ctx = new AudioCtx({ latencyHint: 'interactive' });
+      if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((resolve) => setTimeout(resolve, 500))]);
+      if (ctx.state !== 'running') throw new Error('parado'); // i18n-ok
+      const gain = ctx.createGain(), out = ctx.createMediaStreamDestination();
+      gain.gain.value = userPrefs.micVolume / 100;
+      out.channelCount = 1;
+      ctx.createMediaStreamSource(raw).connect(gain).connect(limiter(ctx)).connect(out);
+      const [track] = out.stream.getAudioTracks(), [source] = raw.getAudioTracks();
+      const stop = track.stop.bind(track);
+      track.stop = () => { stop(); tunedMics.delete(out.stream); raw.getTracks().forEach((t) => t.stop()); ctx.close().catch(() => {}); };
+      source.addEventListener('ended', () => track.dispatchEvent(new Event('ended')));
+      tunedMics.set(out.stream, gain);
+      return out.stream;
+    } catch { ctx?.close().catch(() => {}); return raw; } // sem o ganho, a voz vai como está
+  }
+  // Mudou o volume: nos que já passam pelo ganho, na hora; num direto, abre o microfone de novo.
+  function tuneMics() {
+    for (const gain of tunedMics.values()) gain.gain.value = userPrefs.micVolume / 100;
+    const direct = (stream) => Boolean(stream) && !tunedMics.has(stream);
+    if (userPrefs.micVolume !== 100 && ((voice.joined && !voice.noMic && direct(voice.ownStream || voice.stream)) || direct(clipMic?.stream))) switchMic(micDevice);
+  }
   // O microfone escolhido; se ele sumiu (desplugou), o padrão do sistema.
-  async function getMic() {
+  const getMic = async () => tuneMic(await openMic());
+  async function openMic() {
     try { return await navigator.mediaDevices.getUserMedia({ audio: micConstraints() }); } catch (err) {
       if (!micDevice || (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError'))) throw err;
       return navigator.mediaDevices.getUserMedia({ audio: micConstraints('') });
@@ -12034,7 +12220,7 @@
       if (choice.startsWith('pc:')) {
         const id = choice.slice(3);
         stream = await navigator.mediaDevices.getUserMedia({ video: { ...(id ? { deviceId: { exact: id } } : {}),
-          width: { ideal: CAMERA_SIZES[userPrefs.camera][0] }, height: { ideal: CAMERA_SIZES[userPrefs.camera][1] }, frameRate: { ideal: 30, max: 30 } } });
+          width: { ideal: CAMERA_SIZES[userPrefs.camera][0] }, height: { ideal: CAMERA_SIZES[userPrefs.camera][1] }, frameRate: { ideal: userPrefs.cameraFps, max: userPrefs.cameraFps } } });
       } else {
         const [, client, facing] = choice.split(':');
         state.client = client;
@@ -12068,7 +12254,7 @@
     state.path = creds.path;
     const pc = state.pc = new RTCPeerConnection({ iceServers: [] });
     const track = state.stream.getVideoTracks()[0];
-    const transceiver = pc.addTransceiver(track, { direction: 'sendonly', streams: [state.stream], sendEncodings: [{ maxBitrate: 2_500_000, maxFramerate: 30 }] });
+    const transceiver = pc.addTransceiver(track, { direction: 'sendonly', streams: [state.stream], sendEncodings: [userPrefs.cameraFps === 60 && !state.client ? { maxBitrate: 4_000_000, maxFramerate: 60 } : { maxBitrate: 2_500_000, maxFramerate: 30 }] });
     const codecs = RTCRtpSender.getCapabilities?.('video')?.codecs || [];
     const h264 = codecs.filter((c) => /h264/i.test(c.mimeType) && /packetization-mode=1/.test(c.sdpFmtpLine || ''));
     if (h264.length && transceiver.setCodecPreferences) transceiver.setCodecPreferences(h264);
@@ -12129,7 +12315,7 @@
       voice: { joined: voice.joined, joining: voice.joining, muted: voice.muted, deafened: voice.deafened, noMic: voice.noMic, phone: voice.phone },
       // A câmera do PC no ar; phone: a conexão do celular, quando é a câmera dele.
       camera: { on: Boolean(localCamera && !localCamera.starting), phone: (localCamera && localCamera.client) || null },
-      reactions: REACTIONS,
+      reactions: userPrefs.reactEmojis,
     }),
     chat: () => mobileChat,
     media: (id) => (me && id === me.id ? localStream : streams.get(id)?.video.srcObject) || null,

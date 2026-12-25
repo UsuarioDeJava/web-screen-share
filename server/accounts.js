@@ -15,7 +15,7 @@ const { addressKey } = require('./address-key');
 const MAX_NAME_LENGTH = 24;
 const MIN_PASSWORD = 6;
 const MAX_PASSWORD = 200;
-const SESSION_TTL_MS = 60 * 24 * 3600 * 1000; // sessão sem uso há 60 dias: expira
+const SESSION_DAYS = 60; // sessão sem uso há tantos dias expira (sessionDays, da administração; 0: nunca)
 const LOGIN_WINDOW_MS = 5 * 60 * 1000;
 const LOGIN_MAX_TRIES = 10; // por endereço (IPv6: o /64), a cada 5 min
 // Por conta, de qualquer endereço: senhas erradas a cada 15 min. Alto o bastante para o dono
@@ -64,7 +64,7 @@ function passwordProblem(password) {
   return null;
 }
 
-function createAccounts({ file, log = console.log, now = Date.now } = {}) {
+function createAccounts({ file, log = console.log, now = Date.now, sessionDays = () => SESSION_DAYS } = {}) {
   let accounts = []; // { id, nick, password, admin, root, mustChange, obsKey, createdAt }
   let sessions = []; // { hash, account, createdAt, seenAt }
   let saveTimer = null;
@@ -283,7 +283,8 @@ function createAccounts({ file, log = console.log, now = Date.now } = {}) {
     const session = sessions.find((s) => s.hash === hash);
     if (!session) return null;
     const account = byId(session.account);
-    if (!account || now() - session.seenAt > SESSION_TTL_MS) {
+    const days = sessionDays();
+    if (!account || (days > 0 && now() - session.seenAt > days * 24 * 3600 * 1000)) {
       sessions = sessions.filter((s) => s !== session);
       saveSoon();
       return null;

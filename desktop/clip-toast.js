@@ -4,7 +4,8 @@
 // mouse e fica fora da captura (quem assiste não vê). Com a sala na frente, o aviso é o dela.
 //
 //   createClipToast({ BrowserWindow, screen, pages, preload }) -> { show({ state, text, progress }), hide() }
-//   state: 'saving' | 'saved' | 'error' | 'done' (some na hora); progress: 0 a 100, ao salvar
+//   state: 'saving' | 'saved' | 'error' | 'done' (some na hora); progress: 0 a 100, ao salvar;
+//   at: o canto, 'top-right' (o de sempre), 'top-left', 'bottom-right' ou 'bottom-left'
 require('./shared/i18n'); // __ e __n (textos traduzidos)
 const path = require('node:path');
 
@@ -34,10 +35,12 @@ function createClipToast({ BrowserWindow, screen, pages, preload }) {
     win.loadFile(path.join(pages, 'clip-toast.html'));
   }
 
-  function place() {
+  function place(at) {
     const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     const area = display.workArea;
-    win.setBounds({ x: Math.round(area.x + area.width - WIDTH - MARGIN), y: Math.round(area.y + MARGIN), width: WIDTH, height: HEIGHT });
+    const left = at === 'top-left' || at === 'bottom-left', bottom = at === 'bottom-left' || at === 'bottom-right';
+    win.setBounds({ x: Math.round(left ? area.x + MARGIN : area.x + area.width - WIDTH - MARGIN),
+      y: Math.round(bottom ? area.y + area.height - HEIGHT - MARGIN : area.y + MARGIN), width: WIDTH, height: HEIGHT });
   }
 
   function hide() {
@@ -60,7 +63,7 @@ function createClipToast({ BrowserWindow, screen, pages, preload }) {
     if (self !== win || self.isDestroyed()) return;
     self.webContents.send('clip-toast:state', { state, text, progress });
     // A tela do mouse na hora que aparece; depois fica nela até sumir.
-    if (!self.isVisible()) { place(); self.showInactive(); }
+    if (!self.isVisible()) { place(value.at); self.showInactive(); }
     clearTimeout(timer);
     timer = setTimeout(hide, HIDE_AFTER[state]);
   }

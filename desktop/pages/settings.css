@@ -442,3 +442,13 @@ button.look-avatar:focus-visible { outline: 2px solid var(--accent-2); outline-o
   .conn-body { padding-left: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .conn-step[data-status="running"] .conn-icon { animation: none; } }
+/* Reações: os emojis de agora e os que dá para pôr no lugar. */
+.emoji-row { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 14px; }
+.emoji-btn { width: 40px; height: 40px; padding: 0; border: 1px solid transparent; border-radius: 9px; background: rgb(var(--ink-rgb) / 0.05); font-size: 21px; line-height: 1; cursor: pointer; }
+.emoji-btn:hover:not(:disabled), .emoji-btn:focus-visible { background: rgb(var(--ink-rgb) / 0.12); outline: none; }
+.emoji-btn[aria-expanded="true"] { border-color: var(--accent-2); background: rgb(var(--ink-rgb) / 0.12); }
+.emoji-pick { margin: -6px 0 16px; padding: 10px; border: 1px solid rgb(var(--ink-rgb) / 0.12); border-radius: 12px; }
+.emoji-all { display: flex; flex-wrap: wrap; gap: 2px; max-height: 210px; overflow-y: auto; }
+.emoji-all .emoji-btn { width: 36px; height: 36px; background: transparent; }
+.emoji-pick input { margin-top: 10px; }
+.field-grid + .switch-list, .switch-list + [data-pref], .switch-list + label { margin-top: 18px; }

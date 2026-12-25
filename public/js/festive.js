@@ -215,7 +215,9 @@
 
   let started = false;
   let snowNow = null;
-  function start({ check }) {
+  let recheck = () => {};
+  // on: os efeitos estão ligados (Configurações › Aparência)? O modo econômico também os desliga.
+  function start({ check, on = () => true }) {
     if (started) return;
     started = true;
     const effects = createEffects();
@@ -256,7 +258,10 @@
       floorAim: () => (middle() ? 13 : 44),
       free: (node) => Boolean(node?.matches?.('html, body, .app, .main, .content, .stage, .grid, .grid-inner, .empty, .chat-stage :is(.chat-list, .chat-empty, .chat-msg, .chat-meta, .chat-form, .chat-typing)')),
     }) : null;
+    const effectsOn = () => on() && !document.documentElement.hasAttribute('data-wss-economy');
+    let timer = null;
     let pill = null;
+    let effectNow; // o efeito na tela: o da data, ou nenhum
     let festivalId = null;
     let lastLeft = null;
     function showPill(text, done) {
@@ -277,29 +282,36 @@
       const festival = F.active(t);
       if ((festival && festival.id) !== festivalId) {
         festivalId = festival && festival.id;
-        const snowing = festival?.effect === 'snow' && snow;
+        check();
+      }
+      const wanted = effectsOn() ? festival?.effect || null : null;
+      if (wanted !== effectNow) {
+        effectNow = wanted;
+        const snowing = wanted === 'snow' && snow;
         if (snowing) snow.start(); else snow?.stop();
         document.documentElement.classList.toggle('is-snowing', Boolean(snowing));
-        effects.set(festival && !snowing ? festival.effect : null);
-        check();
+        effects.set(snowing ? null : wanted);
       }
       const ny = F.newYear(t);
       if (ny && ny.left > 0) showPill(__('{year} em {time}', { year: ny.year, time: clock(ny.left) }), false);
       else if (ny) showPill(__('Feliz {year}!', { year: ny.year }), true);
       else hidePill();
-      if (ny && ny.left === 0 && lastLeft !== null && lastLeft > 0) effects.fireworks(90000);
+      if (ny && ny.left === 0 && lastLeft !== null && lastLeft > 0 && effectsOn()) effects.fireworks(90000);
       if (ny && lastLeft === null) {
         const p = F.parts(t);
-        if (p.m === 1 && p.d === 1 && p.h === 0 && p.min < 10) effects.fireworks(60000);
+        if (p.m === 1 && p.d === 1 && p.h === 0 && p.min < 10 && effectsOn()) effects.fireworks(60000);
       }
       lastLeft = ny ? ny.left : null;
-      setTimeout(tick, ny && ny.left > 0 ? 1000 - (t % 1000) + 5 : 30000);
+      clearTimeout(timer);
+      timer = setTimeout(tick, ny && ny.left > 0 ? 1000 - (t % 1000) + 5 : 30000);
     }
     tick();
+    recheck = tick;
+    new MutationObserver(tick).observe(document.documentElement, { attributes: true, attributeFilter: ['data-wss-economy'] });
     setInterval(check, 60000);
     setInterval(sync, 10 * 60000);
   }
 
   sync();
-  window.WssFestiveRoom = { now, sync, frameFor, activeFrame, start, snow: () => snowNow };
+  window.WssFestiveRoom = { now, sync, frameFor, activeFrame, start, refresh: () => recheck(), snow: () => snowNow };
 })();

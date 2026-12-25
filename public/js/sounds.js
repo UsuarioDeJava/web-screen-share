@@ -14,6 +14,9 @@ window.RoomSounds = (() => {
     if (Number.isFinite(saved.volume)) volume = Math.min(1, Math.max(0, saved.volume));
     if (Array.isArray(saved.off)) off = new Set(saved.off.filter((n) => typeof n === 'string'));
   } catch {}
+  // Não perturbe (js/app.js): os sons do que os outros fazem ficam quietos; os seus, não.
+  let quiet = null;
+  const OTHERS = new Set(['join', 'leave', 'live', 'message', 'mention', 'ping']);
   const savePrefs = () => { try { localStorage.setItem('wss-sounds-prefs', JSON.stringify({ volume, off: [...off] })); } catch {} };
 
   // [frequência, início (s), duração (s), opções]
@@ -52,7 +55,7 @@ window.RoomSounds = (() => {
   }
 
   function play(name) {
-    if (!enabled || !SOUNDS[name] || off.has(name) || volume <= 0) return;
+    if (!enabled || !SOUNDS[name] || off.has(name) || volume <= 0 || (OTHERS.has(name) && quiet?.())) return;
     const c = context();
     if (!c || c.state !== 'running') return;
     const t = c.currentTime + 0.01;
@@ -77,6 +80,7 @@ window.RoomSounds = (() => {
       savePrefs();
       return this.prefs();
     },
+    setQuiet(fn) { quiet = fn; },
     setSink(id) { sink = id || ''; if (ctx?.setSinkId) ctx.setSinkId(sink).catch(() => {}); },
     set enabled(value) {
       enabled = Boolean(value);

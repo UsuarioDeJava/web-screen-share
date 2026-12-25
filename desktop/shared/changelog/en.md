@@ -5,6 +5,8 @@
 - **YouTube together:** hover a YouTube link in the chat to Watch now or Add to queue. With more than one open, the room asks which.
 - **YouTube together:** under Who controls, turn on Everyone can add to the queue to let the whole room add videos. Removing, skipping and seeking stay with those in control.
 - **YouTube together:** Space pauses and resumes the video you are watching.
+- **YouTube together:** the media key on your keyboard pauses and resumes the video for the room.
+- **YouTube together:** captions show up again, in the app's language when the video has it.
 - **Read codes:** the light colors the code as it passes over it. The frame and the buttons only appear once it has been fully read.
 - **Read codes:** a YouTube video in a code plays in the room or goes to the queue.
 - **Voice:** in the list, each person's microphone shows their volume, and scrolling over it changes it.
@@ -12,6 +14,14 @@
 - **Profile:** in Settings, click the photo to change, edit or remove it. Without a photo, the click opens the file picker right away.
 - **Profile:** with accounts, click your name to change your nickname right there.
 - **Activity:** it has its own tab in Settings, with the icon, name and search of recognized games.
+- **Voice:** each person's volume goes up to 200%. Under Voice and video, your microphone's and everyone's.
+- **Voice and video:** separate audio outputs for voice, streams and room sounds, and a 60 frames per second camera.
+- **Notifications:** Do not disturb, on or only while gaming. Also choose the corner and duration of notices.
+- **Appearance:** time format, when to hide full-screen controls, when to hide the chat, and the reaction emojis.
+- **Chat:** spell checker in the app, with suggestions on right-click. Turn it on under Appearance.
+- **Watch:** the room remembers each stream's volume. Choose the starting volume and whether other people's YouTube opens automatically.
+- **Clips and screenshots:** choose the file names, the JPG quality, the space for clips and the corner of the notice over the game.
+- **Administration:** choose how long until an unused account signs out.
 - **Keyboard:** Space no longer presses again the last button clicked with the mouse.
 - **Moderation:** unmuting a bot's microphone clears the microphone off notice in the list.
 

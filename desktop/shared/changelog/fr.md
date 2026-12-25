@@ -5,6 +5,8 @@
 - **YouTube ensemble :** survolez un lien YouTube dans le chat pour Regarder maintenant ou Ajouter à la file. S'il y en a plusieurs d'ouverts, la salle demande lequel.
 - **YouTube ensemble :** dans Qui contrôle, activez Tout le monde peut ajouter à la file pour que toute la salle ajoute des vidéos. Retirer, passer et avancer restent réservés à ceux qui contrôlent.
 - **YouTube ensemble :** Espace met en pause et reprend la vidéo que vous regardez.
+- **YouTube ensemble :** la touche multimédia du clavier met en pause et reprend la vidéo pour le salon.
+- **YouTube ensemble :** les sous-titres s'affichent à nouveau, dans la langue de l'app quand la vidéo l'a.
 - **Lire les codes :** la lumière colore le code en passant dessus. Le cadre et les boutons n'apparaissent qu'une fois le code lu en entier.
 - **Lire les codes :** une vidéo YouTube dans un code se lit dans la salle ou va dans la file.
 - **Voix :** dans la liste, le micro de chaque personne affiche son volume, et la molette au-dessus le change.
@@ -12,6 +14,14 @@
 - **Profil :** dans les Paramètres, cliquez sur la photo pour la changer, la modifier ou la supprimer. Sans photo, le clic ouvre directement le choix du fichier.
 - **Profil :** avec les comptes, cliquez sur votre nom pour changer de pseudo sur place.
 - **Activité :** elle a son propre onglet dans les Paramètres, avec l'icône, le nom et la recherche des jeux reconnus.
+- **Voix :** le volume de chaque personne va jusqu'à 200 %. Dans Voix et vidéo, celui de votre micro et de toutes les voix.
+- **Voix et vidéo :** sorties audio séparées pour la voix, les diffusions et les sons du salon, et caméra à 60 images par seconde.
+- **Notifications :** Ne pas déranger, activé ou seulement pendant un jeu. Choisissez aussi le coin et la durée des alertes.
+- **Apparence :** format de l'heure, quand masquer les commandes en plein écran, quand masquer le chat et les emojis des réactions.
+- **Chat :** correcteur orthographique dans l'app, avec les suggestions au clic droit. Activez-le dans Apparence.
+- **Regarder :** le salon mémorise le volume de chaque diffusion. Choisissez le volume initial et si le YouTube des autres s'ouvre tout seul.
+- **Clips et captures :** choisissez le nom des fichiers, la qualité du JPG, l'espace pour les clips et le coin de l'alerte par-dessus le jeu.
+- **Administration :** choisissez au bout de combien de temps un compte inutilisé est déconnecté.
 - **Clavier :** Espace n'appuie plus une seconde fois sur le dernier bouton cliqué à la souris.
 - **Modération :** rétablir le micro d'un bot retire l'avis de micro coupé dans la liste.
 

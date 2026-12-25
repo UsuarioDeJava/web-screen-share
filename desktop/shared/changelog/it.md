@@ -5,6 +5,8 @@
 - **YouTube insieme:** passa il mouse su un link di YouTube nella chat per Guarda ora o Aggiungi alla coda. Con più di uno aperto, la stanza chiede quale.
 - **YouTube insieme:** in Chi controlla, attiva Tutti possono aggiungere alla coda per far aggiungere video a tutta la stanza. Togliere, saltare e avanzare restano a chi controlla.
 - **YouTube insieme:** Spazio mette in pausa e riprende il video che stai guardando.
+- **YouTube insieme:** il tasto multimediale della tastiera mette in pausa e riprende il video per la stanza.
+- **YouTube insieme:** i sottotitoli sono tornati, nella lingua dell'app quando il video li ha.
 - **Leggi codici:** la luce colora il codice mentre ci passa sopra. Il riquadro e i pulsanti compaiono solo quando è stato letto per intero.
 - **Leggi codici:** un video di YouTube in un codice si guarda nella stanza o va in coda.
 - **Voce:** nella lista, il microfono di ogni persona mostra il suo volume, e la rotellina del mouse sopra lo cambia.
@@ -12,6 +14,14 @@
 - **Profilo:** nelle Impostazioni, clicca sulla foto per cambiarla, modificarla o rimuoverla. Senza foto, il clic apre subito la scelta del file.
 - **Profilo:** con gli account, clicca sul tuo nome per cambiare il nick direttamente lì.
 - **Attività:** ha una scheda propria nelle Impostazioni, con icona, nome e ricerca dei giochi riconosciuti.
+- **Voce:** il volume di ogni persona arriva al 200%. In Voce e video, quello del tuo microfono e di tutte le voci.
+- **Voce e video:** uscite audio separate per voce, trasmissioni e suoni della stanza, e fotocamera a 60 fotogrammi al secondo.
+- **Notifiche:** Non disturbare, attivo o solo durante un gioco. Scegli anche l'angolo e la durata degli avvisi.
+- **Aspetto:** formato dell'ora, quando nascondere i controlli a schermo intero, quando nascondere la chat e le emoji delle reazioni.
+- **Chat:** correttore ortografico nell'app, con i suggerimenti al clic destro. Attivalo in Aspetto.
+- **Guarda:** la stanza ricorda il volume di ogni trasmissione. Scegli il volume iniziale e se lo YouTube degli altri si apre da solo.
+- **Clip e screenshot:** scegli il nome dei file, la qualità del JPG, lo spazio per le clip e l'angolo dell'avviso sopra il gioco.
+- **Amministrazione:** scegli dopo quanto tempo un account inutilizzato viene disconnesso.
 - **Tastiera:** Spazio non preme più di nuovo l'ultimo pulsante cliccato con il mouse.
 - **Moderazione:** riattivare il microfono di un bot toglie dalla lista l'avviso di microfono spento.
 

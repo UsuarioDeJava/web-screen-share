@@ -1008,6 +1008,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
    Sem embrulhar os botões: o app insere o das Configurações direto aqui, antes do Sair. */
 .me-info { margin-right: 4px; }
 .me .icon-btn { width: 30px; }
+.me #btn-dnd { color: var(--warn-text, #ffd24a); }
 
 .main {
   display: flex;
@@ -1666,8 +1667,11 @@ body.is-tile-dragging, body.is-tile-dragging * { cursor: move !important; user-s
 .notice.is-clickable { cursor: pointer; }
 .notice.is-clickable:hover { background: color-mix(in srgb, var(--glass-strong), rgb(var(--notice-accent)) 6%); }
 .notice.is-leaving { animation: notice-out 0.2s ease forwards; }
-@keyframes notice-in { from { opacity: 0; transform: translateX(24px); } }
-@keyframes notice-out { to { opacity: 0; transform: translateX(24px); } }
+.notices[data-at$="left"] { margin: -4px 0 0 -24px; }
+.notices[data-at^="bottom"] { padding-bottom: 4px; margin-bottom: -4px; }
+.notices[data-at$="left"] .notice { --notice-from: -24px; }
+@keyframes notice-in { from { opacity: 0; transform: translateX(var(--notice-from, 24px)); } }
+@keyframes notice-out { to { opacity: 0; transform: translateX(var(--notice-from, 24px)); } }
 .notice-warn { --notice-accent: var(--warn-rgb); }
 .notice-error { --notice-accent: var(--live-rgb); }
 .notice-update { --notice-accent: var(--accent-rgb); }

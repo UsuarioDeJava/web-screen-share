@@ -106,7 +106,7 @@ window.WssAdminDiagnostics = function ({panels, el, button, ask, when, refresh})
       else notes.push(__('Métricas de contêiner indisponíveis nesta instalação.'));
       values.replaceChildren(table([__('Origem'),'CPU',__('Memória usada'),__('Memória total ou limite')],rows),el('p','admin-hint',notes.join(' · ')));
       if(history.open || !records.childElementCount) records.replaceChildren(table([__('Horário'),'CPU WSS','RAM WSS',__('CPU contêiner'),__('RAM contêiner'),__('Transmissões')],
-        data.system.slice().reverse().map(p=>[new Date(p.at).toLocaleTimeString(WssI18n.locale()),pct(p.processCpu),mib(p.processMemory),pct(p.container?.cpu),mib(p.container?.memory),p.sharing])));
+        data.system.slice().reverse().map(p=>[new Date(p.at).toLocaleTimeString(WssI18n.times()),pct(p.processCpu),mib(p.processMemory),pct(p.container?.cpu),mib(p.container?.memory),p.sharing])));
     }
     const rows=data.live.flatMap(person=>person.snapshot.streams.map((s,i)=>[
       person.nick,s.direction,person.peers[i] || '—',s.state,s.route,fmt(s.fps),s.width && s.height?s.width+'×'+s.height:'—',

@@ -32,7 +32,7 @@
     node.classList.toggle('is-bad', Boolean(text) && !ok);
     node.classList.toggle('is-ok', Boolean(text) && ok);
   }
-  const when = (ms) => (ms ? new Date(ms).toLocaleString(WssI18n.locale(), { dateStyle: 'short', timeStyle: 'short' }) : '');
+  const when = (ms) => (ms ? new Date(ms).toLocaleString(WssI18n.times(), { dateStyle: 'short', timeStyle: 'short' }) : '');
   // Senha pra passar pra alguém: fácil de ler e de digitar (sem 0/O, 1/l).
   function readablePassword(length = 10) {
     const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -687,6 +687,10 @@
     // O texto depende de o servidor ter o OBS (preenchido no render).
     const obsHint = el('small', 'admin-hint admin-check-hint');
     form.append(obsHint);
+    // Com contas: quanto tempo sem usar até a conta sair sozinha.
+    const sessionDays = el('select', 'admin-input');
+    for (const [days, label] of [[7, __('7 dias')], [30, __('30 dias')], [60, __('60 dias')], [180, __('180 dias')], [365, __('1 ano')], [0, __('Nunca')]]) sessionDays.append(new Option(label, String(days)));
+    if (me) field(__('Sair da conta depois de ficar sem usar por'), sessionDays);
     const maxUsers = field(__('Limite de pessoas no servidor'), input({ type: 'number', min: 0, max: 500, step: 1 }), __('0: sem limite (somando todas as salas).'));
     const chatHistory = field(__('Mensagens guardadas no chat'), input({ type: 'number', min: 0, max: 1000, step: 1 }), __('Nas salas de voz, quem entra vê as últimas mensagens. Com 0, o chat não guarda nada. Os canais de texto guardam tudo.'));
     const fileLimit = field(__('Tamanho máximo dos arquivos do chat, em MB'), input({ type: 'number', min: 0, max: 2048, step: 1 }), __('Vídeos, PDFs, zips e outros. Com 0, o chat só aceita imagens.'));
@@ -705,7 +709,7 @@
       const settings = {
         roomName: roomName.value,
         notice: notice.value,
-        ...(me ? { sharing: sharing.value } : {}),
+        ...(me ? { sharing: sharing.value, sessionDays: Number(sessionDays.value) } : {}),
         control: control.checked,
         tempRooms: tempRooms.checked,
         obs: obs.checked,
@@ -741,6 +745,9 @@
       maxUsers.value = String(s.maxUsers);
       chatHistory.value = String(s.chatHistory);
       fileLimit.value = String(s.fileLimitMb);
+      const days = String(s.sessionDays ?? 60);
+      if (![...sessionDays.options].some((o) => o.value === days)) sessionDays.append(new Option(__n(Number(days), '{n} dia', '{n} dias'), days));
+      sessionDays.value = days;
     };
   }
 

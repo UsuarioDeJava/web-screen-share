@@ -1,15 +1,17 @@
-// O que o bot está tocando no controle de mídia do Windows (o painel de volume, a tela de
-// bloqueio, o Wallpaper Engine): título, artista, álbum, capa e o tempo da música. A sala
-// chama update() com a música ou null; o app só mostra com você na voz junto com o bot,
-// ouvindo (é quando o som está tocando).
+// O que está tocando no controle de mídia do Windows (o painel de volume, a tela de bloqueio, o
+// Wallpaper Engine): título, artista, álbum, capa e o tempo. A sala chama update() com a música do
+// bot (no app, com você na voz junto com ele, ouvindo), com o YouTube da sala ou com null.
+// control(fn): quem recebe as teclas de tocar e pausar ('play' ou 'pause'); null: não fazem nada.
 //
 // O Chromium só abre a sessão de mídia com um áudio tocando na página, e o som da voz
-// (WebRTC) não conta: um áudio de silêncio em loop faz esse papel. Sem botões: o Windows ainda
-// mostra tocar/pausar (o Chromium sempre oferece), mas eles não fazem nada.
+// (WebRTC) não conta: um áudio de silêncio em loop faz esse papel. O do YouTube toca dentro do
+// iframe dele, que ficaria com a tecla e pausaria só aqui (e a sala o faria tocar de novo): com o
+// silêncio na página de cima, o Chromium entrega a tecla para ela.
 (() => {
   const supported = 'mediaSession' in navigator && typeof MediaMetadata === 'function';
   let audio = null;
   let shown = '';
+  let handler = null;
 
   // 10 s de silêncio (WAV de 8 bits, 8 kHz): menos de 5 s o Chromium trata como som curto e
   // não leva para o Windows.
@@ -36,9 +38,9 @@
   }
 
   if (supported) {
-    // Nada de controle: tocar, pausar e parar não fazem nada; o resto nem aparece.
+    // Tocar e pausar vão para quem controla; parar não faz nada; o resto nem aparece.
     for (const action of ['play', 'pause', 'stop']) {
-      try { navigator.mediaSession.setActionHandler(action, () => {}); } catch { /* sem suporte */ }
+      try { navigator.mediaSession.setActionHandler(action, () => { if (action !== 'stop') handler?.(action); }); } catch { /* sem suporte */ }
     }
     for (const action of ['previoustrack', 'nexttrack', 'seekbackward', 'seekforward', 'seekto']) {
       try { navigator.mediaSession.setActionHandler(action, null); } catch { /* sem suporte */ }
@@ -80,5 +82,5 @@
     } catch { /* sem suporte */ }
   }
 
-  window.WssMediaSession = Object.freeze({ update, supported });
+  window.WssMediaSession = Object.freeze({ update, control: (fn) => { handler = fn || null; }, supported });
 })();

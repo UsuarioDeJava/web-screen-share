@@ -588,6 +588,27 @@ function openServer() {
   else mainWindow.loadURL(`${config.server}/`);
 }
 
+// Corretor ortográfico (Configurações › Aparência › Chat): desligado até a sala pedir. As línguas:
+// a do app e o inglês, das que o Chromium tem dicionário (japonês e chinês não têm).
+const SPELL_LANGS = { 'pt-BR': 'pt-BR', en: 'en-US', es: 'es', fr: 'fr', de: 'de', it: 'it', ru: 'ru' };
+function setSpelling(on) {
+  const ses = session.defaultSession;
+  try {
+    if (on && process.platform !== 'darwin') { // no macOS a língua é a do sistema
+      const known = ses.availableSpellCheckerLanguages || [];
+      ses.setSpellCheckerLanguages([...new Set([SPELL_LANGS[i18n.lang()], 'en-US'])].filter((l) => known.includes(l)));
+    }
+    ses.setSpellCheckerEnabled(on);
+    return ses.isSpellCheckerEnabled() === on;
+  } catch (err) { log('system', __('Corretor ortográfico: {error}', { error: err.message }), 'warn'); return false; }
+}
+ipcMain.handle('desktop:spelling', (event, value) => {
+  if (!fromServer(event)) return false;
+  if (typeof value?.on === 'boolean') return setSpelling(value.on);
+  if (typeof value?.learn === 'string' && value.learn && value.learn.length <= 80) return session.defaultSession.addWordToSpellCheckerDictionary(value.learn);
+  return false;
+});
+
 function createMainWindow() {
   const bounds = visibleBounds(config.bounds) || { width: 1280, height: 800 };
   mainWindow = new BrowserWindow({
@@ -605,7 +626,7 @@ function createMainWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       sandbox: true,
-      spellcheck: false,
+      spellcheck: true, // quem liga e desliga é a opção da sala (setSpelling), na sessão
       // Transmissão e voz continuam firmes com a janela minimizada ou atrás de outras.
       backgroundThrottling: false,
       autoplayPolicy: 'no-user-gesture-required',
@@ -631,6 +652,12 @@ function createMainWindow() {
   });
 
   const { webContents } = mainWindow;
+  setSpelling(false);
+  // Botão direito numa palavra errada: a sala mostra as sugestões no menu dela.
+  webContents.on('context-menu', (_event, params) => {
+    if (!params.isEditable || !params.misspelledWord) return;
+    toPage('desktop:spelling', { x: params.x, y: params.y, word: params.misspelledWord, suggestions: (params.dictionarySuggestions || []).slice(0, 5) });
+  });
   if (BORDERLESS_FULLSCREEN) {
     borderlessFullscreen = createBorderlessFullscreen(mainWindow, screen,
       (state) => { toPage('desktop:window-state', state); settingsPanel?.layout(); log('system', state.fullscreen ? __('Tela cheia sem bordas ativada.') : __('Janela restaurada.')); });
@@ -2750,7 +2777,8 @@ ipcMain.on('desktop:show-app-window', (event, kind) => {
 ipcMain.on('desktop:clip-status', (event, value) => {
   if (!fromServer(event) || !value || typeof value !== 'object') return;
   const front = Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized() && mainWindow.isFocused());
-  if (front) { clipToast.hide(); return; }
+  // O canto (ou nenhum) vem de Configurações › Clipes e prints.
+  if (front || value.at === 'off') { clipToast.hide(); return; }
   clipToast.show(value).catch(() => {});
 });
 ipcMain.on('desktop:notify', (event, value) => {
@@ -2807,7 +2835,7 @@ function noFolderNotice(kind) {
   setTimeout(forget, 120000).unref();
   note.show();
 }
-async function saveCaptures(kind, files, notify = true, folder = null) {
+async function saveCaptures(kind, files, notify = true, folder = null, limitGb = 0) {
   let dir = captureDir(kind);
   if (!dir || !(await isFolder(dir))) {
     if (dir) log('system', kind === 'clip' ? __('A pasta dos clipes não existe mais: {dir}', { dir }) : __('A pasta dos prints não existe mais: {dir}', { dir }), 'warn');
@@ -2840,9 +2868,17 @@ async function saveCaptures(kind, files, notify = true, folder = null) {
     if (voices[i]) await fs.promises.writeFile(voices[i], files[i].voice);
   }
   // Galeria: o que a sala sabe agora (jogo, quem aparece, duração) e a miniatura.
+  const ids = [];
   for (let i = 0; i < files.length; i += 1) {
     const id = gallery().record(kind, targets[i], { ...(files[i].info || {}), savedAt: Date.now() });
+    if (id) ids.push(id);
     if (id && files[i].thumb) await gallery().setThumb(id, files[i].thumb).catch(() => {});
+  }
+  // Passou do espaço escolhido: os clipes mais antigos que o app salvou vão para a Lixeira.
+  let removed = 0;
+  if (kind === 'clip' && limitGb > 0) {
+    removed = await gallery().makeRoom(limitGb * 1024 ** 3, (file) => shell.trashItem(file), ids).catch(() => 0);
+    if (removed) log('system', __n(removed, 'Espaço para os clipes: 1 clipe antigo foi para a Lixeira.', 'Espaço para os clipes: {n} clipes antigos foram para a Lixeira.'));
   }
   toPage('desktop:gallery-changed', {});
   lastCaptureDir = path.dirname(targets[0]);
@@ -2859,7 +2895,7 @@ async function saveCaptures(kind, files, notify = true, folder = null) {
     setTimeout(forget, 120000).unref();
     note.show();
   }
-  return { saved: targets.map((t) => path.basename(t)), folder: lastCaptureDir };
+  return { saved: targets.map((t) => path.basename(t)), folder: lastCaptureDir, ...(removed ? { removed } : {}) };
 }
 ipcMain.handle('desktop:save-captures', async (event, value) => {
   if (!fromServer(event)) throw new Error(__('Não permitido.'));
@@ -2886,7 +2922,8 @@ ipcMain.handle('desktop:save-captures', async (event, value) => {
   // O que o app baixou e não foi para a pasta (sem pasta, erro): sai do disco.
   const leftovers = () => Promise.all(clean.filter((f) => f.from).map((f) => fs.promises.rm(f.from, { force: true }).catch(() => {})));
   try {
-    const result = await saveCaptures(kind, clean, value.notify !== false, kind === 'clip' && folder && !/^\.+$/.test(folder) ? folder : null);
+    const result = await saveCaptures(kind, clean, value.notify !== false, kind === 'clip' && folder && !/^\.+$/.test(folder) ? folder : null,
+      Number.isInteger(value.limitGb) && value.limitGb > 0 && value.limitGb <= 2000 ? value.limitGb : 0);
     if (result?.error) await leftovers();
     return result;
   } catch (err) {

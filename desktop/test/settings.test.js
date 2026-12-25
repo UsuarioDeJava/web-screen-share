@@ -218,3 +218,13 @@ test('opções da sala e sons: só chaves e valores conhecidos', () => {
   assert.deepEqual(validateRoomAction({ type: 'notify-set', key: 'preview', on: false }), { type: 'notify-set', key: 'preview', on: false });
   assert.throws(() => validateRoomAction({ type: 'notify-set', key: 'tudo', on: true }));
 });
+
+test('opções da sala: o app aceita os valores da tela e recusa o resto', () => {
+  const { STREAM, CHAT } = require('../shared/emoji');
+  const ok = (prefs) => assert.deepEqual(validateRoomAction({ type: 'prefs-set', prefs }), { type: 'prefs-set', prefs });
+  const no = (prefs) => assert.throws(() => validateRoomAction({ type: 'prefs-set', prefs }), undefined, JSON.stringify(prefs));
+  for (const v of [{ clock: '12' }, { fsHide: 2.5 }, { fsHide: 0 }, { chatPeek: 0 }, { chatLeave: 0.3 }, { micVolume: 200 }, { voiceVolume: 0 }, { cameraFps: 60 }, { outputStreams: 'same' }, { dnd: 'game' },
+    { noticeAt: 'bottom-left', noticeTime: 'long' }, { watchVolume: 5 }, { clipToast: 'off' }, { fileName: 'game-date' }, { clipSpace: 500 }, { jpgQuality: 80 }, { reactEmojis: [...STREAM].reverse() }, { chatEmojis: [...CHAT] }]) ok(v);
+  for (const v of [{ clock: 12 }, { fsHide: 3 }, { chatPeek: -1 }, { micVolume: 0 }, { micVolume: 201 }, { voiceVolume: 50.5 }, { cameraFps: 120 }, { dnd: true }, { noticeAt: 'off' }, { watchVolume: 0 }, { clipToast: 'meio' },
+    { fileName: '../x' }, { clipSpace: 3 }, { jpgQuality: 1 }, { reactEmojis: ['a', 'b', 'c', 'd', 'e', 'f'] }, { reactEmojis: STREAM.slice(1) }, { chatEmojis: [...STREAM] }, { outra: true }]) no(v);
+});

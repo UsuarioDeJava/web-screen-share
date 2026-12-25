@@ -274,6 +274,10 @@ if (receiverPage) {
     wallpaperFolder: (dir) => ipcRenderer.invoke('desktop:wallpaper-folder', { path: String(dir || '') }),
     wallpaperFile: (file) => ipcRenderer.invoke('desktop:wallpaper-file', { path: String(file || '') }),
     windowShown: () => ipcRenderer.invoke('desktop:window-shown'),
+    // Corretor ortográfico: { on } liga e desliga, { learn } guarda a palavra no dicionário. A
+    // palavra errada clicada com o botão direito vem com as sugestões: { x, y, word, suggestions }.
+    spelling: (value) => ipcRenderer.invoke('desktop:spelling', value),
+    onSpelling: (callback) => { ipcRenderer.on('desktop:spelling', (_event, value) => callback(value)); },
     onWindowShown: (callback) => { ipcRenderer.on('desktop:window-shown', (_event, on) => callback(on === true)); },
     appAudio: (on) => ipcRenderer.invoke('desktop:app-audio', Boolean(on)),
     onAppAudio: (callback) => {

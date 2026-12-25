@@ -11,6 +11,7 @@
 //     invalidate() (a pasta mudou por fora: a próxima lista lê de novo),
 //     file(id, part?) -> { path, size, type } | null (part 'voice': o WAV), record(kind, absPath, meta),
 //     setThumb(id, bytes),
+//     makeRoom(limit, trash, keep) (os clipes salvos pelo app cabem em limit bytes: os mais antigos saem),
 //     thumbFile(id) -> caminho | null, remove(id), idOf(kind, absPath) }
 require('./shared/i18n'); // __ e __n (textos traduzidos)
 const fs = require('node:fs');
@@ -28,6 +29,9 @@ const THUMB_MAX = 400 * 1024;
 const STAMP = /^(.*?)(?: clipe)? (\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2})\.(\d{2})(?: \(\d+\))?$/;
 // "Fortnite_Ana_08-12-26_17-03-48.mp4" (clip-names.js): o que aparece, quem e quando.
 const CLIP = /^(?:(.*)_)?([^_]+)_(\d{2})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})(?: \(\d+\))?$/;
+// Os outros dois modelos: "2026-12-08_17-03-48_Fortnite_Ana.mp4" e "Fortnite_2026-12-08_17-03-48.mp4".
+const DATED = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})_(?:(.*)_)?([^_]+?)(?: \(\d+\))?$/;
+const GAME_DATED = /^(?:(.*)_)?(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})(?: \(\d+\))?$/;
 // "Fortnite_07-12-26_10-42" ou "07-12-26_10-42": o jogo e o momento do Salvar todos.
 const MOMENT = /^(?:(.*)_)?(\d{2})-(\d{2})-(\d{2})_(\d{2})-(\d{2})$/;
 
@@ -36,6 +40,8 @@ function fromName(kind, file, folder) {
   const out = { people: [], savedAt: null, game: '' };
   const m = STAMP.exec(stem);
   const c = m ? null : CLIP.exec(stem);
+  const d = m || c ? null : DATED.exec(stem);
+  const g = m || c || d ? null : GAME_DATED.exec(stem);
   if (m) {
     if (m[1]) out.people = [m[1]];
     out.savedAt = new Date(Number(m[2]), Number(m[3]) - 1, Number(m[4]), Number(m[5]), Number(m[6]), Number(m[7])).getTime();
@@ -43,6 +49,10 @@ function fromName(kind, file, folder) {
     out.people = [c[2]];
     if (c[1]) out.game = c[1];
     out.savedAt = new Date(2000 + Number(c[5]), Number(c[4]) - 1, Number(c[3]), Number(c[6]), Number(c[7]), Number(c[8])).getTime();
+  } else if (d || g) {
+    if (d) { out.people = [d[8]]; out.game = d[7] || ''; } else out.game = g[1] || '';
+    const t = (d || g).slice(d ? 1 : 2).map(Number);
+    out.savedAt = new Date(t[0], t[1] - 1, t[2], t[3], t[4], t[5]).getTime();
   }
   const f = folder ? MOMENT.exec(folder) : null;
   if (!out.game && f && f[1]) out.game = f[1];
@@ -333,6 +343,27 @@ function createGallery({ dirs, dataDir, onChange = () => {}, rescanMs = RESCAN_M
       saveMeta();
       stale = true;
       fs.promises.unlink(path.join(thumbDir, `${id}.jpg`)).catch(() => {});
+    },
+    // Configurações › Clipes e prints › Espaço para os clipes. Só mexe no que o app salvou (o que
+    // tem data de salvo guardada): um vídeo que a pessoa pôs na pasta não conta nem sai. keep: os
+    // ids que acabaram de ser salvos, que nunca saem. Devolve quantos saíram.
+    async makeRoom(limit, trash, keep = []) {
+      if (!Number.isFinite(limit) || limit <= 0) return 0;
+      const mine = (await this.list()).filter((i) => i.kind === 'clip' && Number.isFinite(meta[i.id]?.savedAt));
+      const sizes = await Promise.all(mine.map(async (i) => {
+        if (!i.voice) return i.size;
+        const voice = await this.file(i.id, 'voice');
+        return i.size + (voice?.size || 0);
+      }));
+      let total = sizes.reduce((sum, n) => sum + n, 0);
+      let gone = 0;
+      const old = mine.map((item, i) => ({ item, size: sizes[i] })).filter(({ item }) => !keep.includes(item.id)).sort((a, b) => a.item.savedAt - b.item.savedAt);
+      for (const { item, size } of old) {
+        if (total <= limit) break;
+        // Aberto em outro programa: fica para a próxima vez.
+        try { await this.remove(item.id, trash); total -= size; gone += 1; } catch { /* segue para o próximo */ }
+      }
+      return gone;
     },
     async remove(id, trash) {
       const item = await this.file(id);

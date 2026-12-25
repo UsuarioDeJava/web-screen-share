@@ -64,7 +64,7 @@ function renderLog(reset = false) {
     if (logNodes.has(row.id)) continue;
     const tr = document.createElement('tr');
     tr.dataset.level = row.level;
-    for (const value of [new Date(row.at).toLocaleTimeString(WssI18n.locale(), { hour12: false }), directions[row.direction], categories[row.category], levels[row.level], row.message]) {
+    for (const value of [new Date(row.at).toLocaleTimeString(WssI18n.times(), WssI18n.clock() === '12' ? undefined : { hour12: false }), directions[row.direction], categories[row.category], levels[row.level], row.message]) {
       const td = document.createElement('td'); td.textContent = value; tr.append(td);
     }
     fragment.append(tr);
@@ -1009,7 +1009,16 @@ const PREF_FIELDS = [
   ['pref-print-format', 'printFormat', 'text', 'capture-prefs-status'], ['pref-save-notify', 'saveNotify', 'check', 'capture-prefs-status'], ['pref-clip-game-folder', 'clipGameFolder', 'check', 'dir-status'],
   ['pref-clip-voice', 'clipVoice', 'check', 'clip-prefs-status'], ['pref-voice-in-clips', 'voiceInClips', 'check', 'voice-prefs-status'],
   ['pref-voice-on-switch', 'voiceOnSwitch', 'check', 'voice-prefs-status'], ['pref-controls-at', 'controlsAt', 'text', 'controls-prefs-status'],
+  ['pref-clock', 'clock', 'text', 'interface-prefs-status'], ['pref-fs-hide', 'fsHide', 'number', 'interface-prefs-status'], ['pref-festive', 'festive', 'check', 'interface-prefs-status'],
+  ['pref-chat-peek', 'chatPeek', 'number', 'chat-prefs-status'], ['pref-chat-leave', 'chatLeave', 'number', 'chat-prefs-status'], ['pref-spelling', 'spelling', 'check', 'chat-prefs-status'],
+  ['pref-mic-volume', 'micVolume', 'range', 'voice-prefs-status'], ['pref-voice-volume', 'voiceVolume', 'range', 'voice-prefs-status'],
+  ['pref-output-streams', 'outputStreams', 'text', 'voice-prefs-status'], ['pref-output-sounds', 'outputSounds', 'text', 'voice-prefs-status'], ['pref-camera-fps', 'cameraFps', 'number', 'camera-status'],
+  ['pref-dnd', 'dnd', 'text', 'dnd-status'], ['pref-notice-at', 'noticeAt', 'text', 'notice-prefs-status'], ['pref-notice-time', 'noticeTime', 'text', 'notice-prefs-status'],
+  ['pref-watch-volume', 'watchVolume', 'range', 'watch-prefs-status'], ['pref-remember-volume', 'rememberVolume', 'check', 'watch-prefs-status'], ['pref-auto-youtube', 'autoYoutube', 'check', 'watch-prefs-status'],
+  ['pref-clip-toast', 'clipToast', 'text', 'clip-prefs-status'], ['pref-jpg-quality', 'jpgQuality', 'number', 'capture-prefs-status'],
+  ['pref-file-name', 'fileName', 'text', 'files-prefs-status'], ['pref-clip-space', 'clipSpace', 'number', 'files-prefs-status'],
 ];
+const paintRange = (id) => { $(`${id}-value`).textContent = `${$(id).value}%`; };
 function renderPrefs() {
   const prefs = roomState.prefs;
   for (const id of ['pref-auto-watch', 'pref-system-keys', 'pref-gamepad-limit', 'pref-chat-text', 'pref-print-format']) $(id).closest('.card').hidden = !prefs;
@@ -1021,22 +1030,79 @@ function renderPrefs() {
   $('voice-switch-field').hidden = !prefs || !('voiceOnSwitch' in prefs);
   $('controls-card').hidden = !prefs || !('controlsAt' in prefs);
   $('audio-output-field').hidden = !prefs || !Array.isArray(roomState.outputs);
+  // As opções que a sala deste servidor ainda não conhece não aparecem.
+  for (const node of document.querySelectorAll('[data-pref]')) node.hidden = !prefs || !(node.dataset.pref in prefs) || (api.web && node.hasAttribute('data-app-only'));
+  $('interface-card').hidden = api.web && (!prefs || !('clock' in prefs));
   if (!prefs) return;
+  WssI18n.clock(prefs.clock);
   if (Array.isArray(roomState.outputs)) {
     const list = roomState.outputs;
     $('audio-output').replaceChildren(new Option(__('Padrão do sistema'), ''), ...list.map((o) => new Option(o.label, o.id)));
     // A saída escolhida desconectada continua na lista até voltar.
     if (prefs.output && !list.some((o) => o.id === prefs.output)) $('audio-output').append(new Option(__('Dispositivo desconectado'), prefs.output));
+    for (const [id, value] of [['pref-output-streams', prefs.outputStreams], ['pref-output-sounds', prefs.outputSounds]]) {
+      $(id).replaceChildren(new Option(__('A mesma da voz'), 'same'), new Option(__('Padrão do sistema'), ''), ...list.map((o) => new Option(o.label, o.id)));
+      if (value && value !== 'same' && !list.some((o) => o.id === value)) $(id).append(new Option(__('Dispositivo desconectado'), value));
+    }
   }
   if (Array.isArray(roomState.qualities)) $('pref-watch-quality').replaceChildren(...roomState.qualities.map((q) => new Option(q.label, q.id)));
   for (const [id, key, kind] of PREF_FIELDS) {
+    if (!(key in prefs)) continue;
     if (kind === 'check') $(id).checked = prefs[key] === true;
-    else $(id).value = String(prefs[key]);
+    else if (kind !== 'range' || document.activeElement !== $(id) || !$(id).matches(':active')) $(id).value = String(prefs[key]);
+    if (kind === 'range') paintRange(id);
   }
+  $('jpg-quality-field').hidden = prefs.printFormat !== 'jpg';
+  $('clip-space-note').hidden = !prefs.clipSpace;
+  renderEmojis();
 }
+// Reações: clicar num emoji abre os outros embaixo; o escolhido entra no lugar dele. Um que já está
+// na mesma lista troca de lugar.
+const EMOJI_ROWS = { reactEmojis: ['emoji-stream', WssEmoji.STREAM], chatEmojis: ['emoji-chat', WssEmoji.CHAT] };
+let emojiAt = null; // { key, i }: qual está sendo trocado
+function renderEmojis() {
+  const prefs = roomState.prefs;
+  if (!prefs?.reactEmojis) return;
+  for (const [key, [id]] of Object.entries(EMOJI_ROWS)) {
+    $(id).replaceChildren(...prefs[key].map((emoji, i) => {
+      const on = emojiAt?.key === key && emojiAt.i === i;
+      const b = document.createElement('button');
+      Object.assign(b, { type: 'button', className: 'emoji-btn', textContent: emoji, disabled: !roomState.available });
+      b.setAttribute('aria-label', __('Trocar {emoji}', { emoji }));
+      b.setAttribute('aria-expanded', String(on));
+      b.addEventListener('click', () => { emojiAt = on ? null : { key, i }; renderEmojis(); });
+      return b;
+    }));
+  }
+  const pick = $('emoji-pick');
+  pick.hidden = !emojiAt;
+  if (emojiAt) $(EMOJI_ROWS[emojiAt.key][0]).after(pick);
+  $('emoji-reset').hidden = Object.entries(EMOJI_ROWS).every(([key, [, base]]) => prefs[key].join() === base.join());
+}
+function setEmoji(raw) {
+  const emoji = WssEmoji.clean(raw);
+  if (!emojiAt) return;
+  if (!emoji) { $('emoji-status').textContent = __('Use um emoji.'); return; }
+  const { key, i } = emojiAt, list = [...roomState.prefs[key]], other = list.indexOf(emoji);
+  if (other >= 0) list[other] = list[i];
+  list[i] = emoji;
+  emojiAt = null;
+  $('emoji-other').value = '';
+  prefsSet({ [key]: list }, 'emoji-status').then(() => $(EMOJI_ROWS[key][0]).children[i]?.focus());
+}
+$('emoji-all').append(...WssEmoji.ALL.map((emoji) => {
+  const b = document.createElement('button');
+  Object.assign(b, { type: 'button', className: 'emoji-btn', textContent: emoji });
+  b.addEventListener('click', () => setEmoji(emoji));
+  return b;
+}));
+$('emoji-other').addEventListener('input', () => { if (WssEmoji.clean($('emoji-other').value)) setEmoji($('emoji-other').value); });
+$('emoji-other').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); setEmoji($('emoji-other').value); } });
+$('emoji-reset').addEventListener('click', () => { emojiAt = null; prefsSet({ reactEmojis: [...WssEmoji.STREAM], chatEmojis: [...WssEmoji.CHAT] }, 'emoji-status'); });
 const prefsSet = (change, statusId) => roomSet({ type: 'prefs-set', prefs: change }, 'prefs', renderPrefs, statusId);
 for (const [id, key, kind, statusId] of PREF_FIELDS) {
-  $(id).addEventListener('change', () => prefsSet({ [key]: kind === 'check' ? $(id).checked : kind === 'number' ? Number($(id).value) : $(id).value }, statusId));
+  if (kind === 'range') $(id).addEventListener('input', () => paintRange(id));
+  $(id).addEventListener('change', () => prefsSet({ [key]: kind === 'check' ? $(id).checked : kind === 'number' || kind === 'range' ? Number($(id).value) : $(id).value }, statusId));
 }
 // Microfone da voz: quem lista e troca é a sala (vale ao entrar na voz; na voz, troca na hora).
 function renderMics(list, current) {
@@ -1718,7 +1784,7 @@ function renderConn(data) {
   $('save-diagnostics').hidden = false;
   if (report) {
     const at = new Date(report.generatedAt);
-    $('conn-when').textContent = __('Teste de {toLocaleDateString} às {toLocaleTimeString} · {round} s', { toLocaleDateString: at.toLocaleDateString(WssI18n.locale()), toLocaleTimeString: at.toLocaleTimeString(WssI18n.locale(), { hour: '2-digit', minute: '2-digit' }), round: Math.round(report.durationMs / 1000) });
+    $('conn-when').textContent = __('Teste de {toLocaleDateString} às {toLocaleTimeString} · {round} s', { toLocaleDateString: at.toLocaleDateString(WssI18n.locale()), toLocaleTimeString: at.toLocaleTimeString(WssI18n.times(), { hour: '2-digit', minute: '2-digit' }), round: Math.round(report.durationMs / 1000) });
   }
   // O botão vira a barra do teste: enche a cada etapa terminada e volta com um ✓.
   const bar = window.WssMotion?.progress($('run-diagnostics'));

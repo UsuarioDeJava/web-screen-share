@@ -5,6 +5,8 @@
 - **YouTube zusammen:** Fahre im Chat mit der Maus über einen YouTube-Link für Jetzt ansehen oder Zur Warteschlange. Sind mehrere offen, fragt der Raum, welches.
 - **YouTube zusammen:** Unter Wer steuert lässt Alle können zur Warteschlange hinzufügen den ganzen Raum Videos einreihen. Entfernen, Überspringen und Spulen bleiben bei denen, die steuern.
 - **YouTube zusammen:** Die Leertaste pausiert das Video, das du gerade siehst, und setzt es fort.
+- **YouTube zusammen:** Die Medientaste der Tastatur pausiert das Video und setzt es für den Raum fort.
+- **YouTube zusammen:** Untertitel erscheinen wieder, in der Sprache der App, wenn das Video sie hat.
 - **Codes lesen:** Das Licht färbt den Code, während es darüberfährt. Rahmen und Schaltflächen erscheinen erst, wenn er ganz gelesen ist.
 - **Codes lesen:** Ein YouTube-Video in einem Code läuft im Raum oder kommt in die Warteschlange.
 - **Sprache:** In der Liste zeigt das Mikrofon jeder Person ihre Lautstärke, und das Mausrad darüber ändert sie.
@@ -12,6 +14,14 @@
 - **Profil:** In den Einstellungen auf das Foto klicken, um es zu ändern, zu bearbeiten oder zu entfernen. Ohne Foto öffnet der Klick direkt die Dateiauswahl.
 - **Profil:** Mit Konten auf den eigenen Namen klicken, um den Nick direkt dort zu ändern.
 - **Aktivität:** hat einen eigenen Tab in den Einstellungen, mit Symbol, Name und Suche der erkannten Spiele.
+- **Sprachchat:** Die Lautstärke jeder Person geht bis 200 %. Unter Sprache und Video auch die deines Mikrofons und aller Stimmen.
+- **Sprache und Video:** Getrennte Audioausgaben für Sprachchat, Übertragungen und Raumtöne sowie Kamera mit 60 Bildern pro Sekunde.
+- **Benachrichtigungen:** Nicht stören, an oder nur während eines Spiels. Wähle auch Ecke und Dauer der Hinweise.
+- **Darstellung:** Zeitformat, wann die Steuerung im Vollbild und wann der Chat ausgeblendet wird, und die Emojis der Reaktionen.
+- **Chat:** Rechtschreibprüfung in der App, mit Vorschlägen per Rechtsklick. Einschalten unter Darstellung.
+- **Ansehen:** Der Raum merkt sich die Lautstärke jeder Übertragung. Wähle die Anfangslautstärke und ob YouTube der anderen automatisch öffnet.
+- **Clips und Screenshots:** Wähle Dateinamen, JPG-Qualität, Platz für Clips und die Ecke des Hinweises über dem Spiel.
+- **Verwaltung:** Wähle, wann ein unbenutztes Konto abgemeldet wird.
 - **Tastatur:** Die Leertaste drückt die zuletzt mit der Maus angeklickte Schaltfläche nicht mehr erneut.
 - **Moderation:** Wird das Mikrofon eines Bots wieder freigegeben, verschwindet der Hinweis auf das ausgeschaltete Mikrofon in der Liste.
 

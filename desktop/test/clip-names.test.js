@@ -26,3 +26,12 @@ test('clipes: sem o que o Windows não aceita num nome', () => {
   assert.equal(names.file('a/b\\c', 'D|E', at), 'a b c_D E_08-12-26_17-03-48.mp4');
   assert.equal(names.file('x'.repeat(200), 'Ana', at).length, 60 + '_Ana_08-12-26_17-03-48.mp4'.length);
 });
+
+test('clipes e prints: os outros modelos de nome', () => {
+  const model = (m, ext) => ({ model: m, ...(ext ? { ext } : {}) });
+  assert.equal(names.file('Fortnite', 'Ana', at, model('date-game-nick')), '2026-12-08_17-03-48_Fortnite_Ana.mp4');
+  assert.equal(names.file('', 'Ana', at, model('date-game-nick')), '2026-12-08_17-03-48_Ana.mp4');
+  assert.equal(names.file('Fortnite', 'Ana', at, model('game-date', 'png')), 'Fortnite_2026-12-08_17-03-48.png');
+  assert.equal(names.file('', 'Ana', at, model('game-date')), 'Ana_2026-12-08_17-03-48.mp4');
+  assert.equal(names.file('Fortnite', 'Ana', at, model('game-nick-date', 'jpg')), 'Fortnite_Ana_08-12-26_17-03-48.jpg');
+});

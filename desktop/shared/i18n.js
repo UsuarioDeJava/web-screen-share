@@ -120,6 +120,11 @@
 
   // A localidade para datas e números (Intl).
   const locale = (lang = now()) => (valid(lang) ? lang : SOURCE);
+  // Configurações › Aparência › Formato da hora: 'auto' (o da língua), '24' ou '12'. Quem mostra
+  // uma hora usa times() no lugar de locale().
+  let clockMode = 'auto';
+  const clock = (mode) => { if (mode !== undefined) clockMode = mode === '24' || mode === '12' ? mode : 'auto'; return clockMode; };
+  const times = (lang) => `${locale(lang)}${clockMode === '24' ? '-u-hc-h23' : clockMode === '12' ? '-u-hc-h12' : ''}`;
   const date = (value, options, lang) => { try { return new Date(value).toLocaleString(locale(lang), options); } catch { return String(value); } };
   const number = (value, options, lang) => { try { return Number(value).toLocaleString(locale(lang), options); } catch { return String(value); } };
 
@@ -169,6 +174,7 @@
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const read = (key) => { try { return root.localStorage.getItem(key); } catch { return null; } };
     const write = (key, value) => { try { root.localStorage.setItem(key, value); } catch { /* sem armazenamento */ } };
+    try { clock(JSON.parse(read('wss-prefs') || '{}').clock); } catch { /* sem as opções da sala */ }
     const pick = () => {
       if (valid(root.wssLang)) return root.wssLang;
       // Janela aberta pela sala (editor de cenas, Galeria): a mesma língua dela.
@@ -208,7 +214,7 @@
 
   return {
     SOURCE,
-    t, tn, tr, trn, add, use, context, match, locale, date, number, nodes, keys, translateDom,
+    t, tn, tr, trn, add, use, context, match, locale, clock, times, date, number, nodes, keys, translateDom,
     lang: () => current,
     languages: () => LANGUAGES.map((l) => ({ ...l })),
     system,

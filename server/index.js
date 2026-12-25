@@ -67,7 +67,7 @@ const BACKUP_PARTS = {
 };
 const { createBackup, applyRestore } = require('./backup');
 try { applyRestore({ dir: DATA_DIR, parts: BACKUP_PARTS, log: (m) => logEvent(m) }); } catch (err) { logEvent(`ERRO restaurando o backup: ${err.message}`); }
-const accounts = ACCOUNTS_ON ? createAccounts({ file: process.env.ACCOUNTS_FILE || path.join(DATA_DIR, 'accounts.json') }) : null;
+const accounts = ACCOUNTS_ON ? createAccounts({ file: process.env.ACCOUNTS_FILE || path.join(DATA_DIR, 'accounts.json'), sessionDays: () => roomConfig.get().sessionDays }) : null;
 // Com contas, o perfil de cada uma fica aqui (server/profiles.js): volta a cada entrada.
 const { createProfiles, PROFILE_IMAGE_KINDS } = require('./profiles');
 const profiles = accounts ? createProfiles({ dir: path.join(DATA_DIR, 'profiles'), log: (m) => logEvent(m) }) : null;
@@ -625,7 +625,6 @@ const mediaOf = (m) => (m.images?.length > 1 ? { kind: 'images', count: m.images
 const MEDIA_KINDS = ['images', 'image', 'clip', 'print', 'files', 'file'];
 // O texto pronto, para bots e apps de antes dos idiomas; a sala usa o media, na língua dela.
 const mediaLabel = (m) => { const media = mediaOf(m); return media ? { images: `${media.count} imagens`, image: 'Imagem', clip: 'Clipe', print: 'Print', files: `${media.count} arquivos`, file: media.name }[media.kind] : ''; }; // i18n-ok
-const REACTIONS = ['🔥', '😂', '😮', '👏', '❤️', '💀'];
 const chats = new Map(); // sala -> mensagens (as das fixas ficam no arquivo)
 const chatOf = (room) => {
   let list = chats.get(room);
@@ -711,15 +710,8 @@ async function pageAround(room, id) {
 }
 // O trecho da mensagem respondida que aparece em cima da resposta.
 const replyExcerpt = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 140);
-const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });
 // Reação: um emoji só (com tom de pele, bandeira, sequência com ZWJ...).
-function cleanEmoji(raw) {
-  if (typeof raw !== 'string' || raw.length > 32) return '';
-  const text = raw.trim();
-  if (!text || [...graphemes.segment(text)].length !== 1) return '';
-  if (!/^[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u200d\ufe0f\u20e3#*0-9\u{e0020}-\u{e007f}]+$/u.test(text)) return '';
-  return /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(text) ? text : '';
-}
+const cleanEmoji = require('../desktop/shared/emoji').clean;
 // O que vem do arquivo: resposta, reações e edição, só se estiverem certos.
 function cleanStoredExtras(m, message) {
   const reply = m.replyTo;
@@ -2288,9 +2280,10 @@ io.on('connection', (socket) => {
   // Emoji que sobe por cima da transmissão, pra todo mundo que está vendo.
   socket.on('react', (msg) => {
     const user = users.get(socket.id);
-    if (!user || !msg || !REACTIONS.includes(msg.emoji) || !isLive(msg.stream)) return;
-    if (!allow(socket, 'react', 12, 3000)) return;
-    toRoom(user.room).emit('react', { stream: msg.stream, emoji: msg.emoji, name: user.name });
+    if (!user || !msg || !isLive(msg.stream)) return;
+    const emoji = cleanEmoji(msg.emoji);
+    if (!emoji || !allow(socket, 'react', 12, 3000)) return;
+    toRoom(user.room).emit('react', { stream: msg.stream, emoji, name: user.name });
   });
 
   // Chat de voz: o áudio vai direto entre as pessoas (pelo relay de sinalização); aqui

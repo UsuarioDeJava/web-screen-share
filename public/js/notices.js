@@ -11,7 +11,8 @@
 // Com o mouse em cima (ou o foco dentro), nenhum some; o X fecha na hora. Um aviso com o mesmo
 // id troca o que já está na tela (e conta o tempo de novo).
 //
-//   WssNotices.create({ anchor }) -> { show(opts) -> { update(opts), close() }, update(id, opts), close(id), get(id) }
+//   WssNotices.create({ anchor }) -> { show(opts) -> { update(opts), close() }, update(id, opts), close(id), get(id),
+//     configure({ at, scale }) }
 //   opts: { id, kind, title, text, lines: [{ name, color, text }], actions: [{ label, primary, run }],
 //           onClick, timeout (ms; 0: fica), progress (0 a 100; true: trabalhando; null: sem barra), onClose(reason) }
 //   onClose recebe 'user' (o X), 'timeout', 'click', 'action' ou 'code'.
@@ -52,14 +53,20 @@
     let seq = 0;
     let held = false; // o mouse ou o foco na pilha: o tempo para
 
-    // Fica no canto de cima, à direita, das transmissões (sem cobrir o chat nem o topo);
-    // sem elas na tela (a entrada), no canto da janela.
+    // Fica num canto das transmissões (sem cobrir o chat nem o topo), o de cima à direita se a pessoa
+    // não escolher outro; sem elas na tela (a entrada), no canto da janela.
+    let at = 'top-right';
+    let scale = 1; // o tempo na tela: menos ou mais que o de cada tipo
     function place() {
       const el = typeof anchor === 'function' ? anchor() : anchor;
       const r = el && el.offsetParent !== null ? el.getBoundingClientRect() : null;
       const ok = r && r.width > 200 && r.height > 120;
-      root.style.top = `${Math.round(ok ? r.top + 12 : 16)}px`;
-      root.style.right = `${Math.round(ok ? window.innerWidth - r.right + 12 : 16)}px`;
+      const left = at.endsWith('left'), bottom = at.startsWith('bottom');
+      root.dataset.at = at;
+      root.style.top = bottom ? 'auto' : `${Math.round(ok ? r.top + 12 : 16)}px`;
+      root.style.bottom = bottom ? `${Math.round(ok ? window.innerHeight - r.bottom + 12 : 16)}px` : 'auto';
+      root.style.right = left ? 'auto' : `${Math.round(ok ? window.innerWidth - r.right + 12 : 16)}px`;
+      root.style.left = left ? `${Math.round(ok ? r.left + 12 : 16)}px` : 'auto';
       root.style.maxHeight = `${Math.round((ok ? r.bottom : window.innerHeight) - (ok ? r.top + 12 : 16) - 12)}px`;
     }
     window.addEventListener('resize', place);
@@ -238,7 +245,7 @@
       }
       n.seq = ++seq;
       const kind = KINDS[n.opts.kind] ? n.opts.kind : 'info';
-      n.timeout = n.opts.timeout != null ? Math.max(0, Number(n.opts.timeout) || 0) : KINDS[kind].timeout;
+      n.timeout = (n.opts.timeout != null ? Math.max(0, Number(n.opts.timeout) || 0) : KINDS[kind].timeout) * scale;
       n.left = n.timeout;
       render(n);
       order(n);
@@ -261,6 +268,8 @@
       // Muda o que está na tela sem mexer na ordem nem no tempo (o progresso, por exemplo).
       update: (id, more) => { const n = all.get(id); if (!n) return false; n.opts = { ...n.opts, ...more }; render(n); return true; },
       place,
+      // Configurações › Notificações: o canto e o tempo na tela (vale para os próximos).
+      configure(next) { at = /^(top|bottom)-(left|right)$/.test(next.at) ? next.at : at; scale = next.scale > 0 ? next.scale : scale; place(); },
       get element() { return root; },
     };
   }

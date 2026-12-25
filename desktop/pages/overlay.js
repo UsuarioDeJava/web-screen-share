@@ -137,7 +137,7 @@ function react({ emoji, name, hue, color: exact }) {
   item.style.left = `${78 + Math.random() * 18}%`;
   item.style.setProperty('--drift', `${Math.round(Math.random() * 60 - 30)}px`);
   item.style.setProperty('--c', color(hue, exact));
-  item.append(el('span', 'react-emoji', text(emoji).slice(0, 8)), el('span', 'react-name', text(name)));
+  item.append(el('span', 'react-emoji', text(emoji).slice(0, 32)), el('span', 'react-name', text(name)));
   item.addEventListener('animationend', (e) => {
     if (e.target === item) item.remove();
   });

@@ -59,8 +59,8 @@
     if (day === today - 86400000) return __('Ontem');
     return new Date(t).toLocaleDateString(WssI18n.locale(), { day: 'numeric', month: 'long', year: 'numeric' });
   }
-  const timeLabel = (t) => new Date(t).toLocaleTimeString(WssI18n.locale(), { hour: '2-digit', minute: '2-digit' });
-  const dateTimeLabel = (t) => new Date(t).toLocaleString(WssI18n.locale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const timeLabel = (t) => new Date(t).toLocaleTimeString(WssI18n.times(), { hour: '2-digit', minute: '2-digit' });
+  const dateTimeLabel = (t) => new Date(t).toLocaleString(WssI18n.times(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   // A pasta do Salvar todos: "Fortnite_07-12-26_10-42" -> "Fortnite · 07/12/26 10:42".
   function momentLabel(folder) {
     const m = MOMENT.exec(folder);
