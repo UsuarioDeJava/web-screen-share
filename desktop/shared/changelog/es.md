@@ -4,10 +4,15 @@
 - **YouTube juntos:** arrastra un vídeo desde el sitio de YouTube y suéltalo en la sala para añadirlo a la cola. Si no hay ninguno abierto, abre uno.
 - **YouTube juntos:** pasa el ratón por un enlace de YouTube en el chat para Ver ahora o Añadir a la cola. Con más de uno abierto, la sala pregunta en cuál.
 - **YouTube juntos:** en Quién controla, activa Todos pueden añadir a la cola para que toda la sala añada vídeos. Quitar, saltar y avanzar siguen siendo de quien controla.
+- **YouTube juntos:** Espacio pausa y continúa el vídeo que estás viendo.
 - **Leer códigos:** la luz colorea el código al pasar por él. El recuadro y los botones solo aparecen cuando se ha leído entero.
 - **Leer códigos:** un vídeo de YouTube en un código se reproduce en la sala o va a la cola.
 - **Voz:** en la lista, el micrófono de cada persona muestra su volumen, y la rueda del ratón encima lo cambia.
 - **Voz:** el altavoz junto a la barra silencia a esa persona solo para ti y devuelve el sonido al mismo volumen.
+- **Perfil:** en Ajustes, haz clic en la foto para cambiarla, editarla o quitarla. Sin foto, el clic abre directamente la elección del archivo.
+- **Perfil:** con cuentas, haz clic en tu nombre para cambiar tu apodo ahí mismo.
+- **Teclado:** Espacio ya no vuelve a pulsar el último botón en el que hiciste clic con el ratón.
+- **Moderación:** al liberar el micrófono de un bot, desaparece de la lista el aviso de micrófono apagado.
 
 ## 5.3.4
 

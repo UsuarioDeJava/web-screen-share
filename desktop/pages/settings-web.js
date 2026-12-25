@@ -7,8 +7,6 @@
   if (window.desktopSettings) return;
   document.documentElement.setAttribute('data-web', '');
   for (const node of document.querySelectorAll('[data-app-only]')) node.hidden = true;
-  const saved = document.getElementById('profile-saved-hint');
-  if (saved) saved.textContent = __('PNG, JPG, WebP ou GIF, até 5 MB.');
 
   const room = window.parent !== window ? window.parent : null;
   const roomApi = () => {

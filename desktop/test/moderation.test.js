@@ -31,6 +31,17 @@ test('silenciar: aparece para a sala, trava o microfone e volta depois de sair e
   ana.emit('voice:state', { muted: false, deafened: false });
   await room.sleep(150);
   assert.equal(last(bia, 'Ana').voice.muted, true, 'não adianta dizer que ligou');
+  // Liberar devolve o microfone como estava, sem esperar um aviso de quem foi silenciado (um bot não manda).
+  assert.ok((await room.ask(chefe, 'mod:silence', { id: ana.id, on: false })).ok);
+  await room.until(() => !last(bia, 'Ana').silenced, 'liberada');
+  assert.equal(last(bia, 'Ana').voice.muted, false, 'liberada, o microfone aparece ligado');
+  ana.emit('voice:state', { muted: true, deafened: false });
+  await room.until(() => last(bia, 'Ana').voice.muted, 'desligou por conta própria');
+  assert.ok((await room.ask(chefe, 'mod:silence', { id: ana.id, on: true })).ok);
+  assert.ok((await room.ask(chefe, 'mod:silence', { id: ana.id, on: false })).ok);
+  await room.until(() => !last(bia, 'Ana').silenced, 'liberada de novo');
+  assert.equal(last(bia, 'Ana').voice.muted, true, 'quem já estava mudo continua mudo');
+  assert.ok((await room.ask(chefe, 'mod:silence', { id: ana.id, on: true })).ok);
   ana.close();
   ana = await room.join('Ana');
   assert.equal(ana.joined.me.silenced, true);

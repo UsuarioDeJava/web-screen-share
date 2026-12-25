@@ -43,7 +43,20 @@
     <section id="panel-profile" role="tabpanel" aria-labelledby="tab-profile">
       <p class="room-unavailable hint" hidden></p>
       <section class="card profile-top">
-        <div class="profile-main"><h2>Seu perfil na sala</h2><div class="user-preview"><span id="profile-avatar" class="look-avatar"><span id="profile-initial" class="user-initial">?</span><img id="profile-photo" alt="Sua foto de perfil" hidden></span><div><strong id="profile-name"></strong></div></div><div class="actions"><button id="choose-photo" type="button" class="btn btn-primary room-control">Escolher foto</button><button id="edit-photo" type="button" class="btn room-control" hidden>Editar foto</button><button id="remove-photo" type="button" class="btn room-control">Remover foto</button><input id="profile-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></div><p id="profile-saved-hint" class="hint">PNG, JPG, WebP ou GIF, até 5 MB.</p><div class="profile-look"><div class="look-group"><h3 id="nick-styles-label" class="look-title">Estilo do nick</h3><div id="nick-styles" class="look-options nick-options" role="radiogroup" aria-labelledby="nick-styles-label"></div></div><div class="look-group"><h3 id="photo-frames-label" class="look-title">Moldura da foto</h3><div id="photo-frames" class="look-options frame-options" role="radiogroup" aria-labelledby="photo-frames-label"></div><div id="frame-custom" class="frame-custom" hidden><div class="actions"><button id="choose-frame" type="button" class="btn btn-primary room-control">Escolher imagem</button><button id="remove-frame" type="button" class="btn room-control">Remover imagem</button><button id="frame-template" type="button" class="btn">Baixar molde</button><input id="frame-file" type="file" accept="image/png,image/webp,image/gif" hidden></div><p class="hint">PNG, WebP ou GIF transparente, 500 × 500 px.</p></div></div></div></div>
+        <div class="profile-main"><h2>Seu perfil na sala</h2><div class="user-preview">
+          <button id="profile-avatar" type="button" class="look-avatar room-control" aria-label="Escolher foto"><span id="profile-initial" class="user-initial"></span><img id="profile-photo" alt="" hidden><span class="avatar-pen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5.5 4 4"/><path d="M17 3a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5z"/></svg></span></button>
+          <div id="photo-menu" class="photo-menu motion-pop" role="menu" aria-label="Sua foto de perfil" hidden>
+            <button id="choose-photo" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5.5-5 4 3.5 2.5-2 4 3.5"/></svg><span>Trocar foto</span></button>
+            <button id="edit-photo" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5.5 4 4"/><path d="M17 3a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5z"/></svg><span>Editar foto</span></button>
+            <button id="remove-photo" type="button" role="menuitem" class="is-danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg><span>Remover foto</span></button>
+          </div>
+          <input id="profile-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+          <div class="nick-box">
+            <button id="edit-nick" type="button" class="nick-button" disabled><strong id="profile-name"></strong><span class="nick-pen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5.5 4 4"/><path d="M17 3a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5z"/></svg></span></button>
+            <form id="nick-form" class="nick-form" hidden><input id="account-nick" maxlength="24" autocomplete="off" spellcheck="false" aria-label="Nick"><button id="nick-save" type="submit" class="nick-icon is-ok" data-tip="Salvar" aria-label="Salvar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button><button id="nick-cancel" type="button" class="nick-icon" data-tip="Cancelar" aria-label="Cancelar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></form>
+            <p id="account-nick-msg" class="account-msg" role="alert"></p>
+          </div>
+        </div><div class="profile-look"><div class="look-group"><h3 id="nick-styles-label" class="look-title">Estilo do nick</h3><div id="nick-styles" class="look-options nick-options" role="radiogroup" aria-labelledby="nick-styles-label"></div></div><div class="look-group"><h3 id="photo-frames-label" class="look-title">Moldura da foto</h3><div id="photo-frames" class="look-options frame-options" role="radiogroup" aria-labelledby="photo-frames-label"></div><div id="frame-custom" class="frame-custom" hidden><div class="actions"><button id="choose-frame" type="button" class="btn btn-primary room-control">Escolher imagem</button><button id="remove-frame" type="button" class="btn room-control">Remover imagem</button><button id="frame-template" type="button" class="btn">Baixar molde</button><input id="frame-file" type="file" accept="image/png,image/webp,image/gif" hidden></div><p class="hint">PNG, WebP ou GIF transparente, 500 × 500 px.</p></div></div></div></div>
         <div class="profile-color"><h2>Cor</h2>
         <div class="color-choices">
           <button id="color-auto" class="color-big room-control" type="button" title="Cor automática" aria-label="Cor automática">
@@ -83,9 +96,6 @@
         <p id="games-status" class="hint" role="status"></p>
       </section>
       <section id="account-card" class="card" hidden><h2>Conta</h2>
-        <label for="account-nick">Nick</label>
-        <div class="inline-field"><input id="account-nick" class="room-control" maxlength="24" autocomplete="off"><button id="account-nick-save" type="button" class="btn room-control">Salvar nick</button></div>
-        <p id="account-nick-msg" class="account-msg" role="status"></p>
         <label for="account-pass-current">Senha</label>
         <div class="account-fields">
           <input id="account-pass-current" class="room-control" type="password" maxlength="200" placeholder="Senha atual" autocomplete="current-password">
@@ -340,6 +350,7 @@
   <script src="../shared/motion.js"></script>
   <script src="../shared/tips.js"></script>
   <script src="../shared/range-wheel.js"></script>
+  <script src="../shared/space-key.js"></script>
   <script src="../shared/keys.js"></script>
   <script src="../shared/theme-tokens.js"></script>
   <script src="settings-web.js"></script>

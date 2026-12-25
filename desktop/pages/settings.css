@@ -89,10 +89,8 @@ td:last-child { min-width: 230px; overflow-wrap: anywhere; white-space: pre-wrap
 td:first-child { white-space: nowrap; color: var(--muted); } tr[data-level="warn"] { color: var(--warn-text); } tr[data-level="error"] { color: var(--live-text); }
 .empty { text-align: center; color: var(--faint); margin: 45px 12px; } #status { margin: 0; color: var(--accent-text); } #status.error { color: var(--live-text); }
 @media (max-width: 760px) { header, main, .sheet-foot { padding-left: 16px; padding-right: 16px; } .toolbar { grid-template-columns: 1fr 1fr; } h1 { font-size: 20px; } }
-.user-preview { display: flex; align-items: center; gap: 18px; }
-/* Conta: nick e senha (com contas no servidor). */
-.inline-field { display: flex; gap: 8px; }
-.inline-field input { flex: 1; }
+.user-preview { position: relative; display: flex; align-items: center; gap: 18px; }
+/* Conta: a senha (com contas no servidor). */
 .account-fields { display: flex; flex-direction: column; gap: 8px; max-width: 420px; }
 /* Teste da porta UDP do OBS (aba OBS e overlays). */
 .obs-check { margin: 10px 0 0; padding: 8px 10px; border-radius: 9px; background: rgb(var(--ink-rgb) / 0.04); color: var(--muted); font-size: 12px; }
@@ -234,6 +232,46 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 /* Estilo do nick e moldura da foto: cada opção mostra como fica. */
 .look-avatar { position: relative; flex: none; display: grid; width: 74px; height: 74px; border-radius: 50%; }
 .look-avatar > * { grid-area: 1 / 1; }
+/* A foto é o botão: o lápis aparece com o mouse; sem foto, fica sempre, na cor da pessoa. */
+button.look-avatar { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+button.look-avatar:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; }
+.avatar-pen { z-index: 1; display: grid; place-items: center; border-radius: 50%; background: rgb(0 0 0 / 0.58); color: #fff; opacity: 0; transition: opacity .15s, background .15s; }
+.avatar-pen svg { width: 24px; height: 24px; }
+.look-avatar:is(:hover, :focus-visible, [aria-expanded="true"]):not(:disabled) .avatar-pen { opacity: 1; }
+.look-avatar.is-empty .avatar-pen { background: transparent; color: var(--pen, #fff); opacity: 1; }
+.look-avatar.is-empty:hover:not(:disabled) .avatar-pen { background: rgb(0 0 0 / 0.18); }
+.photo-menu { position: absolute; z-index: 5; top: 84px; left: 0; display: grid; gap: 1px; min-width: 190px; padding: 5px; border: 1px solid rgb(var(--ink-rgb) / 0.12); border-radius: 10px; background: var(--panel); box-shadow: 0 16px 40px -14px rgb(var(--shade-rgb, 0 0 0) / 0.9); }
+.photo-menu button { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 5px 9px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.photo-menu button[hidden] { display: none; }
+.photo-menu button:hover, .photo-menu button:focus-visible { background: rgb(var(--ink-rgb) / 0.08); outline: none; }
+.photo-menu svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.photo-menu .is-danger, .photo-menu .is-danger svg { color: var(--live-text); }
+.photo-menu .is-danger:hover, .photo-menu .is-danger:focus-visible { background: rgb(var(--live-rgb) / 0.14); }
+/* O nome é o editor do nick: o lápis do lado aparece com o mouse. */
+.nick-box { flex: 1; min-width: 0; }
+.nick-button { display: inline-flex; align-items: center; gap: 9px; max-width: 100%; margin-left: -8px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background .15s; }
+.nick-button[hidden], .nick-form[hidden] { display: none; }
+.nick-button strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nick-button:disabled { opacity: 1; cursor: default; }
+.nick-button:disabled .nick-pen { display: none; }
+.nick-button:not(:disabled):is(:hover, :focus-visible) { background: rgb(var(--ink-rgb) / 0.07); }
+.nick-button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+.nick-pen { display: grid; flex: none; color: var(--accent-text); opacity: 0; transition: opacity .15s; }
+.nick-pen svg { width: 17px; height: 17px; }
+.nick-button:is(:hover, :focus-visible) .nick-pen { opacity: 1; }
+.nick-form { display: flex; align-items: center; gap: 4px; max-width: 340px; }
+.nick-form input { flex: 1; font-size: 16px; font-weight: 600; }
+.nick-icon { display: grid; flex: none; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.nick-icon svg { width: 18px; height: 18px; }
+.nick-icon.is-ok { color: var(--ok-text); }
+.nick-icon:hover, .nick-icon:focus-visible { background: rgb(var(--ink-rgb) / 0.08); outline: none; }
+.nick-box .account-msg:empty { display: none; }
+/* Sem mouse: os lápis ficam à vista, o da foto num selo no canto. */
+@media (hover: none) {
+  .nick-pen { opacity: 1; }
+  .look-avatar:not(.is-empty) .avatar-pen { place-self: end; width: 26px; height: 26px; background: var(--panel); color: var(--text); opacity: 1; }
+  .look-avatar:not(.is-empty) .avatar-pen svg { width: 14px; height: 14px; }
+}
 .look-group + .look-group { margin-top: 18px; }
 .card .look-title { margin: 0 0 10px; color: var(--text-soft); font-size: 14px; font-weight: 400; }
 .look-options { display: flex; flex-wrap: wrap; gap: 8px; }

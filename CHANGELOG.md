@@ -5,16 +5,21 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
-## 5.4.0 — 2026-12-24
+## 5.4.0 — 2026-12-25
 
 - **YouTube juntos:** com um link copiado, Ctrl+V em qualquer lugar da sala põe o vídeo na fila.
 - **YouTube juntos:** arraste um vídeo do site do YouTube e solte na sala para pôr na fila. Sem nenhum aberto, ele abre um.
 - **YouTube juntos:** passe o mouse num link do YouTube no chat para Assistir agora ou Adicionar à fila. Com mais de um aberto, a sala pergunta em qual.
 - **YouTube juntos:** em Quem controla, ligue Todos podem adicionar à fila para a sala inteira pôr vídeos. Tirar, pular e avançar continuam só com quem controla.
+- **YouTube juntos:** Espaço pausa e continua o vídeo que você está vendo.
 - **Ler códigos:** a luz pinta o código enquanto passa por ele. O quadrado e os botões só aparecem com ele lido inteiro.
 - **Ler códigos:** um vídeo do YouTube num código toca na sala ou vai para a fila.
 - **Voz:** na lista, o microfone de cada pessoa mostra o volume dela, e a rodinha do mouse em cima dele muda.
 - **Voz:** o alto-falante ao lado da barrinha silencia a pessoa só para você e devolve o som no mesmo volume.
+- **Perfil:** nas Configurações, clique na foto para trocar, editar ou remover. Sem foto, o clique já abre a escolha do arquivo.
+- **Perfil:** com contas, clique no seu nome para mudar o nick ali mesmo.
+- **Teclado:** Espaço não aperta mais de novo o último botão clicado com o mouse.
+- **Moderação:** liberar o microfone de um bot tira o aviso de microfone desligado na lista.
 
 ## 5.3.4 — 2026-12-24
 

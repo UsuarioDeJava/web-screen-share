@@ -866,7 +866,7 @@
         : !player && e.key === 'ArrowRight' ? 1 : !player && e.key === 'ArrowLeft' ? -1 : 0;
       if (step) { const n = neighbor(step); if (n) { e.preventDefault(); view(n.id); } return; }
       if (!player || player.el.contains(e.target)) return; // dentro do player, ele mesmo cuida
-      if (e.target.closest('button, a') && (e.key === ' ' || e.key === 'Enter')) return;
+      if (e.target.closest('button, a') && ((e.key === ' ' && !window.WssSpace?.fromMouse()) || e.key === 'Enter')) return;
       player.handleKey(e);
     });
     for (const tab of dialog.querySelectorAll('.gallery-tabs [role=tab]')) {

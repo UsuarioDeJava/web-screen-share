@@ -4,10 +4,15 @@
 - **YouTube ensemble :** faites glisser une vidéo du site YouTube et déposez-la dans la salle pour l'ajouter à la file. Si aucun n'est ouvert, elle en ouvre un.
 - **YouTube ensemble :** survolez un lien YouTube dans le chat pour Regarder maintenant ou Ajouter à la file. S'il y en a plusieurs d'ouverts, la salle demande lequel.
 - **YouTube ensemble :** dans Qui contrôle, activez Tout le monde peut ajouter à la file pour que toute la salle ajoute des vidéos. Retirer, passer et avancer restent réservés à ceux qui contrôlent.
+- **YouTube ensemble :** Espace met en pause et reprend la vidéo que vous regardez.
 - **Lire les codes :** la lumière colore le code en passant dessus. Le cadre et les boutons n'apparaissent qu'une fois le code lu en entier.
 - **Lire les codes :** une vidéo YouTube dans un code se lit dans la salle ou va dans la file.
 - **Voix :** dans la liste, le micro de chaque personne affiche son volume, et la molette au-dessus le change.
 - **Voix :** le haut-parleur à côté de la barre coupe le son de la personne pour vous seul et le rétablit au même volume.
+- **Profil :** dans les Paramètres, cliquez sur la photo pour la changer, la modifier ou la supprimer. Sans photo, le clic ouvre directement le choix du fichier.
+- **Profil :** avec les comptes, cliquez sur votre nom pour changer de pseudo sur place.
+- **Clavier :** Espace n'appuie plus une seconde fois sur le dernier bouton cliqué à la souris.
+- **Modération :** rétablir le micro d'un bot retire l'avis de micro coupé dans la liste.
 
 ## 5.3.4
 

@@ -4,10 +4,15 @@
 - **YouTube together:** drag a video from the YouTube site and drop it on the room to queue it. With none open, it opens one.
 - **YouTube together:** hover a YouTube link in the chat to Watch now or Add to queue. With more than one open, the room asks which.
 - **YouTube together:** under Who controls, turn on Everyone can add to the queue to let the whole room add videos. Removing, skipping and seeking stay with those in control.
+- **YouTube together:** Space pauses and resumes the video you are watching.
 - **Read codes:** the light colors the code as it passes over it. The frame and the buttons only appear once it has been fully read.
 - **Read codes:** a YouTube video in a code plays in the room or goes to the queue.
 - **Voice:** in the list, each person's microphone shows their volume, and scrolling over it changes it.
 - **Voice:** the speaker next to the slider mutes that person just for you and brings the sound back at the same volume.
+- **Profile:** in Settings, click the photo to change, edit or remove it. Without a photo, the click opens the file picker right away.
+- **Profile:** with accounts, click your name to change your nickname right there.
+- **Keyboard:** Space no longer presses again the last button clicked with the mouse.
+- **Moderation:** unmuting a bot's microphone clears the microphone off notice in the list.
 
 ## 5.3.4
 

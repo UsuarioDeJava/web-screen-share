@@ -548,7 +548,9 @@ const publicUser = ({ id, name, sharing, kind, stream, ownerId, source, title, s
   if (playing) user.playing = playing;
   if (gallery) user.gallery = true; // tem Galeria (o app com a pasta dos clipes ou dos prints)
   if (sharing) user.since = since || startedAt || null;
-  if (voice) user.voice = voice;
+  // Silenciado pela administração: na lista, sempre com o microfone desligado (o estado dele fica
+  // guardado como é, e volta sozinho ao liberar; um bot não manda o dele de novo).
+  if (voice) user.voice = silenced ? { ...voice, muted: true } : voice;
   if (silenced) user.silenced = true; // o microfone, pela administração: a sala não toca a voz dela
   if (Number.isInteger(hue)) user.hue = hue;
   if (color) user.color = color;
@@ -608,9 +610,6 @@ function cleanStyle(raw) {
 
 // noClip: a pessoa não quer a voz dela nos clipes dos outros.
 const voiceState = (raw) => ({ muted: Boolean(raw && raw.muted), deafened: Boolean(raw && raw.deafened), ...(raw && raw.noClip === true ? { noClip: true } : {}) });
-
-// Silenciado pela administração: na lista, sempre com o microfone desligado.
-const voiceOf = (user, raw) => ({ ...voiceState(raw), ...(user.silenced ? { muted: true } : {}) });
 
 // ---------- chat, reações e "apontar" ----------
 
@@ -1014,7 +1013,7 @@ function roomsSummary() {
     if (u.sharing || owners.has(u.id)) m.live = true;
     if (u.silenced) m.silenced = true;
     if (u.sharing) room.live += 1;
-    if (u.voice) m.voice = { muted: Boolean(u.voice.muted), deafened: Boolean(u.voice.deafened) };
+    if (u.voice) m.voice = { muted: Boolean(u.voice.muted || u.silenced), deafened: Boolean(u.voice.deafened) };
     room.members.push(m);
   }
   return [...byRoom.values()];
@@ -1211,7 +1210,6 @@ const moderate = {
 };
 function setSilenced(user, on) {
   if (on) user.silenced = true; else delete user.silenced;
-  if (on && user.voice) user.voice = { ...user.voice, muted: true };
   toRoom(user.room).emit('user:updated', publicUser(user));
   io.to(user.id).emit('voice:silenced', { on });
   roomsChanged();
@@ -2301,7 +2299,7 @@ io.on('connection', (socket) => {
     const user = users.get(socket.id);
     if (!user || !allow(socket, 'voice', 20, 10000)) return;
     const first = !user.voice;
-    user.voice = voiceOf(user, state);
+    user.voice = voiceState(state);
     if (first) logEvent(`${user.name} entrou na voz`);
     socket.to(roomKey(user.room)).emit('user:updated', publicUser(user));
     roomsChanged();
@@ -2310,7 +2308,7 @@ io.on('connection', (socket) => {
   socket.on('voice:state', (state) => {
     const user = users.get(socket.id);
     if (!user || !user.voice || !allow(socket, 'voice', 20, 10000)) return;
-    user.voice = voiceOf(user, state);
+    user.voice = voiceState(state);
     socket.to(roomKey(user.room)).emit('user:updated', publicUser(user));
     roomsChanged();
   });

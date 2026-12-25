@@ -4,10 +4,15 @@
 - **YouTube zusammen:** Ziehe ein Video von der YouTube-Seite in den Raum, um es einzureihen. Ist keins offen, wird eins geöffnet.
 - **YouTube zusammen:** Fahre im Chat mit der Maus über einen YouTube-Link für Jetzt ansehen oder Zur Warteschlange. Sind mehrere offen, fragt der Raum, welches.
 - **YouTube zusammen:** Unter Wer steuert lässt Alle können zur Warteschlange hinzufügen den ganzen Raum Videos einreihen. Entfernen, Überspringen und Spulen bleiben bei denen, die steuern.
+- **YouTube zusammen:** Die Leertaste pausiert das Video, das du gerade siehst, und setzt es fort.
 - **Codes lesen:** Das Licht färbt den Code, während es darüberfährt. Rahmen und Schaltflächen erscheinen erst, wenn er ganz gelesen ist.
 - **Codes lesen:** Ein YouTube-Video in einem Code läuft im Raum oder kommt in die Warteschlange.
 - **Sprache:** In der Liste zeigt das Mikrofon jeder Person ihre Lautstärke, und das Mausrad darüber ändert sie.
 - **Sprache:** Der Lautsprecher neben dem Regler schaltet die Person nur für dich stumm und stellt den Ton mit derselben Lautstärke wieder her.
+- **Profil:** In den Einstellungen auf das Foto klicken, um es zu ändern, zu bearbeiten oder zu entfernen. Ohne Foto öffnet der Klick direkt die Dateiauswahl.
+- **Profil:** Mit Konten auf den eigenen Namen klicken, um den Nick direkt dort zu ändern.
+- **Tastatur:** Die Leertaste drückt die zuletzt mit der Maus angeklickte Schaltfläche nicht mehr erneut.
+- **Moderation:** Wird das Mikrofon eines Bots wieder freigegeben, verschwindet der Hinweis auf das ausgeschaltete Mikrofon in der Liste.
 
 ## 5.3.4
 

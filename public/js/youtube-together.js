@@ -713,6 +713,21 @@
       return v ? { id: v.id, hidden: v.tile.hidden, title: v.state.video ? (v.state.video.title || v.title.textContent || '') : '' } : null;
     }
 
+    // O Espaço (app.js): o que está em tela cheia, o debaixo do mouse, o último em que você clicou
+    // ou o primeiro da tela.
+    let lastUsed = null;
+    document.addEventListener('pointerdown', (e) => { const v = [...views.values()].find((x) => x.tile.contains(e.target)); if (v) lastUsed = v.id; }, true);
+    function current() {
+      const list = [...views.values()].filter((v) => !v.tile.hidden && v.state.video);
+      return list.find((v) => document.fullscreenElement === v.tile) || (document.fullscreenElement ? null
+        : list.find((v) => v.tile.matches(':hover')) || list.find((v) => v.id === lastUsed) || list[0] || null);
+    }
+    function togglePlay() {
+      const v = current();
+      if (v) v.toggle();
+      return Boolean(v);
+    }
+
     // ---------- um vídeo de fora do quadro: colado, largado, do chat ou de um código ----------
     const watching = () => [...views.values()].filter((v) => !v.tile.hidden);
     const targets = () => watching().filter((v) => canControl(v.state));
@@ -791,7 +806,7 @@
       else watch(link.url);
     }, true);
 
-    return { start, stop, mine: () => Boolean(mine()), ofUser, show, list: () => [...views.values()], canQueue: () => queues().length > 0, watch, queue, paste };
+    return { start, stop, mine: () => Boolean(mine()), ofUser, show, list: () => [...views.values()], toggle: togglePlay, canToggle: () => Boolean(current()), canQueue: () => queues().length > 0, watch, queue, paste };
   }
 
   window.WssYouTube = Object.freeze({ create });

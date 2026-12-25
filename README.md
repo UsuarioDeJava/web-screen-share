@@ -825,7 +825,7 @@ da GPU. O padrão permanece Completo.
     pro quadro debaixo do mouse (ou o em tela cheia, o fixado ou o único na tela):
     **M** som, **F** tela cheia, **P** fixar, **S** print, **R** clipe, **Q** ler
     códigos, **1** a **6** reações,
-    **C** chat, **V** voz/microfone. As teclas da sala e as globais do app dá para trocar
+    **C** chat, **V** voz/microfone, **Espaço** pausa o YouTube. As teclas da sala e as globais do app dá para trocar
     na mesma aba.
     **Replay e clipes**: tudo começa desligado. O **Replay**, no topo das transmissões, liga
     a gravação e a da sua própria tela (mesmo com a prévia fechada); cada transmissão liga no
@@ -859,8 +859,9 @@ da GPU. O padrão permanece Completo.
     paradas viram um quadradinho de 256 px). Antes de enviar, a foto abre no **editor de
     imagem**: em **Cortar**, o recorte pelas alças (arrastar dentro move), o zoom pela
     barra ou pela rodinha, girar 90°, espelhar e **Endireitar**; em **Ajustes**, brilho,
-    contraste e saturação; ao lado, como fica nos tamanhos da sala. **Editar foto** abre
-    a foto de agora no editor. Em qualquer barrinha deslizante (editores, volume,
+    contraste e saturação; ao lado, como fica nos tamanhos da sala. A foto é o próprio
+    botão: sem foto, clicar já abre a escolha do arquivo; com foto, abre o menu **Trocar**,
+    **Editar** e **Remover**. Com contas, clicar no **nome** muda o nick ali mesmo. Em qualquer barrinha deslizante (editores, volume,
     sensibilidade), a rodinha do mouse em cima ajusta um passo por vez; com Shift, dez. A cor pode ser **Automática** (a do nick),
     uma das 20 prontas ou qualquer outra pelo lápis: quadrado de saturação e brilho,
     faixa do tom, código **HEX** ou **R G B**, **conta-gotas** (pega a cor de qualquer
@@ -957,7 +958,9 @@ como uma transmissão sua. Cole o link de um vídeo e todo mundo assiste junto, 
 ponto. Ninguém transmite o vídeo: cada um toca o player do YouTube na própria página, e
 o servidor guarda só o vídeo, a posição e a fila.
 
-- **Qualquer pessoa** pausa e retoma, clicando no vídeo, no botão da barra ou com espaço.
+- **Qualquer pessoa** pausa e retoma, clicando no vídeo, no botão da barra ou com **Espaço** em
+  qualquer lugar da sala, fora de um campo de texto. Com mais de um na tela, vale o debaixo do
+  mouse ou o último em que você clicou.
 - **Quem abriu** escolhe o vídeo, avança pela barra vermelha, mexe na fila e escolhe
   **Quem controla** junto, no menu do quadro.
 - **Fila**: links colados nela tocam depois do vídeo atual, na ordem. Vendo um YouTube que

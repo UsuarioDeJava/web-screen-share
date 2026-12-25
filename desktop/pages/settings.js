@@ -588,23 +588,24 @@ async function refreshRoom() {
   renderFx();
   if (!roomState.available) return;
   $('profile-name').textContent = roomState.name;
-  // Conta (servidor com contas): nick e senha; com administração, o botão do /admin.
+  // Conta (servidor com contas): o nome vira o editor do nick; a senha e, com administração, o
+  // botão do /admin no cartão Conta.
   $('account-card').hidden = !roomState.account;
-  if (roomState.account) {
-    if (document.activeElement !== $('account-nick')) $('account-nick').value = roomState.account.nick;
-    $('account-admin').hidden = !roomState.account.admin;
-  }
+  $('edit-nick').disabled = !roomState.account;
+  if (roomState.account) $('account-admin').hidden = !roomState.account.admin;
   pickerFrom(roomState.markColor || '#4d8dff');
-  $('profile-initial').textContent = [...roomState.name][0] || '?';
   const fill = roomState.color || (roomState.legacyHue !== null && roomState.legacyHue !== undefined ? `hsl(${roomState.legacyHue} 45% 42%)` : roomState.autoFill) || '#5363ae';
   $('profile-initial').style.backgroundColor = fill;
-  $('profile-initial').style.color = roomState.color ? inkFor(roomState.color) : '#fff';
+  // Sem foto, só o lápis na cor da pessoa: clicar já abre a escolha do arquivo.
+  $('profile-avatar').style.setProperty('--pen', roomState.color ? inkFor(roomState.color) : '#fff');
+  $('profile-avatar').classList.toggle('is-empty', !roomState.photo);
+  $('profile-avatar').setAttribute('aria-label', roomState.photo ? __('Sua foto de perfil') : __('Escolher foto'));
+  if (roomState.photo) $('profile-avatar').setAttribute('aria-haspopup', 'menu'); else { $('profile-avatar').removeAttribute('aria-haspopup'); closePhotoMenu(); }
   $('profile-initial').hidden = Boolean(roomState.photo);
   $('profile-photo').hidden = !roomState.photo;
   if (roomState.photo) $('profile-photo').src = roomState.photo;
   else $('profile-photo').removeAttribute('src');
-  $('remove-photo').disabled = !roomState.photo;
-  $('edit-photo').hidden = !roomState.photo || !window.WssImageEditor;
+  $('edit-photo').hidden = !window.WssImageEditor;
   renderLook(fill);
   $('show-cursors').checked = roomState.showCursors;
   $('room-sounds').checked = roomState.sounds;
@@ -854,17 +855,45 @@ function accountMessage(id, text, ok = false) {
   $(id).classList.toggle('is-bad', Boolean(text) && !ok);
   $(id).classList.toggle('is-ok', Boolean(text) && ok);
 }
-// Nick repetido: o aviso vermelho vem do servidor, na hora de salvar.
-$('account-nick-save').addEventListener('click', async () => {
-  const nick = $('account-nick').value.replace(/\s+/g, ' ').trim();
+// O nick, no próprio nome: clicar troca o nome pelo campo; Enter salva e Esc desiste. Nick
+// repetido: o aviso vermelho vem do servidor, na hora de salvar.
+function editNick(on) {
+  $('nick-form').hidden = !on;
+  $('edit-nick').hidden = on;
+  accountMessage('account-nick-msg', '');
+  if (!on) return;
+  $('account-nick').value = roomState.account.nick;
+  $('account-nick').focus();
+  $('account-nick').select();
+}
+const nickTyped = () => $('account-nick').value.replace(/\s+/g, ' ').trim();
+$('edit-nick').addEventListener('click', () => editNick(true));
+$('nick-cancel').addEventListener('click', () => { editNick(false); $('edit-nick').focus(); });
+$('nick-form').addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  event.preventDefault(); event.stopPropagation(); // Esc fecharia as Configurações
+  editNick(false);
+  $('edit-nick').focus();
+});
+// Clicou fora sem ter mudado nada: volta a ser só o nome.
+$('nick-form').addEventListener('focusout', (event) => {
+  if (!$('nick-form').contains(event.relatedTarget) && document.hasFocus() && nickTyped() === roomState.account?.nick) editNick(false);
+});
+$('account-nick').addEventListener('input', () => accountMessage('account-nick-msg', ''));
+$('nick-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const nick = nickTyped();
   if (!nick) return accountMessage('account-nick-msg', __('Digite um nick.'));
-  $('account-nick-save').disabled = true;
+  if (nick === roomState.account.nick) return editNick(false);
+  $('nick-save').disabled = true;
   try {
     const res = await api.roomAction({ type: 'account-nick', nick });
-    accountMessage('account-nick-msg', __('Pronto: agora você é {nick}.', { nick: res && res.nick ? res.nick : nick }), true);
+    roomState.account.nick = res && res.nick ? res.nick : nick;
+    $('profile-name').textContent = roomState.account.nick;
+    editNick(false);
     setTimeout(refreshRoom, 1500); // a sala entra de novo com o nick novo
   } catch (error) { accountMessage('account-nick-msg', error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); }
-  $('account-nick-save').disabled = false;
+  $('nick-save').disabled = false;
 });
 $('account-pass-save').addEventListener('click', async () => {
   const next = $('account-pass-new').value;
@@ -1311,6 +1340,32 @@ for (const key of ['binaryFast', 'smallFastQueue', 'expireFastPackets', 'respons
     } catch (error) { await refreshRoom(); status(error.message, true); }
   });
 }
+// A foto é o botão: sem foto, clicar escolhe o arquivo; com foto, abre o menu dela.
+function closePhotoMenu() {
+  $('photo-menu').hidden = true;
+  $('profile-avatar').setAttribute('aria-expanded', 'false');
+}
+$('profile-avatar').addEventListener('click', (event) => {
+  if (!roomState.photo) return $('profile-file').click();
+  if (!$('photo-menu').hidden) return closePhotoMenu();
+  $('photo-menu').hidden = false;
+  $('profile-avatar').setAttribute('aria-expanded', 'true');
+  if (event.detail === 0) $('choose-photo').focus(); // pelo teclado
+});
+document.addEventListener('pointerdown', (event) => { if (!event.target.closest('#photo-menu, #profile-avatar')) closePhotoMenu(); }, true);
+window.addEventListener('blur', closePhotoMenu);
+document.addEventListener('keydown', (event) => {
+  if ($('photo-menu').hidden) return;
+  const items = [...$('photo-menu').children].filter((node) => !node.hidden);
+  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closePhotoMenu(); $('profile-avatar').focus(); }
+  else if (event.key === 'Tab') closePhotoMenu();
+  else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    const at = items.indexOf(document.activeElement), step = event.key === 'ArrowDown' ? 1 : -1;
+    items[at < 0 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length].focus();
+  }
+}, true);
+$('photo-menu').addEventListener('click', closePhotoMenu);
 $('choose-photo').addEventListener('click', () => $('profile-file').click());
 $('remove-photo').addEventListener('click', () => roomAction({ type: 'photo-remove' }));
 // Foto: escolher abre o editor (recortar, girar, ajustar); Editar foto abre a de agora (só
@@ -1325,14 +1380,14 @@ async function usePhoto(file, existing = false) {
     if (edited.blob) photo = new File([edited.blob], 'foto', { type: edited.blob.type });
   }
   if (photo.size > 5 * 1024 * 1024) return status(__('A foto deve ter até 5 MB.'), true);
-  $('choose-photo').disabled = true; status(__('Enviando foto…'));
+  $('profile-avatar').disabled = true; status(__('Enviando foto…'));
   try {
     const data = await new Promise((resolve, reject) => {
       const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(new Error(__('Não foi possível ler a foto.'))); reader.readAsDataURL(photo);
     });
     await roomAction({ type: 'photo', data, mime: photo.type, name: photo.name });
   } catch (error) { status(error.message, true); }
-  finally { $('choose-photo').disabled = !roomState.available; }
+  finally { $('profile-avatar').disabled = !roomState.available; }
 }
 $('profile-file').addEventListener('change', (event) => {
   const file = event.target.files[0]; event.target.value = '';

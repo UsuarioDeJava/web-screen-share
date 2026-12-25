@@ -67,11 +67,11 @@ jobs:
           - name: chat
             tests: chat chat-motion chat-image chat-images room-chat text-channel image-zoom
           - name: conversas e salas
-            tests: chat-tools voice-volume backup-panel bot-commands rooms account-session
+            tests: chat-tools voice-volume settings-profile backup-panel bot-commands rooms account-session
           - name: transmissão
             tests: self-preview stage-column grid-steady tile-order quick-menu scene-crop scene-print code-lens
           - name: atividades e línguas
-            tests: youtube youtube-add gamepad-panel own-cursor-fx fx-editor mouse-game i18n
+            tests: youtube youtube-add space-key gamepad-panel own-cursor-fx fx-editor mouse-game i18n
     steps:
       - uses: actions/checkout@v4
       - name: Testes de navegador

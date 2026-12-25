@@ -7051,11 +7051,13 @@
     const link = ytLinkOf(e.target);
     if (!link || !(isTouch || e.pointerType === 'touch')) { if (link) closeLinkPop(); return; }
     e.preventDefault();
-    if (linkPopFor === link) closeLinkPop(); else openLinkPop(link, { touch: true });
+    const again = linkPopFor === link && linkPopTouch;
+    closeLinkPop();
+    if (!again) openLinkPop(link, { touch: true });
   });
   // Pelo teclado: o foco no link abre, a seta para baixo entra no popup e Esc volta para o link.
   let linkPopBack = false; // Esc devolveu o foco ao link: não abre de novo
-  chatEl.addEventListener('focusin', (e) => { const link = ytLinkOf(e.target); if (link?.matches(':focus-visible') && !linkPopBack) openLinkPop(link); });
+  chatEl.addEventListener('focusin', (e) => { const link = ytLinkOf(e.target); if (link?.matches(':focus-visible') && !linkPopBack && !window.WssSpace?.fromMouse()) openLinkPop(link); });
   chatEl.addEventListener('focusout', (e) => { if (ytLinkOf(e.target) === linkPopFor && !linkPop.contains(e.relatedTarget) && !linkPop.matches(':hover')) closeLinkPop(); });
   document.addEventListener('keydown', (e) => {
     if (!linkPopFor) return;
@@ -8967,6 +8969,18 @@
   }
   window.WssSettings = Object.freeze({ open: openSettings, close: closeSettings });
   // A engrenagem embaixo da lista (o app põe a dele no mesmo lugar).
+  // Espaço pausa e continua o YouTube que você está vendo. Fica de fora num campo de texto, com uma
+  // janela aberta, num botão alcançado pelo teclado (aperta o botão) e se for tecla de outro atalho.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== ' ' || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !me || appEl.hidden) return;
+    if (document.querySelector('dialog[open]') || (controlling && controlHover)) return;
+    const at = e.target;
+    if (at.closest?.('textarea, select, [contenteditable="true"], .img-menu, input:not([type=range], [type=checkbox], [type=radio], [type=button], [type=submit])')) return;
+    if (at.closest?.('button, a, summary, [role=button], [role=tab], input:not([type=range])') && !window.WssSpace?.fromMouse()) return; // i18n-ok
+    if (ROOM_KEYS.some((k) => bindingOf(k.id) === 'Space')) return;
+    if (e.repeat ? youtubeTogether?.canToggle() : youtubeTogether?.toggle()) e.preventDefault();
+  });
+
   const btnSettings = $('btn-settings');
   btnSettings.hidden = Boolean(desktop);
   btnSettings.addEventListener('click', () => openSettings('profile'));
@@ -10002,7 +10016,7 @@
   meAvatarEl.title = __('Seu perfil: foto e cor');
   meAvatarEl.addEventListener('click', openProfile);
   meAvatarEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
+    if (e.key === 'Enter' || (e.key === ' ' && !window.WssSpace?.fromMouse())) {
       e.preventDefault();
       openProfile();
     }

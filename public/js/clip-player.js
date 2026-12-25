@@ -758,10 +758,11 @@
       e.stopPropagation();
       return true;
     }
-    // Num botão do player, Espaço e Enter apertam o botão; o resto vale como atalho.
+    // Num botão do player, Enter aperta o botão, e o Espaço também, se o foco chegou pelo teclado (com o
+    // mouse, ele toca e pausa); o resto vale como atalho.
     root.addEventListener('keydown', (e) => {
       if (e.target.closest('.vp-speed-menu, input')) return;
-      if (e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
+      if (e.target.closest('button') && ((e.key === ' ' && !window.WssSpace?.fromMouse()) || e.key === 'Enter')) return;
       handleKey(e);
     });
 
@@ -1240,7 +1241,7 @@
     }
     root.addEventListener('keydown', (e) => {
       if (e.target.closest('.vp-speed-menu, input')) return;
-      if (e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
+      if (e.target.closest('button') && ((e.key === ' ' && !window.WssSpace?.fromMouse()) || e.key === 'Enter')) return;
       handleKey(e);
     });
 
