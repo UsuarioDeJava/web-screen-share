@@ -3,141 +3,85 @@
 // cima: rolar a conversa, os anexos abrindo. No fundo da sala, passar o mouse na neve empurra e faz
 // montes; segurar pega um punhado, que cresce rolando na neve; solto em cima de outro, gruda. Duas
 // bolas ou mais, uma menor em cima, viram um boneco. Clicar em botões, quadros e textos continua igual: só o fundo é da neve.
-//   WssSnow.create({ surfaces, floorAim, floorMax, corner, free }) -> { start(), stop(), step(s), state() }
+// Dentro da sala, o chão, as bolas, os bonecos e o elfo são os mesmos para todo mundo (server/fest-snow.js):
+// o mundo tem largura fixa e cada janela mostra ele inteiro, do tamanho que couber. O que é feito aqui
+// aparece na hora; o servidor confirma. Em cima dos quadros e das imagens, a neve é de cada um.
+//   WssSnow.create({ surfaces, floorAim, floorMax, corner, free, place, link }) -> { start(), stop(), step(s), state(), ground() }
 //     surfaces(): [{ key, x0, x1, y, aim, round, solid }] onde a neve para, fora o chão da janela. key: o
 //       elemento; aim: a altura de descanso; round: é um círculo; solid: a bola na mão não passa para baixo
 //     floorAim(): a altura de descanso do chão; floorMax(): a média que chama o elfo com a pá (js/snow-elf.js)
 //     corner(): onde o canto visível da sala termina, à direita: ali fica a árvore
 //     free(alvo): esse elemento é fundo da sala?
+//     place(): { left, right, bottom } o pedaço da janela que mostra o mundo de todos
+//     link: { id() -> eu, na sala, ou nada; join(liga), act(op, resposta), listen(fn), who(id) }
 (function () {
-  const CELL = 3; // px de cada coluna de neve
-  const GRAVITY = 1500;
+  const Core = window.WssSnowCore;
   const FLAKES = 90;
   const SHELF_AIM = 11; // px de neve em cima de uma coisa quando ninguém mexe
   const FILL = 40; // s até uma coisa juntar isso, mesmo com outra por cima dela tapando os flocos
   const KICK_FROM = 140; // px/s para cima: daí em diante, parar joga a neve
   const KICK_MAX = 520; // e a força maior do pulo
-  const SLOPE = 1.05; // o monte mais inclinado que fica em pé
-  const LEAN = 0.62; // a frente de um monte empurrado desce mais deitada, para onde a mão vai
-  const PILE = 108; // px de um monte grande no chão (em cima de uma coisa, PILE_ON): perto disso a neve segura menos
-  const PILE_ON = 44;
-  const LOAD = 7800; // px² de neve que a mão leva na frente dela; o resto escorre para trás
-  const LOAD_ON = 1500; // em cima de uma coisa
-  const ROUND = 0.16; // e o bico mais agudo: acima disso, o topo arredonda
-  const BRUSH = 14; // o raio do mouse empurrando
-  const SCOOP = 32; // e do punhado que ele pega (maior: chegar com o mouse já afasta a neve)
-  const BALL_MAX = 64;
-  const BALLS = 16;
+  const WORLD = { W: 1600, H: 900, cell: 3.2 }; // o mundo de todos, igual ao do servidor
+  const SMALL = 0.5; // a menor escala dele; numa janela mais estreita, a vista acompanha a pessoa
+  const MINE = 0.45; // s em que vale o que eu fiz no chão, antes do que o servidor diz
   const rand = (a, b) => a + Math.random() * (b - a);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  // O grão da neve: onde ela segura mais ou menos. Sem isso, todo monte teria a mesma ladeira reta.
-  const GRAIN = Float32Array.from({ length: 2048 }, (_, i) => Math.sin(i * 0.31) * 0.3 + Math.sin(i * 0.117 + 1.3) * 0.4 + Math.sin(i * 0.733 + 4.1) * 0.2);
-  const grain = (i) => GRAIN[i & 2047];
 
-  function create({ surfaces, floorAim, floorMax = () => floorAim() * 0.9, corner = () => window.innerWidth, free }) {
-    let canvas = null, g = null, raf = 0, last = 0, W = 0, H = 0;
-    let flakes = [], chunks = [], balls = [], shelves = new Map(), floor = null;
-    let clock = 0;
+  function create({ surfaces, floorAim, floorMax = () => floorAim() * 0.9, corner = () => window.innerWidth, free, place = null, link = null }) {
+    let canvas = null, g = null, raf = 0, last = 0, wide = 0, tall = 0, dpr = 1;
+    let core = null, flakes = [], chunks = [];
     const kept = new WeakMap(); // a neve do que saiu da vista rolando: volta junto
-    const mouse = { x: -999, y: -999, vx: 0, vy: 0, at: 0, free: false };
+    const mouse = { x: -999, y: -999, vx: 0, vy: 0, at: 0, free: false }; // no mundo
     let held = null; // a bola na mão
     let elf = null, playedAt = -9; // playedAt: quando alguém mexeu na neve pela última vez
+    let view = { s: 1, ox: 0, oy: 0 }; // do mundo para a janela
+    let net = null; // o mundo de todos: { target, mine, path, ... }
+    const wx = (x) => (x - view.ox) / view.s, wy = (y) => (y - view.oy) / view.s;
 
-    // ---------- superfícies: o chão e o topo de cada quadro, com a altura da neve por coluna ----------
-    const bed = (x0, x1, y, aim) => ({ x0, x1, y, was: y, vy: 0, peak: 0, aim, avg: 0, h: new Float32Array(Math.max(1, Math.ceil((x1 - x0) / CELL))), c: null });
-    // Num círculo (foto de perfil), quanto a borda desce em cada coluna.
-    function curve(s, on) {
-      if (!on) return;
-      const r = (s.x1 - s.x0) / 2 + 1;
-      s.c = Float32Array.from(s.h, (_, i) => { const d = (i + 0.5) * CELL - (s.x1 - s.x0) / 2; return r - Math.sqrt(Math.max(0, r * r - d * d)); });
+    // Um torrão: neve solta no ar, que vira monte onde cai. behind: passa por trás dos quadros.
+    function chunk(x, y, mass, vx, vy, behind = false) {
+      if (chunks.length > 420) { core.put(core.floor, clamp(x, 0, core.W), mass, 3); return; }
+      chunks.push({ x, y, m: mass, r: clamp(Math.sqrt(mass / 3.14) * 1.15, 1.2, 6), vx, vy, behind });
     }
-    const col = (s, x) => clamp(Math.floor((x - s.x0) / CELL), 0, s.h.length - 1);
-    const depth = (s, x) => s.h[col(s, x)];
-    const base0 = (s, i) => s.y + (s.c ? s.c[i] : 0);
-    const topOf = (s, x) => { const i = col(s, x); return base0(s, i) - s.h[i]; };
-    // Perto da ponta cabe menos: a borda é redonda.
-    const room = (s, i) => (s === floor ? Infinity : s.c ? 1 + 6 * Math.sin((3.1416 * (i + 0.5)) / s.h.length) : 2 + Math.min(i, s.h.length - 1 - i) * CELL * 0.9);
-    function put(s, x, mass, spread = 2) {
-      const at = (x - s.x0) / CELL;
-      let total = 0;
-      const from = Math.max(0, Math.floor(at - spread)), to = Math.min(s.h.length - 1, Math.ceil(at + spread));
-      for (let i = from; i <= to; i += 1) total += Math.max(0.05, 1 - Math.abs(i - at) / (spread + 1));
-      for (let i = from; i <= to; i += 1) s.h[i] += (mass / CELL) * Math.max(0.05, 1 - Math.abs(i - at) / (spread + 1)) / total;
-    }
-    // Um monte inclinado demais escorrega; a ponta do quadro derruba o que sobra.
-    function settle(s) {
-      const { h } = s, max = SLOPE * CELL;
-      if (s.c) { for (let i = 0; i < h.length; i += 1) { const over = h[i] - room(s, i); if (over > 0) { h[i] -= over; if (over * CELL > 1.5) chunk(s.x0 + i * CELL, s.y - 2, over * CELL, i < h.length / 2 ? -25 : 25, -20, true); } } return; }
-      // Duas passadas por vez; com um paredão, mais: ele desmorona em vez de ficar de pé.
-      let steep = 0;
-      for (let i = 0; i < h.length - 1; i += 1) steep = Math.max(steep, Math.abs(h[i] - h[i + 1]));
-      for (let pass = 0, passes = steep > max * 2 ? 10 : 2; pass < passes; pass += 1) {
-        for (let k = 0; k < h.length - 1; k += 1) {
-          const i = pass % 2 ? h.length - 2 - k : k;
-          const d = h[i] - h[i + 1], holds = max * (1 + grain(i) * 0.3);
-          if (d > holds) { const m = (d - holds) * 0.42; h[i] -= m; h[i + 1] += m; } else if (d < -holds) { const m = (-d - holds) * 0.42; h[i] += m; h[i + 1] -= m; }
-        }
-      }
-      // Perto do topo a neve segura menos: o monte fica arredondado, não reto como uma mesa.
-      const tall = highest(s);
-      for (let k = 0; k < h.length - 1; k += 1) {
-        const d = h[k] - h[k + 1], up = Math.max(h[k], h[k + 1]) / tall;
-        if (up < 0.45) continue;
-        const holds = max * Math.max(0.16, 1.25 - up * 1.05) * (1 + grain(k) * 0.4), over = Math.abs(d) - holds;
-        if (over > 0) { const m = Math.sign(d) * over * 0.3; h[k] -= m; h[k + 1] += m; }
-      }
-      let before = h[0];
-      for (let i = 1; i < h.length - 1; i += 1) {
-        const here = h[i], bend = before - 2 * here + h[i + 1], over = Math.abs(bend) - ROUND;
-        before = here;
-        if (over > 0) h[i] = Math.max(0, here + Math.sign(bend) * over * 0.2);
-      }
-      if (s === floor) return;
-      for (const i of [0, 1, 2, 3, h.length - 4, h.length - 3, h.length - 2, h.length - 1]) {
-        if (i < 0 || i >= h.length) continue;
-        const over = h[i] - room(s, i);
-        if (over <= 0) continue;
-        h[i] -= over;
-        if (over * CELL > 1.5) chunk(i < h.length / 2 ? s.x0 - 3 : s.x1 + 3, s.y - 2, over * CELL, i < h.length / 2 ? -20 : 20, 0, true);
-      }
-    }
-    const highest = (s) => (s === floor ? Math.min(PILE, H * 0.2) : PILE_ON);
-    function mean(s) { let sum = 0; for (const v of s.h) sum += v; return sum / s.h.length; }
+    const powder = (x, y, vx, vy, r) => { chunks.push({ x, y, m: 0, r, vx, vy, life: rand(0.55, 1.05) }); };
+
+    // ---------- o que está na tela, com a neve em cima ----------
     // Joga para cima uma parte da neve de uma superfície: v, a velocidade do pulo; up, de quantos px
     // acima dela a neve sai (a superfície desceu e a neve ficou no ar).
     function kick(s, v, share, up = 0) {
-      const n = Math.max(2, Math.round(9 / CELL));
+      const n = Math.max(2, Math.round(9 / core.cell));
       for (let i = 0; i < s.h.length; i += n) {
         let m = 0;
-        for (let k = i; k < Math.min(s.h.length, i + n); k += 1) { const out = Math.max(0, s.h[k] - 0.8) * share; s.h[k] -= out; m += out * CELL; }
-        if (m > 2) chunk(s.x0 + (i + n / 2) * CELL + rand(-3, 3), base0(s, i) - s.h[i] - 3 - up * rand(0.6, 1), m, rand(-55, 55), v * rand(0.55, 1.1));
+        for (let k = i; k < Math.min(s.h.length, i + n); k += 1) { const out = Math.max(0, s.h[k] - 0.8) * share; s.h[k] -= out; m += out * core.cell; }
+        if (m > 2) chunk(s.x0 + (i + n / 2) * core.cell + rand(-3, 3), core.base0(s, i) - s.h[i] - 3 - up * rand(0.6, 1), m, rand(-55, 55), v * rand(0.55, 1.1));
       }
-      for (const b of balls) if (b.on === s) { b.on = null; b.vx = 0; b.vy = v * 0.9; }
+      for (const b of core.balls) if (b.on === s) { b.on = null; b.vx = 0; b.vy = v * 0.9; }
     }
     // Onde cada coisa está agora. Subindo e parando de repente, a neve continua subindo; descendo de
     // repente, ela fica no ar.
     function look(dt) {
       const seen = new Set();
-      for (const { key, x0, x1, y, aim = SHELF_AIM, round = false, solid = false } of surfaces()) {
-        if (x1 - x0 < 14) continue;
+      for (const { key, x0: left, x1: right, y: edge, aim: most = SHELF_AIM, round = false, solid = false } of surfaces()) {
+        if (right - left < 14) continue;
+        const x0 = wx(left), x1 = wx(right), y = wy(edge), aim = most / view.s;
         seen.add(key);
-        let s = shelves.get(key);
+        let s = core.shelves.get(key);
         if (!s) {
-          s = bed(x0, x1, y, aim);
-          curve(s, round);
+          s = core.bed(x0, x1, y, aim);
+          core.curve(s, round);
           const back = kept.get(key);
-          for (let i = 0; i < s.h.length; i += 1) s.h[i] = Math.min(room(s, i), back ? back[Math.min(back.length - 1, i)] : clock > 4 ? aim * 0.6 * (1 + 0.25 * Math.sin(i * 0.11 + x0)) : 2);
-          s.avg = mean(s);
-          shelves.set(key, s);
+          for (let i = 0; i < s.h.length; i += 1) s.h[i] = Math.min(core.room(s, i), back ? back[Math.min(back.length - 1, i)] : core.clock > 4 ? aim * 0.6 * (1 + 0.25 * Math.sin(i * 0.11 + x0)) : 2);
+          s.avg = core.mean(s);
+          core.shelves.set(key, s);
         } else {
-          if (Math.abs((x1 - x0) - (s.x1 - s.x0)) > CELL) { // mudou de largura: a neve estica junto
+          if (Math.abs((x1 - x0) - (s.x1 - s.x0)) > core.cell) { // mudou de largura: a neve estica junto
             const old = s.h;
-            s.h = new Float32Array(Math.max(1, Math.ceil((x1 - x0) / CELL)));
+            s.h = new Float32Array(Math.max(1, Math.ceil((x1 - x0) / core.cell)));
             for (let i = 0; i < s.h.length; i += 1) s.h[i] = old[Math.min(old.length - 1, Math.floor((i * old.length) / s.h.length))];
           }
           const vy = (y - s.y) / dt, before = s.vy;
           s.was = s.y; s.x0 = x0; s.x1 = x1; s.y = y; s.vy = vy; s.aim = aim;
-          curve(s, round);
+          core.curve(s, round);
           s.peak = Math.min(s.peak, vy);
           if (s.peak < -KICK_FROM && vy > s.peak * 0.6) { kick(s, -clamp(-s.peak * 1.25, 170, KICK_MAX), clamp(-s.peak / 650, 0.4, 0.95)); s.peak = 0; }
           else if (vy > 320 && before < vy * 0.55) kick(s, 0, 0.6, Math.min(130, y - s.was));
@@ -146,294 +90,212 @@
         s.solid = solid;
       }
       // Saiu: rolou para fora da vista, guarda a neve; sumiu mesmo, ela cai.
-      for (const [key, s] of shelves) {
+      for (const [key, s] of core.shelves) {
         if (seen.has(key)) continue;
         if (key.isConnected && key.offsetParent) kept.set(key, s.h); else kick(s, 0, 1);
-        for (const b of balls) if (b.on === s) b.on = null;
-        shelves.delete(key);
+        for (const b of core.balls) if (b.on === s) b.on = null;
+        core.shelves.delete(key);
       }
     }
 
     // ---------- o que cai ----------
-    const flake = (fresh) => ({ x: rand(0, W), y: fresh ? rand(-40, -6) : rand(0, H), r: rand(1.4, 3.8), vy: rand(24, 62), vx: rand(-9, 9), px: 0, py: 0, phase: rand(0, 6.3), a: rand(0.5, 0.9), far: Math.random() < 0.5 });
-    // Um torrão: neve solta no ar, que vira monte onde cai. behind: passa por trás dos quadros.
-    function chunk(x, y, mass, vx, vy, behind = false) {
-      if (chunks.length > 420) { put(floor, clamp(x, 0, W), mass, 3); return; }
-      chunks.push({ x, y, m: mass, r: clamp(Math.sqrt(mass / 3.14) * 1.15, 1.2, 6), vx, vy, behind });
-    }
-    // Em qual superfície um ponto que foi de y0 a y1 encostou.
-    function hit(x, y0, y1, behind) {
-      // A superfície também anda: conta de onde ela veio neste passo.
-      if (!behind) for (const s of shelves.values()) if (x >= s.x0 && x <= s.x1) { const top = topOf(s, x); if (y0 <= top + Math.max(0, s.was - s.y) + 1.5 && y1 >= top) return s; }
-      return y1 >= topOf(floor, x) ? floor : null;
-    }
-
-    // ---------- o mouse na neve ----------
-    // Quem está debaixo do mouse: a superfície cuja neve ele alcança.
-    function under(x, y, reach) {
-      for (const s of [...shelves.values(), floor]) if (x >= s.x0 - 4 && x <= s.x1 + 4 && y <= s.y + 6 && y + reach >= topOf(s, x)) return s;
-      return null;
-    }
-    // Tira a neve que está dentro de um círculo (e o que ficaria pendurado em cima dele). Devolve quanto saiu.
-    function cut(s, x, y, r) {
-      let out = 0;
-      for (let i = col(s, x - r); i <= col(s, x + r); i += 1) {
-        const dx = s.x0 + (i + 0.5) * CELL - x;
-        if (Math.abs(dx) >= r) continue;
-        const keep = Math.max(0, base0(s, i) - (y + Math.sqrt(r * r - dx * dx)));
-        if (s.h[i] > keep) { out += (s.h[i] - keep) * CELL; s.h[i] = keep; }
-      }
-      return out;
-    }
-    function plow(x, y, dx, dy) {
-      const s = under(x, y, BRUSH);
-      if (!s) return;
-      const moved = cut(s, x, y, BRUSH);
-      if (moved < 0.5) return;
-      if (s === floor) playedAt = clock;
-      const dir = Math.abs(dx) < 0.3 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(dx);
-      const speed = Math.hypot(mouse.vx, mouse.vy);
-      const fly = clamp(speed / 5000 + (dy < 0 ? 0.12 : 0), 0.02, 0.4) * moved;
-      const n = Math.min(5, Math.ceil(fly / 14));
-      for (let i = 0; i < n; i += 1) chunk(x + dir * rand(4, BRUSH), y - rand(0, 8), fly / n, dir * rand(30, 90) + mouse.vx * 0.22, -rand(50, 150) + Math.min(0, mouse.vy * 0.25));
-      const ahead = x + dir * (BRUSH + 5);
-      if (ahead < s.x0 || ahead > s.x1) chunk(clamp(ahead, s.x0 - 4, s.x1 + 4), s.y - 4, moved - fly, dir * 50, 0, true);
-      else { put(s, clamp(ahead + dir * 9, s.x0, s.x1), moved - fly, 8); topple(s, ahead, dir); spill(s, x, dir); }
-    }
-    // O monte na frente da mão: a neve escorrega para onde ela vai. Assim ele anda com a mão em vez
-    // de subir.
-    function topple(s, x, dir) {
-      const { h } = s, from = col(s, x), low = LEAN * CELL;
-      // Até a ladeira inteira parar de escorregar: num empurrão rápido, sobraria uma agulha.
-      for (let pass = 0, most = 1; pass < 30 && most > 0.35; pass += 1) {
-        most = 0;
-        for (let i = from - dir * 4, n = 0; n < 90; i += dir, n += 1) {
-          if (i < 0 || i >= h.length || i + dir < 0 || i + dir >= h.length) continue;
-          const d = h[i] - h[i + dir], holds = low * (1 + grain(i) * 0.45);
-          if (d > holds) { const m = (d - holds) * 0.6; h[i] -= m; h[i + dir] += m; most = Math.max(most, m); }
-        }
-      }
-    }
-    // A mão só leva um tanto de neve. O que passa disso escorre em volta dela e fica para trás, em montinhos
-    // desiguais; um pouco rola por cima, para logo ali na frente. O monte encolhe inteiro, sem perder a forma.
-    function spill(s, x, dir) {
-      const { h } = s, cap = s === floor ? LOAD : LOAD_ON, base = s === floor ? Math.min(24, s.avg * 0.7) : 4, from = col(s, x);
-      let sum = 0, peak = from;
-      for (let i = from, n = 0; n < 96 && i >= 0 && i < h.length; i += dir, n += 1) { sum += Math.max(0, h[i] - base); if (h[i] > h[peak]) peak = i; }
-      sum *= CELL;
-      if (sum <= cap) return;
-      const share = 1 - cap / sum;
-      let out = 0;
-      for (let i = from, n = 0; n < 96 && i >= 0 && i < h.length; i += dir, n += 1) { const take = Math.max(0, h[i] - base) * share; h[i] -= take; out += take * CELL; }
-      const roll = out > 16 && Math.random() < 0.3 ? out * 0.3 : 0;
-      if (roll) chunk(s.x0 + peak * CELL + dir * rand(6, 30), base0(s, peak) - h[peak] - rand(2, 8), roll, dir * rand(40, 130), -rand(10, 60));
-      const back = clamp(x - dir * rand(BRUSH + 8, 64), s.x0 + 2, s.x1 - 2);
-      put(s, back, out - roll, rand(3, 9));
-    }
-    // Um monte alto demais desmorona aos poucos, para perto e para os dois lados.
-    function level(s) {
-      const { h } = s, tall = highest(s);
-      for (let i = 0; i < h.length; i += 1) {
-        const over = (h[i] - tall * (1 + grain(i) * 0.1)) * 0.3;
-        if (over <= 0) continue;
-        h[i] -= over;
-        put(s, clamp(s.x0 + i * CELL + rand(12, 84) * (Math.random() < 0.5 ? -1 : 1), s.x0 + 1, s.x1 - 1), over * CELL, 5);
-      }
-    }
-
-    // ---------- bolas ----------
-    const mass = (r) => Math.PI * r * r;
-    const above = (b) => balls.find((o) => o.on === b);
-    const stack = (b) => { const list = [b]; for (let o = above(b); o; o = above(o)) list.push(o); return list; };
-    const base = (b) => { let o = b; while (o.on && o.on.r) o = o.on; return o; };
-    function ballAt(x, y) {
-      let best = null;
-      for (const b of balls) { const d = Math.hypot(b.x - x, b.y - y) - b.r; if (d < 3 && (!best || d < best.d)) best = { b, d }; }
-      return best && best.b;
-    }
-    // A superfície de onde dá para pegar um punhado aqui: com neve bastante ao alcance da mão.
-    function handful(x, y) {
-      const s = under(x, y, SCOOP * 0.8);
-      if (!s) return null;
-      let sum = 0;
-      for (let i = col(s, x - SCOOP); i <= col(s, x + SCOOP); i += 1) sum += s.h[i] * CELL;
-      return sum > 260 ? s : null;
-    }
-    const canGrab = (x, y) => Boolean(ballAt(x, y) || handful(x, y));
-    function grab(x, y) {
-      let b = ballAt(x, y);
-      if (!b) {
-        const s = handful(x, y);
-        if (!s) return false;
-        const got = cut(s, x, Math.max(y, s.y - 30), SCOOP);
-        if (got < 60) { put(s, x, got, 6); return false; }
-        b = { x, y, r: Math.sqrt(got / Math.PI) * 0.92, vx: 0, vy: 0, turn: 0, on: null, born: clock, dressed: 0 };
-        balls.push(b);
-        if (balls.length > BALLS) { const old = balls.find((o) => o !== b && !o.on?.r && !above(o)); if (old) burst(old); }
-      }
-      b.on = null; b.vx = 0; b.vy = 0;
-      held = { b, dx: b.x - x, dy: b.y - y };
-      return true;
-    }
-    // Desmancha em torrões, que viram monte.
-    function burst(b) {
-      const up = above(b);
-      if (up) up.on = null;
-      balls = balls.filter((o) => o !== b);
-      if (held?.b === b) held = null;
-      const n = clamp(Math.round(b.r / 2.2), 6, 26);
-      for (let i = 0; i < n; i += 1) { const a = rand(-3.14, 0), v = rand(40, 190); chunk(b.x + rand(-b.r, b.r) * 0.6, b.y + rand(-b.r, b.r) * 0.4, mass(b.r) / n, Math.cos(a) * v + b.vx * 0.2, Math.sin(a) * v); }
-    }
-    // O topo da neve debaixo de uma bola: a média no meio dela.
-    const bedTop = (s, b) => { let sum = 0, n = 0; for (let x = b.x - b.r * 0.4; x <= b.x + b.r * 0.4; x += CELL) { sum += topOf(s, x); n += 1; } return sum / Math.max(1, n); };
-    function carry(dt) {
-      const { b } = held;
-      const ground = [...shelves.values()].find((s) => s.solid && b.x >= s.x0 && b.x <= s.x1 && b.y < s.y + 4) || floor;
-      const x = mouse.x + held.dx, y = Math.min(mouse.y + held.dy, ground.y - b.r * 0.8);
-      const nx = b.x + (x - b.x) * Math.min(1, dt * 22), ny = b.y + (y - b.y) * Math.min(1, dt * 22);
-      const go = nx - b.x;
-      b.vx = b.vx * 0.6 + (go / dt) * 0.4; b.vy = b.vy * 0.6 + ((ny - b.y) / dt) * 0.4;
-      b.turn += go / Math.max(8, b.r);
-      b.x = nx; b.y = ny;
-      // Rolando na neve, cresce.
-      if (b.r < BALL_MAX && Math.abs(go) > 0.4) {
-        const s = under(b.x, b.y, b.r);
-        if (s) { const got = Math.min(cut(s, b.x, b.y, b.r * 0.98), 900); b.r = Math.min(BALL_MAX, Math.sqrt((mass(b.r) + got * 0.8) / Math.PI)); }
-      }
-    }
-    function drop() {
-      const { b } = held;
-      held = null;
-      b.vx = clamp(b.vx, -1100, 1100); b.vy = clamp(b.vy, -1100, 1100);
-    }
-    function moveBall(b, dt) {
-      if (b.on && b.on.r) { // em cima de outra: vai junto
-        b.lean += (b.leanTo - b.lean) * Math.min(1, dt * 9);
-        b.x = b.on.x + b.lean;
-        b.y = b.on.y - (b.on.r + b.r) * 0.86;
-        return;
-      }
-      if (b.on) { // na neve: acompanha a altura dela e o quadro
-        const s = b.on;
-        if (b.x < s.x0 - 2 || b.x > s.x1 + 2) { b.on = null; return; }
-        b.x = s.x0 + b.rel * (s.x1 - s.x0);
-        const y = Math.min(s.y - b.r * 0.94, bedTop(s, b) - b.r * 0.8);
-        b.y += (y - b.y) * Math.min(1, dt * 14);
-        return;
-      }
-      const y0 = b.y + b.r * 0.8;
-      b.vy += GRAVITY * dt;
-      b.x += b.vx * dt; b.y += b.vy * dt;
-      b.turn += (b.vx * dt) / b.r;
-      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.3; }
-      if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.3; }
-      const speed = Math.hypot(b.vx, b.vy);
-      // Em outra bola: em cima dela, gruda; de lado, escorrega.
-      for (const o of balls) {
-        if (o === b || o === held?.b || stack(b).includes(o)) continue;
-        const dx = b.x - o.x, d = Math.hypot(dx, b.y - o.y);
-        if (d > (b.r + o.r) * 0.93 || b.vy < 0) continue;
-        if (speed > 1050) { burst(b); return; }
-        if (b.y < o.y && Math.abs(dx) < o.r * 0.72 && !above(o)) {
-          Object.assign(b, { on: o, lean: dx, leanTo: dx * 0.25, vx: 0, vy: 0 });
-          return;
-        }
-        const side = Math.sign(dx) || 1;
-        b.x = o.x + side * Math.max(Math.abs(dx), 1) + side * 2; b.vx = side * Math.max(70, Math.abs(b.vx) * 0.6);
-      }
-      if (b.vy <= 0) return;
-      const s = hit(clamp(b.x, 0, W - 1), y0, b.y + b.r * 0.8, false);
-      if (!s) return;
-      if (speed > 1250) { burst(b); return; }
-      b.on = s; b.rel = (b.x - s.x0) / Math.max(1, s.x1 - s.x0); b.vx = 0; b.vy = 0;
-    }
-
-    // ---------- a pá do elfo ----------
-    const top = (x) => topOf(floor, clamp(x, 0, W - 1));
-    // Tira a neve do chão que passa de `leave` entre x0 e x1. Devolve quanto saiu.
-    function clear(x0, x1, leave) {
-      let out = 0;
-      if (x1 < 0 || x0 > W) return 0;
-      for (let i = col(floor, x0); i <= col(floor, x1); i += 1) {
-        const over = floor.h[i] - leave - Math.sin(i * 0.23) * 1.2;
-        if (over > 0) { floor.h[i] -= over; out += over * CELL; }
-      }
-      return out;
-    }
-    // A neve que a pá joga some no ar.
-    const powder = (x, y, vx, vy, r) => { chunks.push({ x, y, m: 0, r, vx, vy, life: rand(0.55, 1.05) }); };
-
-    // ---------- um passo ----------
-    function step(dt) {
-      clock += dt;
-      look(dt);
-      floor.aim = floorAim();
-      // Bem mais do que o elfo deixa juntar (o chat veio para o meio): derrete.
-      if (floor.avg > floorMax() * 1.6) for (let i = 0; i < floor.h.length; i += 1) if (floor.h[i] > floor.aim) floor.h[i] -= (floor.h[i] - floor.aim) * dt * 0.8;
-      const poke = clock - mouse.at < 0.25 ? Math.hypot(mouse.vx, mouse.vy) : 0;
+    // Os flocos ficam na janela, não no mundo: caem do mesmo tamanho em qualquer tela.
+    const flake = (fresh) => ({ x: rand(0, wide), y: fresh ? rand(-40, -6) : rand(0, tall), r: rand(1.4, 3.8), vy: rand(24, 62), vx: rand(-9, 9), px: 0, py: 0, phase: rand(0, 6.3), a: rand(0.5, 0.9), far: Math.random() < 0.5 });
+    function fall(dt) {
+      const poke = core.clock - mouse.at < 0.25 ? Math.hypot(mouse.vx, mouse.vy) * view.s : 0, mx = mouse.x * view.s + view.ox, my = mouse.y * view.s + view.oy;
       for (let i = 0; i < flakes.length; i += 1) {
         const f = flakes[i], y0 = f.y;
         // O mouse sopra os flocos em volta dele.
-        const dx = f.x - mouse.x, dy = f.y - mouse.y, d = Math.hypot(dx, dy);
+        const dx = f.x - mx, dy = f.y - my, d = Math.hypot(dx, dy);
         if (d < 95 && d > 0.1) {
           const near = 1 - d / 95;
           f.px += ((dx / d) * (60 + poke * 0.25) + mouse.vx * 0.12 * (poke ? 1 : 0)) * near * dt * 7;
           f.py += ((dy / d) * (60 + poke * 0.25) + mouse.vy * 0.12 * (poke ? 1 : 0)) * near * dt * 7;
         }
         f.px *= 1 - Math.min(1, dt * 2.4); f.py *= 1 - Math.min(1, dt * 2.4);
-        f.x += (f.vx + f.px + Math.sin(clock + f.phase) * 12) * dt;
+        f.x += (f.vx + f.px + Math.sin(core.clock + f.phase) * 12) * dt;
         f.y += (f.vy + f.py) * dt;
         // Fora da janela, para os lados, não conta: juntava tudo no canto.
-        const s = f.y > 0 && f.x >= 0 && f.x < W ? hit(f.x, y0, f.y, f.far) : null;
+        const x = wx(f.x), s = f.y > 0 && f.x >= 0 && f.x < wide ? core.hit(x, wy(y0), wy(f.y), f.far) : null;
         if (s) {
           // Longe da altura de descanso, acumula mais depressa; nela, só o bastante para repor. Depois que
-          // o elfo limpou, o chão enche mais devagar: ele descansa alguns minutos.
-          if (depth(s, f.x) < s.aim * 2.2 && s.avg < s.aim) put(s, clamp(f.x, s.x0, s.x1), f.r * f.r * 3.1 * (1 + 5 * (1 - s.avg / s.aim)) * (s === floor && elf?.visits() ? 0.4 * Math.min(1, floorMax() / 32) : 1), 3);
+          // o elfo limpou, o chão enche mais devagar: ele descansa alguns minutos. No chão de todos, quem
+          // conta a neve é o servidor.
+          const mine = !net || s !== core.floor;
+          if (mine && core.depth(s, x) < s.aim * 2.2 && s.avg < s.aim) core.put(s, clamp(x, s.x0, s.x1), (f.r * f.r * 3.1 * (1 + 5 * (1 - s.avg / s.aim)) * (s === core.floor && elf?.visits() ? 0.4 * Math.min(1, floorMax() / 32) : 1)) / view.s ** 2, 3);
           flakes[i] = flake(true);
-        } else if (f.x < -50 || f.x > W + 50 || f.y > H + 20 || f.y < -120) flakes[i] = flake(true);
+        } else if (f.x < -50 || f.x > wide + 50 || f.y > tall + 20 || f.y < -120) flakes[i] = flake(true);
       }
       chunks = chunks.filter((c) => {
         const y0 = c.y;
         if (c.life !== undefined && (c.life -= dt) <= 0) return false;
-        c.vy += GRAVITY * 0.62 * dt; c.vx *= 1 - dt * 0.9;
+        c.vy += Core.GRAVITY * 0.62 * dt; c.vx *= 1 - dt * 0.9;
         c.x += c.vx * dt; c.y += c.vy * dt;
         if (c.life !== undefined) return true;
-        if (c.x < 0 || c.x > W) { c.x = clamp(c.x, 0, W - 1); c.vx *= -0.3; }
+        if (c.x < 0 || c.x > core.W) { c.x = clamp(c.x, 0, core.W - 1); c.vx *= -0.3; }
         if (c.vy < 0) return true;
-        const s = hit(c.x, y0, c.y, c.behind);
-        if (!s) return c.y < H + 60;
-        put(s, clamp(c.x, s.x0, s.x1), c.m, 2);
+        const s = core.hit(c.x, y0, c.y, c.behind);
+        if (!s) return c.y < core.H + 60;
+        core.put(s, clamp(c.x, s.x0, s.x1), c.m, 2);
         return false;
       });
-      for (const s of shelves.values()) if (s.avg < s.aim) put(s, rand(s.x0, s.x1), ((s.x1 - s.x0) * s.aim * dt) / FILL, 6);
-      for (const s of [floor, ...shelves.values()]) { settle(s); if (!s.c) level(s); s.avg = mean(s); }
-      if (held) { playedAt = clock; carry(dt); }
-      // De baixo para cima: quem está em cima segue quem está embaixo.
-      const order = balls.map((b) => { let n = 0, o = b; while (o.on && o.on.r) { n += 1; o = o.on; } return { b, n }; }).sort((a, b) => a.n - b.n);
-      for (const { b } of order) if (b !== held?.b && balls.includes(b)) moveBall(b, dt);
-      elf?.step(dt, { W, H, right: corner(), avg: floor.avg, max: floorMax(), high: floor.h.reduce((a, v) => Math.max(a, v), 0), busy: clock - playedAt < 15, top, clear, powder });
+    }
+
+    // ---------- o mundo de todos ----------
+    // Cabe inteiro entre a lista de salas e o chat do lado; estreito demais, a vista acompanha a pessoa.
+    function fit(dt) {
+      const p = place(), width = Math.max(200, p.right - p.left), s = Math.max(SMALL, width / core.W), span = width / s;
+      const want = clamp((net.people.me()?.x ?? core.W / 2) - span / 2, 0, Math.max(0, core.W - span));
+      net.cam = net.cam === null ? want : net.cam + (want - net.cam) * Math.min(1, dt * 5);
+      view = { s, ox: p.left - net.cam * s, oy: (p.bottom ?? tall) - core.H * s };
+    }
+    function enter(msg) {
+      const old = core, was = view, floor = old.floor;
+      if (held) onUp();
+      core = Core.create({ ...WORLD, balls: 999, chunk });
+      core.clock = old.clock; core.shared = true;
+      core.floor = core.bed(0, WORLD.W, WORLD.H, 38);
+      net = { target: Float32Array.from(core.floor.h), mine: new Float32Array(core.floor.h.length), path: [], pushed: false, sentAt: 0, cam: null, to: null, people: window.WssFestPeople.create({ who: link.who, me: link.id, powder }) };
+      chunks = [];
+      net.people.take(msg.p, true);
+      fit(1);
+      // O chão começa na altura que já estava na tela e vai até a de todos.
+      for (let i = 0; i < core.floor.h.length; i += 1) core.floor.h[i] = old.floor ? (old.depth(floor, ((i + 0.5) * core.cell * view.s + view.ox - was.ox) / was.s) * was.s) / view.s : 0;
+      elf = window.WssSnowElf?.create() || null;
+      elf?.step(0.02, elfRoom());
+    }
+    // Fora da sala, ou sem conexão: a neve continua, só aqui.
+    function exit() {
+      const old = core, was = view;
+      if (held) onUp();
+      net = null; view = { s: 1, ox: 0, oy: 0 }; core = null; chunks = [];
+      size();
+      core.clock = old.clock;
+      for (let i = 0; i < core.floor.h.length; i += 1) core.floor.h[i] = old.depth(old.floor, ((i + 0.5) * core.cell - was.ox) / was.s) * was.s;
+      elf = window.WssSnowElf?.create() || null;
+    }
+    function hear(msg) {
+      if (!canvas || !joined || !msg) return;
+      if (msg.full) { if (!net) enter(msg); else { net.people.take(msg.p, true); held = null; core.balls = []; net.to = null; } }
+      if (!net) return;
+      if (msg.h) { const h = new Uint8Array(msg.h); for (let i = 0; i < Math.min(h.length, net.target.length); i += 1) net.target[i] = h[i] / 2; }
+      if (msg.p && !msg.full) net.people.take(msg.p);
+      if (msg.bye) net.people.bye(msg.bye);
+      if (msg.b) takeBalls(msg.b, msg.hit);
+      if (msg.e) elf?.sync(msg.e);
+      const me = link.id();
+      for (const [x, y, vx, who] of msg.v || []) if (who !== me) for (let i = 0; i < 4; i += 1) powder(x + rand(-10, 10), y - rand(0, 10), vx * 0.2 + rand(-60, 60), -rand(50, 170), rand(1.2, 3.4));
+      for (const h of msg.hit || []) if (h.id === 'elf') elfHit(h); else net.people.hit(h, core); // i18n-ok
+    }
+    // Bola no elfo: a neve espalha e ele pula.
+    function elfHit({ dir }) {
+      const at = elf?.state(); if (!at) return;
+      for (let i = 0; i < 18; i += 1) powder(at.x + rand(-9, 9), at.y - 46 + rand(-10, 10), dir * rand(-60, 200) + rand(-50, 50), -rand(20, 240), rand(1.4, 4));
+      elf.cheer(true);
+    }
+    // A lista de bolas do servidor. A que está na minha mão e a que acabei de jogar seguem as contas daqui.
+    function takeBalls(list, hits = []) {
+      const me = link.id();
+      const byId = new Map(core.balls.filter((b) => b.id).map((b) => [b.id, b])), seen = new Set(), links = [];
+      for (const [id, x, y, r, turn, on, lean, by, vx, vy, from] of list) {
+        seen.add(id);
+        let b = byId.get(id);
+        if (!b) { b = core.newBall(x, y, r); b.id = id; b.turn = turn; core.balls.push(b); byId.set(id, b); }
+        if (held?.b === b) { b.r += (r - b.r) * 0.3; continue; }
+        if (b.mine > core.clock && !on && (!by || by === me)) continue;
+        b.mine = 0; b.wait = 0; b.r = r; b.by = by || null; b.from = from || null;
+        if (by) { b.on = null; b.goal = { x, y }; if (Math.hypot(x - b.x, y - b.y) > 400) { b.x = x; b.y = y; } }
+        else if (on === -1) { b.on = core.floor; b.rel = x / core.W; b.vx = b.vy = 0; if (Math.abs(b.y - y) > 200) b.y = y; }
+        else if (on) links.push([b, on, lean]);
+        else { b.on = null; b.vx = vx; b.vy = vy; const far = Math.hypot(x - b.x, y - b.y) > 160 ? 1 : 0.5; b.x += (x - b.x) * far; b.y += (y - b.y) * far; }
+      }
+      for (const [b, on, lean] of links) { const o = byId.get(on); if (!o || o === b) continue; if (b.on !== o) { b.lean = clamp(b.x - o.x, -o.r, o.r); b.on = o; } b.leanTo = lean; b.vx = b.vy = 0; }
+      const struck = new Map(hits.map((h) => [h.ball, h]));
+      for (const b of [...core.balls]) if (b.id && !seen.has(b.id)) { if (held?.b === b) held = null; if (struck.has(b.id) || b.wait) { core.balls.splice(core.balls.indexOf(b), 1); b.gone = true; for (const o of core.balls) if (o.on === b) o.on = null; } else core.burst(b); }
+    }
+    function moveShared(b, dt) {
+      if (b.by) { // na mão de outra pessoa
+        const go = (b.goal.x - b.x) * Math.min(1, dt * 16);
+        b.x += go; b.y += (b.goal.y - b.y) * Math.min(1, dt * 16); b.turn += go / Math.max(8, b.r);
+      } else if (b.wait) { if (core.clock > b.wait) b.wait = b.mine = 0; } // bateu em alguém: o servidor diz
+      else if (b.mine && !b.on) {
+        const x0 = b.x, y0 = b.y;
+        core.moveBall(b, dt);
+        if (!b.gone && !b.on && b.thrown && net.people.struck(b, x0, y0, core)) b.wait = core.clock + 0.4;
+      } else { core.moveBall(b, dt, !b.on); if (!b.on && b.y + b.r * 0.8 > core.top(b.x)) { b.y = core.top(b.x) - b.r * 0.8; b.vy = Math.min(0, b.vy); } }
+    }
+    // Do meu lado para o servidor, 20 vezes por segundo: por onde a mão passou, a bola nela e para onde ando.
+    function report() {
+      const now = performance.now();
+      if (now - net.sentAt < 50) return;
+      net.sentAt = now;
+      if (held && held.b.by) link.act({ t: 'hold', x: held.x, y: held.y });
+      if (net.pushed && net.path.length >= 4) link.act({ t: 'plow', p: net.path.slice(-64).map((v) => Math.round(v * 10) / 10), v: [Math.round(mouse.vx), Math.round(mouse.vy)] });
+      net.path = net.path.slice(-2); net.pushed = false;
+      const me = net.people.me();
+      if (me && net.to !== null && Math.abs(me.to - net.to) > 3 && now - (net.wentAt || 0) > 90) { net.wentAt = now; net.to = me.to; link.act({ t: 'go', x: Math.round(me.to) }); } else if (me && net.to === null) net.to = me.to;
+    }
+    // Entrou, saiu, trocou de conta ou a conexão caiu: conferido algumas vezes por segundo.
+    let joined = null, checkAt = 0;
+    function check() {
+      if (!link || !place || !window.WssFestPeople || core.clock < checkAt) return;
+      checkAt = core.clock + 0.4;
+      const id = link.id();
+      if (id === joined) return;
+      joined = id;
+      if (net) exit();
+      if (id) link.join(true);
+    }
+
+    // ---------- um passo ----------
+    const elfRoom = () => ({ W: core.W, H: core.H, right: net ? core.W : corner(), avg: net ? 0 : core.floor.avg, max: floorMax(), high: net ? 0 : core.floor.h.reduce((a, v) => Math.max(a, v), 0), busy: core.clock - playedAt < 15, top: core.top, clear: core.clear, powder });
+    function step(dt) {
+      core.clock += dt;
+      check();
+      if (net) fit(dt);
+      look(dt);
+      const { floor } = core;
+      if (net) {
+        const k = Math.min(1, dt * 7);
+        for (let i = 0; i < floor.h.length; i += 1) if (core.clock > net.mine[i]) floor.h[i] += (net.target[i] - floor.h[i]) * k;
+      } else {
+        floor.aim = floorAim();
+        // Bem mais do que o elfo deixa juntar (o chat veio para o meio): derrete.
+        if (floor.avg > floorMax() * 1.6) for (let i = 0; i < floor.h.length; i += 1) if (floor.h[i] > floor.aim) floor.h[i] -= (floor.h[i] - floor.aim) * dt * 0.8;
+      }
+      fall(dt);
+      for (const s of core.shelves.values()) if (s.avg < s.aim) core.put(s, rand(s.x0, s.x1), ((s.x1 - s.x0) * s.aim * dt) / FILL, 6);
+      for (const s of [floor, ...core.shelves.values()]) core.rest(s);
+      if (held) { playedAt = core.clock; held.x = mouse.x; held.y = mouse.y; core.carry(held, dt); touch(held.b.x, held.b.r + 40); }
+      for (const b of core.order()) if (b !== held?.b && !b.gone) { if (net) moveShared(b, dt); else core.moveBall(b, dt); }
+      elf?.step(dt, elfRoom());
+      if (net) { net.people.step(dt, core, held?.b || null); report(); }
       mouse.vx *= 1 - Math.min(1, dt * 6); mouse.vy *= 1 - Math.min(1, dt * 6);
     }
 
     // ---------- desenho ----------
     function drawBed(s) {
-      const { h } = s;
+      const { h } = s, ground = s === core.floor && net, { base0, cell } = core;
       g.beginPath();
-      g.moveTo(s.x0, base0(s, 0) + 1);
       let y = base0(s, 0) - h[0];
+      // O chão de todos continua por baixo da lista e do chat do lado.
+      if (ground) { g.moveTo(wx(0) - 5, s.y + 200); g.lineTo(wx(0) - 5, y); } else g.moveTo(s.x0, base0(s, 0) + 1);
       g.lineTo(s.x0, y);
       for (let i = 0; i < h.length - 1; i += 1) {
-        const x = s.x0 + (i + 0.5) * CELL, next = base0(s, i + 1) - h[i + 1];
-        g.quadraticCurveTo(x, y, x + CELL / 2, (y + next) / 2);
+        const x = s.x0 + (i + 0.5) * cell, next = base0(s, i + 1) - h[i + 1];
+        g.quadraticCurveTo(x, y, x + cell / 2, (y + next) / 2);
         y = next;
       }
       g.lineTo(s.x1, y);
-      if (s.c) for (let i = h.length - 1; i >= 0; i -= 1) g.lineTo(s.x0 + (i + 0.5) * CELL, base0(s, i) + 1.5);
+      if (ground) { g.lineTo(wx(wide) + 5, y); g.lineTo(wx(wide) + 5, s.y + 200); }
+      else if (s.c) for (let i = h.length - 1; i >= 0; i -= 1) g.lineTo(s.x0 + (i + 0.5) * cell, base0(s, i) + 1.5);
       else g.lineTo(s.x1, s.y + 1);
       g.closePath();
-      const top = s === floor ? 70 : s.solid ? 40 : 16;
-      const fill = g.createLinearGradient(0, s.y - top, 0, s.y);
-      fill.addColorStop(0, '#eef4fd'); fill.addColorStop(1, s === floor ? '#8fa5c7' : '#c3d2e8');
+      const top = s === core.floor ? 70 : s.solid ? 40 : 16;
+      // Com o chat no meio, o chão fica em cima do campo de digitar e some por trás dele.
+      const float = ground && view.oy + core.H * view.s < tall - 8, end = float ? s.y + 40 / view.s : s.y;
+      const fill = g.createLinearGradient(0, s.y - top, 0, end), at = (s.y - (s.y - top)) / (end - s.y + top);
+      fill.addColorStop(0, '#eef4fd'); fill.addColorStop(at, s === core.floor ? '#8fa5c7' : '#c3d2e8'); if (float) fill.addColorStop(1, 'rgb(90 110 150 / 0)');
       g.fillStyle = fill;
       g.fill();
       g.strokeStyle = 'rgb(255 255 255 / 0.85)'; g.lineWidth = 1.4;
@@ -455,8 +317,8 @@
     function dress(list) {
       const head = list[list.length - 1], body = list[list.length - 2], bottom = list[0];
       if (list.length < 2 || head.r < 8 || head.r > body.r * 1.3) { head.dressed = 0; return; }
-      if (!head.dressed) head.dressed = clock;
-      const k = clamp((clock - head.dressed) * 3.2, 0, 1), grow = k < 1 ? 1 + Math.sin(k * 3.1416) * 0.18 - (1 - k) * 0.9 : 1;
+      if (!head.dressed) head.dressed = core.clock;
+      const k = clamp((core.clock - head.dressed) * 3.2, 0, 1), grow = k < 1 ? 1 + Math.sin(k * 3.1416) * 0.18 - (1 - k) * 0.9 : 1;
       const { x, y } = head, r = head.r;
       g.save();
       g.lineCap = 'round'; g.lineJoin = 'round';
@@ -464,7 +326,7 @@
         g.strokeStyle = '#5b3d28'; g.lineWidth = Math.max(1.6, body.r * 0.09);
         for (const side of [-1, 1]) {
           const ax = body.x + side * body.r * 0.86, ay = body.y - body.r * 0.15, len = body.r * 0.95 * grow;
-          const ex = ax + side * len, ey = ay - len * (0.45 + 0.06 * Math.sin(clock * 1.7 + side));
+          const ex = ax + side * len, ey = ay - len * (0.45 + 0.06 * Math.sin(core.clock * 1.7 + side));
           g.beginPath(); g.moveTo(ax, ay); g.lineTo(ex, ey);
           g.moveTo(ax + (ex - ax) * 0.68, ay + (ey - ay) * 0.68); g.lineTo(ex - side * len * 0.08, ey - len * 0.26);
           g.moveTo(ax + (ex - ax) * 0.75, ay + (ey - ay) * 0.75); g.lineTo(ex + side * len * 0.02, ey + len * 0.2);
@@ -496,21 +358,27 @@
       g.restore();
     }
     function draw() {
-      g.clearRect(0, 0, W, H);
-      const fall = (far) => { g.fillStyle = '#fff'; for (const f of flakes) if (f.far === far) { g.globalAlpha = f.a; dot(f.x, f.y, f.r); } g.globalAlpha = 1; };
-      fall(true);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, wide, tall);
+      const world = () => g.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.ox, dpr * view.oy), screen = () => g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const falling = (far) => { screen(); g.fillStyle = '#fff'; for (const f of flakes) if (f.far === far) { g.globalAlpha = f.a; dot(f.x, f.y, f.r); } g.globalAlpha = 1; world(); };
+      falling(true);
       elf?.drawTree(g);
-      fall(false);
-      const tops = balls.filter((b) => !b.on?.r);
-      for (const b of tops) { const list = stack(b); for (const o of list) drawBall(o); dress(list); }
-      for (const s of shelves.values()) drawBed(s);
-      drawBed(floor);
+      falling(false);
+      const inHand = (b) => core.base(b).by || core.base(b) === held?.b;
+      const show = (b) => { if (b.wait) return; const list = core.stack(b); for (const o of list) drawBall(o); dress(list); };
+      const tops = core.balls.filter((b) => !b.on?.r);
+      for (const b of tops) if (!inHand(b)) show(b);
+      for (const s of core.shelves.values()) drawBed(s);
+      drawBed(core.floor);
+      net?.people.draw(g, core, view.s);
       elf?.drawElf(g);
       // A bola na mão fica na frente da neve.
-      if (held) { const list = stack(held.b); for (const o of list) drawBall(o); dress(list); }
+      for (const b of tops) if (inHand(b)) show(b);
       g.fillStyle = '#f3f7fe';
       for (const c of chunks) { g.globalAlpha = c.life === undefined ? 1 : Math.min(1, c.life * 2.5); dot(c.x, c.y, c.r); }
       g.globalAlpha = 1;
+      net?.people.names(g, core, view.s);
     }
     function frame(now) {
       raf = requestAnimationFrame(frame);
@@ -524,39 +392,73 @@
 
     // ---------- janela e mouse ----------
     function size() {
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const oldFloor = floor;
-      W = window.innerWidth; H = window.innerHeight;
-      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      floor = bed(0, W, H, floorAim());
-      for (let i = 0; i < floor.h.length; i += 1) floor.h[i] = oldFloor ? oldFloor.h[Math.min(i, oldFloor.h.length - 1)] : 15 + Math.sin(i * 0.05) * 4 + Math.sin(i * 0.021 + 2) * 5;
-      floor.avg = mean(floor);
-      for (const b of balls) { if (b.on === oldFloor) { b.on = null; b.vy = 0; } b.x = clamp(b.x, b.r, W - b.r); }
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      wide = window.innerWidth; tall = window.innerHeight;
+      canvas.width = Math.round(wide * dpr); canvas.height = Math.round(tall * dpr);
+      if (net) return; // o mundo é o mesmo; muda só o tamanho dele aqui
+      const old = core?.floor;
+      core ||= Core.create({ W: wide, H: tall, chunk });
+      core.W = wide; core.H = tall;
+      const floor = core.floor = core.bed(0, wide, tall, floorAim());
+      for (let i = 0; i < floor.h.length; i += 1) floor.h[i] = old ? old.h[Math.min(i, old.h.length - 1)] : 15 + Math.sin(i * 0.05) * 4 + Math.sin(i * 0.021 + 2) * 5;
+      floor.avg = core.mean(floor);
+      for (const b of core.balls) { if (b.on === old) { b.on = null; b.vy = 0; } b.x = clamp(b.x, b.r, wide - b.r); }
     }
+    // Mexi no chão aqui: por um instante, vale o que está na tela.
+    function touch(x, reach = 130) { if (net) for (let i = core.col(core.floor, x - reach); i <= core.col(core.floor, x + reach); i += 1) net.mine[i] = core.clock + MINE; }
     const mark = (on) => document.documentElement.classList.toggle('snow-grab', on);
+    const canGrab = (x, y) => { const b = core.ballAt(x, y); return b ? !core.stack(b).some((o) => o.by) : Boolean(core.handful(x, y)); };
     function onMove(e) {
       if (e.pointerType === 'touch') return;
-      const t = performance.now() / 1000, dt = clamp(t - (mouse.t || t), 0.004, 0.1), x = e.clientX, y = e.clientY;
-      const x0 = mouse.x, y0 = mouse.y, was = mouse.free;
-      mouse.t = t; mouse.at = clock;
-      if (x0 > -900) { mouse.vx = mouse.vx * 0.5 + ((x - x0) / dt) * 0.5; mouse.vy = mouse.vy * 0.5 + ((y - y0) / dt) * 0.5; }
+      const t = performance.now() / 1000, dt = clamp(t - (mouse.t || t), 0.004, 0.1), x = wx(e.clientX), y = wy(e.clientY);
+      const x0 = mouse.x, y0 = mouse.y, was = mouse.free, known = mouse.t !== undefined;
+      mouse.t = t; mouse.at = core.clock;
+      if (known) { mouse.vx = mouse.vx * 0.5 + ((x - x0) / dt) * 0.5; mouse.vy = mouse.vy * 0.5 + ((y - y0) / dt) * 0.5; }
       mouse.x = x; mouse.y = y;
+      net?.people.go(clamp(x, 24, core.W - 24));
       mouse.free = held ? true : free(e.target);
       if (held) return;
       mark(mouse.free && canGrab(x, y));
-      if (!mouse.free || !was || e.buttons) return;
+      if (!mouse.free || !was || e.buttons) { if (net) net.path = [x, y]; return; }
       const far = Math.hypot(x - x0, y - y0), n = Math.min(40, Math.ceil(far / 6));
-      for (let i = 1; i <= n; i += 1) if (!ballAt(x0 + ((x - x0) * i) / n, y0 + ((y - y0) * i) / n)) plow(x0 + ((x - x0) * i) / n, y0 + ((y - y0) * i) / n, (x - x0) / n, (y - y0) / n);
+      for (let i = 1; i <= n; i += 1) {
+        const px = x0 + ((x - x0) * i) / n, py = y0 + ((y - y0) * i) / n;
+        if (core.ballAt(px, py)) continue;
+        if (core.plow(px, py, (x - x0) / n, (y - y0) / n, mouse.vx, mouse.vy) === core.floor) { playedAt = core.clock; if (net) net.pushed = true; touch(px); }
+      }
+      if (net) { if (!net.path.length) net.path.push(x0, y0); net.path.push(x, y); }
     }
     function onDown(e) {
-      if (e.pointerType === 'touch' || e.button !== 0 || !free(e.target) || !grab(e.clientX, e.clientY)) return;
-      mouse.x = e.clientX; mouse.y = e.clientY;
+      if (e.pointerType === 'touch' || e.button !== 0 || held || !free(e.target)) return;
+      const x = wx(e.clientX), y = wy(e.clientY), from = core.ballAt(x, y) ? null : core.handful(x, y), took = core.grab(x, y, true);
+      if (!took) return;
+      held = took; mouse.x = x; mouse.y = y;
       document.documentElement.classList.add('snow-holding');
+      if (!net) return;
+      touch(x);
+      const { b } = took, known = b.id || 0;
+      b.mine = 0; b.wait = 0;
+      link.act({ t: 'grab', x, y, ...(from && from !== core.floor ? { r: b.r } : {}) }, (id) => {
+        if (b.gone || !net) return;
+        if (id && (!known || known === id)) { b.id = id; return; }
+        // O servidor não deixou: outra pessoa pegou antes, ou lá não tem neve bastante.
+        if (held?.b === b) { held = null; document.documentElement.classList.remove('snow-holding'); }
+        b.by = null; if (!known) core.burst(b);
+      });
     }
     // Segurando neve, o mouse não seleciona texto nem mexe na sala.
     const onMouse = (e) => { if (held) e.preventDefault(); };
-    function onUp() { document.documentElement.classList.remove('snow-holding'); if (held) drop(); }
+    function onUp() {
+      document.documentElement.classList.remove('snow-holding');
+      if (!held) return;
+      const { b } = held, took = held;
+      held = null;
+      core.drop(took);
+      if (!net) return;
+      net.people.threw(b, core);
+      b.from = link.id(); b.mine = core.clock + 2.5;
+      link.act({ t: 'drop', x: b.x - took.dx, y: b.y - took.dy, vx: b.vx, vy: b.vy });
+    }
     const events = [[window, 'resize', size], [document, 'pointermove', onMove], [document, 'pointerdown', onDown], [document, 'mousedown', onMouse], [document, 'selectstart', onMouse], [window, 'pointerup', onUp], [window, 'pointercancel', onUp], [window, 'blur', onUp]];
 
     function start() {
@@ -569,7 +471,7 @@
       size();
       elf = window.WssSnowElf?.create() || null;
       look(1 / 40);
-      flakes = Array.from({ length: Math.round(FLAKES * clamp(W / 1400, 0.45, 1.6)) }, () => flake(false));
+      flakes = Array.from({ length: Math.round(FLAKES * clamp(wide / 1400, 0.45, 1.6)) }, () => flake(false));
       for (const [on, type, fn] of events) on.addEventListener(type, fn, { passive: type.startsWith('pointer') || type === 'resize' });
       last = performance.now();
       raf = requestAnimationFrame(frame);
@@ -579,12 +481,21 @@
       if (!canvas) return;
       for (const [on, type, fn] of events) on.removeEventListener(type, fn);
       document.documentElement.classList.remove('snow-grab', 'snow-holding');
-      canvas.remove(); canvas = null; g = null; held = null;
-      flakes = []; chunks = []; balls = []; shelves = new Map(); floor = null; elf = null; playedAt = -9;
+      if (joined && link.id()) link.join(false);
+      canvas.remove(); canvas = null; g = null; held = null; joined = null; checkAt = 0;
+      flakes = []; chunks = []; core = null; net = null; elf = null; playedAt = -9; view = { s: 1, ox: 0, oy: 0 };
     }
-    const state = () => ({ holding: Boolean(held), chunks: chunks.length, highest: chunks.reduce((a, c) => Math.min(a, c.y), Infinity), floor: floor ? Array.from(floor.h) : [], shelves: [...shelves].map(([key, s]) => ({ name: key.id || key.classList?.[0] || '', y: s.y, avg: mean(s), round: Boolean(s.c) })),
-      balls: balls.map((b) => ({ x: b.x, y: b.y, r: b.r, up: base(b) !== b, resting: Boolean(b.on), dressed: Boolean(b.dressed) })), elf: elf?.state() || null });
-    return { start, stop, step, state, cheer: () => elf?.cheer(), depthAt: (x) => depth(floor, x) };
+    link?.listen(hear);
+    // O mundo de todos nesta janela, para o mouse dos outros (shared/here.js) ficar no mesmo ponto dele. Com
+    // um alvo: só se ele é o fundo da sala, perto do chão.
+    function ground(target, y) {
+      if (!net) return null;
+      if (target && !held && !(free(target) && y > view.oy + (core.H - 340) * view.s)) return null;
+      return { left: view.ox, top: view.oy, width: core.W * view.s, height: core.H * view.s };
+    }
+    const state = () => ({ holding: Boolean(held), chunks: chunks.length, highest: chunks.reduce((a, c) => Math.min(a, c.y), Infinity), floor: core ? Array.from(core.floor.h) : [], shelves: core ? [...core.shelves].map(([key, s]) => ({ name: key.id || key.classList?.[0] || '', y: s.y, avg: core.mean(s), round: Boolean(s.c) })) : [],
+      balls: core ? core.balls.map((b) => ({ id: b.id || 0, x: b.x, y: b.y, r: b.r, up: core.base(b) !== b, resting: Boolean(b.on), dressed: Boolean(b.dressed) })) : [], elf: elf?.state() || null, shared: Boolean(net), view: { ...view }, people: net?.people.state() || [] });
+    return { start, stop, step, state, ground, shared: () => Boolean(net), cheer: (kind, name) => { elf?.cheer(); if (name) net?.people.cheer(name); }, depthAt: (x) => core.depth(core.floor, wx(x)) };
   }
   window.WssSnow = Object.freeze({ create });
 })();

@@ -741,6 +741,9 @@ function cleanStoredExtras(m, message) {
 const here = require('./here').createHere({ users, send: (id, data) => (data.gone ? io.to(id) : io.to(id).volatile).emit('here', data),
   allowed: (user, at) => { const talk = /^chat\/(d_[a-f0-9]+)$/.exec(at)?.[1]; return !talk || Boolean(direct && user.account && direct.includes(talk, user.account)); } });
 
+// As datas festivas: o mesmo mundo para quem está na mesma sala.
+const fest = require('./fest').createFest({ send: (id, data) => io.to(id).emit('fest', data) });
+
 // Limite por pessoa: no máximo `max` eventos de um tipo a cada `windowMs`.
 function allow(socket, kind, max, windowMs) {
   const now = Date.now();
@@ -1057,6 +1060,7 @@ function moveUser(socket, to, how = 'switch') {
   socket.join(roomKey(to));
   socket.emit('room:moved', { ...snapshotOf(to), how });
   here.enter(user);
+  fest.move(user);
   if (user.commands) { commandsChanged(from); commandsChanged(to); }
   scenes.onMove(socket, user, from);
   youtube.onMove(socket, user, from);
@@ -1934,7 +1938,7 @@ function removeUser(socket, revokePublication = true) {
     releaseAvatar(user.pingImg);
     releaseAvatar(user.frameImg);
   }
-  if (user) here.forget(user);
+  if (user) { here.forget(user); fest.leave(user); }
   if (!users.delete(socket.id)) return;
   socket.leave(roomKey(user.room));
   socket.leave(MEMBERS);
@@ -2380,6 +2384,10 @@ io.on('connection', (socket) => {
     if (msg.gone) { here.gone(user); return; }
     if (allow(socket, 'here', 40, 1000)) here.move(user, msg);
   });
+
+  // A data festiva (fest.js): entrar no mundo da sala e o que a pessoa faz nele.
+  socket.on('fest:join', (festival) => { const user = users.get(socket.id); if (!user || !allow(socket, 'fest-join', 12, 10000)) return; if (festival) fest.join(user, festival); else fest.leave(user); });
+  socket.on('fest:do', (op, ack) => { const user = users.get(socket.id); const id = user && allow(socket, 'fest', 90, 1000) ? fest.act(user, op) : null; if (typeof ack === 'function') ack(id); });
 
   // Mouse de quem assiste passando por cima da transmissão: vai pra sala toda (quem
   // assiste vê nos quadros; quem transmite, pelo app, vê na tela dela).

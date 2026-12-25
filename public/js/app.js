@@ -6556,7 +6556,7 @@
       if (msg.image) chatMediaChanged();
     }
     if (mine || talk) fsChatLine(msg);
-    window.WssFestiveRoom?.cheer('message');
+    window.WssFestiveRoom?.cheer('message', talk ? null : msg.name);
     if (msg.name === me.name) return;
     const visible = shown && chatVisible() && !chatNewer;
     if (visible && talk) markChatRead();
@@ -6644,9 +6644,17 @@
     if (saved && typeof saved === 'object') for (const key of Object.keys(PREF_DEFAULTS)) if (key in saved) userPrefs[key] = saved[key];
     userPrefs = cleanPrefs(userPrefs);
   } catch {}
+  // As datas festivas da sala inteira (server/fest.js): quem sou eu aqui, o que faço e o que chega.
+  const festLink = {
+    id: () => (me && socket.connected && me.id === socket.id ? me.id : null),
+    join: (on) => socket.emit('fest:join', on ? 'natal' : null), // i18n-ok
+    act: (op, done) => (done ? socket.emit('fest:do', op, done) : socket.emit('fest:do', op)),
+    listen: (fn) => socket.on('fest', fn),
+    who: personMark,
+  };
   window.WssFestiveRoom?.choose(() => (userPrefs.festival === 'auto' ? '' : userPrefs.festival));
   // Já na tela de entrada, com a hora certa do servidor.
-  window.WssFestiveRoom?.ready.then(() => window.WssFestiveRoom.start({ check: () => { if (me) festiveFrame(); }, on: () => userPrefs.festive }));
+  window.WssFestiveRoom?.ready.then(() => window.WssFestiveRoom.start({ check: () => { if (me) festiveFrame(); }, on: () => userPrefs.festive, link: festLink }));
   function cleanPrefs(value) {
     const out = { ...PREF_DEFAULTS };
     for (const [key, def] of Object.entries(PREF_DEFAULTS)) {
@@ -10699,9 +10707,10 @@
   // ---------- o mouse de todos pelo app (shared/here.js) ----------
   // Cada um vê quem está no mesmo lugar: a sala, o chat aberto, uma janela por cima, a aba das
   // Configurações, a galeria ou a cena de alguém. Em cima de um vídeo, vale o ponteiro da transmissão.
-  function hereWho(id) {
+  function hereWho(id) { return id === me?.id ? null : personMark(id); }
+  function personMark(id) {
     const u = users.get(id);
-    if (!u || u.id === me?.id) return null;
+    if (!u) return null;
     const color = markFill(toneOf(u.name)), photo = profileAvatars.get(u.name);
     return { name: u.name, letter: [...u.name][0] || '?', color, ink: inkFor({ color }), photo: photo ? new URL(photo, location.href).href : null, style: overlayStyle(u.name) };
   }
@@ -10735,6 +10744,7 @@
         return { left: main.left, top, width: Math.max(1, right - main.left), height: Math.max(1, innerHeight - top) };
       },
       host: () => topDialog() || document.body,
+      ground: (target, y) => (topDialog() ? null : window.WssFestiveRoom?.snow()?.ground?.(target, y) || null),
       rules: [
         { p: 'msg', sel: '.chat-msg[data-id]', within: '#chat-list', key: (n) => n.dataset.id, find: chatLine, list: () => chatList,
           missing: (id) => { const ids = chatIds(); return !ids.length ? 0 : Number(id) < ids[0] ? -1 : Number(id) > ids.at(-1) ? 1 : 0; } },

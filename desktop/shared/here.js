@@ -6,10 +6,11 @@
 //
 //   WssHere.hub({ socket, who(id) -> pessoa, prefs() -> { share, see } }) -> { port(tipo, ouvir) -> { post, close }, refresh(), repaint(), state() }
 //     pessoa: { name, letter, color, ink, photo, style }
-//   WssHere.side({ connect(ouvir) -> post, views() -> [lugares], place(alvo) -> lugar, rules, find, root, host, skip }) -> { close, flush, state }
+//   WssHere.side({ connect(ouvir) -> post, views() -> [lugares], place(alvo) -> lugar, rules, find, root, host, skip, ground }) -> { close, flush, state }
 //     rules: [{ p, sel, key(el), find(key), at, within, missing, list }] elementos que se repetem (listas): o
 //       nome deles é igual para todos; within: a lista em volta (no vão, vale o mais perto); missing: 1 ou
 //       -1 se o elemento não está na tela mas fica para baixo ou para cima (de list()); at(el): o que mede
+//     ground(alvo, y): o chão da data festiva, igual para todos (js/snow.js), se o mouse está nele
 (function () {
   const EVERY = 50; // ms entre as posições
   const STILL = 15000; // parado há isso: fica apagadinho
@@ -87,7 +88,7 @@
     if (node.classList.contains('here-mouse') && window.WssFx) window.WssFx.applyCursor(node, { ...who.style, aura: 'none', voice: 'none', trail: 'none' });
   }
 
-  function side({ connect, views, place, rules = [], find = () => null, root = () => ({ left: 0, top: 0, width: innerWidth, height: innerHeight }), host = () => document.body, skip = () => false }) {
+  function side({ connect, views, place, rules = [], find = () => null, root = () => ({ left: 0, top: 0, width: innerWidth, height: innerHeight }), host = () => document.body, skip = () => false, ground = () => null }) {
     const people = new Map(); // id -> { msg, who, node, dot, x, y, at, seen }
     let layer = null, raf = 0, last = null, sentAt = 0, timer = null, shown = '', closed = false, inside = false;
     const post = connect((msg) => {
@@ -109,6 +110,7 @@
       return best;
     }
     function anchor(target, x, y) {
+      const land = ground(target, y); if (land) return on('@', land, x, y);
       for (let node = target; node && node.nodeType === 1 && node !== document.body && node !== document.documentElement; node = node.parentElement) {
         for (const rule of rules) {
           let el = rule.sel && node.matches(rule.sel) ? node : null;
@@ -179,6 +181,7 @@
     // Onde está o elemento aqui: { box, el } ou { way: 1 | -1 } (não está na tela, mas fica para lá).
     function locate(k) {
       if (k === '') return { box: root() };
+      if (k === '@') { const land = ground(); return land && { box: land }; }
       if (k[0] === '#' || k[0] === '~') {
         const el = document.getElementById(k.slice(1)); if (!el) return null;
         const r = el.getBoundingClientRect(); if (!r.width && !r.height) return null;

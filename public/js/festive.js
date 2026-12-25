@@ -51,7 +51,8 @@
   let snowNow = null, stageNow = null;
   let recheck = () => {};
   // on: os efeitos estão ligados (Configurações › Aparência)? O modo econômico também os desliga.
-  function start({ check, on = () => true }) {
+  // link: a sala, para as datas que são de todos (js/snow.js).
+  function start({ check, on = () => true, link = null }) {
     if (started) return;
     started = true;
     const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -76,7 +77,7 @@
         out.push({ key: node, x0: r.left + edge, x1: r.right - edge, y: r.top + 1, aim: round ? 3 : 10, round });
       }
       const r = field.getBoundingClientRect();
-      if (r.width) out.push({ key: field, x0: r.left + 6, x1: r.right - 6, y: r.top + 1, aim: 20, solid: true });
+      if (r.width && !snow?.shared()) out.push({ key: field, x0: r.left + 6, x1: r.right - 6, y: r.top + 1, aim: 20, solid: true });
       return out;
     }
     function surfaces() {
@@ -89,14 +90,16 @@
     }
     // O fundo que dá para ver, de lado a lado: sem a lista de salas e sem o chat do lado. Na entrada, tudo.
     function place() {
-      if (app.hidden) return { left: 0, right: window.innerWidth };
+      if (app.hidden) return { left: 0, right: window.innerWidth, bottom: window.innerHeight };
       const main = document.querySelector('.main').getBoundingClientRect(), r = document.getElementById('chat').getBoundingClientRect();
-      return { left: main.left, right: !middle() && r.width && r.height > window.innerHeight / 2 ? Math.min(main.right, r.left) : main.right };
+      // Com o chat no meio, o chão de todos fica em cima do campo de digitar.
+      const line = middle() ? field.getBoundingClientRect() : null;
+      return { bottom: line?.height ? line.top + 5 : window.innerHeight, left: main.left, right: !middle() && r.width && r.height > window.innerHeight / 2 ? Math.min(main.right, r.left) : main.right };
     }
     const free = (node) => Boolean(node?.matches?.('html, body, .login, .app, .main, .content, .stage, .grid, .grid-inner, .empty, .chat-stage :is(.chat, .chat-list, .chat-empty, .chat-msg, .chat-meta, .chat-form, .chat-typing)'));
     // A neve tem o motor dela (js/snow.js): acumula nos quadros e no chão e reage ao mouse.
     const snow = snowNow = window.WssSnow && !still?.matches ? window.WssSnow.create({
-      surfaces, free,
+      surfaces, free, place, link,
       floorAim: () => (middle() ? 20 : 38),
       floorMax: () => (middle() ? 17 : 32),
       corner: () => place().right, // a árvore fica antes do chat do lado
@@ -156,6 +159,6 @@
 
   const ready = sync();
   // Algo aconteceu na sala: a cena da data comemora.
-  const cheer = (kind) => { if (document.documentElement.classList.contains('is-snowing')) snowNow?.cheer?.(kind); else stageNow?.cheer(kind); };
+  const cheer = (kind, name) => { if (document.documentElement.classList.contains('is-snowing')) snowNow?.cheer?.(kind, name); else stageNow?.cheer(kind); };
   window.WssFestiveRoom = { now, sync, ready, frameFor, activeFrame, start, cheer, refresh: () => recheck(), choose: (fn) => { chosen = fn; }, snow: () => snowNow, stage: () => stageNow };
 })();
