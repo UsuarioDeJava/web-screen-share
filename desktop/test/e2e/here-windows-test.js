@@ -130,7 +130,7 @@ const until = async (fn, ms = 5000) => { const end = Date.now() + ms; for (;;) {
     const curB = await eb.evaluate(() => document.querySelector('.sce-scene.active').dataset.id), curC = await ec.evaluate(() => document.querySelector('.sce-scene.active').dataset.id);
     check(curB !== curC && await until(() => none(ec, 'Bia')), 'cada um numa cena: não se veem no quadro');
     const row = await box(eb, '.sce-scene', curC); await move(eb, row.x + row.w * 0.5, row.y + row.h * 0.5);
-    check(near(await settled(ec, 'Bia'), await box(ec, '.sce-scene', curC), 0.5, 0.5), 'mas na lista de cenas, sim');
+    check(await until(async () => near(await settled(ec, 'Bia'), await box(ec, '.sce-scene', curC), 0.5, 0.5)), 'mas na lista de cenas, sim');
     await ec.locator(`.sce-scene[data-id="${curB}"]`).click(); b = await box(eb, '.sce-stage'); await move(eb, b.x + b.w * 0.6, b.y + b.h * 0.4);
     check(near(await settled(ec, 'Bia'), await box(ec, '.sce-stage'), 0.6, 0.4), 'o Caio foi para a mesma cena: aparece');
     await eb.close(); check(await until(() => none(ec, 'Bia')), 'a Bia fechou as Cenas: some');

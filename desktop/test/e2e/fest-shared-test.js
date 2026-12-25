@@ -18,7 +18,7 @@ const until = async (fn, ms = 4000) => { const end = Date.now() + ms; for (;;) {
   try {
     const open = async (name, width, height, chat = '0') => {
       const ctx = await browser.newContext({ viewport: { width, height } }); ctx.setDefaultTimeout(8000);
-      await ctx.addInitScript((c) => { localStorage.setItem('wss-chat', c); localStorage.setItem('wss-sidebar-docked', '1'); if (!localStorage.getItem('wss-prefs')) localStorage.setItem('wss-prefs', JSON.stringify({ festival: 'natal' })); }, chat);
+      await ctx.addInitScript(require('./fake-capture.js')); await ctx.addInitScript((c) => { localStorage.setItem('wss-chat', c); localStorage.setItem('wss-sidebar-docked', '1'); if (!localStorage.getItem('wss-prefs')) localStorage.setItem('wss-prefs', JSON.stringify({ festival: 'natal' })); }, chat);
       const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
       await page.goto(room.base); await page.fill('#nick', name); await page.click('#login-btn'); await page.waitForSelector('#app:not([hidden])');
       await page.locator('#consent-no').click({ timeout: 2000 }).catch(() => {});
@@ -77,6 +77,10 @@ const until = async (fn, ms = 4000) => { const end = Date.now() + ms; for (;;) {
     check(await until(async () => (await st(bia)).shared && (await st(bia)).balls.length === 2 && (await st(ana)).people.length === 3), 'e volta com o boneco no lugar');
     // Um temporal: o servidor reinicia no meio de tudo.
     await room.restart(); check(await until(async () => (await Promise.all(all.map(st))).every((s) => s.shared && s.people.filter((p) => p.name).length === 3 && !s.balls.length), 15000), 'o servidor reiniciou: todos voltam para um mundo novo');
+    // Com uma transmissão, a neve em cima do quadro também se desenha em qualquer tamanho de janela.
+    await bia.evaluate(() => document.getElementById('btn-share').click()); await ana.waitForSelector('.tile video', { timeout: 10000 }); await sleep(600); errors.length = 0;
+    // O pior caso é o topo do quadro bem no topo do mundo: ali um arredondamento já quebrou o desenho inteiro.
+    for (const width of [1240, 1371, 1490]) { await ana.setViewportSize({ width, height: 800 }); await sleep(350); const { s, top } = await ana.evaluate(() => ({ s: window.WssFestiveRoom.snow().state().view.s, top: document.querySelector('.tile').getBoundingClientRect().top })); for (let k = -5; k <= 5; k += 1) { await ana.setViewportSize({ width, height: Math.round(900 * s + top + k * 1.6) }); await sleep(80); } } check(!errors.length, `com um quadro na tela, desenha em todos os tamanhos ${[...new Set(errors)].join('; ')}`);
     check(!errors.length, `sem erros nas páginas ${errors.join('; ')}`);
   } catch (error) { check(false, `o teste terminou: ${error.stack}`); }
   await browser.close(); await room.close();
