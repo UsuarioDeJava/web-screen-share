@@ -6614,7 +6614,7 @@
   // Os padrões repetem o comportamento de antes de cada opção existir.
   const CORNERS = ['top-right', 'top-left', 'bottom-right', 'bottom-left'];
   const PREF_DEFAULTS = {
-    festive: true, clock: 'auto', fsHide: 2.5, chatPeek: 6, chatLeave: 1.2, spelling: false, // Aparência
+    festive: true, festival: '', clock: 'auto', fsHide: 2.5, chatPeek: 6, chatLeave: 1.2, spelling: false, // Aparência
     reactEmojis: [...WssEmoji.STREAM], chatEmojis: [...WssEmoji.CHAT], // Aparência › Reações
     micVolume: 100, voiceVolume: 100, outputStreams: 'same', outputSounds: 'same', cameraFps: 30, // Voz e vídeo
     dnd: 'off', noticeAt: 'top-right', noticeTime: 'normal', // Notificações
@@ -6627,7 +6627,8 @@
     controlsAt: 'top', // Aparência › Barra de controles
     printFormat: 'png', saveNotify: true, clipGameFolder: false, clipVoice: true, // Clipes e prints
   };
-  const PREF_CHOICES = { clock: ['auto', '24', '12'], fsHide: [1, 2.5, 5, 10, 0], chatPeek: [3, 6, 10, 20, 0], chatLeave: [0.3, 1.2, 3, 6], cameraFps: [30, 60],
+  // festival: '' (a escolha escondida), 'auto' (as datas) ou uma data ligada antes da hora.
+  const PREF_CHOICES = { festival: ['', 'auto', ...(window.WssFestive?.FESTIVALS || []).map((f) => f.id)], clock: ['auto', '24', '12'], fsHide: [1, 2.5, 5, 10, 0], chatPeek: [3, 6, 10, 20, 0], chatLeave: [0.3, 1.2, 3, 6], cameraFps: [30, 60],
     dnd: ['off', 'on', 'game'], noticeAt: CORNERS, noticeTime: ['short', 'normal', 'long'], clipToast: [...CORNERS, 'off'],
     fileName: window.wssClipNames.MODELS, clipSpace: [0, 5, 10, 20, 50, 100, 200, 500], jpgQuality: [80, 92, 100],
     camera: ['480p', '720p', '1080p'], watchQuality: Object.keys(PRESETS), chatText: ['small', 'normal', 'large'],
@@ -6640,6 +6641,7 @@
     if (saved && typeof saved === 'object') for (const key of Object.keys(PREF_DEFAULTS)) if (key in saved) userPrefs[key] = saved[key];
     userPrefs = cleanPrefs(userPrefs);
   } catch {}
+  window.WssFestiveRoom?.choose(() => (userPrefs.festival === 'auto' ? '' : userPrefs.festival));
   function cleanPrefs(value) {
     const out = { ...PREF_DEFAULTS };
     for (const [key, def] of Object.entries(PREF_DEFAULTS)) {
@@ -6653,6 +6655,7 @@
     return out;
   }
   function setPrefs(change = {}) {
+    if (change.festival && change.festival !== 'auto') change = { festive: true, ...change }; // uma data ligada liga os efeitos
     const before = userPrefs;
     const next = cleanPrefs({ ...userPrefs, ...change });
     for (const key of Object.keys(change)) if (!(key in PREF_DEFAULTS) || JSON.stringify(next[key]) !== JSON.stringify(change[key])) throw new Error(__('Configuração inválida.'));
@@ -6669,7 +6672,7 @@
     if (changed('spelling')) applySpelling();
     if (changed('noticeAt') || changed('noticeTime')) applyNotices();
     if (changed('dnd')) syncQuiet();
-    if (changed('festive')) window.WssFestiveRoom?.refresh?.();
+    if (changed('festive') || changed('festival')) window.WssFestiveRoom?.refresh?.();
     if (JSON.stringify([before.reactEmojis, before.chatEmojis]) !== JSON.stringify([userPrefs.reactEmojis, userPrefs.chatEmojis])) paintEmojis();
     if (changed('systemKeys')) {
       if (keysCaptured && desktop && typeof desktop.captureKeys === 'function') desktop.captureKeys(userPrefs.systemKeys).catch(() => {});

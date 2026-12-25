@@ -5,8 +5,10 @@
 (function () {
   const F = window.WssFestive;
   if (!F) return;
-  const KEY = 'wss-festive';
+  const KEY = 'wss-festive', EARLY = 'wss-festive-early';
+  const EARLY_LEFT = 10000; // Ano Novo antes da hora: a contagem começa daqui
   let offset = 0;
+  let chosen = () => ''; // a data ligada antes da hora (o id), se houver
 
   async function sync() {
     try {
@@ -19,17 +21,23 @@
     } catch {}
   }
   const now = () => Date.now() + offset;
-  const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
+  const read = (key = KEY) => { try { return JSON.parse(localStorage.getItem(key)) || null; } catch { return null; } };
   const write = (value) => { try { if (value) localStorage.setItem(KEY, JSON.stringify(value)); } catch {} };
+  const current = () => F.early(chosen()) || F.active(now());
 
   // A moldura agora: a da data (uma vez por temporada) ou a de antes, depois da data.
   function frameFor(frame) {
-    const change = F.decide(frame, read(), now());
-    if (!change) return null;
-    write(change.saved);
-    return change.frame === frame ? null : change.frame;
+    let next = frame;
+    const early = F.decideEarly(frame, read(EARLY), chosen());
+    if (early) {
+      try { if (early.saved) localStorage.setItem(EARLY, JSON.stringify(early.saved)); else localStorage.removeItem(EARLY); } catch {}
+      next = early.frame;
+    }
+    const change = F.early(chosen()) ? null : F.decide(next, read(), now());
+    if (change) { write(change.saved); next = change.frame; }
+    return next === frame ? null : next;
   }
-  const activeFrame = () => F.active(now())?.frame || null;
+  const activeFrame = () => current()?.frame || null;
 
   // ---------- efeito na tela ----------
   const rand = (a, b = 0) => b + Math.random() * (a - b);
@@ -105,7 +113,7 @@
       case 'bats': {
         const flap = Math.sin(t * 16 + p.phase);
         g.scale(p.vx < 0 ? -1 : 1, 1);
-        g.fillStyle = '#1c1326';
+        g.fillStyle = '#8a68c9'; // claro o bastante para aparecer no fundo escuro
         g.beginPath();
         g.moveTo(0, 0);
         g.quadraticCurveTo(p.r * 0.6, -p.r * (0.2 + flap * 0.7), p.r * 1.5, -p.r * 0.2 * flap);
@@ -201,6 +209,7 @@
         fireworksUntil = Date.now() + ms;
         run();
       },
+      calm() { fireworksUntil = 0; },
       stop,
     };
   }
@@ -262,7 +271,8 @@
     let timer = null;
     let pill = null;
     let effectNow; // o efeito na tela: o da data, ou nenhum
-    let festivalId = null;
+    let festivalKey = null;
+    let earlyAt = 0; // quando a data de antes da hora foi ligada
     let lastLeft = null;
     function showPill(text, done) {
       if (!pill) {
@@ -279,20 +289,23 @@
     function hidePill() { if (pill) { pill.remove(); pill = null; } }
     function tick() {
       const t = now();
-      const festival = F.active(t);
-      if ((festival && festival.id) !== festivalId) {
-        festivalId = festival && festival.id;
+      const festival = current();
+      if ((festival && festival.key) !== festivalKey) {
+        festivalKey = festival && festival.key;
+        earlyAt = t; lastLeft = null;
         check();
       }
       const wanted = effectsOn() ? festival?.effect || null : null;
       if (wanted !== effectNow) {
         effectNow = wanted;
+        effects.calm();
         const snowing = wanted === 'snow' && snow;
         if (snowing) snow.start(); else snow?.stop();
         document.documentElement.classList.toggle('is-snowing', Boolean(snowing));
         effects.set(snowing ? null : wanted);
       }
-      const ny = F.newYear(t);
+      const ny = !festival?.early ? F.newYear(t)
+        : festival.id === 'ano-novo' ? F.newYear(t) || { year: F.parts(t).y + 1, left: Math.max(0, earlyAt + EARLY_LEFT - t) } : null;
       if (ny && ny.left > 0) showPill(__('{year} em {time}', { year: ny.year, time: clock(ny.left) }), false);
       else if (ny) showPill(__('Feliz {year}!', { year: ny.year }), true);
       else hidePill();
@@ -303,7 +316,7 @@
       }
       lastLeft = ny ? ny.left : null;
       clearTimeout(timer);
-      timer = setTimeout(tick, ny && ny.left > 0 ? 1000 - (t % 1000) + 5 : 30000);
+      timer = setTimeout(tick, ny && ny.left > 0 ? Math.min(ny.left, 1000 - (t % 1000)) + 5 : 30000);
     }
     tick();
     recheck = tick;
@@ -313,5 +326,5 @@
   }
 
   sync();
-  window.WssFestiveRoom = { now, sync, frameFor, activeFrame, start, refresh: () => recheck(), snow: () => snowNow };
+  window.WssFestiveRoom = { now, sync, frameFor, activeFrame, start, refresh: () => recheck(), choose: (fn) => { chosen = fn; }, snow: () => snowNow };
 })();

@@ -1,3 +1,7 @@
+## 5.4.1
+
+- **App:** interne Anpassungen.
+
 ## 5.4.0
 
 - **YouTube zusammen:** Mit einem kopierten Link fügt Strg+V überall im Raum das Video zur Warteschlange hinzu.

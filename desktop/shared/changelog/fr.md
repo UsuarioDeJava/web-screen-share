@@ -1,3 +1,7 @@
+## 5.4.1
+
+- **App :** ajustements internes.
+
 ## 5.4.0
 
 - **YouTube ensemble :** avec un lien copié, Ctrl+V n'importe où dans la salle ajoute la vidéo à la file.

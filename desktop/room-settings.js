@@ -248,6 +248,7 @@ async function applyRoomAction(command) {
 }
 
 const emoji = require('./shared/emoji');
+const FESTIVALS = require('./shared/festive').FESTIVALS.map((f) => f.id);
 const CORNERS = ['top-right', 'top-left', 'bottom-right', 'bottom-left'];
 // Opções da sala (wss-prefs na página): o que cada uma aceita. A sala repete a conta (app.js).
 const ROOM_PREFS = {
@@ -266,7 +267,7 @@ const ROOM_PREFS = {
   saveNotify: (v) => typeof v === 'boolean',
   clipGameFolder: (v) => typeof v === 'boolean',
   // Aparência
-  festive: (v) => typeof v === 'boolean',
+  festive: (v) => typeof v === 'boolean', festival: (v) => ['', 'auto', ...FESTIVALS].includes(v),
   clock: (v) => ['auto', '24', '12'].includes(v),
   fsHide: (v) => [1, 2.5, 5, 10, 0].includes(v),
   chatPeek: (v) => [3, 6, 10, 20, 0].includes(v), chatLeave: (v) => [0.3, 1.2, 3, 6].includes(v),

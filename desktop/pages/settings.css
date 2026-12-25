@@ -452,3 +452,7 @@ button.look-avatar:focus-visible { outline: 2px solid var(--accent-2); outline-o
 .emoji-all .emoji-btn { width: 36px; height: 36px; background: transparent; }
 .emoji-pick input { margin-top: 10px; }
 .field-grid + .switch-list, .switch-list + [data-pref], .switch-list + label { margin-top: 18px; }
+/* A escolha do evento festivo aparecendo. */
+#festival-field.is-found { animation: festival-found 1.6s cubic-bezier(.2, .8, .2, 1); }
+@keyframes festival-found { from { opacity: 0; transform: translateY(-8px) scale(.98); } 25% { opacity: 1; transform: none; } 40% { filter: drop-shadow(0 0 14px #ffe27a); } }
+@media (prefers-reduced-motion: reduce) { #festival-field.is-found { animation: none; } }

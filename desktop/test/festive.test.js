@@ -69,6 +69,21 @@ test('moldura da data: aplicada na primeira abertura, uma vez por temporada, e v
   assert.equal(F.decide('witch', null, sp(2026, 7, 1)).frame, 'none', 'sem saber a de antes: nenhuma');
 });
 
+test('data ligada antes da hora: a moldura entra uma vez e a de antes volta ao desligar', () => {
+  assert.equal(F.early('auto'), null);
+  assert.equal(F.early(''), null);
+  assert.equal(F.early('halloween').effect, 'bats');
+  let change = F.decideEarly('crown', null, 'halloween');
+  assert.deepEqual(change, { frame: 'witch', saved: { id: 'halloween', before: 'crown' } });
+  assert.equal(F.decideEarly('gold', change.saved, 'halloween'), null, 'trocou no meio: não força de novo');
+  change = F.decideEarly('witch', change.saved, 'natal');
+  assert.deepEqual(change, { frame: 'santa', saved: { id: 'natal', before: 'crown' } }, 'de uma para outra: guarda a de antes das duas');
+  assert.deepEqual(F.decideEarly('santa', change.saved, ''), { frame: 'crown', saved: null });
+  assert.deepEqual(F.decideEarly('gold', change.saved, ''), { frame: 'gold', saved: null }, 'a escolhida no meio fica');
+  assert.equal(F.decideEarly('crown', null, ''), null);
+  for (const f of F.FESTIVALS) assert.notEqual(F.early(f.id).key, F.active(sp(2026, 12, 24)).key, 'não gasta a temporada de verdade');
+});
+
 test('hora pública: acerta pelo Cloudflare, descontando a ida e volta; sem ele, pelo Date do Google', async () => {
   let clock = 1000000;
   const responses = {

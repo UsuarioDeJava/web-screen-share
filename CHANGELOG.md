@@ -5,6 +5,10 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.4.1 — 2026-12-25
+
+- **App:** ajustes internos.
+
 ## 5.4.0 — 2026-12-25
 
 - **YouTube juntos:** com um link copiado, Ctrl+V em qualquer lugar da sala põe o vídeo na fila.

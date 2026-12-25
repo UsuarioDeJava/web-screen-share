@@ -1,3 +1,7 @@
+## 5.4.1
+
+- **App:** internal adjustments.
+
 ## 5.4.0
 
 - **YouTube together:** with a link copied, Ctrl+V anywhere in the room adds the video to the queue.

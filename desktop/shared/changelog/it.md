@@ -1,3 +1,7 @@
+## 5.4.1
+
+- **App:** modifiche interne.
+
 ## 5.4.0
 
 - **YouTube insieme:** con un link copiato, Ctrl+V in qualsiasi punto della stanza aggiunge il video alla coda.

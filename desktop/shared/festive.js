@@ -73,6 +73,20 @@
     return { frame: previous, saved: saved ? { ...saved, previous } : null };
   }
 
+  // Uma data ligada antes da hora (Configurações › Aparência): vale até desligar. A moldura dela entra
+  // uma vez e, ao desligar, volta a de antes, a não ser que a pessoa tenha posto outra no meio.
+  // saved: { id, before }, à parte do das datas de verdade.
+  function early(id) {
+    const festival = FESTIVALS.find((f) => f.id === id);
+    return festival ? { ...festival, key: `${id}-antes`, early: true } : null;
+  }
+  function decideEarly(frame, saved, id) {
+    const last = early(saved?.id), next = early(id);
+    if (last?.id === next?.id) return null;
+    const before = last && frame === last.frame ? saved.before || 'none' : frame;
+    return next ? { frame: next.frame, saved: { id, before } } : { frame: before, saved: null };
+  }
+
   // Moldura de data festiva que pode aparecer na lista agora: a da data ou a que está em uso.
   function frameVisible(id, current, ms) {
     if (!FRAMES.has(id)) return true;
@@ -80,7 +94,7 @@
     return id === current || Boolean(festival && festival.frame === id);
   }
 
-  const api = { ZONE, FESTIVALS, easter, parts, active, newYear, decide, frameVisible, isFestiveFrame: (id) => FRAMES.has(id) };
+  const api = { ZONE, FESTIVALS, easter, parts, active, newYear, decide, early, decideEarly, frameVisible, isFestiveFrame: (id) => FRAMES.has(id) };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.WssFestive = api;
 })(globalThis);

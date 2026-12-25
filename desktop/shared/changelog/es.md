@@ -1,3 +1,7 @@
+## 5.4.1
+
+- **App:** ajustes internos.
+
 ## 5.4.0
 
 - **YouTube juntos:** con un enlace copiado, Ctrl+V en cualquier parte de la sala añade el vídeo a la cola.

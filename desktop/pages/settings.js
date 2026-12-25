@@ -1009,7 +1009,7 @@ const PREF_FIELDS = [
   ['pref-print-format', 'printFormat', 'text', 'capture-prefs-status'], ['pref-save-notify', 'saveNotify', 'check', 'capture-prefs-status'], ['pref-clip-game-folder', 'clipGameFolder', 'check', 'dir-status'],
   ['pref-clip-voice', 'clipVoice', 'check', 'clip-prefs-status'], ['pref-voice-in-clips', 'voiceInClips', 'check', 'voice-prefs-status'],
   ['pref-voice-on-switch', 'voiceOnSwitch', 'check', 'voice-prefs-status'], ['pref-controls-at', 'controlsAt', 'text', 'controls-prefs-status'],
-  ['pref-clock', 'clock', 'text', 'interface-prefs-status'], ['pref-fs-hide', 'fsHide', 'number', 'interface-prefs-status'], ['pref-festive', 'festive', 'check', 'interface-prefs-status'],
+  ['pref-clock', 'clock', 'text', 'interface-prefs-status'], ['pref-fs-hide', 'fsHide', 'number', 'interface-prefs-status'], ['pref-festive', 'festive', 'check', 'interface-prefs-status'], ['pref-festival', 'festival', 'text', 'interface-prefs-status'],
   ['pref-chat-peek', 'chatPeek', 'number', 'chat-prefs-status'], ['pref-chat-leave', 'chatLeave', 'number', 'chat-prefs-status'], ['pref-spelling', 'spelling', 'check', 'chat-prefs-status'],
   ['pref-mic-volume', 'micVolume', 'range', 'voice-prefs-status'], ['pref-voice-volume', 'voiceVolume', 'range', 'voice-prefs-status'],
   ['pref-output-streams', 'outputStreams', 'text', 'voice-prefs-status'], ['pref-output-sounds', 'outputSounds', 'text', 'voice-prefs-status'], ['pref-camera-fps', 'cameraFps', 'number', 'camera-status'],
@@ -1032,6 +1032,7 @@ function renderPrefs() {
   $('audio-output-field').hidden = !prefs || !Array.isArray(roomState.outputs);
   // As opções que a sala deste servidor ainda não conhece não aparecem.
   for (const node of document.querySelectorAll('[data-pref]')) node.hidden = !prefs || !(node.dataset.pref in prefs) || (api.web && node.hasAttribute('data-app-only'));
+  if (!prefs?.festival) $('festival-field').hidden = true;
   $('interface-card').hidden = api.web && (!prefs || !('clock' in prefs));
   if (!prefs) return;
   WssI18n.clock(prefs.clock);
@@ -1104,6 +1105,27 @@ for (const [id, key, kind, statusId] of PREF_FIELDS) {
   if (kind === 'range') $(id).addEventListener('input', () => paintRange(id));
   $(id).addEventListener('change', () => prefsSet({ [key]: kind === 'check' ? $(id).checked : kind === 'number' || kind === 'range' ? Number($(id).value) : $(id).value }, statusId));
 }
+// Na aba Aparência, o código Konami mostra a escolha do evento festivo; de novo, esconde e volta às
+// datas. Com o foco no botão da aba, as setas passam por outras abas e voltam para ela.
+const KONAMI = ['arrowup', 'arrowup', 'arrowdown', 'arrowdown', 'arrowleft', 'arrowright', 'arrowleft', 'arrowright', 'b', 'a'];
+let konami = [];
+document.addEventListener('keydown', (event) => {
+  if (event.repeat || ['Shift', 'CapsLock'].includes(event.key)) return;
+  if (event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.('select, textarea, [contenteditable], input:not([type="checkbox"], [type="radio"])')) { konami = []; return; }
+  konami = [...konami, { key: event.key.toLowerCase(), tab: activeTab }].slice(-KONAMI.length);
+  if (activeTab !== 'appearance' || konami[0].tab !== 'appearance' || konami.length < KONAMI.length || !konami.every(({ key }, i) => key === KONAMI[i])) return;
+  konami = [];
+  if (!roomState.available || !('festival' in (roomState.prefs || {}))) return;
+  event.preventDefault();
+  const show = !roomState.prefs.festival;
+  prefsSet({ festival: show ? 'auto' : '' }, 'interface-prefs-status').then(() => {
+    const field = $('festival-field');
+    if (!show || field.hidden) return;
+    field.classList.remove('is-found'); void field.offsetWidth; field.classList.add('is-found');
+    field.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    $('pref-festival').focus({ preventScroll: true });
+  });
+}, true);
 // Microfone da voz: quem lista e troca é a sala (vale ao entrar na voz; na voz, troca na hora).
 function renderMics(list, current) {
   if (!Array.isArray(list)) return;
