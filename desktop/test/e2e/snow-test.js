@@ -54,6 +54,14 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
     check(of(now, 'chat-field')[0]?.avg > 9, `e do campo de digitar (${of(now, 'chat-field')[0]?.avg.toFixed(1)})`);
     await shot('chat');
 
+    // Nas laterais do chat, fora da conversa, a neve do chão também responde ao mouse.
+    const floorAt = (x) => page.evaluate((v) => window.WssFestiveRoom.snow().depthAt(v), x);
+    const box = await page.locator('#chat-form').boundingBox(), sides = [];
+    for (const x of [Math.round((248 + box.x) / 2), Math.round((box.x + box.width + 1400) / 2)]) {
+      await page.mouse.move(x - 20, 700); const h0 = await floorAt(x); await slide(x - 24, 852, x + 24, 852); sides.push([h0, await floorAt(x)]);
+    }
+    check(sides.every(([a, b]) => a > 5 && b < a * 0.5), `dos dois lados do chat, o mouse mexe na neve do chão (${sides.map((s) => s.map((v) => v.toFixed(1)).join(' → ')).join(', ')})`);
+
     // Rolar a conversa joga a neve para cima, nos dois sentidos.
     await page.mouse.move(900, 400);
     for (const [dy, label] of [[-260, 'para cima'], [260, 'para baixo']]) {
@@ -66,8 +74,9 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
       if (dy < 0) check((await state()).shelves.some((s) => s.round), 'as fotos de perfil também seguram neve');
       check(flew, `rolar ${label} joga a neve das imagens no ar (${before} → ${(await state()).chunks} torrões)`);
     }
-    await page.waitForTimeout(1200);
-    check((await state()).chunks < 25, 'e ela cai de novo');
+    const flying = Date.now();
+    const fell = await page.waitForFunction(() => window.WssFestiveRoom.snow().state().chunks < 25, null, { timeout: 3000 }).then(() => true, () => false);
+    check(fell, `e ela cai de novo (${Date.now() - flying} ms)`);
 
     // No campo também dá para pegar neve e montar um boneco.
     await ahead(40);
@@ -110,6 +119,15 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
     check(heap > path0 + 25, `empurrar com o mouse faz um monte (${Math.round(path0)} no caminho, ${Math.round(heap)} no fim)`);
     await shot('monte');
 
+    // Empurrando sem parar, o monte anda para onde a mão vai e não vira uma torre.
+    let tallest = 0;
+    for (let k = 0; k < 5; k += 1) { for (const [a, b] of [[320, 560], [860, 600]]) { await page.mouse.move(a, 700); await slide(a, 838, b, 838, 9); tallest = Math.max(tallest, (await state()).top); await page.mouse.move(b, 700); } }
+    check(tallest > 60 && tallest < 135, `empurrar sem parar não faz uma torre (${Math.round(tallest)} px)`);
+    const peakAt = () => page.evaluate(() => { const f = window.WssFestiveRoom.snow().state().floor; return f.indexOf(Math.max(...f)) * 3; });
+    await page.mouse.move(480, 700); await ahead(2); await slide(480, 838, 760, 838, 9); await page.mouse.move(760, 700); const walked = await peakAt();
+    check(walked > 740, `o monte anda junto com a mão (pico em ${walked})`);
+    await page.evaluate(() => { const snow = window.WssFestiveRoom.snow(); snow.stop(); snow.start(); }); await page.mouse.move(1100, 100); await ahead(100);
+
     // Pega, rola e empilha três.
     const make = async (x0, x1, laps) => { await page.mouse.move(x0, 860 - await at(x0) + 6); await page.mouse.down(); for (let k = 0; k < laps; k += 1) { await slide(x0, 836, x1, 836); await slide(x1, 836, x0, 836); } };
     const letGo = async (x, y) => { const b = (await state()).balls.at(-1); await slide(b.x, b.y, x, y, 16); await page.waitForTimeout(250); await page.mouse.up(); await page.waitForTimeout(700); };
@@ -122,11 +140,11 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
     const first = (await state()).balls[0];
     check(first.resting && first.y > 780, 'solta, ela para no chão');
     await ahead(70);
-    await make(700, 800, 1); await letGo(first.x + 4, first.y - first.r - 40);
+    await make(660, 860, 1); await letGo(first.x + 4, first.y - first.r - 40);
     const second = (await state()).balls.at(-1);
     check(second.up && second.y < first.y - first.r * 0.6, 'solta em cima de outra, gruda');
     await ahead(60);
-    await make(500, 530, 1); await letGo(second.x - 3, second.y - second.r - 36);
+    await make(500, 512, 1); await letGo(second.x - 3, second.y - second.r - 36);
     now = await state();
     check(now.balls.length === 3 && now.balls[2].up && now.balls[2].y < second.y && now.balls[2].dressed, `três empilhadas viram um boneco (${now.balls.map((b) => Math.round(b.r)).join(', ')} px)`);
     await page.waitForTimeout(500); await shot('boneco');

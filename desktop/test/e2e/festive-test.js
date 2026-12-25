@@ -44,6 +44,9 @@ const sp = (y, m, d, h = 12, min = 0, s = 0) => Date.UTC(y, m - 1, d, h + 3, min
   check(await page.$('.festive-count') === null, 'Natal: sem contagem');
   await page.screenshot({ path: path.join(OUT, 'festa-natal.png') });
   const panel = await webSettings(page, 'profile');
+  // A lista só fica certa quando a sala manda o estado dela às Configurações.
+  const framesReady = (f) => f.waitForFunction(() => document.querySelector('#photo-frames [role="radio"][hidden]'), null, { timeout: 8000 });
+  await framesReady(panel);
   const visible = await panel.evaluate(() => [...document.querySelectorAll('#photo-frames [role="radio"]')].filter((b) => !b.hidden).map((b) => b.dataset.value));
   check(visible.includes('santa') && !visible.includes('party') && !visible.includes('witch'), `Configurações no Natal: só o gorro das festivas (${visible.join(', ')})`);
   await panel.click('#photo-frames [data-value="gold"]');
@@ -60,7 +63,9 @@ const sp = (y, m, d, h = 12, min = 0, s = 0) => Date.UTC(y, m - 1, d, h + 3, min
   page = await enter('depois do natal', { nick: 'normal', frame: 'santa' });
   check(await myFrame(page) === 'crown', `depois do Natal: a moldura de antes (${await myFrame(page)})`);
   check(await page.$('canvas.festive-fx') === null, 'depois do Natal: sem neve');
-  const hidden = await (await webSettings(page, 'profile')).evaluate(() => [...document.querySelectorAll('#photo-frames [role="radio"]')].filter((b) => !b.hidden).map((b) => b.dataset.value));
+  const later = await webSettings(page, 'profile');
+  await framesReady(later);
+  const hidden = await later.evaluate(() => [...document.querySelectorAll('#photo-frames [role="radio"]')].filter((b) => !b.hidden).map((b) => b.dataset.value));
   check(!hidden.some((id) => ['santa', 'party', 'carnival', 'bunny', 'cupid', 'straw', 'witch'].includes(id)), `fora das datas, nenhuma festiva nas Configurações (${hidden.length} molduras)`);
   await closeWebSettings(page);
   await page.close();
