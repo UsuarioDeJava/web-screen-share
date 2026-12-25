@@ -83,7 +83,7 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
     // No campo também dá para pegar neve e montar um boneco.
     await ahead(40);
     const fieldTop = (await state()).shelves.find((s) => s.name === 'chat-field').y;
-    const ballOn = async (from, to, x, y) => { await page.mouse.move(from, fieldTop - 12); await page.mouse.down(); await slide(from, fieldTop - 8, to, fieldTop - 8); const b = (await state()).balls.at(-1); if (b) await slide(b.x, b.y, x, y, 14); await page.waitForTimeout(200); await page.mouse.up(); await page.waitForTimeout(600); return (await state()).balls.at(-1); };
+    const ballOn = async (from, to, x, y) => { await page.mouse.move(from, fieldTop - 12); await page.mouse.down(); await slide(from, fieldTop - 8, to, fieldTop - 8); const b = (await state()).balls.at(-1); if (b) { await slide(b.x, b.y, b.x, y - 60, 14); await slide(b.x, y - 60, x, y, 14); } await page.waitForTimeout(200); await page.mouse.up(); await page.waitForTimeout(600); return (await state()).balls.at(-1); };
     const low = await ballOn(1080, 900, 1000, fieldTop - 60);
     const high = await ballOn(620, 632, (low?.x || 1000) + 3, (low?.y || 700) - 70);
     check(low?.resting && low.y < fieldTop && high?.up && high.dressed, `com o chat no meio, um boneco em cima do campo (${Math.round(low?.r)}, ${Math.round(high?.r)} px)`);
