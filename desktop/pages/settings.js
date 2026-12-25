@@ -1947,8 +1947,6 @@ function renderColor() {
   for (const button of $('color-presets').children) button.setAttribute('aria-pressed', String(button.dataset.color === color));
   renderChips($('cp-photo'), roomState.photo ? roomState.photoColors || [] : []);
   renderChips($('cp-recent'), roomState.recent || []);
-  $('profile-color-label').textContent = color ? __('Cor atual: {toUpperCase}', { toUpperCase: color.toUpperCase() })
-    : isAuto ? __('Cor automática.') : __('Cor personalizada.');
   renderPicker();
 }
 
