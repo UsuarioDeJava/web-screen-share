@@ -14,7 +14,7 @@ function createFest({ send }) {
   function open(key, festival) {
     let w = worlds.get(key);
     if (!w) { w = { world: WORLDS[festival]({ send }), timer: null, emptyAt: 0 }; worlds.set(key, w); }
-    if (!w.timer) { w.timer = setInterval(() => { try { w.world.tick(); } catch (error) { console.error('Data festiva:', error); drop(key); } }, TICK); w.timer.unref?.(); }
+    if (!w.timer) { if (w.emptyAt) w.world.away?.((Date.now() - w.emptyAt) / 1000); w.timer = setInterval(() => { try { w.world.tick(); } catch (error) { console.error('Data festiva:', error); drop(key); } }, TICK); w.timer.unref?.(); }
     return w;
   }
   function drop(key) { const w = worlds.get(key); if (w) clearInterval(w.timer); worlds.delete(key); }

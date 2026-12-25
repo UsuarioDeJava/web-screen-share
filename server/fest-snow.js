@@ -1,7 +1,7 @@
 // A neve do Natal de uma sala: o chão, as bolas e os bonecos, o elfo e os personagens, iguais para todo
 // mundo. A física é a mesma da tela (public/js/snow-core.js); aqui fica a que vale. Quem empurra, segura e
 // joga manda o que fez; todos recebem o que mudou.
-//   createSnowWorld({ send(id, dados) }) -> { join(id), leave(id), act(id, op) -> resposta, step(dt), snapshot(), state(), people }
+//   createSnowWorld({ send(id, dados) }) -> { join(id), leave(id), act(id, op) -> resposta, away(s), tick(), snapshot(), state(), people }
 //     op: { t: 'go', x } andar até ali; { t: 'plow', p: [x, y, ...], v: [vx, vy] } empurrar a neve por esse
 //       caminho; { t: 'grab', x, y, r } pegar (r: o punhado veio de cima de um quadro só dela);
 //       { t: 'hold', x, y } mexer com ela na mão; { t: 'drop', x, y, vx, vy } soltar ou jogar
@@ -10,9 +10,12 @@ const Core = require('../public/js/snow-core.js');
 const Elf = require('../public/js/snow-elf.js');
 
 const W = 1600, H = 900, CELL = 3.2;
-const AIM = 38, MOST = 32; // px: até onde a neve sobe sozinha e a média que chama o elfo
-const FALL = 21; // px² de neve por segundo caindo no mundo
-const REFILL = 0.08; // por segundo, quanto do buraco a neve cobre
+const START = 24; // px de neve num mundo novo
+const AIM = 60, MOST = 40; // px: até onde a neve subiria sozinha e a média que chama o elfo
+const FALL = 48; // px² de neve por segundo caindo no mundo: do limpo ao elfo, uns 5 minutos
+const TALL = 126; // px: nada passa disso (o que cabe na mensagem)
+const REFILL = 0.08; // por segundo, quanto do buraco a neve em volta cobre
+const PATIENCE = 25; // s que o elfo espera quem está brincando; depois limpa assim mesmo
 const STEP = 1 / 40;
 const FAR = 260; // px: quanto a posição mandada pode diferir da daqui
 const round = (v) => Math.round(v * 10) / 10;
@@ -28,10 +31,10 @@ function createSnowWorld({ send = () => {} } = {}) {
     core.put(core.floor, clamp(x + vx * t * 0.8, 0, W - 1), m, 2);
   } });
   core.floor = core.bed(0, W, H, AIM);
-  for (let i = 0; i < core.floor.h.length; i += 1) core.floor.h[i] = 15 + Math.sin(i * 0.05) * 4 + Math.sin(i * 0.021 + 2) * 5;
+  for (let i = 0; i < core.floor.h.length; i += 1) core.floor.h[i] = START + Math.sin(i * 0.05) * 4 + Math.sin(i * 0.021 + 2) * 5;
   core.floor.avg = core.mean(core.floor);
   const elf = Elf.create();
-  let nextId = 1, playedAt = -99, sent = null, idle = 0, elfSeen = '', elfAt = 0;
+  let nextId = 1, playedAt = -99, deepAt = null, sent = null, idle = 0, elfSeen = '', elfAt = 0;
   let news = { b: false, p: new Set(), v: [], hit: [] };
 
   // ---------- o que vai pela rede ----------
@@ -129,15 +132,30 @@ function createSnowWorld({ send = () => {} } = {}) {
     return true;
   }
 
+  // O buraco de onde tiraram neve enche aos poucos com a que está sobrando em volta, para sempre ter de onde
+  // pegar. A neve só muda de lugar: criada do nada, o chão subia sem parar com gente brincando.
+  function drift(dt) {
+    const { h, avg } = core.floor, low = avg * 0.7, k = Math.min(1, dt * REFILL);
+    let need = 0, spare = 0;
+    for (const v of h) if (v < low) need += (low - v) * k; else if (v > avg) spare += v - avg;
+    if (!need || !spare) return;
+    const give = Math.min(1, need / spare), get = (give * spare) / need;
+    for (let i = 0; i < h.length; i += 1) if (h[i] < low) h[i] += (low - h[i]) * k * get; else if (h[i] > avg) h[i] -= (h[i] - avg) * give;
+  }
+  // A neve que caiu enquanto não tinha ninguém olhando.
+  function away(seconds) {
+    const { floor } = core, more = Math.min(MOST - 4 - floor.avg, (seconds * FALL * 3.5) / W);
+    if (more > 0) { for (let i = 0; i < floor.h.length; i += 1) floor.h[i] += more; floor.avg += more; }
+  }
+
   function step(dt) {
     core.clock += dt;
     const { floor } = core;
-    if (floor.avg < AIM) core.put(floor, Math.random() * W, FALL * dt * (1 + 5 * (1 - floor.avg / AIM)) * (elf.visits() ? 0.4 : 1), 4);
-    // O buraco de onde tiraram neve enche aos poucos, para sempre ter de onde pegar.
-    const low = floor.avg * 0.7;
-    for (let i = 0; i < floor.h.length; i += 1) if (floor.h[i] < low) floor.h[i] += (low - floor.h[i]) * Math.min(1, dt * REFILL);
+    if (floor.avg < AIM) core.put(floor, Math.random() * W, FALL * dt * (1 + 5 * (1 - floor.avg / AIM)), 4);
+    drift(dt);
     for (const p of people.values()) Core.walk(p, dt);
     core.rest(floor);
+    for (let i = 0; i < floor.h.length; i += 1) if (floor.h[i] > TALL) floor.h[i] = TALL;
     for (const p of people.values()) if (p.held) { if (p.held.b.gone) { p.held = null; continue; } playedAt = core.clock; core.carry(p.held, dt); news.b = true; }
     for (const b of core.order()) {
       if (b.by || b.gone) continue;
@@ -145,7 +163,10 @@ function createSnowWorld({ send = () => {} } = {}) {
       core.moveBall(b, dt);
       if (free) { news.b = true; if (!b.gone) struck(b, x0, y0); }
     }
-    elf.step(dt, { W, H, right: W, avg: floor.avg, max: MOST, high: floor.h.reduce((a, v) => Math.max(a, v), 0), busy: core.clock - playedAt < 15, top: core.top, clear: core.clear, powder() {} });
+    // Espera um pouco quem está brincando, mas não para sempre. Passou do limite uma vez, ele vem: mexendo na
+    // neve, a média oscila em volta dele.
+    if (floor.avg > MOST) deepAt ??= core.clock; else if (floor.avg < MOST - 6) deepAt = null;
+    elf.step(dt, { W, H, right: W, avg: deepAt === null ? floor.avg : Math.max(floor.avg, MOST + 0.1), max: MOST, high: floor.h.reduce((a, v) => Math.max(a, v), 0), busy: core.clock - playedAt < 8 && core.clock - deepAt < PATIENCE, top: core.top, clear: core.clear, powder() {} });
   }
   const moving = () => elf.state().mode !== 'home' || core.balls.some((b) => b.by || !b.on) || [...people.values()].some((p) => p.v || Math.abs(p.to - p.x) > 3);
 
@@ -159,7 +180,7 @@ function createSnowWorld({ send = () => {} } = {}) {
     step(1);
     if (beat % 200 === 0) flush();
   }
-  return { join, leave, act, step, tick, flush, snapshot, core, people, state: () => ({ avg: core.floor.avg, elf: elf.state(), balls: core.balls.length }) };
+  return { join, leave, act, away, step, tick, flush, snapshot, core, people, state: () => ({ avg: core.floor.avg, elf: elf.state(), balls: core.balls.length }) };
 }
 
 module.exports = { createSnowWorld, W, H };

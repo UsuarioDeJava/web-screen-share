@@ -77,12 +77,14 @@
         const holds = max * Math.max(0.16, 1.25 - up * 1.05) * (1 + grain(k) * 0.4), over = Math.abs(d) - holds;
         if (over > 0) { const m = Math.sign(d) * over * 0.3; h[k] -= m; h[k + 1] += m; }
       }
-      let before = h[0];
+      let before = h[0], lost = 0;
       for (let i = 1; i < h.length - 1; i += 1) {
         const here = h[i], bend = before - 2 * here + h[i + 1], over = Math.abs(bend) - ROUND;
         before = here;
-        if (over > 0) h[i] = Math.max(0, here + Math.sign(bend) * over * 0.2);
+        if (over > 0) { h[i] = Math.max(0, here + Math.sign(bend) * over * 0.2); lost += here - h[i]; }
       }
+      // O que o arredondado tirou volta para o chão todo: sem isso, a neve sumia ao ser empurrada.
+      if (lost > 0) { const back = lost / h.length; for (let i = 0; i < h.length; i += 1) h[i] += back; }
       if (s === core.floor) return;
       for (const i of [0, 1, 2, 3, h.length - 4, h.length - 3, h.length - 2, h.length - 1]) {
         if (i < 0 || i >= h.length) continue;

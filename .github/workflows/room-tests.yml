@@ -71,7 +71,7 @@ jobs:
           - name: transmissão
             tests: self-preview stage-column grid-steady tile-order quick-menu scene-crop scene-print code-lens festive-scenes
           - name: atividades e línguas
-            tests: youtube youtube-add space-key snow snow-elf fest-shared konami gamepad-panel own-cursor-fx fx-editor mouse-game i18n
+            tests: youtube youtube-add space-key snow snow-elf fest-shared fest-elf konami gamepad-panel own-cursor-fx fx-editor mouse-game i18n
     steps:
       - uses: actions/checkout@v4
       - name: Testes de navegador
