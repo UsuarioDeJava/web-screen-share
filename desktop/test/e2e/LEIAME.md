@@ -201,7 +201,9 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   carregar; imagem grande demais diminui antes de enviar; arquivo que não é imagem dá erro.
 - `presence-test.js`: "Jogando X" na lista. O app avisa o jogo na frente (de mentira: a
   detecção é do Windows) e a Bia vê embaixo do nick; saiu do jogo, some; Configurações ›
-  Perfil › Atividade desliga e liga de novo.
+  Atividade desliga e liga de novo.
+- `activity-games-test.js` (com `with-wm.sh`): Configurações › Atividade no app: os jogos vistos,
+  com ícone e nome de verdade, a busca, "Não é jogo" e a volta para a lista, esquecer.
 - `clip-test.js` (com `with-wm.sh`): replay e clipes, em MP4. O gravador local num canvas
   (clip-buffer.js, hoje desligado na sala): o clipe de 3 s começa do zero num quadro-chave e
   toca. Na sala, o replay é pelo servidor (o MediaMTX grava o original, `mtx-test.yml`): a Ana
@@ -276,6 +278,10 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   mexendo de verdade, sem pausa por engano e sem cair com o app ocupado, a prioridade de quem
   transmite, o mouse dela aparecendo no vídeo por movimento e o de quem controla visível por
   coordenada.
+- `snow-test.js` (servidor próprio): a neve do Natal. Fica atrás de tudo e sem pegar cliques;
+  acumula nos quadros, no chão e, com o chat no meio, nas imagens, nas fotos e no campo; rolar e
+  anexar jogam ela para cima; empurrar com o mouse faz montes; pegar, rolar e empilhar monta um
+  boneco, que vem inteiro pela bola de baixo.
 - `festive-test.js`: datas festivas na sala, com a hora do servidor de mentira (/api/time): no
   Natal, a primeira entrada põe o gorro e a neve cai, trocar depois não volta e só o gorro das
   festivas aparece nas Configurações; passada a data, volta a moldura de antes; no dia 31, a

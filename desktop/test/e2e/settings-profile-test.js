@@ -41,6 +41,8 @@ const until = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; whi
     check(!(await panel.locator('text=/até 5 MB/').count()) && await card.locator('.actions .btn:visible').count() === 0, 'sem botões nem texto embaixo da foto');
 
     // Sem foto: só o lápis, e o clique já abre a escolha do arquivo.
+    // O lápis entra com uma transição.
+    await panel.waitForFunction(() => getComputedStyle(document.querySelector('.avatar-pen')).opacity === '1', null, { timeout: 3000 }).catch(() => {});
     check(await opacity(pen) === 1 && await panel.locator('#profile-initial').textContent() === '', 'sem foto, fica só o lápis');
     if (SHOTS) await card.screenshot({ path: `${SHOTS}/sem-foto.png` });
     const [chooser] = await Promise.all([ana.waitForEvent('filechooser', { timeout: 5000 }), avatar.click()]);

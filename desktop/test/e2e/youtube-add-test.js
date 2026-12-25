@@ -84,6 +84,12 @@ const watchUrl = (id) => `https://www.youtube.com/watch?v=${id}&pp=ygUEdGVzdA%3D
   if (SHOTS) { await sleep(300); await ana.screenshot({ path: `${SHOTS}/yt-popup.png` }); }
   await ana.locator('.link-pop').hover(); await sleep(500);
   check(await ana.isVisible('.link-pop'), 'o mouse chega nele sem ele sumir');
+  await pop(ana);
+  await ana.evaluate(() => document.getElementById('chat-list').dispatchEvent(new Event('scroll')));
+  const shut = await gone(ana), linkBox = await ana.locator('.chat-msg:last-of-type a[data-yt]').last().boundingBox();
+  await ana.mouse.move(linkBox.x + 12, linkBox.y + linkBox.height / 2);
+  await ana.waitForSelector('.link-pop:not([hidden])', { timeout: 1500 }).catch(() => {});
+  check(shut && await ana.isVisible('.link-pop'), 'a conversa rolou com o mouse no link: fecha, e mexer nele abre de novo');
   await away(ana);
   check(!(await ana.isVisible('.link-pop')), 'some ao tirar o mouse');
   await ana.locator('.chat-msg:last-of-type a[data-yt]').focus(); await ana.keyboard.press('Shift+Tab'); await ana.keyboard.press('Tab');
