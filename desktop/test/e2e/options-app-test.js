@@ -36,6 +36,14 @@ const until = async (fn, ms = 5000) => { const end = Date.now() + ms; for (;;) {
     const result = await changeAll(panel, prefs);
     check(!result.wrongTab.length, `cada opção na aba certa (${FIELDS.length}) ${result.wrongTab.join(', ')}`);
     check(!result.failed.length, `${result.tried} valores mudados sem erro ${result.failed.join(' | ')}`);
+    // O código Konami (konami-test.js, no app): passa pela conferência do app e liga o evento na sala.
+    const code = async () => { await panel.click('#tab-appearance'); for (const key of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']) await panel.keyboard.press(key); await sleep(300); };
+    await code(); const found = await panel.isVisible('#pref-festival');
+    const events = [];
+    for (const value of await panel.evaluate(() => [...document.getElementById('pref-festival').options].map((o) => o.value))) { await panel.selectOption('#pref-festival', value); events.push(await until(async () => (await prefs()).festival === value && !(await panel.textContent('#interface-prefs-status')), 2000)); }
+    const fx = await until(() => win.evaluate(() => Boolean(document.querySelector('canvas.festive-fx'))), 2000);
+    await code();
+    check(found && events.length === 8 && events.every(Boolean) && fx && !(await panel.isVisible('#pref-festival')) && (await prefs()).festival === '', `o código mostra os eventos, todos ligam, e de novo esconde (${found}, ${events.filter(Boolean).length}, ${fx})`);
     // Trocar um emoji, um repetido (troca de lugar), um digitado e voltar ao padrão.
     await panel.click('#tab-appearance');
     const row = () => panel.evaluate(() => [...document.querySelectorAll('#emoji-stream > button')].map((b) => b.textContent).join(''));
