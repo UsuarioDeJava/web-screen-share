@@ -944,7 +944,6 @@
         socket.emit('voice:join', voiceState());
       }
       showApp();
-      window.WssFestiveRoom?.start({ check: festiveFrame, on: () => userPrefs.festive });
       reporting.joined();
       maybeAskConsent();
       if(obsIdentitySupported && desktop?.obsLocal) configureLocalObs().catch(e=>showToast(__('Entrada OBS local indisponível: {message}', { message: e.message })));
@@ -6554,6 +6553,7 @@
       if (msg.image) chatMediaChanged();
     }
     if (mine || talk) fsChatLine(msg);
+    window.WssFestiveRoom?.cheer('message');
     if (msg.name === me.name) return;
     const visible = shown && chatVisible() && !chatNewer;
     if (visible && talk) markChatRead();
@@ -6642,6 +6642,8 @@
     userPrefs = cleanPrefs(userPrefs);
   } catch {}
   window.WssFestiveRoom?.choose(() => (userPrefs.festival === 'auto' ? '' : userPrefs.festival));
+  // Já na tela de entrada, com a hora certa do servidor.
+  window.WssFestiveRoom?.ready.then(() => window.WssFestiveRoom.start({ check: () => { if (me) festiveFrame(); }, on: () => userPrefs.festive }));
   function cleanPrefs(value) {
     const out = { ...PREF_DEFAULTS };
     for (const [key, def] of Object.entries(PREF_DEFAULTS)) {
@@ -7974,6 +7976,7 @@
     if (Date.now() < quietUntil) return;
     chatNote(__('{name} entrou na sala', { name }));
     sounds.play('join');
+    window.WssFestiveRoom?.cheer('join');
   }
 
   function announceLeave(name) {
@@ -7991,6 +7994,7 @@
     chatNote(how === 'game' ? __('{name} começou a transmitir um jogo', { name }) : how === 'camera' ? __('{name} começou a transmitir pela câmera', { name })
       : how === 'obs' ? __('{name} começou a transmitir pelo OBS', { name }) : __('{name} começou a transmitir', { name }));
     if (!(me && name === me.name)) sounds.play('live');
+    window.WssFestiveRoom?.cheer('live');
     if (me && name !== me.name && Date.now() - (liveNotified.get(name) || 0) > 120000) {
       liveNotified.set(name, Date.now());
       notify('live', { title: __('{name} começou a transmitir', { name }), body: currentRoom?.name || '', kind: 'live' },

@@ -69,7 +69,7 @@ jobs:
           - name: conversas e salas
             tests: chat-tools voice-volume options settings-profile backup-panel bot-commands rooms account-session
           - name: transmissão
-            tests: self-preview stage-column grid-steady tile-order quick-menu scene-crop scene-print code-lens
+            tests: self-preview stage-column grid-steady tile-order quick-menu scene-crop scene-print code-lens festive-scenes
           - name: atividades e línguas
             tests: youtube youtube-add space-key snow snow-elf konami gamepad-panel own-cursor-fx fx-editor mouse-game i18n
     steps:
