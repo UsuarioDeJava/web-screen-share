@@ -5,6 +5,11 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.5.1 — 2026-12-25
+
+- **Lista de pessoas e chat:** recolhem quando o mouse sai de cima, mesmo com o botão apertado.
+- **Textos:** os da interface não são mais selecionados. Mensagens, registros, relatórios e endereços continuam.
+
 ## 5.5.0 — 2026-12-25
 
 - **Mouse de todos:** o mouse de cada pessoa aparece na sala, no chat, nas Configurações, na Galeria e nas Cenas. Só vê quem está no mesmo lugar.

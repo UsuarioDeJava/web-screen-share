@@ -4066,6 +4066,24 @@
     sidebarDocked = localStorage.getItem('wss-sidebar-docked') === '1';
   } catch {}
 
+  // Onde o mouse está e de onde veio o clique. Com o botão apertado, o :hover e o pointerleave não dizem se
+  // ele saiu de um painel (quem recebeu o clique fica com o mouse); a posição diz.
+  const mouseAt = { x: null, y: 0, down: null }; // down: onde o botão foi apertado
+  document.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') mouseAt.down = e.target; }, true);
+  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => { mouseAt.down = null; }, true);
+  document.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; mouseAt.x = e.clientX; mouseAt.y = e.clientY; if (!e.buttons) mouseAt.down = null; }, true);
+  document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) mouseAt.x = null; });
+  // Arrastando algo que é do painel (o volume, a largura): ele fica.
+  const heldBy = (el) => Boolean(mouseAt.down && el.contains(mouseAt.down));
+  function mouseOver(el) {
+    if (heldBy(el)) return true;
+    if (mouseAt.x === null || !mouseAt.down) return el.matches(':hover');
+    const r = el.getBoundingClientRect();
+    return mouseAt.x >= r.left && mouseAt.x < r.right && mouseAt.y >= r.top && mouseAt.y < r.bottom;
+  }
+  // Com o botão apertado, o mouse continua contando fora da janela (no outro monitor).
+  const offWindow = (e) => e.clientX < 0 || e.clientY < 0 || e.clientX > window.innerWidth || e.clientY > window.innerHeight;
+
   function setSidebar(open, pinned = false) {
     clearTimeout(sidebarTimer);
     sidebarTimer = null;
@@ -4149,20 +4167,20 @@
   document.addEventListener('pointermove', (e) => {
     if (!desktopLayout.matches || sidebarDocked || appEl.hidden || document.fullscreenElement || e.pointerType === 'touch') return;
     const open = appEl.classList.contains('show-sidebar');
-    if (e.clientX <= SIDEBAR_EDGE_PX) {
+    if (e.clientX <= SIDEBAR_EDGE_PX && !offWindow(e)) {
       if (!open) setSidebar(true);
       else if (!sidebarPinned) {
         clearTimeout(sidebarTimer);
         sidebarTimer = null;
       }
     } else if (open && !sidebarPinned) {
-      if (e.clientX <= sidebarEl.offsetWidth || e.buttons) {
+      if ((e.clientX <= sidebarEl.offsetWidth && !offWindow(e)) || heldBy(sidebarEl)) {
         clearTimeout(sidebarTimer);
         sidebarTimer = null;
       } else if (!sidebarTimer) {
         sidebarTimer = setTimeout(() => {
           sidebarTimer = null;
-          if (!sidebarPinned && !sidebarEl.matches(':hover')) setSidebar(false);
+          if (!sidebarPinned && !mouseOver(sidebarEl)) setSidebar(false);
         }, SIDEBAR_HIDE_MS);
       }
     }
@@ -4229,7 +4247,7 @@
   }
 
   function fsHideBar(tile) {
-    if (fullscreenTile() !== tile || tile.querySelector('.tile-bar:hover')) return;
+    if (fullscreenTile() !== tile || mouseOver(tile.querySelector('.tile-bar'))) return;
     tile.classList.remove('show-bar');
   }
 
@@ -4251,9 +4269,9 @@
     if (e.pointerType === 'touch' || (!fsIdleMs() && !tile.classList.contains('is-controlling') && !tile.classList.contains('hud-hidden'))) return;
     const fromBottom = window.innerHeight - e.clientY;
     const barHeight = tile.querySelector('.tile-bar').offsetHeight;
-    if (fromBottom <= FS_EDGE_PX) {
+    if (fromBottom <= FS_EDGE_PX && !offWindow(e)) {
       fsShowBar(tile);
-    } else if (fromBottom <= barHeight || e.buttons) {
+    } else if ((fromBottom <= barHeight && !offWindow(e)) || heldBy(tile.querySelector('.tile-bar'))) {
       // Em cima da barra, ou arrastando o volume: continua aberta.
       if (tile.classList.contains('show-bar')) fsCancelBarHide();
     } else if (tile.classList.contains('show-bar') && !fs.barTimer) {
@@ -5993,7 +6011,7 @@
     chatTimer = setTimeout(() => {
       chatTimer = null;
       if (!chatShown || chatDocked) return;
-      if (chatEl.matches(':hover') || chatTyping() || chatPickerOpen() || linkPopFor) return; // em cima, digitando ou escolhendo reação: espera
+      if (mouseOver(chatEl) || chatTyping() || chatPickerOpen() || linkPopFor) return; // em cima, digitando ou escolhendo reação: espera
       // Com uma imagem do chat aberta: fica, para a imagem voltar para a miniatura ao fechar.
       if (document.getElementById('image-view')?.open) { scheduleChatHide(1000); return; }
       setChatShown(false);
@@ -6035,7 +6053,9 @@
   // Encostou o mouse na borda direita, com o chat ligado: ele aparece.
   document.addEventListener('pointermove', (e) => {
     if (!chatOpen || chatDocked || !chatSide() || appEl.hidden || document.fullscreenElement || e.pointerType === 'touch') return;
-    if (e.clientX >= window.innerWidth - CHAT_EDGE_PX && !chatShown) setChatShown(true);
+    if (e.clientX >= window.innerWidth - CHAT_EDGE_PX && !offWindow(e)) { if (!chatShown) setChatShown(true); else if (mouseAt.down) { clearTimeout(chatTimer); chatTimer = null; } return; }
+    // Com o botão apertado, o pointerleave do chat pode não vir: vale a posição.
+    if (chatShown && mouseAt.down && !chatTimer && !mouseOver(chatEl)) scheduleChatHide(chatLeaveMs());
   });
 
   // Largura do chat: arrastando a borda esquerda dele (fixado ou aparecendo).

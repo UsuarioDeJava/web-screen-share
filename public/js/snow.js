@@ -293,8 +293,8 @@
       g.closePath();
       const top = s === core.floor ? 70 : s.solid ? 40 : 16;
       // Com o chat no meio, o chão fica em cima do campo de digitar e some por trás dele.
-      const float = ground && view.oy + core.H * view.s < tall - 8, end = float ? s.y + 40 / view.s : s.y;
-      const fill = g.createLinearGradient(0, s.y - top, 0, end), at = (s.y - (s.y - top)) / (end - s.y + top);
+      const float = ground && view.oy + core.H * view.s < tall - 8, below = float ? 40 / view.s : 0;
+      const fill = g.createLinearGradient(0, s.y - top, 0, s.y + below), at = top / (top + below);
       fill.addColorStop(0, '#eef4fd'); fill.addColorStop(at, s === core.floor ? '#8fa5c7' : '#c3d2e8'); if (float) fill.addColorStop(1, 'rgb(90 110 150 / 0)');
       g.fillStyle = fill;
       g.fill();

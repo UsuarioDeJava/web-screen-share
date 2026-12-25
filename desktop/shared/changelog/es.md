@@ -1,3 +1,8 @@
+## 5.5.1
+
+- **Lista de personas y chat:** se ocultan cuando el ratón sale de encima, incluso con el botón pulsado.
+- **Textos:** los de la interfaz ya no se seleccionan. Los mensajes, registros, informes y direcciones, sí.
+
 ## 5.5.0
 
 - **Ratón de todos:** el ratón de cada persona aparece en la sala, en el chat, en Ajustes, en la Galería y en las Escenas. Solo lo ve quien está en el mismo lugar.

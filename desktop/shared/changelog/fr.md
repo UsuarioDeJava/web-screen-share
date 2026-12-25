@@ -1,3 +1,8 @@
+## 5.5.1
+
+- **Liste des personnes et chat :** ils se replient quand la souris les quitte, même avec le bouton enfoncé.
+- **Textes :** ceux de l’interface ne sont plus sélectionnables. Les messages, journaux, rapports et adresses le restent.
+
 ## 5.5.0
 
 - **Souris de tous :** la souris de chaque personne apparaît dans le salon, le chat, les Paramètres, la Galerie et les Scènes. Seules les personnes au même endroit la voient.

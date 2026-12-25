@@ -1,0 +1,8 @@
+/* O texto da interface não se seleciona. Continua dando para selecionar o que a pessoa escreve e o que ela
+   pode precisar copiar: mensagens, registros, relatórios, endereços, pastas e versões. */
+html { -webkit-user-select: none; user-select: none; }
+input, textarea, [contenteditable=""], [contenteditable="true"], pre, code,
+.chat-text, .chat-file-name,
+.log-wrap, .conn-steps, .conn-verdict, .folder-path, .pair-ip b, .app-version,
+.diagnostic-table, .admin-load-error, .admin-panel-errors { -webkit-user-select: text; user-select: text; }
+.log-wrap button, .conn-steps button, .admin-panel-errors button { -webkit-user-select: none; user-select: none; }

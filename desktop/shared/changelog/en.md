@@ -1,3 +1,8 @@
+## 5.5.1
+
+- **People list and chat:** they collapse when the mouse leaves, even with the button held down.
+- **Text:** interface text is no longer selectable. Messages, logs, reports and addresses still are.
+
 ## 5.5.0
 
 - **Everyone's mouse:** each person's mouse shows up in the room, the chat, Settings, the Gallery and Scenes. Only people in the same place see it.

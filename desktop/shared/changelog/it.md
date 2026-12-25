@@ -1,3 +1,8 @@
+## 5.5.1
+
+- **Elenco delle persone e chat:** si chiudono quando il mouse esce, anche con il pulsante premuto.
+- **Testi:** quelli dell’interfaccia non si selezionano più. Messaggi, registri, rapporti e indirizzi sì.
+
 ## 5.5.0
 
 - **Mouse di tutti:** il mouse di ogni persona compare nella stanza, nella chat, nelle Impostazioni, nella Galleria e nelle Scene. Lo vede solo chi è nello stesso posto.
