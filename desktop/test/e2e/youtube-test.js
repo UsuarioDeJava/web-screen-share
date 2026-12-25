@@ -38,7 +38,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const carla = await open(`Carla${tag}`);
   const fake = async (page) => {
     const frame = page.frames().find((f) => f.url().startsWith('https://www.youtube-nocookie.com/embed/'));
-    return frame ? frame.evaluate(() => ({ id: window.__fake.videoId, time: window.__fake.time, state: window.__fake.state, volume: window.__fake.volume, muted: window.__fake.muted })) : null;
+    return frame ? frame.evaluate(() => ({ id: window.__fake.videoId, time: window.__fake.time, state: window.__fake.state, volume: window.__fake.volume, muted: window.__fake.muted, caption: window.__fake.caption })) : null;
   };
   const until = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(150); } return v; };
 
@@ -76,6 +76,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check(title === 'Vídeo abcdefghijk', `o título vem do player (${title})`);
   const people = await until(() => carla.evaluate((n) => [...document.querySelectorAll('#user-list li')].find((li) => li.textContent.includes(n))?.querySelector('.user-yt')?.textContent || '', `Ana${tag}`));
   check(people === 'YouTube: Vídeo abcdefghijk', `a lista de pessoas mostra o que a Ana está vendo (${people})`);
+
+  // Legendas: começam desligadas, ligam na língua do app (antes das automáticas), desligam, voltam e
+  // são só de quem ligou. O player de mentira faz como o do YouTube: desligada, só uma faixa liga.
+  const captions = async () => { await ana.locator(T).hover(); await ana.locator(`${T} .more-btn`).click(); await ana.locator('.img-menu button', { hasText: 'Legendas' }).click(); };
+  const capOff = (await fake(ana)).caption;
+  await captions(); const capOn = await until(async () => (await fake(ana)).caption);
+  await captions(); const capGone = await until(async () => (await fake(ana)).caption === null);
+  await captions(); const capBack = await until(async () => (await fake(ana)).caption);
+  check(capOff === null && capOn === 'pt-BR' && capGone && capBack === 'pt-BR' && (await fake(bia)).caption === null, `as legendas ligam, desligam e voltam (${capOff}, ${capOn}, ${capGone}, ${capBack})`);
+  await captions();
 
   // Qualquer um pausa e retoma: a Bia clica no vídeo.
   await bia.click(`${T} .yt-shield`);

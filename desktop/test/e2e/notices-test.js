@@ -196,7 +196,7 @@ let app = null;
   const web = await webSettings(page, 'notifications');
   const webCard = await web.evaluate(() => ({ hidden: document.getElementById('notify-card').hidden,
     rows: [...document.querySelectorAll('#notify-card .switch')].filter((r) => !r.hidden).map((r) => r.textContent.trim()),
-    hint: [...document.querySelectorAll('#notify-card .hint')].some((h) => !h.hidden) }));
+    hint: [...document.querySelectorAll('#notify-card .hint')].some((h) => !h.hidden && h.textContent.trim()) }));
   check(!webCard.hidden && webCard.rows.join('|') === 'Quando alguém me marcar no chat|Quando alguém começar a transmitir|Prévia das mensagens com o chat fechado' && !webCard.hint,
     `no navegador: só os avisos da sala (${JSON.stringify(webCard)})`);
   await page.keyboard.press('Escape');

@@ -278,6 +278,14 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   mexendo de verdade, sem pausa por engano e sem cair com o app ocupado, a prioridade de quem
   transmite, o mouse dela aparecendo no vídeo por movimento e o de quem controla visível por
   coordenada.
+- `options-test.js` (servidor próprio): as opções da sala nas Configurações, no navegador: cada uma
+  na aba certa, todos os valores mudam sem erro e ficam salvos (`options-helper.js`), e o que elas
+  fazem: hora, emojis, chat que recolhe, não perturbe, canto dos avisos, tela cheia, YouTube sem abrir
+  sozinho, volumes de voz e do microfone, saídas separadas, efeitos das datas.
+- `options-app-test.js` (com `with-wm.sh`, servidor próprio): o mesmo no app, mais o aviso dos clipes
+  no canto escolhido, o corretor ortográfico, o espaço para os clipes e o nome dos arquivos.
+- `media-key-test.js` (`dbus-run-session -- sh with-wm.sh node media-key-test.js`): a tecla de mídia
+  pausa e continua o YouTube para a sala, pelo controle de mídia do sistema.
 - `snow-test.js` (servidor próprio): a neve do Natal. Fica atrás de tudo e sem pegar cliques;
   acumula nos quadros, no chão e, com o chat no meio, nas imagens, nas fotos e no campo; rolar e
   anexar jogam ela para cima; empurrar com o mouse faz montes; pegar, rolar e empilhar monta um

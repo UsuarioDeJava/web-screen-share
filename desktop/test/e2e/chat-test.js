@@ -61,7 +61,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await ana.click('#chat-input');
   await ana.type('#chat-input', '@zz');
   await sleep(150);
-  check(await ana.isHidden('.chat-form .mention-list'), 'ninguém com esse nome: sem lista');
+  // A lista some com uma animação curta.
+  check(await ana.waitForSelector('.chat-form .mention-list', { state: 'hidden', timeout: 1000 }).then(() => true, () => false), 'ninguém com esse nome: sem lista');
   await ana.fill('#chat-input', '');
   await ana.type('#chat-input', 'valeu @');
   await ana.waitForSelector('.chat-form .mention-list:not([hidden])');
