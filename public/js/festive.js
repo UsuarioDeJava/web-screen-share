@@ -264,7 +264,13 @@
           .map(({ tile, r }) => ({ key: tile, x0: r.left + 5, x1: r.right - 5, y: r.top + 1 }));
         return middle() ? [...tiles, ...chatThings()] : tiles;
       },
-      floorAim: () => (middle() ? 13 : 44),
+      floorAim: () => (middle() ? 20 : 38),
+      floorMax: () => (middle() ? 17 : 32),
+      // Com o chat do lado, a árvore fica antes dele.
+      corner() {
+        const right = document.querySelector('.main').getBoundingClientRect().right, r = document.getElementById('chat').getBoundingClientRect();
+        return !middle() && r.width && r.height > window.innerHeight / 2 ? Math.min(right, r.left) : right;
+      },
       free: (node) => Boolean(node?.matches?.('html, body, .app, .main, .content, .stage, .grid, .grid-inner, .empty, .chat-stage :is(.chat, .chat-list, .chat-empty, .chat-msg, .chat-meta, .chat-form, .chat-typing)')),
     }) : null;
     const effectsOn = () => on() && !document.documentElement.hasAttribute('data-wss-economy');
