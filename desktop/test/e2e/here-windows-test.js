@@ -50,9 +50,9 @@ const until = async (fn, ms = 5000) => { const end = Date.now() + ms; for (;;) {
     const ports = await ana.evaluate(() => window.wssHere.state().ports);
     check(!ports.some((p) => p.kind === 'galeria' && p.views.length), `a Galeria pronta e escondida não conta como aberta (${JSON.stringify(ports.map((p) => [p.kind, p.views]))})`);
     let b = await box(bia, '#btn-gallery'); await move(bia, b.x + b.w / 2, b.y + b.h / 2);
-    check(near(await settled(ana, 'Bia'), await box(ana, '#btn-gallery'), 0.5, 0.5), 'o app vê o mouse de quem está no navegador');
+    check(await until(async () => near(await settled(ana, 'Bia'), await box(ana, '#btn-gallery'), 0.5, 0.5)), 'o app vê o mouse de quem está no navegador');
     let a = await box(ana, '#btn-gallery'); await move(ana, a.x + a.w / 2, a.y + a.h / 2);
-    check(near(await settled(bia, 'Ana'), b, 0.5, 0.5), 'e o navegador vê o de quem está no app');
+    check(await until(async () => near(await settled(bia, 'Ana'), b, 0.5, 0.5)), 'e o navegador vê o de quem está no app');
 
     // ---------- Configurações do app ----------
     const panel = watch(await appSettings(app, ana, 'voice'), 'configurações');
@@ -60,10 +60,10 @@ const until = async (fn, ms = 5000) => { const end = Date.now() + ms; for (;;) {
     check(await until(() => none(ana, 'Bia')), 'e a sala embaixo para de mostrar os outros');
     const setB = await webSettings(bia, 'voice'); await sleep(300);
     a = await box(panel, '#tab-watch'); await move(panel, a.x + a.w / 2, a.y + a.h / 2);
-    check(near(await settled(setB, 'Ana'), await box(setB, '#tab-watch'), 0.5, 0.5), 'com a Bia nas dela, aparece na mesma aba da lista');
+    check(await until(async () => near(await settled(setB, 'Ana'), await box(setB, '#tab-watch'), 0.5, 0.5)), 'com a Bia nas dela, aparece na mesma aba da lista');
     const frame = await bia.evaluate(() => { const r = document.querySelector('.settings-layer iframe').getBoundingClientRect(); return { x: r.left, y: r.top }; });
     b = await box(setB, '#tab-clips'); await move(bia, frame.x + b.x + b.w / 2, frame.y + b.y + b.h / 2);
-    check(near(await settled(panel, 'Bia'), await box(panel, '#tab-clips'), 0.5, 0.5), 'e a Ana vê o da Bia nas Configurações do app');
+    check(await until(async () => near(await settled(panel, 'Bia'), await box(panel, '#tab-clips'), 0.5, 0.5)), 'e a Ana vê o da Bia nas Configurações do app');
     await shot(panel, 'config-app');
     await closeWebSettings(bia); await panel.evaluate(() => window.desktopSettings.close()).catch(() => {});
     await move(ana, 500, 200); check(await until(async () => !(await none(bia, 'Ana'))), 'fecharam: de volta à sala');
@@ -77,12 +77,12 @@ const until = async (fn, ms = 5000) => { const end = Date.now() + ms; for (;;) {
     const gb = await gallery(bia), gc = await gallery(caio); await gb.setViewportSize({ width: 1300, height: 820 }); await gc.setViewportSize({ width: 860, height: 560 });
     await move(gc, 400, 20); check(await until(() => none(bia, 'Caio')), 'com o mouse na Galeria, some da sala');
     b = await box(gb, '.gallery-tabs [data-kind=print]'); await move(gb, b.x + b.w / 2, b.y + b.h / 2);
-    check(near(await settled(gc, 'Bia'), await box(gc, '.gallery-tabs [data-kind=print]'), 0.5, 0.5), 'nas abas da mesma galeria, os dois se veem');
+    check(await until(async () => near(await settled(gc, 'Bia'), await box(gc, '.gallery-tabs [data-kind=print]'), 0.5, 0.5)), 'nas abas da mesma galeria, os dois se veem');
     await gb.click('.gallery-tabs [data-kind=print]'); await gb.waitForFunction(() => document.querySelectorAll('.gallery-item').length === 36);
     b = await box(gb, '.gallery-item'); await move(gb, b.x + b.w * 0.4, b.y + b.h * 0.5);
     check(await until(() => none(gc, 'Bia')), 'um nos prints e o outro nos clipes: não se veem no conteúdo');
     await gc.click('.gallery-tabs [data-kind=print]'); await gc.waitForFunction(() => document.querySelectorAll('.gallery-item').length === 36);
-    check(near(await settled(gc, 'Bia'), await box(gc, '.gallery-item', b.id), 0.4, 0.5), 'os dois nos prints: no mesmo print');
+    check(await until(async () => near(await settled(gc, 'Bia'), await box(gc, '.gallery-item', b.id), 0.4, 0.5)), 'os dois nos prints: no mesmo print');
     // A Bia rola a dela e fica no meio da tela; na do Caio, o mesmo print está em outra altura.
     const target = await gb.evaluate(() => { const el = [...document.querySelectorAll('.gallery-item')][20]; el.scrollIntoView({ block: 'center' }); return el.dataset.id; }); await sleep(300);
     b = await box(gb, '.gallery-item', target); await move(gb, b.x + b.w * 0.7, b.y + b.h * 0.3);
@@ -94,7 +94,7 @@ const until = async (fn, ms = 5000) => { const end = Date.now() + ms; for (;;) {
     const openPrint = async (page) => { await page.locator(`.gallery-item[data-id="${target}"]`).click(); await page.waitForSelector('.image-view[open] .iv-img[style*=width]'); await sleep(500); };
     await openPrint(gb); b = await box(gb, '.image-view .iv-img'); await move(gb, b.x + b.w * 0.3, b.y + b.h * 0.6);
     check(await until(() => none(gc, 'Bia')), 'a Bia abriu o print: quem ficou na lista não vê');
-    await openPrint(gc); check(near(await settled(gc, 'Bia'), await box(gc, '.image-view .iv-img'), 0.3, 0.6), 'com o mesmo print aberto, no mesmo ponto da imagem'); await shot(gc, 'print');
+    await openPrint(gc); check(await until(async () => near(await settled(gc, 'Bia'), await box(gc, '.image-view .iv-img'), 0.3, 0.6)), 'com o mesmo print aberto, no mesmo ponto da imagem'); await shot(gc, 'print');
     await gc.keyboard.press('ArrowRight'); check(await until(() => none(gc, 'Bia')), 'e passou para o próximo print: some');
     await gb.keyboard.press('Escape'); await gc.keyboard.press('Escape'); await sleep(500);
     // A Ana na galeria dela, no app: a mesma galeria.
@@ -102,10 +102,10 @@ const until = async (fn, ms = 5000) => { const end = Date.now() + ms; for (;;) {
     await ana.click('#btn-gallery'); const ga = await until(() => app.windows().find((w) => /\/gallery\.html/.test(w.url()))); watch(ga, 'galeria da ana');
     await ga.waitForSelector('.gallery-item', { timeout: 15000 }); await sleep(500);
     b = await box(gb, '.gallery-tabs [data-kind=clip]'); await move(gb, b.x + b.w / 2, b.y + b.h / 2);
-    check(near(await settled(ga, 'Bia'), await box(ga, '.gallery-tabs [data-kind=clip]'), 0.5, 0.5), 'a dona, na própria galeria do app, vê quem está nela');
+    check(await until(async () => near(await settled(ga, 'Bia'), await box(ga, '.gallery-tabs [data-kind=clip]'), 0.5, 0.5)), 'a dona, na própria galeria do app, vê quem está nela');
     await ga.click('.gallery-tabs [data-kind=print]'); await ga.waitForFunction(() => document.querySelectorAll('.gallery-item').length === 36); await gb.evaluate(() => { document.querySelector('.gallery-item').scrollIntoView({ block: 'center' }); }); await sleep(300);
     b = await box(gb, '.gallery-item'); await move(gb, b.x + b.w * 0.5, b.y + b.h * 0.5); await ga.evaluate((id) => [...document.querySelectorAll('.gallery-item')].find((n) => n.dataset.id === id)?.scrollIntoView({ block: 'center' }), b.id); await sleep(300);
-    check(near(await settled(ga, 'Bia'), await box(ga, '.gallery-item', b.id), 0.5, 0.5), 'e nos prints, no mesmo print'); await shot(ga, 'galeria-app');
+    check(await until(async () => near(await settled(ga, 'Bia'), await box(ga, '.gallery-item', b.id), 0.5, 0.5)), 'e nos prints, no mesmo print'); await shot(ga, 'galeria-app');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => /\/gallery\.html/.test(w.webContents.getURL())).close());
     check(await until(async () => !(await ana.evaluate(() => window.wssHere.state().ports)).some((p) => p.kind === 'galeria' && p.views.length)), 'fechou a Galeria do app: deixa de contar');
     await gb.close(); await gc.close();
@@ -120,7 +120,7 @@ const until = async (fn, ms = 5000) => { const end = Date.now() + ms; for (;;) {
     const ec = await editor(caio, async () => { for (let i = 0; i < 20; i += 1) { await tile.hover(); await tile.locator('.more-btn').click(); const item = caio.locator('.img-menu:not(.is-leaving) .img-menu-item', { hasText: 'Editar a cena' }); if (await item.count()) { await item.click(); return; } await caio.keyboard.press('Escape'); await sleep(250); } });
     await ec.setViewportSize({ width: 1020, height: 640 }); await sleep(500);
     b = await box(eb, '.sce-stage'); await move(eb, b.x + b.w * 0.25, b.y + b.h * 0.75);
-    check(near(await settled(ec, 'Bia'), await box(ec, '.sce-stage'), 0.25, 0.75), 'no quadro da cena, no mesmo ponto do quadro com a janela menor'); await shot(ec, 'cena');
+    check(await until(async () => near(await settled(ec, 'Bia'), await box(ec, '.sce-stage'), 0.25, 0.75)), 'no quadro da cena, no mesmo ponto do quadro com a janela menor'); await shot(ec, 'cena');
     await move(eb, b.x - 30, b.y + b.h * 0.5); const s = await box(ec, '.sce-stage'), out = await settled(ec, 'Bia');
     check(out && out[0] < s.x && Math.abs(out[1] - (s.y + s.h / 2)) < 5, 'e na margem em volta dele também');
     await eb.click('.sce-left [aria-label="Nova cena"]');
@@ -132,7 +132,7 @@ const until = async (fn, ms = 5000) => { const end = Date.now() + ms; for (;;) {
     const row = await box(eb, '.sce-scene', curC); await move(eb, row.x + row.w * 0.5, row.y + row.h * 0.5);
     check(await until(async () => near(await settled(ec, 'Bia'), await box(ec, '.sce-scene', curC), 0.5, 0.5)), 'mas na lista de cenas, sim');
     await ec.locator(`.sce-scene[data-id="${curB}"]`).click(); b = await box(eb, '.sce-stage'); await move(eb, b.x + b.w * 0.6, b.y + b.h * 0.4);
-    check(near(await settled(ec, 'Bia'), await box(ec, '.sce-stage'), 0.6, 0.4), 'o Caio foi para a mesma cena: aparece');
+    check(await until(async () => near(await settled(ec, 'Bia'), await box(ec, '.sce-stage'), 0.6, 0.4)), 'o Caio foi para a mesma cena: aparece');
     await eb.close(); check(await until(() => none(ec, 'Bia')), 'a Bia fechou as Cenas: some');
     check(!errors.length, `sem erros nas páginas ${errors.join('; ')}`);
   } catch (error) { check(false, `o teste terminou: ${error.stack}`); }
