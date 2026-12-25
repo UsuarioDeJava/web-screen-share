@@ -8,9 +8,10 @@
 require('./lang'); // __ na língua de quem pediu
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const http = require('node:http');
+const https = require('node:https');
 const os = require('node:os');
 const nodePath = require('node:path');
-const { Readable } = require('node:stream');
 
 const PATH = /^(?:obs_(?:[0-9a-f]{2})+|pub_[0-9a-f]{32}|bot_[0-9a-f]{32})$/;
 const MAX_SECONDS = 300;
@@ -133,6 +134,13 @@ function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () =>
     if (wants.delete(socketId)) reconcile();
   }
 
+  // Pelo http do Node, não pelo fetch: no Node 20, o fetch recopia tudo o que está esperando quem baixa a
+  // cada pedaço que chega. Num clipe de 5 minutos, ia a 0,8 MB/s e travava o servidor inteiro.
+  const open = (url, signal) => new Promise((resolve, reject) => {
+    const request = (url.startsWith('https:') ? https : http).get(url, { headers, signal, agent: false }, resolve);
+    request.on('error', reject);
+  });
+
   // /replay/:token -> o MP4 do trecho, direto do MediaMTX para quem pediu (vale uma vez, por um
   // minuto). Sem prazo para terminar: vários clipes grandes numa máquina ou conexão mais lenta
   // demoram, mas chegam. Desiste só se nada andar por um tempo (nem do MediaMTX, nem para quem
@@ -149,10 +157,10 @@ function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () =>
     const secs = () => ((Date.now() - began) / 1000).toFixed(1);
     const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} MB`;
     touch();
-    let upstream;
+    let body;
     try {
-      upstream = await fetch(url, { headers, signal: control.signal });
-      if (!upstream.ok || !upstream.body) throw new Error(`MediaMTX respondeu ${upstream.status}`); // i18n-ok
+      body = await open(url, control.signal);
+      if (body.statusCode !== 200) { body.destroy(); throw new Error(`MediaMTX respondeu ${body.statusCode}`); } // i18n-ok
     } catch (err) {
       clearTimeout(idle);
       log(`Replay: não foi possível pegar o clipe de ${t.path}: ${control.signal.reason?.message || err.message}`, 'warn');
@@ -162,7 +170,6 @@ function createReplay({ apiUrl, apiAuth, playbackUrl, streamPath, canSee = () =>
     res.status(200);
     res.setHeader('Content-Type', 'video/mp4');
     res.setHeader('Cache-Control', 'no-store');
-    const body = Readable.fromWeb(upstream.body);
     let sent = 0;
     let problem = '';
     // Quanto tempo o envio ficou parado esperando quem baixa (o resto é o MediaMTX): é o que diz

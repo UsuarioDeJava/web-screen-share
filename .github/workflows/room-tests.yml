@@ -56,6 +56,25 @@ jobs:
       - name: Test
         run: sh scripts/test-unit.sh
 
+  # O servidor publicado roda no Node do Dockerfile, que se comporta diferente do 22 em conexões grandes.
+  container-node:
+    name: Servidor no Node do contêiner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versão
+        id: node
+        run: echo "version=$(sed -n 's/^FROM node:\([0-9]*\).*/\1/p' Dockerfile | tail -1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Test
+        run: sh scripts/test-unit.sh server/test/*.test.js desktop/test/replay.test.js
+
   room:
     name: Sala, ${{ matrix.name }}
     runs-on: ubuntu-latest
