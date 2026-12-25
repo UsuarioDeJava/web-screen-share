@@ -23,6 +23,8 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
     await ctx.addInitScript(() => { localStorage.setItem('wss-chat', '1'); localStorage.setItem('wss-sidebar-docked', '1'); });
     // Sem o elfo, que limparia a neve no meio das contas (ele tem o teste dele: snow-elf-test.js).
     await ctx.addInitScript(() => Object.defineProperty(window, 'WssSnowElf', { get: () => undefined, set() {} }));
+    // Sem os personagens, a neve é só desta tela (a de todos tem o teste dela: fest-shared-test.js).
+    await ctx.addInitScript(() => Object.defineProperty(window, 'WssFestPeople', { get: () => undefined, set() {} }));
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(room.base);

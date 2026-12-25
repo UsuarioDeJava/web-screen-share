@@ -14,6 +14,8 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
   try {
     const open = async (name, { chat = '0', docked = '0', width = 1400 } = {}) => {
       const ctx = await browser.newContext({ viewport: { width, height: 860 } });
+      // Sem os personagens, a neve é só desta tela (a de todos tem o teste dela: fest-shared-test.js).
+      await ctx.addInitScript(() => Object.defineProperty(window, 'WssFestPeople', { get: () => undefined, set() {} }));
       await ctx.addInitScript(([c, d]) => { localStorage.setItem('wss-chat', c); localStorage.setItem('wss-sidebar-docked', d); localStorage.setItem('wss-prefs', JSON.stringify({ festival: 'natal' })); }, [chat, docked]);
       const page = await ctx.newPage();
       page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
