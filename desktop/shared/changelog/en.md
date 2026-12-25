@@ -11,6 +11,7 @@
 - **Voice:** the speaker next to the slider mutes that person just for you and brings the sound back at the same volume.
 - **Profile:** in Settings, click the photo to change, edit or remove it. Without a photo, the click opens the file picker right away.
 - **Profile:** with accounts, click your name to change your nickname right there.
+- **Activity:** it has its own tab in Settings, with the icon, name and search of recognized games.
 - **Keyboard:** Space no longer presses again the last button clicked with the mouse.
 - **Moderation:** unmuting a bot's microphone clears the microphone off notice in the list.
 

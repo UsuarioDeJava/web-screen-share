@@ -34,7 +34,7 @@ const { createInput } = require('./input');
 const { createSystemCursor } = require('./system-cursor');
 const { createWindowAudio } = require('./window-audio');
 const { createGamepads } = require('./gamepad');
-const { programName } = require('./program-name');
+const { programName, programIcon } = require('./program-name');
 const { createGamepadSetup } = require('./gamepad-setup');
 const gamepadModel = require('./shared/gamepad');
 const controlWire = require('./shared/control-wire');
@@ -1143,7 +1143,8 @@ const gamePresence = require('./game-presence').createGamePresence({
     if (game) rememberSeen(key);
     return game;
   },
-  onChange(value) {
+  onChange(value, exePath) {
+    if (value && exePath) rememberTitle(exePath.toLowerCase(), value.name);
     gamePresenceNow = value;
     toPage('desktop:game-presence', value);
   },
@@ -1372,7 +1373,7 @@ function windowKind(info) {
   if (typeof info.marked === 'boolean') return info.marked ? 'game' : 'window';
   return info.game ? 'game' : 'window';
 }
-// Configurações › Perfil › Atividade: o que você marcou como jogo ou não jogo no seletor e o
+// Configurações › Atividade: o que você marcou como jogo ou não jogo no seletor e o
 // que o app reconheceu sozinho como jogo ("Jogando X"), para poder dizer que não é.
 function gamesState() {
   const yes = gameList('gameExes');
@@ -1386,13 +1387,44 @@ function rememberSeen(key) {
   saveConfig();
   settingsPanel?.gamesChanged?.(gamesState());
 }
+// Um programa que roda vários jogos (o Java do Minecraft): o nome dele não diz qual é, então vale o
+// título da janela da última vez.
+const RUNTIME = /(?:^|[\\/])(?:javaw?|pythonw?|py|love|nw|electron|game|launcher)\.exe$/i;
+function rememberTitle(key, title) {
+  if (!RUNTIME.test(key) || !title || config.gameTitles?.[key] === title) return;
+  const kept = Object.entries(config.gameTitles && typeof config.gameTitles === 'object' ? config.gameTitles : {}).filter(([k]) => k !== key).slice(0, 49);
+  config.gameTitles = Object.fromEntries([[key, String(title).slice(0, 80)], ...kept]);
+  saveConfig();
+  settingsPanel?.gamesChanged?.(gamesState());
+}
+// O nome e o ícone de cada programa da lista, lidos do .exe (o ícone, uma vez por programa). Um por
+// vez, com folga entre eles: são até algumas centenas.
+const gameIcons = new Map(); // caminho -> endereço data: ou null
+async function gameDetails() {
+  const out = {};
+  for (const key of new Set([...gameList('gameExes'), ...gameList('notGameExes'), ...gameList('seenGames')])) {
+    if (!gameIcons.has(key)) {
+      await new Promise((resolve) => setImmediate(resolve));
+      const own = programIcon(key);
+      let icon = own ? `data:image/x-icon;base64,${own.toString('base64')}` : null;
+      // Sem ícone no arquivo, ou sem poder ler (apps da Microsoft Store): o do sistema.
+      if (!icon && process.platform === 'win32' && fs.existsSync(key)) icon = await app.getFileIcon(key, { size: 'large' }).then((image) => (image.isEmpty() ? null : image.toDataURL()), () => null);
+      gameIcons.set(key, icon);
+    }
+    const title = config.gameTitles?.[key];
+    out[key] = { name: typeof title === 'string' && title ? title : programName(key), icon: gameIcons.get(key) };
+  }
+  return out;
+}
 function gamesAction(value) {
+  if (value?.op === 'details') return gameDetails();
   const key = typeof value?.path === 'string' ? value.path.toLowerCase() : '';
   if (!key || ![...gameList('gameExes'), ...gameList('notGameExes'), ...gameList('seenGames')].includes(key)) throw new Error(__('Programa não encontrado.'));
   if (value.op === 'forget') {
     config.gameExes = gameList('gameExes').filter((v) => v !== key);
     config.notGameExes = gameList('notGameExes').filter((v) => v !== key);
     config.seenGames = gameList('seenGames').filter((v) => v !== key);
+    if (config.gameTitles) delete config.gameTitles[key];
     gameKindCache?.clear?.();
     if (!saveConfig()) throw new Error(__('Não foi possível salvar.'));
   } else if (value.op === 'set' && typeof value.game === 'boolean') {

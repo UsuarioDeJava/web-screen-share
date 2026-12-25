@@ -23,6 +23,7 @@
   <nav role="tablist" aria-label="Configurações" aria-orientation="vertical">
     <div class="nav-group" role="presentation">Você</div>
     <button id="tab-profile" type="button" role="tab" aria-selected="true" aria-controls="panel-profile"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="nav-label">Perfil</span></button>
+    <button id="tab-activity" data-app-only type="button" role="tab" aria-selected="false" aria-controls="panel-activity" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 17a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z"/><path d="M7 15v-2M12 15V9"/><circle cx="12" cy="6" r="3"/></svg><span class="nav-label">Atividade</span></button>
     <div class="nav-group" role="presentation">Sala</div>
     <button id="tab-appearance" type="button" role="tab" aria-selected="false" aria-controls="panel-appearance" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.8-1.9 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-7.7-9-7.7z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="8" r="1"/></svg><span class="nav-label">Aparência</span></button>
     <button id="tab-voice" type="button" role="tab" aria-selected="false" aria-controls="panel-voice" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="nav-label">Voz e vídeo</span></button>
@@ -87,13 +88,6 @@
         </div>
       </section>
       <section class="card"><h2>Ponteiro e marcações</h2><p class="hint">Como o seu ponteiro e as suas marcações aparecem para os outros.</p><div id="fx-editor"></div><p id="fx-status" class="hint" role="status"></p></section>
-      <section class="card" data-app-only id="presence-card" hidden><h2>Atividade</h2>
-        <label class="switch"><input id="presence-on" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Mostrar o jogo que estou jogando</label>
-        <h3 class="look-title games-title">Jogos reconhecidos</h3>
-        <ul id="games-list" class="games-list" aria-label="Jogos reconhecidos"></ul>
-        <p id="games-empty" class="hint">Os jogos reconhecidos e os programas que você marcar no seletor de tela aparecem aqui.</p>
-        <p id="games-status" class="hint" role="status"></p>
-      </section>
       <section id="account-card" class="card" hidden><h2>Conta</h2>
         <label for="account-pass-current">Senha</label>
         <div class="account-fields">
@@ -103,6 +97,20 @@
         </div>
         <div class="actions"><button id="account-pass-save" type="button" class="btn room-control">Trocar senha</button><button id="account-admin" type="button" class="btn room-control" hidden>Administração</button></div>
         <p id="account-pass-msg" class="account-msg" role="status"></p>
+      </section>
+    </section>
+    <section id="panel-activity" data-app-only role="tabpanel" aria-labelledby="tab-activity" hidden>
+      <p class="room-unavailable hint" hidden></p>
+      <section class="card" id="presence-card" hidden><h2>Atividade</h2>
+        <label class="switch"><input id="presence-on" class="room-control" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>Mostrar o jogo que estou jogando</label>
+      </section>
+      <section class="card">
+        <div class="games-head"><h2>Jogos reconhecidos</h2><input id="games-search" type="search" placeholder="Buscar jogo" aria-label="Buscar jogo" autocomplete="off" spellcheck="false" hidden></div>
+        <ul id="games-list" class="games-list" aria-label="Jogos reconhecidos"></ul>
+        <p id="games-empty" class="hint">Os jogos reconhecidos e os programas que você marcar no seletor de tela aparecem aqui.</p>
+        <p id="games-none" class="hint" hidden>Nenhum jogo encontrado.</p>
+        <div id="games-not" hidden><h3 class="look-title games-title">Não são jogos</h3><ul id="games-not-list" class="games-list" aria-label="Não são jogos"></ul></div>
+        <p id="games-status" class="hint" role="status"></p>
       </section>
     </section>
     <section id="panel-appearance" role="tabpanel" aria-labelledby="tab-appearance" hidden>

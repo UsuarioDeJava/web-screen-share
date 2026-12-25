@@ -11,6 +11,7 @@
 - **Voz:** el altavoz junto a la barra silencia a esa persona solo para ti y devuelve el sonido al mismo volumen.
 - **Perfil:** en Ajustes, haz clic en la foto para cambiarla, editarla o quitarla. Sin foto, el clic abre directamente la elección del archivo.
 - **Perfil:** con cuentas, haz clic en tu nombre para cambiar tu apodo ahí mismo.
+- **Actividad:** tiene su propia pestaña en Ajustes, con el icono, el nombre y la búsqueda de los juegos reconocidos.
 - **Teclado:** Espacio ya no vuelve a pulsar el último botón en el que hiciste clic con el ratón.
 - **Moderación:** al liberar el micrófono de un bot, desaparece de la lista el aviso de micrófono apagado.
 

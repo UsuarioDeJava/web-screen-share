@@ -33,10 +33,10 @@ function undoChanges(){
   updateSaveActions();
 }
 // No navegador (settings-web.js), as abas só do app vêm escondidas e saem da navegação.
-const tabs = ['profile', 'appearance', 'voice', 'notifications', 'stream', 'watch', 'control', 'clips', 'shortcuts', 'settings', 'connection', 'log', 'experimental']
+const tabs = ['profile', 'activity', 'appearance', 'voice', 'notifications', 'stream', 'watch', 'control', 'clips', 'shortcuts', 'settings', 'connection', 'log', 'experimental']
   .filter((name) => !document.getElementById(`tab-${name}`).hidden);
 // As que leem a sala ao abrir (perfil, cores, atalhos, clipes...).
-const ROOM_TABS = new Set(['profile', 'appearance', 'voice', 'notifications', 'stream', 'watch', 'control', 'clips', 'shortcuts', 'settings', 'experimental']);
+const ROOM_TABS = new Set(['profile', 'activity', 'appearance', 'voice', 'notifications', 'stream', 'watch', 'control', 'clips', 'shortcuts', 'settings', 'experimental']);
 let activeTab = 'profile';
 let diagnosticTimer;
 let diagnosticsRunning = false;
@@ -119,6 +119,7 @@ function selectTab(name, focus = false) {
   if (name === 'log') renderLog();
   if (ROOM_TABS.has(name)) refreshRoom();
   if (name === 'shortcuts') api.readShortcuts().then(renderShortcuts).catch(error => status(error.message, true));
+  if (name === 'activity') readGameDetails();
   if (name === 'stream') { refreshObs(); if (!api.web) refreshOverlay(); }
   if (name === 'connection') { refreshMobile(); pollDiagnostics(); }
   if (name === 'log' && !reportBusy) reportAction({type:'report-preview'});
@@ -708,31 +709,65 @@ function renderStartup() {
   $('auto-join').disabled = typeof roomState.autoJoin !== 'boolean';
 }
 $('auto-join').addEventListener('change', () => roomSet({ type: 'auto-join-set', on: $('auto-join').checked }, 'autoJoin', renderStartup));
-// Perfil › Atividade: os programas marcados no seletor e os que o app reconheceu sozinho
-// como jogo (vêm do app).
-function renderGames(games) {
-  if (!games) return;
-  const rows = [...(games.seen || []).map((path) => ({ path, game: true, seen: true })),
-    ...games.yes.map((path) => ({ path, game: true })), ...games.no.map((path) => ({ path, game: false }))];
-  $('games-empty').hidden = rows.length > 0;
-  $('games-list').replaceChildren(...rows.map(({ path, game, seen }) => {
-    const li = document.createElement('li'); li.className = 'game-row';
-    const name = path.split(/[\\/]/).pop().replace(/\.exe$/i, '');
-    const text = document.createElement('div'); text.className = 'game-text';
-    const b = document.createElement('b'); b.textContent = name;
-    const small = document.createElement('span'); small.textContent = seen ? __('Reconhecido como jogo') : game ? __('Jogo') : __('Não é jogo');
-    text.append(b, small);
-    const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'btn'; toggle.textContent = game ? __('Não é jogo') : __('É jogo');
-    toggle.addEventListener('click', () => gamesAction({ op: 'set', path, game: !game }));
-    const forget = document.createElement('button'); forget.type = 'button'; forget.className = 'btn'; forget.textContent = __('Esquecer');
-    forget.addEventListener('click', () => gamesAction({ op: 'forget', path }));
-    const actions = document.createElement('div'); actions.className = 'game-actions'; actions.append(toggle);
-    if (!seen) actions.append(forget);
-    li.append(text, actions);
-    return li;
-  }));
+// Atividade: os programas marcados no seletor e os que o app reconheceu sozinho como jogo (vêm do
+// app). O nome e o ícone de cada um saem do .exe, quando a aba abre.
+let gamesNow = null;
+let gameDetails = {};
+let gameDetailsBusy = false;
+const GAME_SIGN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 8h11a4 4 0 0 1 3.9 4.9l-.9 3.9a2.5 2.5 0 0 1-4.3 1.1L14.5 16h-5l-1.7 1.9a2.5 2.5 0 0 1-4.3-1.1l-.9-3.9A4 4 0 0 1 6.5 8Z"/><path d="M8 11v3M6.5 12.5h3M15.5 12h.01M17.5 13.5h.01"/></svg>';
+function gameRow({ path, name, file, icon, game, seen }) {
+  const li = document.createElement('li'); li.className = 'game-row';
+  const sign = document.createElement('span'); sign.className = 'game-icon';
+  if (icon) { const img = document.createElement('img'); img.alt = ''; img.src = icon; img.addEventListener('error', () => { sign.innerHTML = GAME_SIGN; }, { once: true }); sign.append(img); } else sign.innerHTML = GAME_SIGN;
+  // O caminho inteiro no balão: dois programas com o mesmo nome se separam por ele.
+  const text = document.createElement('div'); text.className = 'game-text'; text.dataset.tip = path; text.dataset.tipAlways = '';
+  const b = document.createElement('b'); b.textContent = name;
+  const small = document.createElement('span'); small.textContent = file;
+  text.append(b, small);
+  const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'btn'; toggle.textContent = game ? __('Não é jogo') : __('É jogo');
+  toggle.addEventListener('click', () => gamesAction({ op: 'set', path, game: !game }));
+  const forget = document.createElement('button'); forget.type = 'button'; forget.className = 'btn'; forget.textContent = __('Esquecer');
+  forget.addEventListener('click', () => gamesAction({ op: 'forget', path }));
+  const actions = document.createElement('div'); actions.className = 'game-actions'; actions.append(toggle);
+  if (!seen) actions.append(forget);
+  li.append(sign, text, actions);
+  return li;
 }
-api.onGames?.(renderGames);
+function renderGames(games) {
+  if (games) gamesNow = games;
+  if (!gamesNow) return;
+  const row = (path, game, seen = false) => {
+    const file = path.split(/[\\/]/).pop();
+    return { path, file, game, seen, name: gameDetails[path]?.name || file.replace(/\.exe$/i, ''), icon: gameDetails[path]?.icon || null };
+  };
+  const byName = (a, b) => a.name.localeCompare(b.name, WssI18n.locale(), { numeric: true, sensitivity: 'base' }) || a.path.localeCompare(b.path);
+  const yes = [...(gamesNow.seen || []).map((path) => row(path, true, true)), ...gamesNow.yes.map((path) => row(path, true))].sort(byName);
+  const no = gamesNow.no.map((path) => row(path, false)).sort(byName);
+  const total = yes.length + no.length;
+  $('games-search').hidden = total <= 8;
+  const words = total > 8 ? $('games-search').value.trim().toLocaleLowerCase(WssI18n.locale()) : '';
+  const found = (list) => (words ? list.filter((g) => `${g.name} ${g.file}`.toLocaleLowerCase(WssI18n.locale()).includes(words)) : list);
+  const shown = found(yes), others = found(no);
+  $('games-list').replaceChildren(...shown.map(gameRow));
+  $('games-not-list').replaceChildren(...others.map(gameRow));
+  $('games-not').hidden = !others.length;
+  $('games-empty').hidden = total > 0;
+  $('games-none').hidden = !words || shown.length + others.length > 0;
+  if (activeTab === 'activity') readGameDetails();
+}
+// Só busca de novo se apareceu um programa que ainda não veio, ou se o app avisou uma mudança.
+async function readGameDetails(again = false) {
+  if (gameDetailsBusy || !gamesNow || !api.gamesAction) return;
+  const wanted = [...gamesNow.yes, ...gamesNow.no, ...(gamesNow.seen || [])];
+  if (!again && wanted.every((path) => Object.hasOwn(gameDetails, path))) return;
+  gameDetailsBusy = true;
+  const found = await api.gamesAction({ op: 'details' }).catch(() => ({})); // sem eles, fica o nome do arquivo
+  gameDetails = { ...Object.fromEntries(wanted.map((path) => [path, {}])), ...found };
+  gameDetailsBusy = false;
+  renderGames();
+}
+$('games-search').addEventListener('input', () => renderGames());
+api.onGames?.((games) => { renderGames(games); if (activeTab === 'activity') readGameDetails(true); else gameDetails = {}; });
 async function gamesAction(value) {
   $('games-status').textContent = '';
   try { renderGames(await api.gamesAction(value)); } catch (error) { $('games-status').textContent = cleanError(error); }

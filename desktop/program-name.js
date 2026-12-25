@@ -2,14 +2,18 @@
 // produto, senão o nome do .exe. Lê o recurso de versão direto do arquivo (só o cabeçalho e o
 // que interessa, sem carregar o .exe inteiro). Guardado por caminho.
 //   programName(exePath) -> 'Google Chrome' | '' (sem caminho)
+//   programIcon(exePath) -> Buffer de um .ico | null
 const fs = require('node:fs');
 const path = require('node:path');
 
 const RT_VERSION = 16;
+const RT_ICON = 3;
+const RT_GROUP_ICON = 14;
 const MAX_VERSION = 64 * 1024;
 
-// Lê o arquivo aos pedaços, pela posição no disco ou pelo endereço do recurso (RVA).
-function versionBlock(fd) {
+// Os recursos de um .exe, lido aos pedaços, pela posição no disco ou pelo endereço do recurso (RVA).
+// { entries(deslocamento) -> [{ id, to }], data(entrada, máximo) -> Buffer } ou null.
+function resources(fd) {
   const read = (pos, len) => {
     const buf = Buffer.alloc(len);
     const n = fs.readSync(fd, buf, 0, len, pos);
@@ -45,17 +49,61 @@ function versionBlock(fd) {
     const dir = at(rsrcRva + offset, 16);
     const count = dir.readUInt16LE(12) + dir.readUInt16LE(14);
     const buf = at(rsrcRva + offset + 16, count * 8);
-    return Array.from({ length: Math.min(count, 256) }, (_, i) => ({ id: buf.readUInt32LE(i * 8), to: buf.readUInt32LE(i * 8 + 4) }));
+    return Array.from({ length: Math.min(count, 4096) }, (_, i) => ({ id: buf.readUInt32LE(i * 8), to: buf.readUInt32LE(i * 8 + 4) }));
   };
-  const type = entries(0).find((e) => e.id === RT_VERSION && e.to & 0x80000000);
-  if (!type) return null;
-  const name = entries(type.to & 0x7fffffff).find((e) => e.to & 0x80000000);
-  if (!name) return null;
-  const lang = entries(name.to & 0x7fffffff)[0];
-  if (!lang || lang.to & 0x80000000) return null;
-  const data = at(rsrcRva + lang.to, 16);
-  const size = Math.min(data.readUInt32LE(4), MAX_VERSION);
-  return size ? at(data.readUInt32LE(0), size) : null;
+  const type = (id) => { const found = entries(0).find((e) => e.id === id && e.to & 0x80000000); return found ? entries(found.to & 0x7fffffff).filter((e) => e.to & 0x80000000) : []; };
+  // Os dados de um recurso, na primeira língua dele. Maior que max: null (cut: só o começo).
+  const data = (entry, max, cut = false) => {
+    const lang = entry && entries(entry.to & 0x7fffffff)[0];
+    if (!lang || lang.to & 0x80000000) return null;
+    const where = at(rsrcRva + lang.to, 16);
+    const size = where.readUInt32LE(4);
+    if (!size || (size > max && !cut)) return null;
+    return at(where.readUInt32LE(0), Math.min(size, max));
+  };
+  return { type, data };
+}
+function versionBlock(fd) {
+  const res = resources(fd);
+  return res ? res.data(res.type(RT_VERSION)[0], MAX_VERSION, true) : null;
+}
+
+// O ícone do programa (o primeiro grupo, o mesmo que o Windows mostra), como um .ico de uma imagem
+// só: a menor a partir de 64 px, senão a maior. null: sem ícone, ou o arquivo não abre.
+const ICON_WANT = 64;
+const MAX_ICON = 1024 * 1024;
+function programIcon(exePath) {
+  let fd = null;
+  try {
+    fd = fs.openSync(exePath, 'r');
+    const res = resources(fd);
+    const group = res && res.data(res.type(RT_GROUP_ICON)[0], 16 * 1024);
+    if (!group || group.length < 6) return null;
+    const list = [];
+    for (let i = 0; i < group.readUInt16LE(4) && 6 + (i + 1) * 14 <= group.length; i += 1) {
+      const o = 6 + i * 14;
+      list.push({ head: group.subarray(o, o + 12), size: group[o] || 256, bits: group.readUInt16LE(o + 6), id: group.readUInt16LE(o + 12) });
+    }
+    const big = list.filter((e) => e.size >= ICON_WANT);
+    const best = (big.length ? big : list).sort((a, b) => (big.length ? a.size - b.size : b.size - a.size) || b.bits - a.bits);
+    const images = res.type(RT_ICON);
+    for (const pick of best) {
+      const image = res.data(images.find((e) => e.id === pick.id), MAX_ICON);
+      if (!image) continue;
+      const head = Buffer.alloc(22);
+      head.writeUInt16LE(1, 2); // .ico
+      head.writeUInt16LE(1, 4); // uma imagem
+      pick.head.copy(head, 6, 0, 8);
+      head.writeUInt32LE(image.length, 14);
+      head.writeUInt32LE(22, 18);
+      return Buffer.concat([head, image]);
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) try { fs.closeSync(fd); } catch {}
+  }
 }
 
 // VS_VERSIONINFO: blocos aninhados (tamanho, tamanho do valor, tipo, chave em UTF-16, valor,
@@ -126,4 +174,4 @@ function programName(exePath) {
   return cache.get(key);
 }
 
-module.exports = { programName, versionStrings };
+module.exports = { programName, programIcon, versionStrings };

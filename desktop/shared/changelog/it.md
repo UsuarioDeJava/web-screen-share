@@ -11,6 +11,7 @@
 - **Voce:** l'altoparlante accanto alla barra silenzia la persona solo per te e riporta l'audio allo stesso volume.
 - **Profilo:** nelle Impostazioni, clicca sulla foto per cambiarla, modificarla o rimuoverla. Senza foto, il clic apre subito la scelta del file.
 - **Profilo:** con gli account, clicca sul tuo nome per cambiare il nick direttamente lì.
+- **Attività:** ha una scheda propria nelle Impostazioni, con icona, nome e ricerca dei giochi riconosciuti.
 - **Tastiera:** Spazio non preme più di nuovo l'ultimo pulsante cliccato con il mouse.
 - **Moderazione:** riattivare il microfono di un bot toglie dalla lista l'avviso di microfono spento.
 

@@ -1,7 +1,7 @@
 // "Jogando X" (Windows): de 15 em 15 s, o programa da janela da frente. Se for um jogo (isGame:
 // o que o app já conhece ou reconhece pelo seletor), o nome é o título da janela; continua
 // "jogando" enquanto aquele programa estiver aberto, mesmo com outra janela na frente.
-// onChange({ name } | null). Fora do Windows: null.
+// onChange({ name } | null, caminho do programa). Fora do Windows: null.
 function createGamePresence({ isGame, onChange, interval = 15000 }) {
   if (process.platform !== 'win32') return null;
   let win;
@@ -66,7 +66,7 @@ function createGamePresence({ isGame, onChange, interval = 15000 }) {
       if (!path || !(await isGame(path, hwnd))) return;
       const name = (title(hwnd) || path.split('\\').pop().replace(/\.exe$/i, '')).slice(0, 40);
       current = { pid: pid[0], name, path };
-      onChange({ name });
+      onChange({ name }, path);
     } catch (err) {
       console.error('Jogo em primeiro plano:', err.message);
     } finally { busy = false; }

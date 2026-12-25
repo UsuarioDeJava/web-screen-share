@@ -11,6 +11,7 @@
 - **Voix :** le haut-parleur à côté de la barre coupe le son de la personne pour vous seul et le rétablit au même volume.
 - **Profil :** dans les Paramètres, cliquez sur la photo pour la changer, la modifier ou la supprimer. Sans photo, le clic ouvre directement le choix du fichier.
 - **Profil :** avec les comptes, cliquez sur votre nom pour changer de pseudo sur place.
+- **Activité :** elle a son propre onglet dans les Paramètres, avec l'icône, le nom et la recherche des jeux reconnus.
 - **Clavier :** Espace n'appuie plus une seconde fois sur le dernier bouton cliqué à la souris.
 - **Modération :** rétablir le micro d'un bot retire l'avis de micro coupé dans la liste.
 

@@ -18,6 +18,7 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 - **Voz:** o alto-falante ao lado da barrinha silencia a pessoa só para você e devolve o som no mesmo volume.
 - **Perfil:** nas Configurações, clique na foto para trocar, editar ou remover. Sem foto, o clique já abre a escolha do arquivo.
 - **Perfil:** com contas, clique no seu nome para mudar o nick ali mesmo.
+- **Atividade:** tem uma aba própria nas Configurações, com o ícone, o nome e a busca dos jogos reconhecidos.
 - **Teclado:** Espaço não aperta mais de novo o último botão clicado com o mouse.
 - **Moderação:** liberar o microfone de um bot tira o aviso de microfone desligado na lista.
 

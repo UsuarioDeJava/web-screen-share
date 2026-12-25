@@ -11,6 +11,7 @@
 - **Sprache:** Der Lautsprecher neben dem Regler schaltet die Person nur für dich stumm und stellt den Ton mit derselben Lautstärke wieder her.
 - **Profil:** In den Einstellungen auf das Foto klicken, um es zu ändern, zu bearbeiten oder zu entfernen. Ohne Foto öffnet der Klick direkt die Dateiauswahl.
 - **Profil:** Mit Konten auf den eigenen Namen klicken, um den Nick direkt dort zu ändern.
+- **Aktivität:** hat einen eigenen Tab in den Einstellungen, mit Symbol, Name und Suche der erkannten Spiele.
 - **Tastatur:** Die Leertaste drückt die zuletzt mit der Maus angeklickte Schaltfläche nicht mehr erneut.
 - **Moderation:** Wird das Mikrofon eines Bots wieder freigegeben, verschwindet der Hinweis auf das ausgeschaltete Mikrofon in der Liste.
 

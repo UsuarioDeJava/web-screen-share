@@ -337,13 +337,20 @@ button.look-avatar:focus-visible { outline: 2px solid var(--accent-2); outline-o
 .folder-path { color: var(--text-soft); font-size: 12.5px; overflow-wrap: anywhere; }
 .folder-path.is-empty { color: var(--warn-text); }
 
-/* Perfil › Atividade: os programas reconhecidos como jogo (ou não). */
-.games-title { margin-top: 18px !important; }
+/* Atividade: os programas reconhecidos como jogo (ou não). */
+.games-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
+.games-head h2 { margin: 0; }
+.games-head input { width: 240px; height: 36px; }
+.games-title { margin-top: 20px !important; }
 .games-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.game-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 10px 8px 12px; border: 1px solid var(--line); border-radius: calc(10px * var(--radius-scale)); }
-.game-text { display: flex; flex-direction: column; min-width: 0; }
+.game-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: calc(10px * var(--radius-scale)); }
+.game-icon { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: 9px; background: rgb(var(--ink-rgb) / 0.05); color: var(--muted); }
+.game-icon img { width: 32px; height: 32px; object-fit: contain; }
+.game-icon svg { width: 21px; height: 21px; }
+#games-not-list .game-icon img { opacity: 0.6; filter: grayscale(1); }
+.game-text { display: flex; flex: 1 1 160px; flex-direction: column; min-width: 0; }
 .game-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.game-text span { color: var(--muted); font-size: 12px; }
+.game-text span { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .game-actions { display: flex; gap: 6px; }
 .game-actions .btn { padding: 6px 12px; font-size: 13px; }
 /* Dois campos lado a lado (Transmitir › Captura). */
