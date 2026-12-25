@@ -12,6 +12,24 @@ WssFestiveScenes.define('halloween', (S) => {
   const reach = () => 175 * S.K, dancing = () => S.t - party < 11;
   const lit = (x, y) => clamp(1.15 - Math.hypot(x - light.x, y - light.y) / reach(), 0, 1);
 
+  // A mão do zumbi, com o pulso em 0, 0: cada dedo tem duas juntas de tamanho fixo e fecha como garra, um
+  // depois do outro.
+  const FINGERS = [[-6.4, -25, -0.5, 6.4, 5], [-2.4, -28, -0.2, 7.6, 6], [1.8, -28.4, 0.06, 8, 6.2], [5.8, -26, 0.32, 7, 5.2]]; // [x, y, ângulo, 1ª junta, 2ª junta]
+  function zombie(g) {
+    const bones = FINGERS.map(([x, y, a, l1, l2], i) => {
+      const bend = (0.5 + 0.5 * Math.sin(S.t * 3.4 - i * 0.75)) * 0.95, a1 = a + bend * 0.45, a2 = a1 + 0.12 + bend * 0.85, kx = x + Math.sin(a1) * l1, ky = y - Math.cos(a1) * l1;
+      return [[x, y + 3], [kx, ky], [kx + Math.sin(a2) * l2, ky - Math.cos(a2) * l2]];
+    });
+    const t = 0.25 * Math.sin(S.t * 3.4 - 2.6); bones.push([[5, -17], [10.6, -20.5], [13 + t * 3, -25.5 - t]]);
+    const palm = (c, r) => { g.fillStyle = c; g.beginPath(); g.ellipse(0, -20.5, 8 + r, 8.6 + r, 0, 0, TAU); g.fill(); };
+    g.lineCap = 'round';
+    // O contorno escuro, a pele e, por cima, as juntas e as unhas.
+    line(g, [[0.4, 9], [0, -15]], '#40662f', 10.6); palm('#40662f', 1.3); for (const f of bones) line(g, f, '#40662f', 6);
+    line(g, [[0.4, 9], [0, -15]], '#7fae5f', 8); palm('#8fbf6d', 0); for (const f of bones) line(g, f, '#8fbf6d', 3.7);
+    line(g, [[-3.6, -21], [-0.6, -17.4], [3.4, -18.6]], 'rgb(64 102 47 / 0.6)', 1.1); line(g, [[-2.6, -2], [2.4, -4.2]], 'rgb(64 102 47 / 0.6)', 1.1);
+    for (const [, k, tip] of bones) { dot(g, k[0], k[1], 0.95, 'rgb(64 102 47 / 0.65)'); dot(g, tip[0], tip[1], 1.25, '#e6efc4'); }
+  }
+
   function resize() {
     const Z = S.Z, h = 446 * Z, w = S.W, m = moon(), my = m.y - (S.H - h), hx = at(0.62); windows = [];
     land = layer(w, h, (g) => {
@@ -72,9 +90,10 @@ WssFestiveScenes.define('halloween', (S) => {
       b.x = clamp(b.x + b.vx * dt, S.L + 4, S.R - 4); b.y = clamp(b.y + b.vy * dt, top(), S.H - 60);
     }
     for (const s of spiders) { const l = lit(s.x + Math.sin(s.a) * s.len * (1 - s.up), top() + s.len * (1 - s.up)); s.up += ((l > 0.4 && light.mine ? 0.86 : 0.06 + 0.06 * Math.sin(S.t * 0.7 + s.p)) - s.up) * Math.min(1, dt * (l > 0.4 ? 5 : 0.8)); s.v += (-s.a * 7 - s.v * 0.5 + Math.sin(S.t * 0.8 + s.p) * 0.12) * dt; s.a += s.v * dt; }
-    // Os doces quicam um pouco e a abóbora puxa.
+    // Os doces quicam um pouco e a abóbora puxa. O passo nunca passa da boca: pulando por cima dela, o doce
+    // ia e voltava para sempre.
     const jack = big(), my = jack.y + jack.r * 0.3; let near = 0;
-    candies = candies.filter((c) => { c.t += dt; c.a += c.s * dt; if (c.t < c.wait) { c.vy += 720 * dt; c.x += c.vx * dt; c.y += c.vy * dt; if (c.y > soil() && c.vy > 0) { c.y = soil(); c.vy *= -0.45; c.vx *= 0.7; c.s *= 0.6; } return true; } const dx = jack.x - c.x, dy = my - c.y, d = Math.hypot(dx, dy), v = 260 + (c.t - c.wait) * 900; near = Math.max(near, 1 - d / 420); c.x += (dx / (d + 1)) * v * dt; c.y += (dy / (d + 1)) * v * dt - Math.sin(Math.min(1, d / 200) * Math.PI) * 60 * dt; if (d > 20 * S.Z) return true; eaten += 1; total += 1; laugh = Math.max(laugh, 0.35); if (eaten >= FEAST) { eaten = 0; party = S.t; laugh = 3; for (const b of bats) fly(b); for (const q of ghosts) if (q.gone > 0) { Object.assign(q, ghost()); q.gone = 0; } } return false; });
+    candies = candies.filter((c) => { c.t += dt; c.a += c.s * dt; if (c.t < c.wait) { c.vy += 720 * dt; c.x += c.vx * dt; c.y += c.vy * dt; if (c.y > soil() && c.vy > 0) { c.y = soil(); c.vy *= -0.45; c.vx *= 0.7; c.s *= 0.6; } return true; } const dx = jack.x - c.x, dy = my - c.y, d = Math.hypot(dx, dy), go = Math.min(d, Math.min(1700, 260 + (c.t - c.wait) * 900) * dt); near = Math.max(near, 1 - d / 420); if (d - go > 20 * S.Z) { c.x += (dx / d) * go; c.y += (dy / d) * go - Math.sin(Math.min(1, d / 200) * Math.PI) * 60 * dt; return true; } eaten += 1; total += 1; laugh = Math.max(laugh, 0.35); if (eaten >= FEAST) { eaten = 0; party = S.t; laugh = 3; for (const b of bats) fly(b); for (const q of ghosts) if (q.gone > 0) { Object.assign(q, ghost()); q.gone = 0; } } return false; });
     laugh = Math.max(0, laugh - dt); mouth += ((laugh > 0 ? 0.55 + 0.45 * Math.abs(Math.sin(S.t * 13)) : near > 0 ? 0.5 + near * 0.5 : 0.12) - mouth) * Math.min(1, dt * 14);
     motes = motes.filter((q) => { q.t += dt; q.vx *= 1 - dt * 2.4; q.vy = q.vy * (1 - dt * 2.4) - 20 * dt; q.x += q.vx * dt; q.y += q.vy * dt; return q.t < q.life; });
     if (graves[1]) { const l = lit(graves[1].x, graves[1].y - 10) > 0.45 && light.mine; hand += ((l ? 1 : 0) - hand) * Math.min(1, dt * (l ? 3.4 : 5)); }
@@ -118,7 +137,7 @@ WssFestiveScenes.define('halloween', (S) => {
     // A coruja no galho.
     const ox = at(0.1) + 74 * Z, oy = S.H - 104 * Z, look = [clamp((light.x - ox) / 200, -1, 1), clamp((light.y - oy) / 200, -1, 1)], blink = S.t % 5 > 4.86; g.save(); g.translate(ox, oy); g.scale(Z, Z); g.fillStyle = '#3a2758'; g.beginPath(); g.ellipse(0, -14, 11, 16, 0, 0, TAU); g.fill(); shape(g, [[-10, -24], [-11, -34], [-3, -28]], '#3a2758'); shape(g, [[10, -24], [11, -34], [3, -28]], '#3a2758'); g.fillStyle = '#5a4384'; g.beginPath(); g.ellipse(0, -8, 6.6, 9, 0, 0, TAU); g.fill(); for (const d of [-1, 1]) { dot(g, d * 4.8, -21, 5.4, '#5a4384'); if (blink) line(g, [[d * 4.8 - 3, -21], [d * 4.8 + 3, -21]], '#ffd23f', 1.5); else { dot(g, d * 4.8, -21, 4, '#ffd23f'); dot(g, d * 4.8 + look[0] * 1.6, -21 + look[1] * 1.6, 1.9, '#1a0d2c'); } } shape(g, [[-1.6, -18], [1.6, -18], [0, -14]], '#ff9a3c'); line(g, [[-4, 1], [-4, 4]], '#ff9a3c', 1.6); line(g, [[4, 1], [4, 4]], '#ff9a3c', 1.6); g.restore();
     // A mão que sai do túmulo.
-    if (graves[1] && hand > 0.03) { const q = graves[1], u = Z; g.save(); g.beginPath(); g.rect(q.x - 60 * u, q.y - 120 * u, 130 * u, 121 * u); g.clip(); g.translate(q.x + 27 * u, q.y + 3 * u + (1 - hand) * 38 * u); g.rotate(Math.sin(S.t * 6) * 0.09 * hand); g.scale(u, u); g.lineCap = 'round'; line(g, [[0, 6], [0, -18]], '#7fae5f', 8); dot(g, 0, -21, 6.6, '#8fbf6d'); const curl = 0.5 + 0.5 * Math.sin(S.t * 5); for (const [a, l] of [[-0.9, 9], [-0.4, 12], [0, 13], [0.42, 12]]) { const fx = Math.sin(a) * (l + 5), fy = -21 - Math.cos(a) * (l + 5); line(g, [[Math.sin(a) * 5, -21 - Math.cos(a) * 5], [fx, fy], [fx + curl * 3 - 1, fy + curl * 4]], '#8fbf6d', 3.4); } line(g, [[5, -19], [12, -22 - curl * 3]], '#8fbf6d', 3.4); g.restore(); }
+    if (graves[1] && hand > 0.03) { const q = graves[1], u = Z; g.save(); g.beginPath(); g.rect(q.x - 60 * u, q.y - 120 * u, 130 * u, 121 * u); g.clip(); g.translate(q.x + 27 * u, q.y + 3 * u + (1 - hand) * 38 * u); g.rotate(Math.sin(S.t * 6) * 0.09 * hand); g.scale(u, u); zombie(g); g.restore(); g.fillStyle = '#2a1636'; g.beginPath(); g.moveTo(q.x + 10 * u, q.y + 3 * u); for (const [a, b] of [[15, 3], [19, 6], [24, 4.4], [29, 6.8], [34, 5], [39, 3.2], [44, 0]]) g.lineTo(q.x + a * u, q.y + (3 - b * hand) * u); g.fill(); }
     for (const e of eyes) if (e.open > 0.02) { const s = 3.4 * S.K * e.s, h = e.t % e.p > e.p - 0.13 ? 0.1 : e.open; for (const d of [-1, 1]) { glow(g, e.x + d * s * 1.7, e.y, s * 2.6, e.c, 0.42 * e.open); g.fillStyle = e.c; g.beginPath(); g.ellipse(e.x + d * s * 1.7, e.y, s, s * 0.8 * h, d * 0.25, 0, TAU); g.fill(); dot(g, e.x + d * s * 1.7 + clamp((light.x - e.x) / 260, -1, 1) * s * 0.4, e.y, s * 0.34 * h, '#120820'); } }
     // A luz da lanterna.
     const flick = 1 + Math.sin(S.t * 8.3) * 0.025 + Math.sin(S.t * 21) * 0.015; g.save(); g.globalCompositeOperation = 'lighter'; glow(g, light.x, light.y, reach() * 1.25 * flick, '#ff9b3d', light.mine ? 0.34 : 0.16); glow(g, light.x, light.y, reach() * 0.5 * flick, '#ffe0a0', light.mine ? 0.4 : 0.22); g.restore(); if (!light.mine) { dot(g, light.x, light.y, 3.4 * S.K, '#fff2cf'); }
@@ -143,6 +162,6 @@ WssFestiveScenes.define('halloween', (S) => {
       for (let i = 0; i < 6; i += 1) motes.push({ x, y, vx: rand(-60, 60), vy: rand(-80, 10), t: 0, life: rand(0.4, 0.9), r: rand(1.4, 3), c: '#ffd98a' }); return true;
     },
     cheer(kind) { if (kind === 'message') { const b = bats.filter((q) => q.mode === 'sleep').slice(0, 3); for (const q of b) fly(q); laugh = Math.max(laugh, 0.5); } else { storm(); laugh = 1.4; for (const b of bats) fly(b); } },
-    state: () => ({ light: { ...light }, ghosts: ghosts.filter((q) => q.gone <= 0).map((q) => ({ x: q.x, y: q.y, a: q.a })), candies: candies.length, eaten, total, party: dancing(), storm: Boolean(bolt), bats: bats.filter((b) => b.mode === 'fly').length, sleeping: bats.filter((b) => b.mode === 'sleep').map((b) => ({ x: b.x, y: b.y })), hand, witch: witch?.x ?? null, eyes: eyes.filter((e) => e.open > 0.5).length, jack: big(), grave: graves[1] || null }),
+    state: () => ({ light: { ...light }, ghosts: ghosts.filter((q) => q.gone <= 0).map((q) => ({ x: q.x, y: q.y, a: q.a })), candies: candies.length, sweets: candies.map((c) => ({ x: c.x, y: c.y })), eaten, total, party: dancing(), storm: Boolean(bolt), bats: bats.filter((b) => b.mode === 'fly').length, sleeping: bats.filter((b) => b.mode === 'sleep').map((b) => ({ x: b.x, y: b.y })), hand, witch: witch?.x ?? null, eyes: eyes.filter((e) => e.open > 0.5).length, jack: big(), grave: graves[1] || null }),
   };
 });

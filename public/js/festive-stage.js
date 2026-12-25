@@ -30,7 +30,8 @@
 
   // ---------- desenho ----------
   const dot = (g, x, y, r, color) => { if (color) g.fillStyle = color; g.beginPath(); g.arc(x, y, Math.max(0, r), 0, TAU); g.fill(); };
-  const line = (g, points, color, width) => { if (color) g.strokeStyle = color; if (width) g.lineWidth = width; g.beginPath(); points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
+  // Quina redonda: na pontuda, uma linha que dobra quase para trás ganha um espinho que estica.
+  const line = (g, points, color, width) => { g.lineJoin = 'round'; if (color) g.strokeStyle = color; if (width) g.lineWidth = width; g.beginPath(); points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
   const shape = (g, points, color) => { if (color) g.fillStyle = color; g.beginPath(); points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); };
   const heart = (g, x, y, r, color) => {
     if (color) g.fillStyle = color;
