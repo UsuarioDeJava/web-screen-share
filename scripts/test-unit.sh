@@ -3,7 +3,7 @@
 #   sh scripts/test-unit.sh [arquivo.test.js ...]
 cd "$(dirname "$0")/.." || exit 1
 OUT=$(mktemp -d)
-[ $# -gt 0 ] || set -- desktop/test/*.test.js
+[ $# -gt 0 ] || set -- desktop/test/*.test.js server/test/*.test.js
 printf '%s\n' "$@" | xargs -P "$(nproc)" -I{} sh -c 'n=$(basename "$2"); timeout 150 node --test "$2" > "$1/$n.log" 2>&1 || echo "$2" >> "$1/falhas"' _ "$OUT" {}
 # Uma porta sorteada por dois testes ao mesmo tempo também derruba: quem falhou roda de novo, sozinho.
 if [ -s "$OUT/falhas" ]; then

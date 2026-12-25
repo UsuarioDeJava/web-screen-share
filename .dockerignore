@@ -11,3 +11,4 @@ desktop/**
 !desktop/pages
 !desktop/pages/**
 bots/
+server/test/
