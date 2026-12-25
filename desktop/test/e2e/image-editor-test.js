@@ -40,7 +40,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.waitForSelector('#app:not([hidden])');
   await page.keyboard.press('Control+Comma');
   const frame = page.frameLocator('.settings-layer iframe');
-  await frame.locator('#choose-photo').waitFor(); await sleep(600);
+  await frame.locator('#profile-avatar:not([disabled])').waitFor(); await sleep(600);
   const stageBox = async () => frame.locator('.wie-stage').boundingBox();
   const cropRect = () => frame.locator('.wie-stage').evaluate((c) => c.__wie && c.__wie());
 
@@ -90,7 +90,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.waitForFunction(() => /avatar/.test(document.getElementById('me-avatar')?.style.backgroundImage || ''), null, { timeout: 8000 });
   check(true, 'foto: aplicada, chega na sala');
   // Editar a foto de agora: abre com ela.
-  await frame.locator('#edit-photo').waitFor({ state: 'visible' });
+  await frame.locator('#profile-avatar[aria-haspopup]:not([disabled])').click();
   await frame.locator('#edit-photo').click();
   await frame.locator('.wie-stage').waitFor();
   check(/256 × 256 px/.test(await frame.locator('.wie-sub').textContent()), `Editar foto: a de agora (${await frame.locator('.wie-sub').textContent()})`);
@@ -200,7 +200,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await panel.waitForSelector('.wie', { state: 'detached', timeout: 8000 });
   await win.waitForFunction(() => /avatar/.test(document.getElementById('me-avatar')?.style.backgroundImage || ''), null, { timeout: 8000 });
   check(true, 'app: a foto chega na sala');
-  await panel.waitForSelector('#edit-photo:not([hidden])', { timeout: 8000 });
+  await panel.click('#profile-avatar[aria-haspopup]:not([disabled])', { timeout: 8000 });
   await panel.click('#edit-photo');
   await panel.waitForSelector('.wie-stage', { timeout: 8000 });
   const appSub = await panel.locator('.wie-sub').textContent();

@@ -199,6 +199,7 @@ const watchUrl = (id) => `https://www.youtube.com/watch?v=${id}&pp=ygUEdGVzdA%3D
   // No celular, tocar no link abre o popup em vez do site.
   const caio = await open('Caio', { viewport: { width: 400, height: 800 }, isMobile: true, hasTouch: true });
   if (!(await caio.locator('a[data-yt]').first().isVisible())) await caio.locator('#btn-chat').tap();
+  await caio.keyboard.press('Tab'); // depois de usar o teclado, o toque também dá o foco ao link
   await caio.locator('a[data-yt]').last().tap();
   await caio.waitForSelector('.link-pop:not([hidden])', { timeout: 3000 }).catch(() => {});
   const phone = await caio.evaluate(() => { const r = document.querySelector('.link-pop').getBoundingClientRect(); return { items: [...document.querySelectorAll('.link-pop button')].map((b) => b.textContent).join(), inside: r.left >= 0 && r.right <= innerWidth }; });

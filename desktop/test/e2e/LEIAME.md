@@ -249,6 +249,11 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   fora do quadro: Ctrl+V em qualquer lugar, um link largado na sala, o popup do link no chat (mouse, teclado e toque),
   quem não controla, o interruptor Todos podem adicionar à fila e dois YouTubes abertos (a
   pessoa escolhe).
+- `settings-profile-test.js` (só navegador; servidores próprios, com e sem contas): Configurações ›
+  Perfil: a foto como botão (sem foto, abre a escolha do arquivo; com foto, o menu) e o nome como
+  editor do nick, com nick repetido, Esc, teclado e toque.
+- `space-key-test.js` (só navegador; servidor próprio): o Espaço não repete o clique do mouse num
+  botão, pausa e continua o YouTube, é espaço no chat e é do apertar para falar quando escolhido.
 - `voice-volume-test.js` (só navegador; servidor próprio): o volume da voz de cada pessoa na
   lista: o balão com a porcentagem, a rodinha no microfone, silenciar sem mexer na porcentagem
   e tudo guardado ao recarregar.

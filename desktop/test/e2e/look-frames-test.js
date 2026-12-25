@@ -55,7 +55,8 @@ async function until(fn, ms = 8000) {
     selects: document.querySelectorAll('#nick-style, #photo-frame').length,
   }));
   check(options.nicks.length >= 10 && options.frames.length >= 15 && options.frames.at(-1) === 'custom', `opções de nick (${options.nicks.length}) e de moldura (${options.frames.length}), a personalizada por último`);
-  check(options.checked.join() === 'normal,none' && options.selects === 0, `começa em Padrão e Sem moldura (${options.checked})`);
+  // Numa data festiva, a moldura dela vem marcada no lugar de Sem moldura (festive-test.js).
+  check(/^normal,(none|santa|party|carnival|bunny|cupid|straw|witch)$/.test(options.checked.join()) && options.selects === 0, `começa em Padrão e Sem moldura (${options.checked})`);
   const tipped = await panel.evaluate(() => [...document.querySelectorAll('#photo-frames [role="radio"]')].every((b) => b.getAttribute('aria-label') && b.dataset.tip && !b.hasAttribute('title')));
   check(tipped, 'as molduras têm nome para leitor de tela e balão do tema, sem title');
 
