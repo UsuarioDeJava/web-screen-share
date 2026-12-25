@@ -21,6 +21,8 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
     await ctx.route('https://www.youtube-nocookie.com/embed/**', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: FAKE }));
     await ctx.route('https://i.ytimg.com/**', (route) => route.fulfill({ status: 404, body: '' }));
     await ctx.addInitScript(() => { localStorage.setItem('wss-chat', '1'); localStorage.setItem('wss-sidebar-docked', '1'); });
+    // Sem o elfo, que limparia a neve no meio das contas (ele tem o teste dele: snow-elf-test.js).
+    await ctx.addInitScript(() => Object.defineProperty(window, 'WssSnowElf', { get: () => undefined, set() {} }));
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(room.base);
