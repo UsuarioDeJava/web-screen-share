@@ -17,6 +17,9 @@
   const KICK_FROM = 140; // px/s para cima: daí em diante, parar joga a neve
   const KICK_MAX = 520; // e a força maior do pulo
   const SLOPE = 1.05; // o monte mais inclinado que fica em pé
+  const LEAN = 0.62; // a frente de um monte empurrado desce mais deitada, para onde a mão vai
+  const PILE = 118; // px do monte mais alto no chão (em cima de uma coisa, PILE_ON): o que passa rola para a frente
+  const PILE_ON = 44;
   const ROUND = 0.16; // e o bico mais agudo: acima disso, o topo arredonda
   const BRUSH = 14; // o raio do mouse empurrando
   const SCOOP = 32; // e do punhado que ele pega (maior: chegar com o mouse já afasta a neve)
@@ -58,12 +61,23 @@
     function settle(s) {
       const { h } = s, max = SLOPE * CELL;
       if (s.c) { for (let i = 0; i < h.length; i += 1) { const over = h[i] - room(s, i); if (over > 0) { h[i] -= over; if (over * CELL > 1.5) chunk(s.x0 + i * CELL, s.y - 2, over * CELL, i < h.length / 2 ? -25 : 25, -20, true); } } return; }
-      for (let pass = 0; pass < 2; pass += 1) {
+      // Duas passadas por vez; com um paredão, mais: ele desmorona em vez de ficar de pé.
+      let steep = 0;
+      for (let i = 0; i < h.length - 1; i += 1) steep = Math.max(steep, Math.abs(h[i] - h[i + 1]));
+      for (let pass = 0, passes = steep > max * 2 ? 10 : 2; pass < passes; pass += 1) {
         for (let k = 0; k < h.length - 1; k += 1) {
-          const i = pass ? h.length - 2 - k : k;
+          const i = pass % 2 ? h.length - 2 - k : k;
           const d = h[i] - h[i + 1];
           if (d > max) { const m = (d - max) * 0.42; h[i] -= m; h[i + 1] += m; } else if (d < -max) { const m = (-d - max) * 0.42; h[i] += m; h[i + 1] -= m; }
         }
+      }
+      // Perto do topo a neve segura menos: o monte fica arredondado, não reto como uma mesa.
+      const tall = highest(s);
+      for (let k = 0; k < h.length - 1; k += 1) {
+        const d = h[k] - h[k + 1], up = Math.max(h[k], h[k + 1]) / tall;
+        if (up < 0.45) continue;
+        const holds = max * Math.max(0.12, 1.25 - up * 1.13), over = Math.abs(d) - holds;
+        if (over > 0) { const m = Math.sign(d) * over * 0.3; h[k] -= m; h[k + 1] += m; }
       }
       let before = h[0];
       for (let i = 1; i < h.length - 1; i += 1) {
@@ -80,6 +94,7 @@
         if (over * CELL > 1.5) chunk(i < h.length / 2 ? s.x0 - 3 : s.x1 + 3, s.y - 2, over * CELL, i < h.length / 2 ? -20 : 20, 0, true);
       }
     }
+    const highest = (s) => (s === floor ? Math.min(PILE, H * 0.2) : PILE_ON);
     function mean(s) { let sum = 0; for (const v of s.h) sum += v; return sum / s.h.length; }
     // Joga para cima uma parte da neve de uma superfície: v, a velocidade do pulo; up, de quantos px
     // acima dela a neve sai (a superfície desceu e a neve ficou no ar).
@@ -175,7 +190,42 @@
       for (let i = 0; i < n; i += 1) chunk(x + dir * rand(4, BRUSH), y - rand(0, 8), fly / n, dir * rand(30, 90) + mouse.vx * 0.22, -rand(50, 150) + Math.min(0, mouse.vy * 0.25));
       const ahead = x + dir * (BRUSH + 5);
       if (ahead < s.x0 || ahead > s.x1) chunk(clamp(ahead, s.x0 - 4, s.x1 + 4), s.y - 4, moved - fly, dir * 50, 0, true);
-      else put(s, ahead, moved - fly, 4);
+      else { put(s, ahead, moved - fly, 4); topple(s, ahead, dir); }
+    }
+    // O monte na frente da mão: a neve escorrega para onde ela vai. Assim ele anda com a mão em vez
+    // de subir.
+    function topple(s, x, dir) {
+      const { h } = s, from = col(s, x), low = LEAN * CELL;
+      s.push = dir; s.pushAt = clock;
+      for (let pass = 0; pass < 6; pass += 1) {
+        for (let i = from - dir * 4, n = 0; n < 90; i += dir, n += 1) {
+          if (i < 0 || i >= h.length || i + dir < 0 || i + dir >= h.length) continue;
+          const d = h[i] - h[i + dir];
+          if (d > low) { const m = (d - low) * 0.5; h[i] -= m; h[i + dir] += m; }
+        }
+      }
+      level(s);
+    }
+    // O que passa da altura de um monte cai dele: para onde a mão empurrou há pouco ou, sem ela, para
+    // os dois lados, na primeira neve mais baixa. Uma parte vai pelo ar, rolando.
+    function level(s) {
+      const { h } = s, tall = highest(s), pushed = s.push && clock - s.pushAt < 0.8 ? s.push : 0;
+      let rolled = 0;
+      for (let i = 0; i < h.length; i += 1) {
+        let over = h[i] - tall;
+        if (over <= 0) continue;
+        h[i] = tall;
+        const dirs = pushed ? [pushed] : [-1, 1];
+        if (over * CELL > 12 && rolled < 5) { const m = over * 0.25 * CELL, dir = dirs[rolled % dirs.length]; rolled += 1; over *= 0.75; chunk(s.x0 + i * CELL + dir * rand(12, 40), base0(s, i) - tall + rand(0, 14), m, dir * rand(110, 260), -rand(0, 40)); }
+        for (const dir of dirs) {
+          let left = over / dirs.length;
+          for (let k = i + dir; left > 0.01; k += dir) {
+            if (k < 0 || k >= h.length) { if (s === floor) h[clamp(i - dir, 0, h.length - 1)] += left; break; } // no canto da janela, volta
+            const away = Math.abs(k - i) * CELL / 170, fits = Math.min(left, Math.max(0, tall * Math.max(0.5, 0.95 - away * away) - h[k]) * 0.5);
+            h[k] += fits; left -= fits;
+          }
+        }
+      }
     }
 
     // ---------- bolas ----------
@@ -305,7 +355,8 @@
         f.px *= 1 - Math.min(1, dt * 2.4); f.py *= 1 - Math.min(1, dt * 2.4);
         f.x += (f.vx + f.px + Math.sin(clock + f.phase) * 12) * dt;
         f.y += (f.vy + f.py) * dt;
-        const s = f.y > 0 ? hit(clamp(f.x, 0, W - 1), y0, f.y, f.far) : null;
+        // Fora da janela, para os lados, não conta: juntava tudo no canto.
+        const s = f.y > 0 && f.x >= 0 && f.x < W ? hit(f.x, y0, f.y, f.far) : null;
         if (s) {
           // Longe da altura de descanso, acumula mais depressa; nela, só o bastante para repor.
           if (depth(s, f.x) < s.aim * 2.2 && s.avg < s.aim) put(s, clamp(f.x, s.x0, s.x1), f.r * f.r * 3.1 * (1 + 5 * (1 - s.avg / s.aim)), 3);
@@ -324,7 +375,7 @@
         return false;
       });
       for (const s of shelves.values()) if (s.avg < s.aim) put(s, rand(s.x0, s.x1), ((s.x1 - s.x0) * s.aim * dt) / FILL, 6);
-      for (const s of [floor, ...shelves.values()]) { settle(s); s.avg = mean(s); }
+      for (const s of [floor, ...shelves.values()]) { settle(s); if (!s.c) level(s); s.avg = mean(s); }
       if (held) carry(dt);
       // De baixo para cima: quem está em cima segue quem está embaixo.
       const order = balls.map((b) => { let n = 0, o = b; while (o.on && o.on.r) { n += 1; o = o.on; } return { b, n }; }).sort((a, b) => a.n - b.n);

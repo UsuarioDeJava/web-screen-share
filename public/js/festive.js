@@ -256,7 +256,7 @@
         return middle() ? [...tiles, ...chatThings()] : tiles;
       },
       floorAim: () => (middle() ? 13 : 44),
-      free: (node) => Boolean(node?.matches?.('html, body, .app, .main, .content, .stage, .grid, .grid-inner, .empty, .chat-stage :is(.chat-list, .chat-empty, .chat-msg, .chat-meta, .chat-form, .chat-typing)')),
+      free: (node) => Boolean(node?.matches?.('html, body, .app, .main, .content, .stage, .grid, .grid-inner, .empty, .chat-stage :is(.chat, .chat-list, .chat-empty, .chat-msg, .chat-meta, .chat-form, .chat-typing)')),
     }) : null;
     const effectsOn = () => on() && !document.documentElement.hasAttribute('data-wss-economy');
     let timer = null;
