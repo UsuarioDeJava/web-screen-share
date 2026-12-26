@@ -42,7 +42,7 @@ function createSnowWorld({ send = () => {} } = {}) {
   const wireBall = (b) => [b.id, round(b.x), round(b.y), round(b.r), Math.round(b.turn * 100) / 100, b.on === core.floor ? -1 : b.on ? b.on.id : 0, round(b.leanTo || 0), b.by || 0, Math.round(b.vx), Math.round(b.vy), b.from || 0];
   const wirePerson = (p) => [p.id, round(p.x), round(p.to), Math.round(p.v)];
   const wireElf = () => { const s = elf.state(); return { mode: s.mode, pass: s.pass, passes: s.passes, from: round(s.from), x: round(s.x), dir: s.dir, visits: s.visits }; };
-  const snapshot = () => ({ full: true, h: heights(), b: core.balls.map(wireBall), p: [...people.values()].map(wirePerson), e: wireElf() });
+  const snapshot = () => ({ full: true, f: 'natal', h: heights(), b: core.balls.map(wireBall), p: [...people.values()].map(wirePerson), e: wireElf() });
   function flush() {
     const out = {};
     const h = heights();

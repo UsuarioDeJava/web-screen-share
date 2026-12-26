@@ -742,7 +742,7 @@ const here = require('./here').createHere({ users, send: (id, data) => (data.gon
   allowed: (user, at) => { const talk = /^chat\/(d_[a-f0-9]+)$/.exec(at)?.[1]; return !talk || Boolean(direct && user.account && direct.includes(talk, user.account)); } });
 
 // As datas festivas: o mesmo mundo para quem está na mesma sala.
-const fest = require('./fest').createFest({ send: (id, data) => io.to(id).emit('fest', data) });
+const fest = require('./fest').createFest({ send: (id, data) => io.to(id).emit('fest', data), now: publicTime.now });
 
 // Limite por pessoa: no máximo `max` eventos de um tipo a cada `windowMs`.
 function allow(socket, kind, max, windowMs) {

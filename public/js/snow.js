@@ -13,7 +13,7 @@
 //     corner(): onde o canto visível da sala termina, à direita: ali fica a árvore
 //     free(alvo): esse elemento é fundo da sala?
 //     place(): { left, right, bottom } o pedaço da janela que mostra o mundo de todos
-//     link: { id() -> eu, na sala, ou nada; join(liga), act(op, resposta), listen(fn), who(id) }
+//     link: { id() -> eu, na sala, ou nada; join(data), act(op, resposta), listen(fn), who(id) }
 (function () {
   const Core = window.WssSnowCore;
   const FLAKES = 90;
@@ -158,6 +158,7 @@
       net = { target: Float32Array.from(core.floor.h), mine: new Float32Array(core.floor.h.length), path: [], pushed: false, sentAt: 0, cam: null, to: null, people: window.WssFestPeople.create({ who: link.who, me: link.id, powder }) };
       chunks = [];
       net.people.take(msg.p, true);
+      net.to = net.people.me()?.to ?? null;
       fit(1);
       // O chão começa na altura que já estava na tela e vai até a de todos.
       for (let i = 0; i < core.floor.h.length; i += 1) core.floor.h[i] = old.floor ? (old.depth(floor, ((i + 0.5) * core.cell * view.s + view.ox - was.ox) / was.s) * was.s) / view.s : 0;
@@ -175,8 +176,8 @@
       elf = window.WssSnowElf?.create() || null;
     }
     function hear(msg) {
-      if (!canvas || !joined || !msg) return;
-      if (msg.full) { if (!net) enter(msg); else { net.people.take(msg.p, true); held = null; core.balls = []; net.to = null; } }
+      if (!canvas || !joined || !msg || (msg.full && msg.f && msg.f !== 'natal')) return;
+      if (msg.full) { if (!net) enter(msg); else { net.people.take(msg.p, true); held = null; core.balls = []; net.to = net.people.me()?.to ?? null; } }
       if (!net) return;
       if (msg.h) { const h = new Uint8Array(msg.h); for (let i = 0; i < Math.min(h.length, net.target.length); i += 1) net.target[i] = h[i] / 2; }
       if (msg.p && !msg.full) net.people.take(msg.p);
@@ -244,7 +245,7 @@
       if (id === joined) return;
       joined = id;
       if (net) exit();
-      if (id) link.join(true);
+      if (id) link.join('natal'); // i18n-ok
     }
 
     // ---------- um passo ----------
@@ -481,7 +482,7 @@
       if (!canvas) return;
       for (const [on, type, fn] of events) on.removeEventListener(type, fn);
       document.documentElement.classList.remove('snow-grab', 'snow-holding');
-      if (joined && link.id()) link.join(false);
+      if (joined && link.id()) link.join(null);
       canvas.remove(); canvas = null; g = null; held = null; joined = null; checkAt = 0;
       flakes = []; chunks = []; core = null; net = null; elf = null; playedAt = -9; view = { s: 1, ox: 0, oy: 0 };
     }

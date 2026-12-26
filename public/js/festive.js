@@ -51,7 +51,7 @@
   let snowNow = null, stageNow = null;
   let recheck = () => {};
   // on: os efeitos estão ligados (Configurações › Aparência)? O modo econômico também os desliga.
-  // link: a sala, para as datas que são de todos (js/snow.js).
+  // link: a sala, para as datas que são de todos (js/snow.js e, pelo palco, o Ano Novo).
   function start({ check, on = () => true, link = null }) {
     if (started) return;
     started = true;
@@ -104,7 +104,7 @@
       floorMax: () => (middle() ? 17 : 32),
       corner: () => place().right, // a árvore fica antes do chat do lado
     }) : null;
-    const stage = stageNow = window.WssFestiveStage && !still?.matches ? window.WssFestiveStage.create({ place, surfaces, middle, free }) : null;
+    const stage = stageNow = window.WssFestiveStage && !still?.matches ? window.WssFestiveStage.create({ place, surfaces, middle, free, link, now, turned: () => tick() }) : null;
     const effectsOn = () => on() && !document.documentElement.hasAttribute('data-wss-economy');
     let timer = null;
     let pill = null;
@@ -142,7 +142,9 @@
         document.documentElement.classList.toggle('is-festive', Boolean(wanted && (snowing ? snow : stage)));
       }
       const ny = !festival?.early ? F.newYear(t)
-        : festival.id === 'ano-novo' ? F.newYear(t) || { year: F.parts(t).y + 1, left: Math.max(0, earlyAt + EARLY_LEFT - t) } : null;
+        : festival.id === 'ano-novo' ? F.newYear(t) || { year: F.parts(t).y + 1, at: stage?.turn() ?? earlyAt + EARLY_LEFT } : null;
+      if (ny?.at) ny.left = Math.max(0, ny.at - t);
+      else if (ny) { const p = F.parts(t); ny.at = ny.left > 0 ? t + ny.left : t - ((p.h * 60 + p.min) * 60 + p.s) * 1000 - (t % 1000); }
       if (ny && ny.left > 0) showPill(__('{year} em {time}', { year: ny.year, time: clock(ny.left) }), false);
       else if (ny) showPill(__('Feliz {year}!', { year: ny.year }), true);
       else hidePill();
@@ -159,6 +161,8 @@
 
   const ready = sync();
   // Algo aconteceu na sala: a cena da data comemora.
-  const cheer = (kind, name) => { if (document.documentElement.classList.contains('is-snowing')) snowNow?.cheer?.(kind, name); else stageNow?.cheer(kind); };
-  window.WssFestiveRoom = { now, sync, ready, frameFor, activeFrame, start, cheer, refresh: () => recheck(), choose: (fn) => { chosen = fn; }, snow: () => snowNow, stage: () => stageNow };
+  const cheer = (kind, name, key) => { if (document.documentElement.classList.contains('is-snowing')) snowNow?.cheer?.(kind, name); else stageNow?.cheer(kind, name, key); };
+  // O mundo de todos nesta janela, para o mouse dos outros ficar no mesmo ponto dele.
+  const ground = (target, y) => snowNow?.ground?.(target, y) || stageNow?.ground(target, y) || null;
+  window.WssFestiveRoom = { now, sync, ready, frameFor, activeFrame, start, cheer, ground, refresh: () => recheck(), choose: (fn) => { chosen = fn; }, snow: () => snowNow, stage: () => stageNow };
 })();

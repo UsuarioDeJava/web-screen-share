@@ -2,11 +2,15 @@
 // sala e o que as cenas têm em comum. Cada data tem a cena dela em js/festive/<data>.js, carregada só
 // no dia (o Natal tem o motor próprio: js/snow.js).
 //   WssFestiveScenes.define(id, (S) => cena) com cena:
-//     { step(dt), draw(g), resize?(), over?(x, y) -> cursor, down?(x, y) -> pegou?, move?(x, y), up?(x, y), cheer?(tipo), state?() }
-//   S: W, H (a janela), L e R (o fundo visível, de lado a lado), K (escala dos personagens), Z (a do
+//     { step(dt), draw(g), resize?(), over?(x, y) -> cursor, down?(x, y) -> pegou?, move?(x, y), up?(x, y), cheer?(tipo, nome, chave), state?(), crowd? }
+//     crowd: a cena é de todos na sala (server/fest.js), com um personagem para cada pessoa: { wear, feet() -> y onde eles pisam,
+//       box() -> o mundo na janela, near(y) -> o mouse ali conta no mundo?, enter?(msg), hear?(msg), leave?() }
+//   S: W, H (a janela), L e R (o fundo visível, de lado a lado), B (o chão: a janela, ou o campo do chat no meio), K (escala dos personagens), Z (a do
 //     cenário, menor com o chat no meio), calm (o chat está no meio), t (segundos), mouse, tops (o topo dos
-//     quadros e das coisas do chat: x0, x1, y), count ({ left, year }: a contagem do Ano Novo) e os ajudantes.
-//   WssFestiveStage.create({ place, surfaces, middle, free }) -> { start(id), stop(), cheer(tipo), count(v), step(s), state() }
+//     quadros e das coisas do chat: x0, x1, y), count ({ at, year }: a virada do Ano Novo), now() (a hora certa), room (com a sala:
+//     { people, holds, act(op), scale, size }) e os ajudantes; seeded(n): sorteios iguais para o mesmo número.
+//   WssFestiveStage.create({ place, surfaces, middle, free, link, now, turned }) -> { start(id), stop(), cheer(tipo, nome, chave), count(v), turn(),
+//     ground(alvo, y), step(s), state() }. link: a sala (js/snow.js); turned(): chegou da sala outra hora para a virada
 (function () {
   const TAU = Math.PI * 2;
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -14,6 +18,14 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const lerp = (a, b, k) => a + (b - a) * k;
   const ease = (k) => k * k * (3 - 2 * k);
+
+  // Sorteios que saem iguais em todas as telas: o mesmo número, a mesma sequência.
+  function seeded(seed) {
+    let a = seed >>> 0;
+    const next = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    return { next, rand: (from, to) => from + next() * (to - from), pick: (list) => list[Math.floor(next() * list.length)] };
+  }
+  const hash = (text) => { let h = 2166136261; for (const c of String(text)) h = Math.imul(h ^ c.codePointAt(0), 16777619); return (h >>> 0) % 0x7fffffff; };
 
   const scenes = {}, loading = new Map();
   window.WssFestiveScenes = Object.freeze({ define(id, make) { scenes[id] = make; } });
@@ -63,17 +75,23 @@
     return { w, h, draw: (g, x = 0, y = 0) => g.drawImage(node, x, y, w, h) };
   }
 
-  function create({ place, surfaces, middle, free }) {
-    let canvas = null, g = null, raf = 0, last = 0, scene = null, id = null, holding = false, lookAt = 0, cheerAt = -9;
-    const S = { W: 0, H: 0, L: 0, R: 0, K: 1, Z: 1, t: 0, calm: false, tops: [], count: null, mouse: { x: -999, y: -999, vx: 0, vy: 0, free: false, down: false, at: -9 },
-      TAU, rand, pick, clamp, lerp, ease, dot, line, shape, heart, glow, layer };
+  const WORLD = 1600; // a largura do mundo de todos, igual à do servidor
+  const SMALL = 0.6, LARGE = 1.3; // o menor e o maior tamanho dos personagens
+
+  function create({ place, surfaces, middle, free, link = null, now = Date.now, turned = () => {} }) {
+    let canvas = null, g = null, raf = 0, last = 0, scene = null, id = null, holding = false, lookAt = 0, cheerAt = -9, laid = { left: 0, right: 0 };
+    const S = { W: 0, H: 0, L: 0, R: 0, B: 0, K: 1, Z: 1, t: 0, calm: false, tops: [], count: null, mouse: { x: -999, y: -999, vx: 0, vy: 0, free: false, down: false, at: -9 },
+      TAU, rand, pick, clamp, lerp, ease, dot, line, shape, heart, glow, layer, seeded, hash, now, room: null };
     const root = document.documentElement;
     function look(first) {
-      const { left, right } = place(), k = first ? 1 : 0.35;
-      S.L = lerp(S.L, left, k); S.R = lerp(S.R, right, k);
+      const { left, right, bottom = S.H } = place(), k = first ? 1 : 0.35;
+      S.L = lerp(S.L, left, k); S.R = lerp(S.R, right, k); S.B = bottom;
       if (first || Math.abs(S.R - right) < 1) { S.L = left; S.R = right; }
       const calm = middle();
       if (calm !== S.calm || first) { S.calm = calm; S.Z = S.K * (calm ? 0.72 : 1); canvas.style.opacity = calm ? '0.82' : ''; if (!first) scene?.resize?.(); }
+      // A lista ou o chat do lado abriu: numa cena de todos, o cenário acompanha, para tudo ficar no mesmo lugar.
+      else if (!first && scene?.crowd && S.L === left && S.R === right && (left !== laid.left || right !== laid.right)) { scene.resize?.(); laid = { left, right }; }
+      if (first) laid = { left, right };
       S.tops = surfaces();
     }
     function size() {
@@ -87,7 +105,9 @@
     function step(dt) {
       S.t += dt;
       if (S.t - lookAt > 0.1) { lookAt = S.t; look(false); }
+      meet();
       scene?.step(dt);
+      crowd(dt);
       const slow = 1 - Math.min(1, dt * 7);
       S.mouse.vx *= slow; S.mouse.vy *= slow;
     }
@@ -101,6 +121,63 @@
       step(Math.min(0.045, dt)); draw();
     }
 
+    // ---------- a data de todos ----------
+    // O mundo tem largura fixa e cada janela mostra ele inteiro, no fundo visível. Fora da sala ou sem conexão,
+    // a cena continua, só aqui. Conferido algumas vezes por segundo.
+    let joined = null, meetAt = 0, wentAt = 0, went = null, turn = null;
+    function meet() {
+      if (!link || !scene?.crowd || !window.WssFestPeople || S.t < meetAt) return;
+      meetAt = S.t + 0.4;
+      const me = link.id();
+      if (me === joined) return;
+      if (joined) part();
+      joined = me;
+      if (me) link.join(id);
+    }
+    function part() { joined = null; turn = null; if (!S.room) return; S.room = null; scene?.crowd?.leave?.(); }
+    function hear(msg) {
+      if (!canvas || !joined || !msg || !scene?.crowd || (msg.full && msg.f !== id)) return;
+      if (msg.full) {
+        S.room ||= { people: window.WssFestPeople.create({ who: link.who, me: link.id, wear: scene.crowd.wear }), holds: new Map(), act: (op) => link.act(op), scale: 1, size: 1 };
+        S.room.holds.clear(); fit();
+        S.room.people.take(msg.p, true);
+        went = S.room.people.me()?.to ?? null;
+      }
+      if (!S.room) return;
+      if (msg.p && !msg.full) S.room.people.take(msg.p);
+      if (msg.bye) { S.room.people.bye(msg.bye); S.room.holds.delete(msg.bye); }
+      if (msg.left !== undefined) { turn = now() + msg.left; turned(); }
+      if (msg.full) scene.crowd.enter?.(msg);
+      scene.crowd.hear?.(msg);
+    }
+    link?.listen(hear);
+    // Estreita demais, os personagens não encolhem mais: só ficam mais perto uns dos outros.
+    function fit() { S.room.scale = Math.max(0.05, (S.R - S.L) / WORLD); S.room.size = clamp(S.room.scale, SMALL, LARGE) / S.room.scale; }
+    // holds: o que cada pessoa segura, em px do mundo a partir do chão. Os braços vão até lá.
+    const floor = { top: () => 0, balls: [], aim() {} };
+    function crowd(dt) {
+      if (!S.room) return;
+      fit();
+      const { people, holds } = S.room, id = link.id(), t = performance.now();
+      floor.balls = [...holds.values()];
+      people.step(dt, floor, holds.get(id) || null);
+      const me = people.me();
+      if (me) went ??= me.to;
+      if (me && Math.abs(me.to - went) > 3 && t - wentAt > 90) { wentAt = t; went = me.to; link.act({ t: 'go', x: Math.round(me.to) }); }
+    }
+    // Desenha os personagens, ou os nomes, no lugar deles na janela.
+    function cast(g, what) {
+      if (!S.room) return;
+      const { people, scale, size } = S.room;
+      g.save(); g.translate(S.L, scene.crowd.feet()); g.scale(scale, scale); people[what](g, floor, scale, size); g.restore();
+    }
+    Object.assign(S, { cast });
+    // O mundo de todos nesta janela, para o mouse dos outros (shared/here.js). Com um alvo: só no fundo da sala.
+    function ground(target, y) {
+      if (!S.room) return null;
+      return target && !holding && !(free(target) && scene.crowd.near(y)) ? null : scene.crowd.box();
+    }
+
     // ---------- o mouse, só no fundo da sala ----------
     const cursor = (name) => { if (name) root.dataset.fx = name; else delete root.dataset.fx; };
     function onMove(e) {
@@ -109,6 +186,7 @@
       if (m.x > -900) { m.vx = m.vx * 0.5 + ((x - m.x) / dt) * 0.5; m.vy = m.vy * 0.5 + ((y - m.y) / dt) * 0.5; }
       m.time = t; m.at = S.t; m.x = x; m.y = y; m.free = holding || free(e.target);
       if (holding) { scene?.move?.(x, y); return; }
+      if (S.room) S.room.people.go(clamp((x - S.L) / S.room.scale, 24, WORLD - 24));
       cursor(m.free ? scene?.over?.(x, y) : null);
     }
     function onDown(e) {
@@ -143,11 +221,13 @@
       if (!canvas) return;
       for (const [on, type, fn] of events) on.removeEventListener(type, fn);
       cursor(null); root.classList.remove('fx-holding');
+      if (joined && link.id()) link.join(null);
+      part(); meetAt = 0;
       canvas.remove(); canvas = null; g = null; scene = null; id = null; holding = false;
     }
     // Algo aconteceu na sala (mensagem, alguém entrou, alguém ao vivo): a cena comemora.
-    function cheer(kind) { if (!scene?.cheer || S.t - cheerAt < 0.5) return; cheerAt = S.t; scene.cheer(kind); }
-    return { start, stop, cheer, step, draw, count: (value) => { S.count = value; }, state: () => ({ id, ready: Boolean(scene), W: S.W, H: S.H, L: S.L, R: S.R, calm: S.calm, ...scene?.state?.() }) };
+    function cheer(kind, name, key) { if (!scene?.cheer) return; if (name) S.room?.people.cheer(name); if (S.t - cheerAt < 0.5) return; cheerAt = S.t; scene.cheer(kind, name, key ?? name); }
+    return { start, stop, cheer, step, draw, ground, turn: () => turn, count: (value) => { S.count = value; }, state: () => ({ id, ready: Boolean(scene), W: S.W, H: S.H, L: S.L, R: S.R, B: S.B, calm: S.calm, shared: Boolean(S.room), people: S.room?.people.state() || [], ...scene?.state?.() }) };
   }
   window.WssFestiveStage = Object.freeze({ create });
 })();

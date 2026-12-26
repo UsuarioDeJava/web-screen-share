@@ -6576,7 +6576,7 @@
       if (msg.image) chatMediaChanged();
     }
     if (mine || talk) fsChatLine(msg);
-    window.WssFestiveRoom?.cheer('message', talk ? null : msg.name);
+    window.WssFestiveRoom?.cheer('message', talk ? null : msg.name, msg.id);
     if (msg.name === me.name) return;
     const visible = shown && chatVisible() && !chatNewer;
     if (visible && talk) markChatRead();
@@ -6667,7 +6667,7 @@
   // As datas festivas da sala inteira (server/fest.js): quem sou eu aqui, o que faço e o que chega.
   const festLink = {
     id: () => (me && socket.connected && me.id === socket.id ? me.id : null),
-    join: (on) => socket.emit('fest:join', on ? 'natal' : null), // i18n-ok
+    join: (festival) => socket.emit('fest:join', festival || null),
     act: (op, done) => (done ? socket.emit('fest:do', op, done) : socket.emit('fest:do', op)),
     listen: (fn) => socket.on('fest', fn),
     who: personMark,
@@ -8008,7 +8008,7 @@
     if (Date.now() < quietUntil) return;
     chatNote(__('{name} entrou na sala', { name }));
     sounds.play('join');
-    window.WssFestiveRoom?.cheer('join');
+    window.WssFestiveRoom?.cheer('join', name);
   }
 
   function announceLeave(name) {
@@ -8026,7 +8026,7 @@
     chatNote(how === 'game' ? __('{name} começou a transmitir um jogo', { name }) : how === 'camera' ? __('{name} começou a transmitir pela câmera', { name })
       : how === 'obs' ? __('{name} começou a transmitir pelo OBS', { name }) : __('{name} começou a transmitir', { name }));
     if (!(me && name === me.name)) sounds.play('live');
-    window.WssFestiveRoom?.cheer('live');
+    window.WssFestiveRoom?.cheer('live', name);
     if (me && name !== me.name && Date.now() - (liveNotified.get(name) || 0) > 120000) {
       liveNotified.set(name, Date.now());
       notify('live', { title: __('{name} começou a transmitir', { name }), body: currentRoom?.name || '', kind: 'live' },
@@ -10764,7 +10764,7 @@
         return { left: main.left, top, width: Math.max(1, right - main.left), height: Math.max(1, innerHeight - top) };
       },
       host: () => topDialog() || document.body,
-      ground: (target, y) => (topDialog() ? null : window.WssFestiveRoom?.snow()?.ground?.(target, y) || null),
+      ground: (target, y) => (topDialog() ? null : window.WssFestiveRoom?.ground(target, y) || null),
       rules: [
         { p: 'msg', sel: '.chat-msg[data-id]', within: '#chat-list', key: (n) => n.dataset.id, find: chatLine, list: () => chatList,
           missing: (id) => { const ids = chatIds(); return !ids.length ? 0 : Number(id) < ids[0] ? -1 : Number(id) > ids.at(-1) ? 1 : 0; } },
