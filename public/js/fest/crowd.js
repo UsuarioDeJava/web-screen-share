@@ -29,7 +29,7 @@
     const wireAim = (p) => (p.aim ? [p.id, p.aim.x, p.aim.y, p.aim.s, Math.round((now() - p.aim.since) / 100) / 10] : [p.id]);
     const snapshot = () => ({ full: true, f, c: clock(), p: [...people.values()].map(wirePerson), a: [...people.values()].filter((p) => p.aim).map(wireAim), ...about() });
     const say = (key, value) => { facts[key] = value; };
-    const tell = (event, except = null) => events.push([event, except]);
+    const tell = (event, except = null) => { if (people.size) events.push([event, except]); };
     function flush() {
       const still = (set) => [...set].map((id) => people.get(id)).filter(Boolean), out = facts, all = events;
       if (moved.size) out.p = still(moved).map(wirePerson);
