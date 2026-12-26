@@ -846,7 +846,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     io.disconnectSockets(true);
     scenes.flush();
     await chatArchive.flush().catch(() => {});
-    const saved = (await Promise.all([chatStore.close(), diagnostics.close(), direct ? direct.close() : true])).every(Boolean);
+    const saved = (await Promise.all([chatStore.close(), diagnostics.close(), monitor.close(), direct ? direct.close() : true])).every(Boolean);
     process.exit(saved ? 0 : 1);
   });
 }
@@ -1248,6 +1248,13 @@ function applySettings(changed) {
 const diagnostics = require('./diagnostics').createDiagnostics({ version: VERSION, directory: DATA_DIR, users, allow,
   countSharing: () => [...users.values()].filter(user => user.sharing).length + (obs?.list().length || 0) });
 const guided=require('./guided-test').createGuided(io,users);
+// Monitoramento de uma pessoa, ligado no painel (server/monitor.js).
+const monitor = require('./monitor').createMonitor({ directory: DATA_DIR, io, users, allow, version: VERSION, logEvent,
+  streams: () => (obs ? obs.list() : []), summary: () => serverSummary(diagSummary),
+  mtx: MEDIAMTX_API_URL ? async (route) => {
+    const res = await fetch(MEDIAMTX_API_URL + route, { headers: mtxHeaders, signal: AbortSignal.timeout(900) });
+    return res.ok ? res.json() : null;
+  } : null });
 async function checkServices() {
   const tcp=()=>new Promise(resolve=>{
     const probe=net.connect(LOCAL_TURN_PORT,'127.0.0.1');
@@ -1266,7 +1273,7 @@ const backup = createBackup({ dir: DATA_DIR, parts: BACKUP_PARTS, version: VERSI
   flush: async () => { scenes.flush(); await Promise.all([chatStore.flush(), chatArchive.flush(), direct?.flush()]); } });
 // Restaurado: no container, o servidor para e o Docker sobe de novo, já com os dados novos.
 const restartForBackup = () => { if (!process.env.IN_CONTAINER) return false; setTimeout(() => process.kill(process.pid, 'SIGTERM'), 400); return true; };
-createAdmin({ backup, restartForBackup, bootId: BOOT_ID, guided,checkServices,router: adminRouter, password: process.env.ADMIN_PASSWORD, io, users, config: roomConfig, diagnostics,
+createAdmin({ monitor, backup, restartForBackup, bootId: BOOT_ID, guided,checkServices,router: adminRouter, password: process.env.ADMIN_PASSWORD, io, users, config: roomConfig, diagnostics,
   moderate, moderation: () => moderation.list(), clearChat, onSettings: applySettings, logEvent, version: VERSION, obsAvailable: Boolean(obs), accounts, accountAuth,
   bots, botControl: { online: (id) => Boolean(botUser(id)), kick: kickBot, refresh: refreshBot, imageType: avatarType,
     room(id, room) {
@@ -1339,18 +1346,17 @@ async function mediamtxCheck() {
       readers: items.reduce((sum, p) => sum + (Array.isArray(p.readers) ? p.readers.length : 0), 0) };
   } catch { return { ok: false, ms: Date.now() - began }; }
 }
-const diag = require('./diag').createDiag({
-  canUse: (socket) => users.has(socket.id),
-  summary: async () => ({
-    version: VERSION,
-    people: [...users.values()].filter((u) => !u.bot && !u.kind).length,
-    rooms: rooms.list().length,
-    streams: [...users.values()].filter((u) => u.sharing || u.kind === 'obs').length,
-    tls: certificate ? (certificate.selfSigned ? 'autoassinado' : 'certificado') : 'sem TLS' /* a página traduz, i18n-ok */,
-    mediamtx: await mediamtxCheck(),
-    replay: { enabled: replay.enabled, recording: replay.recording.size },
-  }),
+const { createDiag, serverSummary } = require('./diag');
+const diagSummary = async () => ({
+  version: VERSION,
+  people: [...users.values()].filter((u) => !u.bot && !u.kind).length,
+  rooms: rooms.list().length,
+  streams: [...users.values()].filter((u) => u.sharing || u.kind === 'obs').length,
+  tls: certificate ? (certificate.selfSigned ? 'autoassinado' : 'certificado') : 'sem TLS' /* a página traduz, i18n-ok */,
+  mediamtx: await mediamtxCheck(),
+  replay: { enabled: replay.enabled, recording: replay.recording.size },
 });
+const diag = createDiag({ canUse: (socket) => users.has(socket.id), summary: diagSummary });
 diag.routes(app);
 app.get('/gallery/:token/:id/:part', (req, res) => { galleryRelay.serve(req, res).catch(() => { if (!res.headersSent) res.status(500).end(); else res.destroy(); }); });
 const collectUploads = () => { chatImages.collect(); chatFiles.collect(); };
@@ -1927,6 +1933,7 @@ function removeUser(socket, revokePublication = true) {
   replay.forget(socket.id);
   guided.cancel(socket.id);
   diagnostics.forget(socket);
+  monitor.left(socket.id);
   relaySelection.remove(socket.id);
   obsPublishers.detach(socket.id, revokePublication);
   assetUploads.revoke(socket);
@@ -1973,6 +1980,7 @@ io.on('connection', (socket) => {
   if (socket.data.bot) { connectBot(socket); return; }
   diagnostics.attach(socket);
   guided.attach(socket);
+  monitor.attach(socket);
   if (accountAuth) accountAuth.attach(socket);
   socket.on('relay:probe', (_payload, ack) => {
     if (typeof ack !== 'function') return;
@@ -2055,6 +2063,7 @@ io.on('connection', (socket) => {
       settings: { ...publicSettings(), obs: obsOn() }, assetUpload: 1, obsPublication: obs ? 1 : 0, scenes: 1, room: rooms.get(room), rooms: roomsSummary(),
       profile: profileRestored ? 1 : 0, ...(direct && user.account ? { direct: directList(user) } : {}) });
     directChanged(user.account);
+    monitor.joined(socket);
     scenes.onEnter(socket, user);
     youtube.onEnter(socket, user);
   });

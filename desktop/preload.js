@@ -243,6 +243,8 @@ if (receiverPage) {
     netPath: () => ipcRenderer.invoke('desktop:net-path'),
     netPeers: (request) => ipcRenderer.invoke('desktop:net-peers', request),
     mediaCapabilities: () => ipcRenderer.invoke('desktop:media-capabilities'),
+    // Monitoramento ligado pela administração: { type: 'start'|'read'|'stop'|'log', port }.
+    monitor: (value) => ipcRenderer.invoke('desktop:monitor', { type: String(value?.type || 'stop'), port: Number(value?.port) || 0 }),
     controlState: (data) => { const clean=projectControlState(data);nativeCommands.retain(clean.people||[]);ipcRenderer.send('desktop:control-state',clean); },
     hostControl: value => {
       if (!value || !['owner','peer','session','stream','token'].every(key => typeof value[key] === 'string' && value[key].length <= 128)

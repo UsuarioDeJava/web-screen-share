@@ -51,7 +51,8 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
 
   // Som: o da janela (processo do programa) ou o do PC menos o app vira Opus na janela escondida.
   function startAudio(row, sound) {
-    log(sound.system ? __('Som da transmissão: o do PC, sem o do app.') : __('Som da transmissão: só o de {name}.', { name: row.name }));
+    if (sound.system) log(__('Som da transmissão: o do PC, sem o do app.'));
+    else log(__('Som da transmissão: só o de {name}.', { name: row.name }), __('Som da transmissão: só o de {name}.', { name: '…' }));
     const win = new BrowserWindow({ show: false, width: 200, height: 100, webPreferences: {
       preload: path.join(__dirname, 'game-audio-preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
     row.audioWin = win;

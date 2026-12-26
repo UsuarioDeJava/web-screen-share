@@ -1,3 +1,9 @@
+## 5.7.0
+
+- **Amministrazione:** la scheda Monitoraggio registra la trasmissione di una persona ogni secondo, dal suo PC al server, e mostra l’origine probabile delle perdite.
+- **Amministrazione:** il test di connessione, la diagnostica della trasmissione e il log dell’app di una persona si ottengono dal pannello.
+- **Permesso:** la stanza chiede prima, avvisa mentre il monitoraggio è attivo e permette di fermarlo in qualsiasi momento.
+
 ## 5.6.0
 
 - **Clip:** il player ha un pannello dei volumi, con il video, la chiamata e ogni persona.

@@ -6,6 +6,8 @@
   let gpuHardwarePending = null, gpuHardwareAt = -Infinity;
   const transportExperiments = window.WssExperiments.create(localStorage);
   const peerStats = Video.createStatsReader();
+  // crypto.randomUUID não existe em endereço sem HTTPS.
+  const newUuid = () => ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
   const codecProbe = Video.createCapabilityProbe({ mediaCapabilities: navigator.mediaCapabilities,
     rtpCapabilities: direction => (direction === 'encode' ? window.RTCRtpSender : window.RTCRtpReceiver)?.getCapabilities('video') });
   const TILE_BAR_HEIGHT = 48; // precisa bater com .tile-bar no CSS
@@ -3307,7 +3309,7 @@
   async function startRelayPreview(s) {
     const attempt = s.attempt;
     const current = () => s.attempt === attempt && s.watching && streams.get(s.id) === s;
-    const session = crypto.randomUUID();
+    const session = newUuid();
     let offer = null;
     try { offer = await desktop.obsDirect({ type: 'offer', session, iceServers: [], local: true }); } catch {}
     if (!current()) { if (offer) desktop.obsDirect({ type: 'close', session }).catch(() => {}); return; }
@@ -4358,15 +4360,15 @@
     s.btnStats.classList.remove('active');
   }
 
+  const measureStream = (s) => window.WssStreamProbe.record({ pc: s.pc, video: s.video, seconds: 30,
+    info: { version: sidebarVersionEl.textContent, app: desktop?.version || null, stream: s.kind === 'obs' ? s.tile.dataset.source || 'obs' : 'p2p', direct: Boolean(s.obsDirect?.active), quality: s.quality || null, health: s.healthStats || null } });
   // Meio minuto desta transmissão medido de perto (stream-probe.js), num arquivo para analisar.
   async function saveProbe(s) {
     if (s.probing || !s.pc) return;
     s.probing = true;
     showToast(__('Medindo por 30 segundos. Deixe a transmissão visível.'));
     try {
-      const report = await window.WssStreamProbe.record({ pc: s.pc, video: s.video, seconds: 30,
-        info: { version: sidebarVersionEl.textContent, app: desktop?.version || null, stream: s.kind === 'obs' ? s.tile.dataset.source || 'obs' : 'p2p', direct: Boolean(s.obsDirect?.active), quality: s.quality || null, health: s.healthStats || null } });
-      window.WssStreamProbe.save(report);
+      window.WssStreamProbe.save(await measureStream(s));
       showToast(__('Diagnóstico salvo.'));
     } catch { showToast(__('Não foi possível medir a transmissão. Tente de novo.')); } finally { s.probing = false; }
   }
@@ -5247,7 +5249,7 @@
   // A sua tela pelo repasse do app (OBS, captura nativa): uma saída a mais do repasse, aqui
   // no PC, só para gravar, com ou sem a prévia aberta.
   async function startOwnFeed(s) {
-    const session = crypto.randomUUID();
+    const session = newUuid();
     const feed = { pc: null, session, media: new MediaStream(), closed: false };
     ownFeeds.set(s.id, feed);
     const alive = () => !feed.closed && ownFeeds.get(s.id) === feed;
@@ -11927,7 +11929,7 @@
         setMyLook(command.look);
         return {ok:true};
       }
-      if (command.type === 'report-consent') return reporting.setConsent(command.enabled);
+      if (command.type === 'report-consent') { if (command.enabled !== true) monitoring.forget(); return reporting.setConsent(command.enabled); }
       if (command.type === 'report-send') return reporting.submit(command.id, command.description);
       if (command.type === 'experiment') return { ok: true, experiments: transportExperiments.set(command.key, command.enabled) };
       // Atalhos da sala (Configurações › Atalhos): ficam neste navegador ou app.
@@ -12064,6 +12066,29 @@
       ...[...outgoing].map(([peer,s]) => ({ peer, direction:'envio', state:s.pc?.connectionState, route:s.diagnosticRoute, metrics:s.metrics })),
       ...[...streams.values()].filter(s=>s.watching).map(s=>({ peer:s.id, direction:'recepção' /* valor do relato, i18n-ok */, state:s.pc?.connectionState, route:s.diagnosticRoute, metrics:s.videoMetrics }))
     ], version: () => desktop?.version || pageVersion });
+  // ---------- monitoramento ligado pela administração (monitor.js) ----------
+  const monitoring = window.WssMonitor({ socket, desktop, member: () => me, toast: showToast, getIceServers, before: $('topbar-conn'),
+    version: () => pageVersion, settings: () => ({ ...captureOptions, native: Boolean(localGame) }),
+    sources: () => [
+      ...[...outgoing.entries()].filter(([, o]) => o.pc).map(([id, o]) => ({ id, way: 'send', pc: o.pc, info: { to: users.get(id)?.name || null, quality: o.quality || null } })),
+      ...[...streams.values()].filter((s) => s.watching && s.pc).map((s) => ({ id: s.id, way: 'watch', pc: s.pc,
+        info: { from: s.name || null, mine: s.mine, kind: s.kind || 'p2p', source: s.tile.dataset.source || null, direct: Boolean(s.obsDirect?.active), local: Boolean(s.localPreview) } })),
+    ],
+    // Os mesmos arquivos que a pessoa exporta nas Configurações e no quadro da transmissão.
+    reports: {
+      async connection() {
+        const test = connTest();
+        await test.run();
+        while (test.state().running) await new Promise((r) => setTimeout(r, 500));
+        return window.WssConnectionTest.toText(test.state().report);
+      },
+      async stream() {
+        const open = [...streams.values()].filter((s) => s.watching && s.pc && s.video.videoWidth).slice(0, 3);
+        const list = (await Promise.all(open.map((s) => measureStream(s).catch(() => null)))).filter(Boolean);
+        return list.length ? JSON.stringify(list.length === 1 ? list[0] : { kind: 'wss-stream-probes', reports: list }) : null;
+      },
+      async log() { const log = await desktop?.monitor?.({ type: 'log' }); return log ? JSON.stringify(log, null, 1) : null; },
+    } });
   // ---------- compartilhamento de dados: a pergunta da primeira vez ----------
   // Começa desligado. Com o painel /admin ligado (alguém vê os dados), na primeira vez que
   // a pessoa entra na sala por este servidor (neste navegador ou app), a sala pergunta com

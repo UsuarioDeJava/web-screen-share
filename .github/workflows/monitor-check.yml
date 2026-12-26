@@ -1,0 +1,30 @@
+# As sondas do monitoramento (desktop/net-probe.js) num Windows de verdade: o ping contínuo, os
+# contadores da placa de rede e a rota até o roteador, com os programas do próprio sistema.
+name: Monitor check
+
+on:
+  push:
+    branches:
+      - claude/**
+    paths:
+      - desktop/monitor.js
+      - desktop/net-probe.js
+      - desktop/net-path.js
+      - desktop/connection-info.js
+      - desktop/test/monitor.test.js
+      - .github/workflows/monitor-check.yml
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test desktop/test/monitor.test.js

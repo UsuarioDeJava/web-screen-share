@@ -5,7 +5,7 @@
 //  - no Tailscale, se cada ligação vai direto, por um peer relay ou pelo relé (DERP).
 // Os endereços ficam aqui dentro: para a página só vão classes ("cgnat", "lan", "public") e nomes
 // de VPN. As únicas consultas de fora do PC são ao roteador da casa e o netcheck do Tailscale.
-//   createNetPath({ run, platform, interfaces, lookup, sourceFor, upnp, natpmp }) -> { inspect(origin), peers({ locals, remotes }) }
+//   createNetPath({ run, platform, interfaces, lookup, sourceFor, upnp, natpmp }) -> { inspect(origin), peers({ locals, remotes }), targets(origin) }
 const os = require('node:os');
 const dns = require('node:dns');
 const net = require('node:net');
@@ -335,7 +335,22 @@ function createNetPath({
     }));
     return out;
   }
-  return { inspect, peers };
+  // Os endereços por onde o vídeo passa, para as sondas do monitoramento (monitor.js): só dentro do
+  // app, nunca para a página. isp: o primeiro salto depois do roteador.
+  async function targets(origin) {
+    let host = null;
+    try { host = new URL(origin).hostname.replace(/^\[|\]$/g, ''); } catch { /* sem servidor */ }
+    const [{ adapters, routes }, hops, serverIp] = await Promise.all([
+      adaptersAndRoutes(), trace(), host ? (net.isIP(host) ? host : lookup(host).then((r) => r.address).catch(() => null)) : null,
+    ]);
+    const home = routes.filter((r) => r.gateway && r.gateway !== '0.0.0.0' && !vpnOf(r.adapter)).sort((a, b) => (a.metric || 0) - (b.metric || 0))[0] || null;
+    const gateway = home?.gateway || null;
+    const isp = (hops || []).find((h) => h.ip && h.ip !== gateway && ipClass(h.ip) !== 'lan')?.ip || null;
+    return { gateway, isp, server: serverIp && ipClass(serverIp) !== 'loopback' ? serverIp : null,
+      nic: home?.adapter ? { name: home.adapter.name, index: home.adapter.index || null } : null,
+      serverVpn: serverIp ? vpnOf(adapterFor(await sourceFor(serverIp), adapters)) : null };
+  }
+  return { inspect, peers, targets };
 }
 
 module.exports = { createNetPath, ipClass, vpnOf, parseTrace, parseIgd, parseNatPmp, natVerdict };

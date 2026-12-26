@@ -75,6 +75,15 @@ function createConnectionInfo({
       return parseNetsh(stdout);
     } catch { return null; }
   }
+  // O Wi-Fi agora, com o ponto de acesso: só para o app notar a troca de um para outro (monitor.js).
+  async function wifiNow() {
+    if (platform !== 'win32') return null;
+    try {
+      const { stdout } = await run('netsh', ['wlan', 'show', 'interfaces'], { timeout: 4000, maxBuffer: 64 * 1024, windowsHide: true, encoding: 'latin1' });
+      const info = parseNetsh(stdout);
+      return info && { ...info, bssid: (/^\s*(?:AP )?BSSID\s*:\s*([0-9a-f:]{17})/im.exec(stdout) || [])[1] || null };
+    } catch { return null; }
+  }
   async function dnsTime(host) {
     if (net.isIP(host)) return { ms: 0, ip: true };
     const began = performance.now();
@@ -122,7 +131,7 @@ function createConnectionInfo({
       proxy: proxy == null ? null : /^DIRECT$/i.test(String(proxy).trim()) ? 'direto' : 'proxy', // i18n-ok
     };
   }
-  return { inspect };
+  return { inspect, wifi: wifiNow };
 }
 
 module.exports = { createConnectionInfo, parseNetsh, parseAdapters };

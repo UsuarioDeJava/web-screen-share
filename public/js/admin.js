@@ -53,6 +53,7 @@
     ['me', __('Minha conta'), true],
     ['server', __('Servidor e contêiner')],
     ['streams', __('Transmissões')],
+    ['monitor', __('Monitoramento')],
     ['errors', __('Erros agrupados')],
   ];
 
@@ -901,6 +902,7 @@
       buildRoom(ui.panels.room, view, me),
       buildBots(ui.panels.bots, view),
       buildServer(ui.panels.server),
+      window.WssAdminMonitor({ panel: ui.panels.monitor, el, button, holdButton, ask, when, message }),
       window.WssAdminDiagnostics({panels:ui.panels, el, button, ask, when, refresh:()=>view.refresh()}),
     ];
     const error = el('p', 'admin-msg is-bad admin-load-error');
@@ -956,7 +958,7 @@
 
   async function ask(action, data = {}) {
     try {
-      const options = action === 'state' || action === 'mode' ? {} : {
+      const options = ['state', 'mode', 'monitor-state'].includes(action) ? {} : {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-WSS-Admin': '1' },
         body: JSON.stringify(data),

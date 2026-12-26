@@ -65,6 +65,8 @@ function createActivityLog({ enabled = true, limit = 2000, file = null, version 
         category: ['people', 'stream', 'connection', 'error', 'system'].includes(entry.category) ? entry.category : 'system',
         direction: ['in', 'out', 'local'].includes(entry.direction) ? entry.direction : 'local',
         message: safeMessage(entry.message),
+        // A mesma linha sem o que é da pessoa (o nome da janela), para o que vai à administração.
+        ...(typeof entry.safe === 'string' ? { safe: safeMessage(entry.safe) } : {}),
       };
       rows[(start + size) % limit] = row;
       if (size < limit) size++;

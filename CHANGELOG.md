@@ -5,6 +5,12 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.7.0 — 2026-12-26
+
+- **Administração:** a aba Monitoramento registra a transmissão de uma pessoa a cada segundo, do PC dela até o servidor, e mostra a origem provável das perdas.
+- **Administração:** o teste de conexão, o diagnóstico da transmissão e o log do app de uma pessoa saem pelo painel.
+- **Permissão:** a sala pergunta antes, avisa enquanto o monitoramento está ligado e deixa parar a qualquer momento.
+
 ## 5.6.0 — 2026-12-25
 
 - **Clipes:** o player tem um painel de volumes, com o vídeo, a chamada e cada pessoa.

@@ -193,21 +193,24 @@ function keyframeRequest(bytes){
   }
   return false;
 }
-// Fração perdida (0 a 1) que quem recebe relata (RTCP RR, ou SR com relatório) pro SSRC
-// dado; null se o pacote não traz relatório dele.
-function receiverLoss(bytes,ssrc){
+// O relatório de quem recebe (RTCP RR, ou SR com relatório) pro SSRC dado: a fração perdida desde o
+// anterior (0 a 1), os perdidos no total, a variação da chegada (em unidades do relógio do RTP) e os
+// tempos para calcular a ida e volta; null se o pacote não traz relatório dele.
+function receiverReport(bytes,ssrc){
   for(let i=0;i+4<=bytes.length;){
     if(bytes[i]>>6!==2)return null;
     const count=bytes[i]&31,type=bytes[i+1],end=Math.min(bytes.length,i+4*(bytes.readUInt16BE(i+2)+1));
     const first=type===201?i+8:type===200?i+28:-1;
     if(first>=0)for(let k=0;k<count && first+24*(k+1)<=end;k++){
       const block=first+24*k;
-      if(bytes.readUInt32BE(block)===ssrc>>>0)return bytes[block+4]/256;
+      if(bytes.readUInt32BE(block)===ssrc>>>0)return {fraction:bytes[block+4]/256,lost:bytes.readIntBE(block+5,3),
+        jitter:bytes.readUInt32BE(block+12),lsr:bytes.readUInt32BE(block+16),dlsr:bytes.readUInt32BE(block+20)};
     }
     i=end;
   }
   return null;
 }
+const receiverLoss=(bytes,ssrc)=>receiverReport(bytes,ssrc)?.fraction??null;
 // Números de sequência que quem recebe pede de novo (RTCP NACK genérico) pro SSRC dado.
 function nackedSequences(bytes,ssrc){
   const list=[];
@@ -225,4 +228,4 @@ function nackedSequences(bytes,ssrc){
   }
   return list;
 }
-module.exports={formats,packet,media,release,h264Units,x264Options,x264Delay,sliceKind,createIngressWatch,negotiate,keyframeStart,keyframeRequest,receiverLoss,nackedSequences,withPlayoutDelay,PLAYOUT_DELAY_LINE};
+module.exports={formats,packet,media,release,h264Units,x264Options,x264Delay,sliceKind,createIngressWatch,negotiate,keyframeStart,keyframeRequest,receiverLoss,receiverReport,nackedSequences,withPlayoutDelay,PLAYOUT_DELAY_LINE};

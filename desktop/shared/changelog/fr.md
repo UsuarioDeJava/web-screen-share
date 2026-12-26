@@ -1,3 +1,9 @@
+## 5.7.0
+
+- **Administration :** l’onglet Surveillance enregistre le stream d’une personne chaque seconde, de son PC jusqu’au serveur, et indique l’origine probable des pertes.
+- **Administration :** le test de connexion, le diagnostic du stream et le journal de l’application d’une personne sont disponibles depuis le panneau.
+- **Autorisation :** le salon demande d’abord, prévient tant que la surveillance est active et permet de l’arrêter à tout moment.
+
 ## 5.6.0
 
 - **Clips :** le lecteur a un panneau de volumes, avec la vidéo, l’appel et chaque personne.

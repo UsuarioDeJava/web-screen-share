@@ -5,7 +5,7 @@ const { createAdminSessions } = require('./admin-sessions');
 
 // accounts/accountAuth (só com ACCOUNTS=on): o painel abre com o nick e a senha de uma conta
 // com administração (no lugar do ADMIN_PASSWORD) e ganha as contas.
-function createAdmin({ router, password, io, users, config, diagnostics, moderate, moderation = () => ({ bans: [], mutes: [] }), clearChat, onSettings, logEvent, version, obsAvailable, checkServices, guided,
+function createAdmin({ router, password, io, users, config, diagnostics, monitor = null, moderate, moderation = () => ({ bans: [], mutes: [] }), clearChat, onSettings, logEvent, version, obsAvailable, checkServices, guided,
   backup = null, restartForBackup = () => false, bootId = '', accounts = null, accountAuth = null, bots = null, botControl = null, rooms = null }) {
   let services=null, pendingCheck=null;
   const startedAt = Date.now();
@@ -103,6 +103,7 @@ function createAdmin({ router, password, io, users, config, diagnostics, moderat
       admin: Boolean(admin), room: room || null, bot: Boolean(bot) })),
     ...(rooms ? { rooms: rooms.list() } : {}),
     moderation: moderation(),
+    ...(monitor ? { monitor: monitor.state() } : {}),
     server: { startedAt, version, obs: obsAvailable, boot: bootId, backup: Boolean(backup) && canBackup(req) },
     ...(bots ? { bots: bots.list().map((b) => ({ ...b, online: botControl.online(b.id) })) } : {}),
     ...(accounts ? { accounts: accountAuth.list(), me: { id: req.by.id, nick: req.by.nick, root: Boolean(req.by.root),
@@ -114,6 +115,23 @@ function createAdmin({ router, password, io, users, config, diagnostics, moderat
     res.json(await pendingCheck);
   });
   router.post('/api/guided',(req,res)=>res.json(guided.start(req.body?.sender,req.body?.viewer)));
+  // Monitoramento (server/monitor.js): ligar e parar, pedir os testes de uma pessoa e baixar o que ficou salvo.
+  if (monitor) {
+    const nick = (req) => (req.by ? req.by.nick : null);
+    const send = (res, result) => res.status(result.error ? 400 : 200).json(result);
+    router.get('/api/monitor-state', (_req, res) => res.json(monitor.state()));
+    router.post('/api/monitor-start', (req, res) => send(res, monitor.start(nick(req), { id: req.body?.id, minutes: req.body?.minutes })));
+    router.post('/api/monitor-request', (req, res) => send(res, monitor.request(nick(req), { id: req.body?.id, kind: req.body?.kind })));
+    router.post('/api/monitor-stop', async (req, res) => send(res, await monitor.stop(req.body?.id)));
+    router.post('/api/monitor-mark', (req, res) => send(res, monitor.mark(req.body?.id)));
+    router.post('/api/monitor-delete', async (req, res) => send(res, await monitor.remove(req.body?.id)));
+    router.get('/api/monitor-file', (req, res) => {
+      const file = monitor.file(String(req.query.id || ''));
+      if (!file) return res.status(404).json({ error: __('Esse registro já foi apagado.') });
+      res.set({ 'Content-Type': file.type, 'Content-Disposition': `attachment; filename="${file.name}"`, 'X-Content-Type-Options': 'nosniff' });
+      res.sendFile(file.path, { cacheControl: false }, (err) => { if (err && !res.headersSent) res.status(404).end(); });
+    });
+  }
   router.post('/api/settings-undo',(req,res)=>{
     const result=config.undo(req.body?.id);
     if(result.ok) onSettings(result.changed);

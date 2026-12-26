@@ -1,7 +1,7 @@
 require('./shared/i18n'); // __ e __n (textos traduzidos)
 const http=require('node:http');
 const crypto=require('node:crypto');
-const {formats,packet,media,release,createIngressWatch,negotiate,keyframeStart,keyframeRequest,receiverLoss,nackedSequences,withPlayoutDelay,PLAYOUT_DELAY_LINE}=require('./obs-rtp');
+const {formats,packet,media,release,createIngressWatch,negotiate,keyframeStart,keyframeRequest,receiverReport,nackedSequences,withPlayoutDelay,PLAYOUT_DELAY_LINE}=require('./obs-rtp');
 // Quadro-chave a cada pedido é caro: ele leva a imagem inteira, gasta a banda de vários quadros e a
 // qualidade cai por um instante. O servidor de mídia pede um a cada 2 s, com ou sem necessidade; com
 // um servidor que avisa quem precisa (info.keys), esse pedido só vale se faz muito que não vem um.
@@ -18,10 +18,12 @@ const RECONNECT_GIVE_UP=180000,RECONNECT_CONNECT=15000;
 const {cleanIce}=require('./ice-servers');
 const {createSequenceHeaderRepeater}=require('./av1-info');
 const {createPacer}=require('./pacer');
+const {createRelayMeter}=require('./relay-meter');
 
 // onWarning: o vídeo que chega não vai aparecer pra quem assiste (ex.: AV1 de 10 bits).
 function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},reconnectDelays=RECONNECT_DELAYS,giveUpMs=RECONNECT_GIVE_UP}) {
   let listener,opening,current,settings;
+  let meter=null; // o medidor do monitoramento (relay-meter.js); desligado, ninguém conta nada
   const rtc=()=>injected || require('node-datachannel');
   function drop(row,key) {
     const dest=row.outputs.get(key);
@@ -63,8 +65,11 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
         if(current!==row || row.outputs.get(key)!==dest || !Buffer.isBuffer(bytes))return;
         // Relatório de quem recebe: com perda, o ritmo fica mais suave. Até o servidor,
         // perda que continua no mais suave é banda curta: avisa pra baixar o bitrate.
-        const lost=dest.pacer?receiverLoss(bytes,f.ssrc):null;
-        if(lost!==null){
+        const report=dest.pacer?receiverReport(bytes,f.ssrc):null;
+        const measured=key==='server'?meter:null;
+        if(report){
+          const lost=report.fraction;
+          measured?.report(report);
           const gentlest=dest.pacer.gentlest();
           dest.pacer.report(lost);
           if(key==='server' && !row.lossWarned){
@@ -74,16 +79,20 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
           }
         }
         const nacked=nackedSequences(bytes,f.ssrc);
-        if(nacked.length && !dest.pacer?.gentlest()){
+        if(nacked.length && dest.pacer?.gentlest())measured?.nack('held',nacked.length);
+        else if(nacked.length){
           const now=Date.now();
           for(const seq of nacked.slice(0,128)){
             const sent=out.sent[seq%RESEND_KEEP];
-            if(!sent || sent.resent || now-sent.at>RESEND_AGE || sent.bytes.readUInt16BE(2)!==seq)continue;
+            const why=!sent || sent.bytes.readUInt16BE(2)!==seq?'gone':sent.resent?'twice':now-sent.at>RESEND_AGE?'old':'resent';
+            measured?.nack(why);
+            if(why!=='resent')continue;
             sent.resent=true;
             dest.send(sent.bytes.length,()=>{if(out.track.isOpen()){try{out.track.sendMessageBinary(sent.bytes);}catch{/* fechou */}}},{resend:true});
           }
         }
         if(!keyframeRequest(bytes))return;
+        measured?.pli();
         if(key==='server' && row.info.keys && row.source!=='obs' && Date.now()-(row.keyAt||0)<KEY_FALLBACK)return;
         askKey(row);
       });
@@ -100,6 +109,7 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
       return;
     }
     row.keyAskedAt=now;row.keyPending=row.keyPending||now;
+    meter?.keyRequest();
     row.video.requestKeyframe();
   }
   // A conexão até o servidor caiu: a publicação antiga sai e o app tenta de novo, com espera
@@ -223,6 +233,7 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
     }
     const tracks=formats(body);
     const pc=new (rtc().PeerConnection)(source+'-input',{iceServers:[],disableAutoNegotiation:true,forceMediaTransport:true,...input});
+    if(meter)meter=createRelayMeter(); // outra origem: a contagem começa do zero
     const row=current={pc,info,id:crypto.randomUUID(),source,title:String(title||'').slice(0,80),formats:tracks,inputs:[],outputs:new Map()};
     try {
       pc.onStateChange(state=>{if(state==='failed' || state==='closed')setImmediate(()=>end(row));});
@@ -262,16 +273,20 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
               }else if(row.keyAt && now-row.keyAt>10000){row.keyWarned=true;onWarning({type:'keyframe',source:row.source,seconds:null});}
             }
             if(key && (!row.keyAt || now-row.keyAt>300))row.keyAt=now;
+            meter?.input(out,key);
           }
-          for(const dest of row.outputs.values()){
+          for(const [name,dest] of row.outputs){
             const t=dest.tracks.get(f.mid);
             if(!t)continue;
             const bytes=dest.local && f.kind==='video'?withPlayoutDelay(out):out;
+            const measured=name==='server' && f.kind==='video'?meter:null,since=measured?.now();
             const deliver=()=>{
               if(!t.track.isOpen())return;
               t.config.timestamp=bytes.readUInt32BE(4);
               if(t.sent)t.sent[bytes.readUInt16BE(2)%RESEND_KEEP]={bytes,at:Date.now(),resent:false};
-              try{t.track.sendMessageBinary(bytes);}catch{/* A conexão pode fechar com um pacote em trânsito. */}
+              let ok=false;
+              try{ok=t.track.sendMessageBinary(bytes)!==false;}catch{/* A conexão pode fechar com um pacote em trânsito. */}
+              measured?.output(bytes.length,since,ok);
             };
             if(f.kind==='video')dest.send(bytes.length,deliver);else deliver();
           }
@@ -329,7 +344,19 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
     askKey(current);
     return true;
   }
-  return {configure,direct,stop,keyframe,active:()=>Boolean(current?.location),
+  // Monitoramento (monitor.js): liga e desliga o medidor e lê o último segundo do repasse no ar.
+  function measure(on){meter=on?createRelayMeter():null;}
+  function measured(){
+    if(!meter || !current)return null;
+    const dest=current.outputs.get('server');
+    let pair=null;
+    try{pair=dest?.pc.getSelectedCandidatePair?.()||null;}catch{/* fechando */}
+    return {source:current.source,codec:current.formats.find(f=>f.kind==='video')?.codec||null,state:current.reconnecting?'reconnecting':dest?.pc.state?.()||null,
+      // Só o tipo do caminho (host, srflx, relay), nunca o endereço.
+      route:pair?[pair.local?.type,pair.remote?.type,pair.local?.transportType].map(v=>String(v||'')).join('/'):null,
+      row:meter.take({factor:dest?.pacer?.factor(),queued:dest?.pacer?.queued()})};
+  }
+  return {measure,measured,configure,direct,stop,keyframe,active:()=>Boolean(current?.location),
     // Câmera (a do PC ou a do celular pelo WSS Mobile): a sala manda a oferta; publica com a etiqueta Câmera.
     ready:()=>Boolean(settings),
     start:(body,input)=>start(body,input,settings,'camera'),

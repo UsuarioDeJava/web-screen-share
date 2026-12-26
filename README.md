@@ -595,6 +595,31 @@ Em **Configurações → Diagnóstico → Relatar problema**, no app ou no naveg
 
 O administrador vê as conexões em **Transmissões** e consulta **Erros agrupados** por tipo, cliente e versão. Cada ocorrência traz as configurações e até um minuto de amostras disponíveis. O WSS guarda até 500 relatos em `diagnostics.json` na pasta de dados, por sete dias por padrão. O painel permite escolher 1, 7 ou 30 dias ou apagar o histórico. Descrições manuais incluem o texto digitado pelo participante.
 
+### Monitoramento de uma pessoa
+
+A aba **Monitoramento** serve para achar a causa de falhas que vêm e vão, sem pedir arquivos a
+ninguém. Escolha a pessoa e a duração (10 ou 30 minutos, 1 ou 2 horas, ou até parar) e clique em
+**Ligar monitoramento**. De segundo em segundo, ficam registrados:
+
+- **no servidor:** o que chega da transmissão, o que se perde, o que cada espectador recebe, as
+  perdas das outras transmissões, a carga e os pacotes que o sistema recusou;
+- **no app da pessoa (5.7.0 ou mais novo):** o que entra da origem e sai para o servidor, os
+  quadros-chave, os reenvios, a resposta do roteador, da operadora e do servidor, sondas UDP pelo
+  caminho do vídeo, a placa de rede, o Wi-Fi, o processador, a placa de vídeo e as linhas do log
+  sobre transmissão e conexão;
+- **na página da pessoa e na de quem assiste** com os dados de diagnóstico ligados: os números de
+  cada conexão de vídeo.
+
+**Marcar este momento** deixa uma marca no registro quando a imagem falha. Ao parar, o registro
+fica na lista, com as rajadas de perda e a origem provável, e **Baixar** traz tudo num arquivo
+JSON. Os botões ao lado pedem os mesmos arquivos que a pessoa exportaria: o teste de conexão, o
+diagnóstico da transmissão e o log do app.
+
+A sala da pessoa pergunta antes, mostra **Monitorando** no topo e tem **Parar**. Com
+**Permitir sempre neste servidor**, os próximos pedidos começam só com um aviso. Não vão imagem,
+som, chat, endereços IP, senhas nem nomes de arquivos. O servidor guarda até 30 registros (200 MB)
+na pasta `monitor`, dentro da pasta de dados; os mais antigos saem primeiro.
+
 ## Uso
 
 ### Idiomas

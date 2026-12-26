@@ -1,3 +1,9 @@
+## 5.7.0
+
+- **Administración:** la pestaña Supervisión registra la transmisión de una persona cada segundo, desde su PC hasta el servidor, y muestra el origen probable de las pérdidas.
+- **Administración:** la prueba de conexión, el diagnóstico de la transmisión y el registro de la aplicación de una persona salen desde el panel.
+- **Permiso:** la sala pregunta antes, avisa mientras la supervisión está activa y permite detenerla en cualquier momento.
+
 ## 5.6.0
 
 - **Clips:** el reproductor tiene un panel de volúmenes, con el vídeo, la llamada y cada persona.

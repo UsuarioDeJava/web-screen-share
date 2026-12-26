@@ -1,3 +1,9 @@
+## 5.7.0
+
+- **Verwaltung:** Der Tab Überwachung zeichnet den Stream einer Person jede Sekunde auf, vom PC bis zum Server, und zeigt die wahrscheinliche Ursache der Verluste.
+- **Verwaltung:** Verbindungstest, Stream-Diagnose und App-Protokoll einer Person gibt es direkt im Panel.
+- **Erlaubnis:** Der Raum fragt vorher, zeigt eine laufende Überwachung an und lässt sie jederzeit stoppen.
+
 ## 5.6.0
 
 - **Clips:** Der Player hat ein Lautstärke-Panel mit Video, Anruf und jeder Person.

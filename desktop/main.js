@@ -110,7 +110,8 @@ const activePreferences = startupPreferences(config.desktop);
 if (!activePreferences.hardwareAcceleration) app.disableHardwareAcceleration();
 const activity = createActivityLog({ enabled: activePreferences.logging, limit: activePreferences.logLimit,
   file: path.join(app.getPath('userData'), 'activity-log.json'), version: app.getVersion() });
-const log = (category, message, level = 'info', direction = 'local') => activity.add({ category, message, level, direction });
+// safe: a mesma linha sem o que é da pessoa, para o monitoramento da administração (monitor.js).
+const log = (category, message, level = 'info', direction = 'local', safe = undefined) => activity.add({ category, message, level, direction, safe });
 // Vai pro disco na hora: antes de algo que já travou o app (celular, câmera), pra ficar o rastro.
 const logNow = (...args) => { log(...args); activity.flush(); };
 const healthLog = createHealthLog({ app, log });
@@ -1120,7 +1121,7 @@ async function driverAction(value){
 const gameCapture=require('./game-capture').createGameCapture({
   obs:obsLocal,
   quality:()=>pendingPreferences.captureQuality,
-  log:(message)=>log('stream',message,'info'),
+  log:(message,safe)=>log('stream',message,'info','local',safe),
   onMonitor:(rect,token)=>followCaptureDisplay(rect,token),
   notify:(value)=>{
     // Monitor virtual: o plano B é a captura do navegador do próprio monitor (não marca a placa
@@ -1134,7 +1135,7 @@ const gameCapture=require('./game-capture').createGameCapture({
     if(value.type==='switched' && pendingSwitch?.token===value.token){
       const done=pendingSwitch;pendingSwitch=null;
       nativeChoice=done.nativeChoice;
-      log('stream',__('Transmissão trocada para {name}.',{name:value.title||value.name||value.kind}),'info');
+      log('stream',__('Transmissão trocada para {name}.',{name:value.title||value.name||value.kind}),'info','local',__('Transmissão trocada para {name}.',{name:value.kind}));
       // Saiu do monitor virtual: ele desliga.
       if(virtualToken===value.token)stopVirtualDisplay();
       if(nativeChoice?.exePath && value.kind==='game' && !gameList('notGameExes').includes(nativeChoice.exePath.toLowerCase()) && !gameList('gameExes').includes(nativeChoice.exePath.toLowerCase()))rememberGame(nativeChoice.exePath,true);
@@ -2327,6 +2328,29 @@ ipcMain.handle('desktop:net-peers', (event, request) => {
   if (!fromServer(event)) return null;
   const ips = (list) => (Array.isArray(list) ? list : []).filter((ip) => typeof ip === 'string' && isIpAddress(ip.replace(/%.*$/, ''))).slice(0, 12);
   return netPath.peers({ locals: ips(request?.locals), remotes: ips(request?.remotes) });
+});
+// Monitoramento ligado pela administração, com a permissão de quem está neste PC (monitor.js): a
+// sala liga, lê os números de poucos em poucos segundos e desliga.
+const monitor = require('./monitor').createMonitor({
+  relays: [['stream', obsLocal], ['camera', cameraRelay]], activity, gpu: gpuTelemetry,
+  metrics: () => app.getAppMetrics(), wifi: () => connectionInfo.wifi(), targets: (origin) => netPath.targets(origin),
+  info: async () => {
+    const [pc, route] = await Promise.all([connectionInfo.inspect(config.server), (netPathRunning ||= netPath.inspect(config.server).finally(() => { netPathRunning = null; })).catch(() => null)]);
+    return { app: { version: app.getVersion(), electron: process.versions.electron }, pc, route };
+  },
+});
+ipcMain.handle('desktop:monitor', (event, value) => {
+  if (!fromServer(event) || event.senderFrame !== event.sender.mainFrame) throw new Error(__('Origem não autorizada.'));
+  if (value?.type === 'start') {
+    const port = Number(value.port);
+    log('system', __('Monitoramento ligado pela administração.'));
+    return monitor.start({ origin: config.server, probe: Number.isInteger(port) && port > 0 && port < 65536 ? { port } : null });
+  }
+  if (value?.type === 'read') return monitor.read();
+  if (value?.type === 'log') return monitor.log();
+  if (monitor.active()) log('system', __('Monitoramento desligado.'));
+  monitor.stop();
+  return true;
 });
 let mediaCapabilities = null;
 let mediaCapabilitiesAt = 0;

@@ -249,6 +249,26 @@ replay gravando, sai um a cada 10 s, porque o clipe começa no quadro-chave ante
 `public/js/stream-probe.js` (Salvar diagnóstico) mede tudo isso: `dipsAtKeyframes` diz quantos
 vieram com queda e quanto.
 
+## Monitoramento pela administração
+
+`server/monitor.js` conduz: pede a permissão à sala (`monitor:ask`), junta os lotes
+(`monitor:data`) da pessoa e de quem assiste, mede o servidor a cada segundo (API do MediaMTX,
+`/proc/net/snmp` e `/proc/net/udp`) e grava linha a linha em `monitor/<id>.ndjson`. No fim monta
+um JSON com uma tabela por série (`{ f: campos, r: [[ms desde o começo, ...]] }`), os eventos e o
+resumo de `server/monitor-summary.js`, que procura, para cada rajada de perda, o que mais aconteceu
+no mesmo instante. Um `.ndjson` que sobrou de uma queda é montado quando o servidor volta.
+
+| Série | De onde vem |
+| --- | --- |
+| `server.in1`, `server.out1`, `server.others`, `server.sys` | MediaMTX e sistema (`server/monitor.js`) |
+| `target.relay.stream`, `target.relay.camera` | o repasse do app (`desktop/relay-meter.js`) |
+| `target.ping.*`, `target.udp`, `target.nic` | as sondas de rede (`desktop/net-probe.js`) |
+| `target.pc`, `target.wifi`, `target.gpu` | o PC (`desktop/monitor.js`) |
+| `target.page`, `target.send.*`, `target.watch.*`, `viewerN.watch.*` | a página (`public/js/monitor.js`) |
+
+O medidor do repasse só existe com o monitoramento ligado. As sondas usam os programas do
+sistema; o `.github/workflows/monitor-check.yml` confere no Windows.
+
 ## Verificar
 
 A cada envio, o `.github/workflows/room-tests.yml` roda os testes de unidade

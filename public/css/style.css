@@ -2135,6 +2135,13 @@ kbd {
 .consent-note b { color: var(--text); }
 .consent-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
 .consent-actions .btn { min-height: 44px; padding: 0 20px; font-size: 15px; }
+/* Monitoramento ligado pela administração (js/monitor.js): o aviso no topo e a pergunta. */
+.monitor-strip { display: inline-flex; align-items: center; gap: 7px; flex: none; min-width: 0; padding: 4px 10px; border: 1px solid var(--border-strong); border-radius: 999px; background: rgb(var(--ink-rgb) / 0.05); font-size: 12px; white-space: nowrap; }
+.monitor-strip[hidden] { display: none; }
+.monitor-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-2); }
+.monitor-strip .link-btn { color: var(--text); font-size: 12px; }
+.monitor-always { display: flex; align-items: center; gap: 9px; font-size: 14px; cursor: pointer; }
+.monitor-always input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
 @media (max-width: 640px) {
   .consent-card { gap: 12px; padding: 20px 18px 18px; }
   .consent-badge { display: none; }
@@ -2559,6 +2566,7 @@ kbd {
 /* Telas estreitas: botões do topo só com o ícone, e as janelas quase da largura toda. */
 @media (max-width: 560px) {
   .btn-label { display: none; }
+  .motion-hold-fill + .btn-label { display: inline; } /* sem ícone (segurar para apagar), o texto fica */
   .topbar h2, .share-hint { display: none; }
   .topbar-actions { gap: 6px; }
   .voice-people .avatar:nth-child(n + 4) { display: none; }

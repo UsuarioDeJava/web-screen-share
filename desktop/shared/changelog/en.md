@@ -1,3 +1,9 @@
+## 5.7.0
+
+- **Administration:** the Monitoring tab records a person’s stream every second, from their PC to the server, and shows the likely source of losses.
+- **Administration:** a person’s connection test, stream diagnostic and app log are available from the panel.
+- **Permission:** the room asks first, shows when monitoring is on and lets you stop it at any time.
+
 ## 5.6.0
 
 - **Clips:** the player has a volume panel, with the video, the call and each person.
