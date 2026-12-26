@@ -130,7 +130,7 @@ WssFestiveScenes.define('carnaval', (S) => {
     });
     // Na mão: o rolo vai soltando papel atrás do mouse, o meu e o de cada um.
     const mine = rolls.get('');
-    if (mine) { mine.x = m.x; mine.y = m.y; const me = S.room?.people.me(); if (me) { S.room.people.go(clamp(S.fromX(m.x), 24, 1576)); S.hold(me.id, m.x, m.y, { color: mine.color }); S.aim(m.x, m.y, mine.seed); } }
+    if (mine) { mine.x = m.x; mine.y = m.y; const me = S.room?.people.me(); if (me) { S.walk(m.x); S.hold(me.id, m.x, m.y, { color: mine.color }); S.aim(m.x, m.y, mine.seed); } }
     for (const [id, r] of rolls) {
       if (id) { const h = S.room?.holds.get(id); if (!h) { rolls.delete(id); if (r.nodes.length > 4) loose(r); continue; } const k = Math.min(1, dt * 14); r.x += (S.L + h.x * scale() - r.x) * k; r.y += (feet() + h.y * scale() - r.y) * k; }
       const N = r.nodes, head = N[N.length - 1], d = Math.hypot(r.x - head.x, r.y - head.y);

@@ -6,7 +6,7 @@ const { createSnowWorld } = require('./fest-snow');
 const { createBeachWorld } = require('./fest-beach');
 
 const shared = (id) => require(`../public/js/fest/${id}.js`).create;
-const WORLDS = { natal: createSnowWorld, 'ano-novo': createBeachWorld, carnaval: shared('carnaval'), pascoa: shared('pascoa'), namorados: shared('namorados') }; // i18n-ok
+const WORLDS = { natal: createSnowWorld, 'ano-novo': createBeachWorld, carnaval: shared('carnaval'), pascoa: shared('pascoa'), namorados: shared('namorados'), 'sao-joao': shared('sao-joao') }; // i18n-ok
 const TICK = 50;
 const KEEP = 6 * 3600000; // sem ninguém, o mundo ainda vale por esse tempo
 

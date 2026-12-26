@@ -4,7 +4,7 @@
 //   WssFestCrowd.create({ f, send(id, dados), now(), sky, shots, reload, about() }) -> { people, clock(), join(id), leave(id), act(id, op), say(chave, valor),
 //     tell(evento, menos), spend(p), aimless(p), step(), flush(), snapshot() }
 //     f: o id da data; sky: até onde vai o céu; shots e reload: jogadas seguidas de uma pessoa, e quantas voltam por segundo
-//     about(): o que mais vai para quem chega; say: o valor de agora de uma coisa, para todos; tell: um acontecimento, menos para quem já viu
+//     to: até onde se anda, do lado direito; about(): o que mais vai para quem chega; say: o valor de agora de uma coisa, para todos; tell: um acontecimento, menos para quem já viu
 //     O mundo tem 1600 de largura e 900 de altura, do alto da janela até o chão.
 //     act trata { t: 'go', x } (andar até ali), { t: 'aim', x, y, s } (segurando algo, mirando ali; s: o número sorteado) e { t: 'drop' } (largou);
 //       do resto, devolve { p, op, x, y, s } já conferido, ou null
@@ -19,7 +19,7 @@
   const rand = (a, b) => a + Math.random() * (b - a);
   const seed = () => Math.floor(Math.random() * SEEDS);
 
-  function create({ f, send = () => {}, now = Date.now, sky = H, shots = 8, reload = 5, about = () => ({}) }) {
+  function create({ f, send = () => {}, now = Date.now, sky = H, to = W - 24, shots = 8, reload = 5, about = () => ({}) }) {
     const people = new Map(); // id -> { id, x, to, v, aim, shots, shotAt }
     const born = now();
     let moved = new Set(), aimed = new Set(), events = [], facts = {};
@@ -43,7 +43,7 @@
     }
 
     function join(id) {
-      if (!people.has(id)) { const x = Math.round(rand(140, W - 140)); people.set(id, { id, x, to: x, v: 0, aim: null, shots, shotAt: now() }); moved.add(id); }
+      if (!people.has(id)) { const x = Math.round(rand(140, Math.min(W - 140, to))); people.set(id, { id, x, to: x, v: 0, aim: null, shots, shotAt: now() }); moved.add(id); }
       send(id, snapshot());
     }
     function leave(id) { if (!people.delete(id)) return false; for (const other of people.keys()) send(other, { bye: id }); return true; }
@@ -60,7 +60,7 @@
       const p = people.get(id);
       if (!p || !op || typeof op !== 'object') return null;
       const x = num(op.x, 10, W - 10), y = num(op.y, 10, sky), s = num(op.s, 0, SEEDS);
-      if (op.t === 'go') { if (x !== null) { p.to = clamp(x, 24, W - 24); moved.add(id); } return null; }
+      if (op.t === 'go') { if (x !== null) { p.to = clamp(x, 24, to); moved.add(id); } return null; }
       if (op.t === 'drop') { aimless(p); return null; }
       if (op.t !== 'aim') return { p, op, x: x === null ? null : Math.round(x), y: y === null ? null : Math.round(y), s: s === null ? null : Math.floor(s) };
       if (x === null || y === null || s === null) return null;

@@ -5,14 +5,15 @@
 //   WssFestiveScenes.define(id, (S) => cena) com cena:
 //     { step(dt), draw(g), resize?(), over?(x, y) -> cursor, down?(x, y) -> pegou?, move?(x, y), up?(x, y), cheer?(tipo, nome, chave), state?(), crowd? }
 //     crowd: a cena é de todos na sala (server/fest.js), com um personagem para cada pessoa: { wear, feet() -> y onde eles pisam,
-//       box() -> o mundo na janela, near(y) -> o mouse ali conta no mundo?, enter?(msg), hear?(msg), leave?(), held?(o que alguém segura, quem) }
+//       box() -> o mundo na janela, near(y) -> o mouse ali conta no mundo?, enter?(msg), hear?(msg), leave?(), held?(o que alguém segura, quem),
+//       to?: até onde se anda, do lado direito }
 //   S: W, H (a janela), L e R (o fundo visível, de lado a lado), B (o chão: a janela, ou o campo do chat no meio), K (escala dos personagens), Z (a do
 //     cenário, menor com o chat no meio), calm (o chat está no meio), t (segundos), mouse, tops (o topo dos
 //     quadros e das coisas do chat: x0, x1, y), count ({ at, year }: a virada do Ano Novo), now() (a hora certa), room (com a sala:
 //     { people, holds, scale, size }), act(op): o que eu faço no mundo, me(): eu, e os ajudantes; seeded(n): sorteios iguais para o mesmo número.
 //     Do mundo de todos (1600 x 900, do alto até o chão) para a janela, e de volta: toX, toY, fromX, fromY. clock(): os segundos do
 //     mundo, os mesmos para todos na sala. hold(id, x, y, mais): alguém segura algo e aponta para ali; aim(x, y, s): eu, e a sala fica
-//     sabendo; tip(id, x, y, sobra): a ponta do que a pessoa segura; cast(g, 'draw' | 'names'): desenha os personagens.
+//     sabendo; walk(x): eu ando até ali; tip(id, x, y, sobra): a ponta do que a pessoa segura; cast(g, 'draw' | 'names'): desenha os personagens.
 //   WssFestiveStage.create({ place, surfaces, middle, free, link, now, turned }) -> { start(id), stop(), cheer(tipo, nome, chave), count(v), turn(),
 //     ground(alvo, y), step(s), state() }. link: a sala (js/snow.js); turned(): chegou da sala outra hora para a virada
 (function () {
@@ -188,6 +189,7 @@
       if (aimed && (t - aimed.t < 60 || (aimed.x === wx && aimed.y === wy && aimed.seed === seed))) return;
       aimed = { t, x: wx, y: wy, seed }; act({ t: 'aim', x: wx, y: wy, s: seed });
     }
+    const walk = (x) => { if (S.room) S.room.people.go(clamp((x - S.L) / S.room.scale, 24, scene.crowd.to || WORLD - 24)); };
     function tip(id, x, y, more = 0) {
       const p = S.room?.people.get(id); if (!p || p.y === null) return null;
       const { scale, size } = S.room, big = 1.25 * size, { dx, dy, far } = window.WssFestPeople.arms(p, handle(x, y, id), big), q = far + more;
@@ -212,7 +214,7 @@
       const { people, scale, size } = S.room;
       g.save(); g.translate(S.L, scene.crowd.feet()); g.scale(scale, scale); people[what](g, floor, scale, size); g.restore();
     }
-    Object.assign(S, { cast, act: (op) => { if (S.room) act(op); }, me: () => (S.room ? me() : null), toX, toY, fromX, fromY, clock, hold, aim, tip });
+    Object.assign(S, { cast, act: (op) => { if (S.room) act(op); }, me: () => (S.room ? me() : null), toX, toY, fromX, fromY, clock, hold, aim, walk, tip });
     // O mundo de todos nesta janela, para o mouse dos outros (shared/here.js). Com um alvo: só no fundo da sala.
     function ground(target, y) {
       if (!S.room || own) return null;
@@ -227,7 +229,7 @@
       if (m.x > -900) { m.vx = m.vx * 0.5 + ((x - m.x) / dt) * 0.5; m.vy = m.vy * 0.5 + ((y - m.y) / dt) * 0.5; }
       m.time = t; m.at = S.t; m.x = x; m.y = y; m.free = holding || free(e.target);
       if (holding) { scene?.move?.(x, y); return; }
-      if (S.room) S.room.people.go(clamp((x - S.L) / S.room.scale, 24, WORLD - 24));
+      walk(x);
       cursor(m.free ? scene?.over?.(x, y) : null);
     }
     function onDown(e) {
