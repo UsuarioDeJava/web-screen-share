@@ -4,11 +4,14 @@
 //   WssFestiveScenes.define(id, (S) => cena) com cena:
 //     { step(dt), draw(g), resize?(), over?(x, y) -> cursor, down?(x, y) -> pegou?, move?(x, y), up?(x, y), cheer?(tipo, nome, chave), state?(), crowd? }
 //     crowd: a cena é de todos na sala (server/fest.js), com um personagem para cada pessoa: { wear, feet() -> y onde eles pisam,
-//       box() -> o mundo na janela, near(y) -> o mouse ali conta no mundo?, enter?(msg), hear?(msg), leave?() }
+//       box() -> o mundo na janela, near(y) -> o mouse ali conta no mundo?, enter?(msg), hear?(msg), leave?(), held?(o que alguém segura, quem) }
 //   S: W, H (a janela), L e R (o fundo visível, de lado a lado), B (o chão: a janela, ou o campo do chat no meio), K (escala dos personagens), Z (a do
 //     cenário, menor com o chat no meio), calm (o chat está no meio), t (segundos), mouse, tops (o topo dos
 //     quadros e das coisas do chat: x0, x1, y), count ({ at, year }: a virada do Ano Novo), now() (a hora certa), room (com a sala:
 //     { people, holds, act(op), scale, size }) e os ajudantes; seeded(n): sorteios iguais para o mesmo número.
+//     Do mundo de todos (1600 x 900, do alto até o chão) para a janela, e de volta: toX, toY, fromX, fromY. clock(): os segundos do
+//     mundo, os mesmos para todos na sala. hold(id, x, y, mais): alguém segura algo e aponta para ali; aim(x, y, s): eu, e a sala fica
+//     sabendo; tip(id, x, y, sobra): a ponta do que a pessoa segura; cast(g, 'draw' | 'names'): desenha os personagens.
 //   WssFestiveStage.create({ place, surfaces, middle, free, link, now, turned }) -> { start(id), stop(), cheer(tipo, nome, chave), count(v), turn(),
 //     ground(alvo, y), step(s), state() }. link: a sala (js/snow.js); turned(): chegou da sala outra hora para a virada
 (function () {
@@ -75,7 +78,7 @@
     return { w, h, draw: (g, x = 0, y = 0) => g.drawImage(node, x, y, w, h) };
   }
 
-  const WORLD = 1600; // a largura do mundo de todos, igual à do servidor
+  const WORLD = 1600, HIGH = 900; // o mundo de todos, igual ao do servidor
   const SMALL = 0.6, LARGE = 1.3; // o menor e o maior tamanho dos personagens
 
   function create({ place, surfaces, middle, free, link = null, now = Date.now, turned = () => {} }) {
@@ -134,12 +137,13 @@
       joined = me;
       if (me) link.join(id);
     }
-    function part() { joined = null; turn = null; if (!S.room) return; S.room = null; scene?.crowd?.leave?.(); }
+    function part() { joined = null; turn = null; if (!S.room) return; S.room = null; aimed = null; scene?.crowd?.leave?.(); }
     function hear(msg) {
       if (!canvas || !joined || !msg || !scene?.crowd || (msg.full && msg.f !== id)) return;
       if (msg.full) {
         S.room ||= { people: window.WssFestPeople.create({ who: link.who, me: link.id, wear: scene.crowd.wear }), holds: new Map(), act: (op) => link.act(op), scale: 1, size: 1 };
         S.room.holds.clear(); fit();
+        if (Number.isFinite(msg.c)) S.room.born = performance.now() / 1000 - msg.c;
         S.room.people.take(msg.p, true);
         went = S.room.people.me()?.to ?? null;
       }
@@ -148,17 +152,42 @@
       if (msg.bye) { S.room.people.bye(msg.bye); S.room.holds.delete(msg.bye); }
       if (msg.left !== undefined) { turn = now() + msg.left; turned(); }
       if (msg.full) scene.crowd.enter?.(msg);
+      for (const [id, x, y, seed, sec] of msg.a || []) {
+        if (id === link.id()) continue;
+        const h = S.room.holds.get(id);
+        if (x === undefined) { if (h?.until === Infinity) S.room.holds.delete(id); continue; }
+        hold(id, toX(x), toY(y), { seed, since: h?.since ?? S.t - sec });
+        scene.crowd.held?.(S.room.holds.get(id), id);
+      }
       scene.crowd.hear?.(msg);
     }
     link?.listen(hear);
     // Estreita demais, os personagens não encolhem mais: só ficam mais perto uns dos outros.
     function fit() { S.room.scale = Math.max(0.05, (S.R - S.L) / WORLD); S.room.size = clamp(S.room.scale, SMALL, LARGE) / S.room.scale; }
+    const toX = (x) => { const b = scene.crowd.box(); return b.left + (x / WORLD) * b.width; }, toY = (y) => { const b = scene.crowd.box(); return b.top + (y / HIGH) * b.height; };
+    const fromX = (x) => { const b = scene.crowd.box(); return clamp(((x - b.left) / b.width) * WORLD, 10, WORLD - 10); }, fromY = (y) => { const b = scene.crowd.box(); return clamp(((y - b.top) / b.height) * HIGH, 10, HIGH); };
+    const clock = () => (S.room?.born === undefined ? S.t : performance.now() / 1000 - S.room.born);
+    // until: até quando segura; solto, os braços ainda ficam um instante onde estavam.
+    let aimed = null;
+    const handle = (x, y, id) => ({ by: id, x: (x - S.L) / S.room.scale, y: (y - scene.crowd.feet()) / S.room.scale, r: 4, tight: true });
+    function hold(id, x, y, more) { const h = S.room.holds.get(id) || {}; S.room.holds.set(id, Object.assign(h, handle(x, y, id), { until: Infinity }, more)); return h; }
+    function aim(x, y, seed) {
+      const t = performance.now(), wx = Math.round(fromX(x)), wy = Math.round(fromY(y));
+      if (aimed && (t - aimed.t < 60 || (aimed.x === wx && aimed.y === wy && aimed.seed === seed))) return;
+      aimed = { t, x: wx, y: wy, seed }; link.act({ t: 'aim', x: wx, y: wy, s: seed });
+    }
+    function tip(id, x, y, more = 0) {
+      const p = S.room?.people.get(id); if (!p || p.y === null) return null;
+      const { scale, size } = S.room, big = 1.25 * size, { dx, dy, far } = window.WssFestPeople.arms(p, handle(x, y, id), big), q = far + more;
+      return { id, x: S.L + (p.x + dx * q * big) * scale, y: scene.crowd.feet() + (p.y + (-30 + dy * q) * big) * scale };
+    }
     // holds: o que cada pessoa segura, em px do mundo a partir do chão. Os braços vão até lá.
     const floor = { top: () => 0, balls: [], aim() {} };
     function crowd(dt) {
       if (!S.room) return;
       fit();
       const { people, holds } = S.room, id = link.id(), t = performance.now();
+      for (const [who, h] of holds) if (S.t > h.until) holds.delete(who);
       floor.balls = [...holds.values()];
       people.step(dt, floor, holds.get(id) || null);
       const me = people.me();
@@ -171,7 +200,7 @@
       const { people, scale, size } = S.room;
       g.save(); g.translate(S.L, scene.crowd.feet()); g.scale(scale, scale); people[what](g, floor, scale, size); g.restore();
     }
-    Object.assign(S, { cast });
+    Object.assign(S, { cast, toX, toY, fromX, fromY, clock, hold, aim, tip });
     // O mundo de todos nesta janela, para o mouse dos outros (shared/here.js). Com um alvo: só no fundo da sala.
     function ground(target, y) {
       if (!S.room) return null;

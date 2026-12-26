@@ -1,10 +1,13 @@
 // Os personagens das datas festivas: cada pessoa da sala é um bonequinho com a foto dela no rosto, que anda
 // até debaixo do mouse. No Natal, segura a bola de neve com as mãos para cima, joga, e leva bola na cara.
 //   WssFestPeople.create({ who(id), me(), powder(x, y, vx, vy, r), wear }) -> { take(lista, inteira), bye(id), me(), get(id), named(nome), go(x), cheer(nome),
-//     party(), hit(h, core), struck(b, x0, y0, core), threw(b, core), step(dt, core, minhaBola), draw(g, core, escala, tamanho), names(...), state() }
+//     party(), jump(id), fling(id, x), hit(h, core), struck(b, x0, y0, core), threw(b, core), step(dt, core, minhaBola), draw(g, core, escala, tamanho), names(...), state() }
+//     jump: dá dois pulinhos; fling: joga algo para o lado de x, com o braço
 //     who: { name, letter, color, ink, photo }; h: { id, by, at: 'face' | 'body', dir, r }
 //     wear: a roupa da data, com leg(g, c, lado, x, y), torso(g, c), neck(g, c), hat(g, c), sleeve(c, frente), hand(c, frente) e, se tiver, prop(g, c)
-//       (o que leva na mão), breath (o bafo no frio), cheers (levanta os braços na festa) e tall (px a mais de chapéu). A do Natal é a WINTER.
+//       (o que leva na mão), breath (o bafo no frio), cheers (levanta os braços na festa), tall (px a mais de chapéu), dance(p) -> { hop, tilt, up } (parado, no
+//       ritmo), ink (a cor do contorno grosso) e ring (a do aro do rosto). A do Natal é a WINTER.
+//   WssFestPeople.arms(p, segura, tamanho) -> { dx, dy, far }: para onde vão os braços de quem segura algo, e até onde.
 (function () {
   const Core = window.WssSnowCore;
   const TAU = 6.2832;
@@ -63,6 +66,12 @@
     },
   };
 
+  // De dentro do desenho, a partir dos ombros (30 acima dos pés).
+  function arms(p, held, big) {
+    const x = (held.x - p.x) / big, y = (held.y - p.y) / big + 30, d = Math.hypot(x, y) || 1, dx = x / d, dy = y / d;
+    return { dx, dy, far: Math.min(22 + clamp(-dy, 0, 1) * 24, Math.max(8, d - (held.r * 0.7) / big)) };
+  }
+
   function create({ who, me: myId, powder = () => {}, wear = WINTER }) {
     const people = new Map();
     let clock = 0;
@@ -85,6 +94,8 @@
     // Todos comemoram, cada um no seu tempo.
     const joyful = (p) => { const joy = clock - (p.joyAt ?? -9); return joy >= 0 && joy < 1.1; };
     const party = () => { for (const p of people.values()) if (!(clock - (p.joyAt ?? -9) < 1.1)) p.joyAt = clock + rand(0, 0.35); };
+    const jump = (id) => { const p = people.get(id); if (p && !joyful(p)) p.joyAt = clock; };
+    const fling = (id, x) => { const p = people.get(id); if (!p) return; p.throwAt = clock; if (Math.abs(x - p.x) > 6) p.turn = Math.sign(x - p.x); };
     const go = (x) => { const p = me(); if (p) p.to = x; };
     const down = (p) => clock - p.downAt < DOWN;
 
@@ -150,12 +161,12 @@
     function limb(g, x0, y0, x1, y1, bend, width, color) { g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2 + bend, (y0 + y1) / 2 + Math.abs(bend) * 0.4, x1, y1); g.stroke(); }
     function body(g, p, look, scale, grow) {
       const { color, ink } = look, big = BIG * grow, dark = shade(color, -0.42), light = shade(color, 0.28), m = p.moving, idle = 1 - m, side = p.face < 0 ? -1 : 1;
-      const breath = Math.sin(clock * 2 + p.seed) * 0.8 * idle, joy = clock - (p.joyAt ?? -9), hop = joyful(p) ? Math.abs(Math.sin((joy / 1.1) * TAU)) * 11 * grow : Math.abs(Math.sin(p.stride)) * 2.6 * m;
+      const breath = Math.sin(clock * 2 + p.seed) * 0.8 * idle, joy = clock - (p.joyAt ?? -9), sway = wear.dance?.(p), hop = joyful(p) ? Math.abs(Math.sin((joy / 1.1) * TAU)) * 11 * grow : Math.abs(Math.sin(p.stride)) * 2.6 * m + (sway?.hop || 0) * idle * grow;
       const jolt = clock - (p.joltAt ?? -9), back = jolt < 0.6 ? Math.sin((jolt / 0.6) * 3.1416) * 0.34 * p.side * p.big : 0;
       const t = clock - p.downAt, lay = t < DOWN ? clamp(t / 0.18, 0, 1) * clamp((DOWN - t) / 0.35, 0, 1) : 0;
       g.save();
       g.translate(p.x, p.y - hop); g.scale(big, big);
-      g.rotate(back + lay * 1.45 * p.side + p.v * 0.00028);
+      g.rotate(back + lay * 1.45 * p.side + p.v * 0.00028 + (sway?.tilt || 0) * idle);
       g.lineCap = 'round'; g.lineJoin = 'round';
       const c = { p, side, color, ink, dark, light, breath, clock, scale, big };
       for (const k of [1, -1]) {
@@ -165,15 +176,19 @@
       // As mãos: para a bola, no arremesso, ou balançando.
       const swing = Math.sin(p.stride) * 8 * m, throwing = clamp((clock - p.throwAt) / 0.34, 0, 1), arc = clock - p.throwAt < 0.34;
       const hand = (k) => {
-        const up = p.up || 0, rest = { x: k * (13 + up * 7) + swing * k * side * 0.5 * (1 - up), y: -17 + breath * 0.5 - up * (31 + Math.sin(clock * 11 + p.seed + k) * 3) };
+        const up = Math.max(p.up || 0, (sway?.up || 0) * idle), rest = { x: k * (13 + up * 7) + swing * k * side * 0.5 * (1 - up), y: -17 + breath * 0.5 - up * (31 + Math.sin(clock * 11 + p.seed + k) * 3) };
         if (arc) { const a = -2.4 + throwing * 2.9; return k * side > 0 ? { x: side * Math.cos(a) * 19 + side * 6, y: -30 + Math.sin(a) * 19 } : rest; }
         const held = p.reach || p.last;
         if (p.arms < 0.02 || !held) return rest;
-        const dx = (held.x - p.x) / big, dy = (held.y - p.y) / big + 30, d = Math.hypot(dx, dy) || 1, high = clamp(-dy / d, 0, 1), far = Math.min(22 + high * 24, Math.max(8, d - (held.r * 0.7) / big));
-        const spread = held.tight ? 2.6 : clamp(held.r * 0.35, 3, 11) + high * 13, to = { x: (dx / d) * far - (dy / d) * spread * k, y: -30 + (dy / d) * far + (dx / d) * spread * k };
+        const { dx, dy, far } = arms(p, held, big), spread = held.tight ? 2.6 : clamp(held.r * 0.35, 3, 11) + clamp(-dy, 0, 1) * 13, to = { x: dx * far - dy * spread * k, y: -30 + dy * far + dx * spread * k };
         return { x: rest.x + (to.x - rest.x) * p.arms, y: rest.y + (to.y - rest.y) * p.arms };
       };
-      const arm = (k) => { const h = hand(k); limb(g, k * 7.5, -30, h.x, h.y, k * (3.5 + clamp((-h.y - 34) / 5, 0, 7)), 7.4, wear.sleeve(c, k * side > 0)); dot(g, h.x, h.y, 4.3, wear.hand(c, k * side > 0)); return h; };
+      const arm = (k) => {
+        const h = hand(k), bend = k * (3.5 + clamp((-h.y - 34) / 5, 0, 7));
+        if (wear.ink) { limb(g, k * 7.5, -30, h.x, h.y, bend, 10.4, wear.ink); dot(g, h.x, h.y, 5.8, wear.ink); }
+        limb(g, k * 7.5, -30, h.x, h.y, bend, 7.4, wear.sleeve(c, k * side > 0)); dot(g, h.x, h.y, 4.3, wear.hand(c, k * side > 0));
+        return h;
+      };
       arm(-side);
       wear.torso(g, c);
       const patch = clamp(1 - (clock - p.patchAt) / PATCH, 0, 1);
@@ -197,7 +212,7 @@
       if (img) { g.clip(); const w = img.naturalWidth, h = img.naturalHeight, k = (HEAD_R * 2) / Math.min(w, h); g.drawImage(img, (-w * k) / 2, (-h * k) / 2, w * k, h * k); }
       else { g.fillStyle = ink; g.font = `800 ${HEAD_R * 1.05}px Inter, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(look.letter || '?').toUpperCase(), 0, 3.4); }
       g.restore();
-      g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1.8, 1.3 / scale); g.beginPath(); g.arc(0, 0, HEAD_R, 0, TAU); g.stroke();
+      g.strokeStyle = wear.ring || '#ffffff'; g.lineWidth = Math.max(1.8, 1.3 / scale); g.beginPath(); g.arc(0, 0, HEAD_R, 0, TAU); g.stroke();
       // Bola na cara: a neve gruda, escorre e cai.
       if (since < FACE) {
         const left = clamp((FACE - since) / 1.6, 0, 1), slide = Math.max(0, since - 1.1);
@@ -233,7 +248,7 @@
       g.restore();
     }
     const state = () => [...people.values()].map((p) => ({ id: p.id, name: lookOf(p)?.name || null, x: p.x, y: p.y, to: p.to, holding: Boolean(p.reach), snowy: clock - p.hitAt < FACE, down: down(p), hits: p.hitAt > 0, joy: joyful(p) }));
-    return { take, bye, me, get: (id) => people.get(id), named, go, cheer, party, hit, struck, threw, step, draw, names, state };
+    return { take, bye, me, get: (id) => people.get(id), named, go, cheer, party, jump, fling, hit, struck, threw, step, draw, names, state };
   }
-  window.WssFestPeople = Object.freeze({ create });
+  window.WssFestPeople = Object.freeze({ create, arms });
 })();

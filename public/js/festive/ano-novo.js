@@ -8,17 +8,15 @@ WssFestiveScenes.define('ano-novo', (S) => {
   const { rand, pick, clamp, dot, glow, line, layer, seeded, TAU } = S;
   const COLORS = ['#ffd76a', '#ff5fa2', '#7cf0c5', '#8ea2ff', '#ff8a4d', '#ffffff', '#c58bff', '#5fd4ff'];
   const SPARKS = 1100;
-  const WORLD = { W: 1600, SKY: 826 }; // o mundo do servidor: a largura, e o céu até o mar
+  const WORLD = { W: 1600, SKY: 826 }; // o mundo de todos: a largura, e o céu até o mar
   const PARTY = 90; // s de fogos na virada
   let city = null, people = [], boats = [], sparks = [], rockets = [], flashes = [], puffs = [], charge = null;
-  let next = 2.5, launched = 0, second = null, shown = null, aimedAt = 0, bursts = [];
+  let next = 2.5, launched = 0, second = null, shown = null, bursts = [];
 
   const sea = () => S.B - 74 * S.Z;
   const wide = () => S.R - S.L;
   const newSeed = () => Math.floor(Math.random() * 0x7fffffff);
-  // Do mundo de todos para a janela, e de volta: um foguete em cima do Cristo é em cima do Cristo para todos.
-  const toX = (x) => S.L + (x / WORLD.W) * wide(), toY = (y) => (y / WORLD.SKY) * sea();
-  const fromX = (x) => clamp(((x - S.L) / wide()) * WORLD.W, 10, WORLD.W - 10), fromY = (y) => clamp((y / sea()) * WORLD.SKY, 10, WORLD.SKY - 46);
+  const { toX, toY, fromX } = S, fromY = (y) => Math.min(S.fromY(y), WORLD.SKY - 46);
   const since = () => (S.count ? (S.now() - S.count.at) / 1000 : -1e9); // s desde a virada
   const party = () => { const t = since(); return t >= 0 && t < PARTY; };
 
@@ -213,7 +211,7 @@ WssFestiveScenes.define('ano-novo', (S) => {
         g.globalCompositeOperation = 'source-over';
         return;
       }
-      const { dx, dy, far } = arms(p, held, c.big), lit = held.lit || 0;
+      const { dx, dy, far } = window.WssFestPeople.arms(p, held, c.big), lit = held.lit || 0;
       g.save(); g.translate(dx * far * k, -30 + dy * far * k); g.rotate(Math.atan2(dy, dx) + 1.5708);
       g.fillStyle = held.color; g.fillRect(-3.4, -TUBE, 6.8, TUBE + 5); g.fillStyle = 'rgb(255 255 255 / 0.75)'; g.fillRect(-3.4, -TUBE + 4, 6.8, 2.6); g.fillRect(-3.4, -4, 6.8, 2.6); g.fillStyle = 'rgb(20 16 40 / 0.35)'; g.fillRect(1.4, -TUBE, 2, TUBE + 5);
       if (lit) { g.globalCompositeOperation = 'lighter'; glow(g, 0, -TUBE - 1, 8 + lit * 17 + Math.sin(clock * 34) * 2, held.color, 0.55 + lit * 0.45); glow(g, 0, -TUBE - 1, 4 + lit * 6, '#ffffff', 0.9); g.globalCompositeOperation = 'source-over'; }
@@ -221,38 +219,21 @@ WssFestiveScenes.define('ano-novo', (S) => {
     },
   };
   const TUBE = 17;
-  // Para onde os braços vão (igual ao de js/fest-people.js, para o foguete sair da ponta do tubo).
-  function arms(p, held, big) { const x = (held.x - p.x) / big, y = (held.y - p.y) / big + 30, d = Math.hypot(x, y) || 1, dx = x / d, dy = y / d; return { dx, dy, far: Math.min(22 + clamp(-dy, 0, 1) * 24, Math.max(8, d - (held.r * 0.7) / big)) }; }
   const feet = () => S.B - 3 * S.Z;
-  const handle = (x, y, id) => ({ by: id, x: (x - S.L) / S.room.scale, y: (y - feet()) / S.room.scale, r: 4, tight: true });
-  // A ponta do tubo na mão de uma pessoa, na janela.
-  function muzzle(id, x, y) {
-    const p = S.room?.people.get(id); if (!p || p.y === null) return null;
-    const { scale, size } = S.room, big = 1.25 * size, { dx, dy, far } = arms(p, handle(x, y, id), big), q = far + TUBE;
-    return { id, x: S.L + (p.x + dx * q * big) * scale, y: feet() + (p.y + (-30 + dy * q) * big) * scale };
-  }
   // O que cada um segura agora: brilhando enquanto carrega; solto, os braços ainda ficam um instante no alto.
   function hold(on) {
-    const { holds, people: all, act } = S.room, me = all.me()?.id;
+    const { holds, people: all } = S.room, me = all.me()?.id;
     if (charge && me) {
-      const h = holds.get(me) || {};
-      holds.set(me, Object.assign(h, handle(charge.x, charge.y, me), { color: charge.color, lit: 0.12 + charge.k * 0.88, until: Infinity }));
-      const t = performance.now(), x = Math.round(fromX(charge.x)), y = Math.round(fromY(charge.y));
-      if (t - aimedAt > 60 && (charge.sx !== x || charge.sy !== y)) { aimedAt = t; charge.sx = x; charge.sy = y; act({ t: 'aim', x, y, s: charge.seed }); }
+      S.hold(me, charge.x, charge.y, { color: charge.color, lit: 0.12 + charge.k * 0.88 });
+      S.aim(charge.x, charge.y, charge.seed);
     }
-    for (const [id, h] of holds) { if (h.since !== undefined) h.lit = 0.12 + 0.88 * clamp((S.t - h.since) / 1.1, 0, 1); if (S.t > h.until) holds.delete(id); }
+    for (const h of holds.values()) if (h.since !== undefined) h.lit = 0.12 + 0.88 * clamp((S.t - h.since) / 1.1, 0, 1);
     if (on) all.party();
   }
-  function shoot(id, x, y, seed) { S.room.holds.set(id, { ...handle(x, y, id), color: colorOf(seed), lit: 0, until: S.t + 0.42 }); return muzzle(id, x, y); }
-  // O que chega da sala: quem está segurando um foguete, e os que subiram.
+  function shoot(id, x, y, seed) { S.hold(id, x, y, { color: colorOf(seed), lit: 0, since: undefined, until: S.t + 0.42 }); return S.tip(id, x, y, TUBE); }
+  const held = (h) => { h.color = colorOf(h.seed); };
+  // O que chega da sala: os foguetes que subiram.
   function hear(msg) {
-    const me = S.room.people.me()?.id;
-    for (const [id, x, y, seed, sec] of msg.a || []) {
-      const h = S.room.holds.get(id);
-      if (id === me) continue;
-      if (x === undefined) { if (h && h.until === Infinity) S.room.holds.delete(id); continue; }
-      S.room.holds.set(id, Object.assign(h || {}, handle(toX(x), toY(y), id), { color: colorOf(seed), since: h?.since ?? S.t - sec, until: Infinity }));
-    }
     // Com a sala escondida, não acumula para estourar tudo na volta.
     if (document.hidden || document.fullscreenElement) return;
     for (const [x, y, power, big, seed, by] of msg.r || []) launch({ x: toX(x), y: toY(y), power, big, seed, from: by ? shoot(by, toX(x), toY(y), seed) : null });
@@ -341,7 +322,7 @@ WssFestiveScenes.define('ano-novo', (S) => {
       if (kind === 'live') launch({ x: toX(WORLD.W / 2), y: toY(WORLD.SKY * 0.24), power: 1.5, big: 2, seed }); // i18n-ok
     },
     crowd: {
-      wear, feet, hear,
+      wear, feet, hear, held,
       box: () => ({ left: S.L, top: 0, width: wide(), height: (sea() * 900) / WORLD.SKY }),
       // Com o chat no meio, o céu tem mensagens: só vale perto da areia.
       near: (y) => !S.calm || y > sea() - 60 * S.Z,
