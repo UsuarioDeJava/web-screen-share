@@ -1,6 +1,6 @@
 // Um clipe grande sai do servidor rápido e sem travar o resto (server/replay.js), por HTTPS e com quem baixa
-// atrasando um pouco. No Node 20, que é o do container, o fetch recopiava tudo a cada pedaço: 5 minutos de
-// vídeo levavam 13 minutos. O GitHub roda este teste também no Node 20.
+// atrasando um pouco. No Node 20, que era o do contêiner, o fetch recopiava tudo a cada pedaço: 5 minutos de
+// vídeo levavam 13 minutos. O GitHub roda este teste no Node do contêiner (Dockerfile).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync, spawn } = require('node:child_process');

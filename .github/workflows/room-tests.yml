@@ -56,7 +56,8 @@ jobs:
       - name: Test
         run: sh scripts/test-unit.sh
 
-  # O servidor publicado roda no Node do Dockerfile, que se comporta diferente do 22 em conexões grandes.
+  # O servidor publicado roda no Node do Dockerfile: os testes dele rodam nessa mesma versão, mudando lá. O
+  # Node 20 deixava os clipes grandes lentos, e só aparecia no contêiner.
   container-node:
     name: Servidor no Node do contêiner
     runs-on: ubuntu-latest

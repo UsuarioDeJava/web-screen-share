@@ -1,6 +1,6 @@
 FROM bluenviron/mediamtx:1.21.2 AS mediamtx
 
-FROM node:20-alpine
+FROM node:22-alpine
 
 RUN apk add --no-cache openssl coturn
 COPY --from=mediamtx /mediamtx /usr/local/bin/mediamtx
