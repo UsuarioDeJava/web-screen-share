@@ -2847,31 +2847,34 @@ async function saveCaptures(kind, files, notify = true, folder = null, limitGb =
     dir = path.join(dir, folder);
     await fs.promises.mkdir(dir, { recursive: true });
   }
-  // Clipe com a voz da chamada: uma pasta só dele, com o vídeo e o WAV com o mesmo nome dela
-  // (se a pasta já existe, "Nome (2)", e os arquivos também).
+  // Clipe com a voz da chamada: uma pasta só dele, com o vídeo e o WAV de cada pessoa ("Nome_voz_Ana.wav";
+  // de uma sala antiga, um com todos) com o mesmo nome dela (se a pasta já existe, "Nome (2)", e os
+  // arquivos também).
   const targets = [];
   const voices = [];
   for (const f of files) {
-    if (f.voice) {
+    if (f.voice || f.voices.length) {
       const place = await freeDir(dir, f.name.replace(/\.mp4$/i, ''));
       await fs.promises.mkdir(place, { recursive: true });
       const stem = path.basename(place);
       targets.push(path.join(place, `${stem}.mp4`));
-      voices.push(path.join(place, `${stem}_voz.wav`));
+      const used = new Set();
+      voices.push(f.voice ? [{ file: path.join(place, `${stem}_voz.wav`), data: f.voice, name: '' }]
+        : f.voices.map((v) => ({ file: path.join(place, require('./gallery').voiceFor(stem, v.name, used)), from: v.from, name: v.name })));
     } else {
       targets.push(await freePath(dir, f.name));
-      voices.push(null);
+      voices.push([]);
     }
   }
   for (let i = 0; i < files.length; i += 1) {
     if (files[i].from) await moveFile(files[i].from, targets[i]);
     else await fs.promises.writeFile(targets[i], files[i].data);
-    if (voices[i]) await fs.promises.writeFile(voices[i], files[i].voice);
+    for (const v of voices[i]) if (v.from) await moveFile(v.from, v.file); else await fs.promises.writeFile(v.file, v.data);
   }
   // Galeria: o que a sala sabe agora (jogo, quem aparece, duração) e a miniatura.
   const ids = [];
   for (let i = 0; i < files.length; i += 1) {
-    const id = gallery().record(kind, targets[i], { ...(files[i].info || {}), savedAt: Date.now() });
+    const id = gallery().record(kind, targets[i], { ...(files[i].info || {}), voices: voices[i].map((v) => ({ file: path.basename(v.file), name: v.name })), savedAt: Date.now() });
     if (id) ids.push(id);
     if (id && files[i].thumb) await gallery().setThumb(id, files[i].thumb).catch(() => {});
   }
@@ -2883,7 +2886,7 @@ async function saveCaptures(kind, files, notify = true, folder = null, limitGb =
   }
   toPage('desktop:gallery-changed', {});
   lastCaptureDir = path.dirname(targets[0]);
-  const withVoice = voices.filter(Boolean).length;
+  const withVoice = voices.filter((list) => list.length).length;
   log('system', kind !== 'clip' ? __('Print salvo em {dir}.', { dir: lastCaptureDir })
     : withVoice ? __n(files.length, 'Clipe salvo com a voz da chamada em {dir}.', '{n} clipes salvos com a voz da chamada em {dir}.', { dir: lastCaptureDir })
       : __n(files.length, 'Clipe salvo em {dir}.', '{n} clipes salvos em {dir}.', { dir: lastCaptureDir }));
@@ -2914,14 +2917,16 @@ ipcMain.handle('desktop:save-captures', async (event, value) => {
     // A voz da chamada (WAV) de um clipe: vai numa pasta com ele.
     const voice = kind === 'clip' && f?.voice instanceof ArrayBuffer ? Buffer.from(f.voice) : kind === 'clip' && ArrayBuffer.isView(f?.voice) ? Buffer.from(f.voice.buffer, f.voice.byteOffset, f.voice.byteLength) : null;
     if (voice && (voice.length > 512 * 1024 * 1024 || voice.toString('latin1', 0, 4) !== 'RIFF')) throw new Error(__('Arquivo inválido.'));
-    return { name: captureName(kind, f.name), data, from, voice, thumb: thumb && thumb.length <= 400 * 1024 ? thumb : null,
+    // Um por pessoa, já no disco (desktop:clip-voice): também só move.
+    const voices = kind === 'clip' && !voice && Array.isArray(f?.voices) ? f.voices.slice(0, 40).map((v) => ({ name: typeof v?.name === 'string' ? v.name.slice(0, 80) : '', from: takeClipDownload(String(v?.file || '')) })).filter((v) => v.from) : [];
+    return { name: captureName(kind, f.name), data, from, voice, voices, thumb: thumb && thumb.length <= 400 * 1024 ? thumb : null,
       info: { game: typeof info.game === 'string' ? info.game : undefined, people: Array.isArray(info.people) ? info.people : undefined,
         seconds: Number(info.seconds), width: Number(info.width), height: Number(info.height), start: Number(info.start) } };
   });
   // A pasta nova: um nome só, sem caminho nem caracteres que o Windows não aceita.
   const folder = typeof value.folder === 'string' ? value.folder.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 120) : '';
   // O que o app baixou e não foi para a pasta (sem pasta, erro): sai do disco.
-  const leftovers = () => Promise.all(clean.filter((f) => f.from).map((f) => fs.promises.rm(f.from, { force: true }).catch(() => {})));
+  const leftovers = () => Promise.all(clean.flatMap((f) => [f.from, ...f.voices.map((v) => v.from)]).filter(Boolean).map((file) => fs.promises.rm(file, { force: true }).catch(() => {})));
   try {
     const result = await saveCaptures(kind, clean, value.notify !== false, kind === 'clip' && folder && !/^\.+$/.test(folder) ? folder : null,
       Number.isInteger(value.limitGb) && value.limitGb > 0 && value.limitGb <= 2000 ? value.limitGb : 0);
@@ -3038,6 +3043,19 @@ ipcMain.handle('desktop:clip-download', async (event, value) => {
     return { error: reason?.stalled ? 'stalled' : 'failed', stalled: Boolean(reason?.stalled), got, message: String(err?.message || err).slice(0, 200) };
   }
 });
+// A voz de uma pessoa num clipe (WAV): vai para o disco, e o salvamento só move. { data } -> { file } ou { error }.
+ipcMain.handle('desktop:clip-voice', async (event, value) => {
+  if (!fromServer(event)) throw new Error(__('Não permitido.'));
+  const data = value?.data instanceof ArrayBuffer ? Buffer.from(value.data) : ArrayBuffer.isView(value?.data) ? Buffer.from(value.data.buffer, value.data.byteOffset, value.data.byteLength) : null;
+  if (!data || data.length > 512 * 1024 * 1024 || data.toString('latin1', 0, 4) !== 'RIFF') return { error: 'bad-data' };
+  const dir = captureDir('clip');
+  if (!dir || !(await isFolder(dir))) return { error: 'no-folder' };
+  const file = clipPart(dir);
+  try { await fs.promises.writeFile(file, data); } catch (err) { await fs.promises.rm(file, { force: true }).catch(() => {}); return { error: String(err?.message || err).slice(0, 200) }; }
+  const key = require('node:crypto').randomBytes(16).toString('hex');
+  clipDownloads.set(key, { file, timer: setTimeout(() => dropClipDownload(key), 10 * 60 * 1000) });
+  return { file: key };
+});
 ipcMain.on('desktop:clip-download-drop', (event, key) => { if (fromServer(event)) dropClipDownload(String(key || '')); });
 // Sobras de downloads que não terminaram (o app fechou no meio): saem ao abrir.
 app.whenReady().then(async () => {
@@ -3057,8 +3075,8 @@ const gallery = () => (galleryStore ||= require('./gallery').createGallery({
   dirs: () => ({ clip: captureDir('clip'), print: captureDir('print') }), dataDir: app.getPath('userData'),
   // A pasta mudou por fora do app (lida por trás): a Galeria aberta lê de novo.
   onChange: () => toPage('desktop:gallery-changed', {}) }));
-// wss-gallery://media/<id> (o arquivo, com Range), wss-gallery://voice/<id> (a voz da chamada do
-// clipe, com Range) e wss-gallery://thumb/<id> (a miniatura).
+// wss-gallery://media/<id> (o arquivo, com Range), wss-gallery://voice/<id>?n=0 (a voz de cada pessoa
+// no clipe, com Range) e wss-gallery://thumb/<id> (a miniatura).
 // Só a sala lê (fetch, com Origin): um wallpaper, que roda isolado (origem "null"), não.
 // A chave desta execução do app: só a sala e a janela da Galeria a recebem (pela lista), então
 // nada que roda dentro da sala sem acesso a ela (o wallpaper, isolado num iframe, ou um worker
@@ -3074,7 +3092,7 @@ async function galleryProtocol(request) {
       const file = gallery().thumbFile(id);
       return file ? new Response(await fs.promises.readFile(file), { headers: { ...cors, 'Content-Type': 'image/jpeg' } }) : new Response(null, { status: 404, headers: cors });
     }
-    const item = url.host === 'media' || url.host === 'voice' ? await gallery().file(id, url.host) : null;
+    const item = url.host === 'media' || url.host === 'voice' ? await gallery().file(id, url.host, url.searchParams.get('n')) : null;
     if (!item) return new Response(null, { status: 404, headers: cors });
     const range = parseRange(request.headers.get('range'), item.size);
     if (range === false) return new Response(null, { status: 416, headers: { ...cors, 'Content-Range': `bytes */${item.size}` } });
@@ -3217,7 +3235,7 @@ ipcMain.handle('desktop:gallery-read', async (event, value) => {
     const file = gallery().thumbFile(String(value?.id || ''));
     return file ? { data: await fs.promises.readFile(file), type: 'image/jpeg' } : null;
   }
-  const item = await gallery().file(String(value?.id || ''), part);
+  const item = await gallery().file(String(value?.id || ''), part, value?.n);
   if (!item) return null;
   const start = Math.max(0, Math.floor(Number(value.start) || 0));
   if (start >= item.size) return { data: new Uint8Array(0), size: item.size, type: item.type, start };

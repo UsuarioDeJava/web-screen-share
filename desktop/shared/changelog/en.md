@@ -1,3 +1,10 @@
+## 5.6.0
+
+- **Clips:** the player has a volume panel, with the video, the call and each person.
+- **Clips:** each person's voice is saved in its own file.
+- **Clips:** sound from bots is no longer recorded.
+- **Clips:** saving a long clip takes seconds, without slowing the room down.
+
 ## 5.5.1
 
 - **People list and chat:** they collapse when the mouse leaves, even with the button held down.

@@ -1,3 +1,10 @@
+## 5.6.0
+
+- **Clip:** il player ha un pannello dei volumi, con il video, la chiamata e ogni persona.
+- **Clip:** la voce di ogni persona viene salvata in un file separato.
+- **Clip:** il suono dei bot non entra più nella registrazione.
+- **Clip:** salvare un clip lungo richiede pochi secondi, senza rallentare la stanza.
+
 ## 5.5.1
 
 - **Elenco delle persone e chat:** si chiudono quando il mouse esce, anche con il pulsante premuto.

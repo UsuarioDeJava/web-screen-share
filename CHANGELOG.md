@@ -5,6 +5,13 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.6.0 — 2026-12-25
+
+- **Clipes:** o player tem um painel de volumes, com o vídeo, a chamada e cada pessoa.
+- **Clipes:** a voz de cada pessoa é salva num arquivo separado.
+- **Clipes:** o som dos bots não entra mais na gravação.
+- **Clipes:** salvar um clipe longo leva segundos, sem deixar a sala lenta.
+
 ## 5.5.1 — 2026-12-25
 
 - **Lista de pessoas e chat:** recolhem quando o mouse sai de cima, mesmo com o botão apertado.

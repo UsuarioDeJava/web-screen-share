@@ -3270,7 +3270,26 @@ body.gallery-window { height: 100vh; overflow: hidden; }
 .vp-range-clear svg { width: 14px; height: 14px; }
 .vp-range-clear:hover { color: rgb(var(--vp-range)); }
 .vp.is-window-full { position: fixed; inset: 0; z-index: 60; }
-.vp-btn.vp-voice.is-off { color: rgb(255 255 255 / 0.7); }
+.vp-btn.vp-voice.is-off { color: rgb(255 255 255 / 0.55); }
+/* O painel de volumes: o vídeo, a chamada e cada pessoa. */
+.vp-mix-box { position: relative; }
+.vp-mix { position: absolute; left: -6px; bottom: calc(100% + 24px); display: flex; flex-direction: column; gap: 2px; width: 296px; max-width: calc(100vw - 32px); padding: 8px; border-radius: 12px; background: rgb(20 22 30 / 0.96); box-shadow: 0 12px 30px -10px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(255 255 255 / 0.1); cursor: default; }
+.vp-mix[hidden] { display: none; }
+.vp-mix-people { display: flex; flex-direction: column; gap: 2px; max-height: min(38vh, 252px); margin-top: 6px; padding-top: 6px; border-top: 1px solid rgb(255 255 255 / 0.12); overflow-y: auto; }
+.vp-mix-people[hidden] { display: none; }
+.vp-mix-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 104px 40px; align-items: center; gap: 8px; min-height: 34px; padding: 0 4px; border-radius: 8px; }
+.vp-mix-row:hover { background: rgb(255 255 255 / 0.06); }
+.vp-mix-mute { position: relative; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer; }
+.vp-mix-mute:hover { background: rgb(255 255 255 / 0.14); }
+.vp-mix-mute svg { display: block; width: 18px; height: 18px; }
+.vp-mix-face { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgb(255 255 255 / 0.18) center / cover; color: #fff; font-size: 12px; font-weight: 800; }
+.vp-mix-off, .vp-mix-row.is-off .vp-mix-on { display: none; }
+.vp-mix-row.is-off .vp-mix-off { display: block; }
+.vp-mix-row.is-off .is-person::after { content: ''; position: absolute; left: 50%; top: 50%; width: 30px; height: 2.5px; border-radius: 2px; background: var(--live); box-shadow: 0 0 0 1.5px rgb(20 22 30); transform: translate(-50%, -50%) rotate(-45deg); }
+.vp-mix-row.is-off :is(.vp-mix-name, .vp-mix-range, .vp-mix-value, .vp-mix-face) { opacity: 0.45; }
+.vp-mix-name { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.volume.vp-mix-range { display: block; width: 100%; margin: 0; opacity: 1; background: linear-gradient(to right, var(--accent) 0, var(--accent-2) var(--fill, 100%), rgb(255 255 255 / 0.2) var(--fill, 100%)); }
+.vp-mix-value { font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; color: rgb(255 255 255 / 0.75); }
 /* Assistir juntos: os clipes do momento em grade, um com o som do jogo; duplo clique deixa um sozinho. */
 .vp-grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); grid-template-rows: repeat(var(--rows, 1), minmax(0, 1fr)); gap: 2px; background: #000; }
 .vp-grid.is-solo { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }

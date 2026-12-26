@@ -141,8 +141,10 @@
     const isSelf = () => state.owner === SELF;
     // O tamanho no endereço: cortado, o arquivo muda e o player não usa o que já tinha guardado.
     const mediaUrl = (item, download = false) => (isSelf() ? `wss-gallery://media/${item.id}?v=${item.size || 0}&k=${ownKey}` : `/gallery/${state.token}/${item.id}/media${download ? '?download=1' : ''}`);
-    // A voz da chamada do clipe (o WAV na pasta dele), quando tem.
-    const voiceUrl = (item) => (!item.voice ? null : isSelf() ? `wss-gallery://voice/${item.id}?v=${item.size || 0}&k=${ownKey}` : `/gallery/${state.token}/${item.id}/voice`);
+    // As vozes da chamada no clipe (os WAV na pasta dele): uma por pessoa ou, nos clipes e nos apps
+    // antigos, uma só com todos (sem nome).
+    const voicesFor = (item) => (!item.voice ? [] : (item.voices?.length ? item.voices : ['']).map((name, n) => ({ name, ...(name ? host.face?.(name) : null),
+      src: isSelf() ? `wss-gallery://voice/${item.id}?n=${n}&v=${item.size || 0}&k=${ownKey}` : `/gallery/${state.token}/${item.id}/voice?n=${n}` })));
     const thumbUrl = (item) => (isSelf() ? `wss-gallery://thumb/${item.id}?v=${item.thumbV || 0}&k=${ownKey}` : `/gallery/${state.token}/${item.id}/thumb?v=${item.size || 0}`);
     const ownerName = () => (isSelf() ? me()?.name : users().get(state.owner)?.name) || '';
 
@@ -552,7 +554,7 @@
       if (item.kind === 'clip') {
         player = window.WssClipPlayer.create({
           src: mediaUrl(item),
-          voice: voiceUrl(item),
+          voices: voicesFor(item),
           start: at,
           range: to > at ? { a: at, b: to } : null,
           onRange: () => paintRangeActions(),
@@ -699,7 +701,7 @@
       media.replaceChildren();
       let failed = 0;
       player = window.WssClipPlayer.createGroup({
-        clips: items.map((i) => ({ src: mediaUrl(i), voice: voiceUrl(i), start: i.start, label: (i.people || []).join(', ') || i.game || __('Clipe') })),
+        clips: items.map((i) => ({ src: mediaUrl(i), voices: voicesFor(i), start: i.start, label: (i.people || []).join(', ') || i.game || __('Clipe') })),
         onError: () => {
           failed += 1;
           q('.gallery-viewer-status').textContent = isSelf() ? __n(failed, 'Não foi possível abrir um dos clipes.', 'Não foi possível abrir {n} clipes.')
@@ -925,7 +927,7 @@
   }
 
   // ---------- na sala: o que serve a Galeria e o que responde aos outros ----------
-  function create({ socket, me, users, button, showToast, openSettings, share, sendImage = null, saveFrame, saveClip, log = () => {}, busy = () => false }) {
+  function create({ socket, me, users, button, showToast, openSettings, share, sendImage = null, saveFrame, saveClip, log = () => {}, busy = () => false, face = () => null }) {
     const bridge = window.wssDesktop && typeof window.wssDesktop.galleryList === 'function' ? window.wssDesktop : null;
     // A ponte do app vista pela janela da Galeria (as chamadas saem daqui, da sala).
     const desktop = bridge ? Object.freeze({
@@ -1103,7 +1105,7 @@
     let shown = false; // no app, a janela continua viva depois de fechada
     const setExpanded = (on) => { shown = on; if (button) button.setAttribute('aria-expanded', String(on)); };
     const host = Object.freeze({
-      socket, me, users, desktop, showToast, openSettings, share, sendImage, saveFrame, saveClip, makeThumbs, log,
+      socket, me, users, desktop, showToast, openSettings, share, sendImage, saveFrame, saveClip, makeThumbs, log, face,
       incoming: () => [...incoming.values()],
       pending: () => { const p = pending; pending = null; return p; },
       closed: () => setExpanded(false),

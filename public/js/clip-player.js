@@ -5,11 +5,12 @@
 //   Home/End começo e fim · 0 a 9 pula para 0% a 90% · M som · V voz da chamada · ↑/↓ volume · F tela cheia
 //   A e B marcam o começo e o fim de um trecho (Delete tira): tocando, para no B (com Repetir,
 //   volta para o A)
-//   WssClipPlayer.create({ src, voice, start, range: { a, b }, autoplay, onError, onRange(range),
+//   WssClipPlayer.create({ src, voices, start, range: { a, b }, autoplay, onError, onRange(range),
 //     onSaveFrame({ blob, width, height, time }) })
-//     -> { el, video, voice, focus(), handleKey(event), thumb(), range(), setRange(a, b), destroy() }
-//   voice: o WAV da voz da chamada do clipe (o tempo zero é o do vídeo): toca junto, com o volume
-//   do player, e o botão da voz liga e desliga. start: o segundo em que começa (o cartão do chat
+//     -> { el, video, voices(), focus(), handleKey(event), thumb(), range(), setRange(a, b), destroy() }
+//   voices: [{ name, src, color, ink, photo }], o WAV da voz de cada pessoa da chamada (o tempo zero é
+//   o do vídeo): tocam junto, cada uma no volume escolhido no painel do botão de volumes. Sem name, é
+//   a chamada toda num arquivo só (clipes antigos). start: o segundo em que começa (o cartão do chat
 //   com o momento). thumb(): o quadro na tela em JPEG, até 480 px (a miniatura do cartão).
 //   WssClipPlayer.follow(master, slave, { offset }) -> { sync(), setOffset(s), stop() }
 //   slave (vídeo ou áudio) acompanha master: toca, pausa, pula e muda a velocidade junto, no
@@ -31,6 +32,8 @@
     markB: '<path d="M15 4h3v16h-3"/><path d="M10 12H4M7 9l-3 3 3 3"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
     mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/>',
+    film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 9 5 3-5 3z" fill="currentColor"/>',
+    sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1.5 14h5M9.5 8h5M17.5 16h5"/>',
     micOff: '<path d="M2 2l20 20"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33M9 9v2a3 3 0 0 0 5.12 2.12M19 10v1a7 7 0 0 1-.11 1.23M5 10v1a7 7 0 0 0 12 4.95M12 18v4"/>',
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
     full: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
@@ -55,11 +58,13 @@
     return fine ? `${base},${pad(Math.floor((t - whole) * 100))}` : base;
   }
   const speedLabel = (r) => `${String(r).replace('.', ',')}x`;
+  const part = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1);
   function loadPrefs() {
     try {
       const p = JSON.parse(localStorage.getItem(PREFS) || '{}');
-      return { volume: Number.isFinite(p.volume) ? Math.min(1, Math.max(0, p.volume)) : 1, muted: p.muted === true, loop: p.loop === true, voice: p.voice !== false };
-    } catch { return { volume: 1, muted: false, loop: false, voice: true }; }
+      return { volume: Number.isFinite(p.volume) ? Math.min(1, Math.max(0, p.volume)) : 1, muted: p.muted === true, loop: p.loop === true, voice: p.voice !== false,
+        video: part(p.video), videoOff: p.videoOff === true, call: part(p.call) };
+    } catch { return { volume: 1, muted: false, loop: false, voice: true, video: 1, videoOff: false, call: 1 }; }
   }
   function savePrefs(p) { try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch { /* sem armazenamento */ } }
 
@@ -118,7 +123,139 @@
     };
   }
 
-  function create({ src, voice = null, start = 0, range: initialRange = null, autoplay = true, onError, onRange, onSaveFrame } = {}) {
+  // ---------- o som: o vídeo, a chamada e cada pessoa ----------
+  // Um volume para o vídeo, um para a chamada toda e um para cada pessoa, dentro do volume do player
+  // (prefs.volume). A pessoa começa no volume que você usa para ela na chamada; mudado aqui, fica
+  // guardado só para os clipes. Vai até 200%, como na chamada.
+  //   createMixer({ prefs, focus(), changed() (mudou: quem chama pinta o volume e chama apply), added(audio), gone(audio) })
+  //     -> { el, audios(), set(vozes), apply(),
+  //     video() -> { volume, muted }, setCall(liga), isOpen(), close(), destroy() }
+  const LEVELS = 'wss-clip-voices', TOP = 2;
+  const stored = (key) => { try { return JSON.parse(localStorage.getItem(key)) || null; } catch { return null; } };
+  function levelOf(name) {
+    const mine = stored(LEVELS)?.[name];
+    if (mine) return { v: Number.isFinite(mine.v) ? Math.min(TOP, Math.max(0, mine.v)) : 1, off: mine.off === true };
+    const call = stored('wss-voice-volumes')?.[name], muted = stored('wss-voice-muted');
+    return { v: Number.isFinite(call) ? Math.min(TOP, Math.max(0, call)) : 1, off: Array.isArray(muted) && muted.includes(name) };
+  }
+  function keepLevel(name, level) {
+    const all = stored(LEVELS) || {};
+    delete all[name]; all[name] = level;
+    const names = Object.keys(all); for (const old of names.slice(0, Math.max(0, names.length - 300))) delete all[old];
+    try { localStorage.setItem(LEVELS, JSON.stringify(all)); } catch { /* sem armazenamento */ }
+  }
+  function createMixer({ prefs, focus = () => {}, changed = () => {}, added = () => {}, gone = () => {} }) {
+    let list = []; // { name, face, audio, level: { v, off }, gain, row }
+    let ctx = null;
+    const btn = el('button', 'icon-btn vp-btn vp-voice');
+    btn.type = 'button'; btn.hidden = true;
+    btn.setAttribute('aria-label', __('Volumes')); btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-expanded', 'false');
+    btn.dataset.tip = __('Volumes');
+    btn.innerHTML = svg('sliders');
+    const panel = el('div', 'vp-mix motion-pop');
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', __('Volumes')); panel.hidden = true;
+    const box = el('div', 'vp-mix-box'); box.append(btn, panel);
+
+    // Uma linha: o botão que silencia, o nome, a barrinha e a porcentagem.
+    function row({ name, face, max = 1, key = '', get, put, flip }) {
+      const node = el('div', 'vp-mix-row'), mute = el('button', 'vp-mix-mute'), label = el('span', 'vp-mix-name', name), range = el('input', 'volume vp-mix-range'), value = el('span', 'vp-mix-value');
+      mute.type = 'button'; if (key) mute.dataset.tipSub = key;
+      face(mute);
+      range.type = 'range'; range.min = '0'; range.max = String(max * 100); range.step = '1';
+      range.setAttribute('aria-label', __('Volume de {name}', { name }));
+      // Perto do meio, gruda em 100%.
+      range.addEventListener('input', () => { const at = Number(range.value); put((max > 1 && Math.abs(at - 100) <= 4 ? 100 : at) / 100); changed(); });
+      mute.addEventListener('click', (e) => { e.stopPropagation(); flip(); changed(); });
+      node.append(mute, label, range, value);
+      node.paint = () => {
+        const { v, off } = get(), percent = Math.round(v * 100), silent = off || !percent, text = silent ? __('Ativar som') : __('Silenciar');
+        range.value = String(percent); range.style.setProperty('--fill', `${percent / max}%`);
+        value.textContent = `${percent}%`;
+        node.classList.toggle('is-off', silent);
+        mute.setAttribute('aria-label', `${text}: ${name}`); mute.setAttribute('aria-pressed', String(silent)); mute.dataset.tip = text;
+      };
+      return node;
+    }
+    const symbol = (on, off) => (mute) => { const a = el('span', 'vp-mix-on'), b = el('span', 'vp-mix-off'); a.innerHTML = svg(on); b.innerHTML = svg(off); mute.append(a, b); };
+    // Aumentar tira do mudo; em 0%, o botão devolve o som na metade.
+    const flipped = (level, set) => { if (!level.off && !level.v) set({ v: 0.5, off: false }); else set({ v: level.v, off: !level.off }); };
+    const videoRow = row({ name: __('Vídeo'), face: symbol('film', 'mute'), get: () => ({ v: prefs.video, off: prefs.videoOff }),
+      put: (v) => { if (v > prefs.video) prefs.videoOff = false; prefs.video = v; }, flip: () => flipped({ v: prefs.video, off: prefs.videoOff }, (l) => { prefs.video = l.v; prefs.videoOff = l.off; }) });
+    const callRow = row({ name: __('Chamada'), face: symbol('mic', 'micOff'), key: 'V', get: () => ({ v: prefs.call, off: !prefs.voice }),
+      put: (v) => { if (v > prefs.call) prefs.voice = true; prefs.call = v; }, flip: () => flipped({ v: prefs.call, off: !prefs.voice }, (l) => { prefs.call = l.v; prefs.voice = !l.off; }) });
+    const people = el('div', 'vp-mix-people');
+    panel.append(videoRow, callRow, people);
+    function personRow(t) {
+      return row({ name: t.name, max: TOP, get: () => t.level,
+        face(mute) {
+          const letter = el('span', 'vp-mix-face', [...t.name][0]?.toUpperCase() || '?');
+          if (t.face.color) letter.style.background = t.face.color;
+          if (t.face.ink) letter.style.color = t.face.ink;
+          if (t.face.photo) { letter.textContent = ''; letter.style.backgroundImage = `url("${t.face.photo}")`; }
+          mute.classList.add('is-person'); mute.append(letter);
+        },
+        put(v) { t.level = { v, off: v > t.level.v ? false : t.level.off }; keepLevel(t.name, t.level); },
+        flip() { flipped(t.level, (l) => { t.level = l; }); keepLevel(t.name, t.level); } });
+    }
+
+    // Acima de 100%, a voz passa por um ganho (o volume do elemento só vai até 100%).
+    function boost(t, level) {
+      if (!t.gain) {
+        if (level <= 1) return false;
+        try { ctx ||= new AudioContext(); t.gain = ctx.createGain(); ctx.createMediaElementSource(t.audio).connect(t.gain).connect(ctx.destination); } catch { t.gain = null; return false; }
+      }
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      t.gain.gain.value = level;
+      return true;
+    }
+    function apply() {
+      for (const t of list) {
+        const level = prefs.volume * prefs.call * t.level.v;
+        t.audio.muted = prefs.muted || !prefs.voice || t.level.off;
+        t.audio.volume = boost(t, level) ? 1 : Math.min(1, level);
+        t.row?.paint();
+      }
+      videoRow.paint(); callRow.paint();
+      btn.hidden = !list.length;
+      btn.classList.toggle('is-off', !prefs.voice);
+      if (!list.length) close();
+    }
+    function drop(t) { gone(t.audio); t.audio.pause(); t.audio.removeAttribute('src'); t.audio.load(); t.row?.remove(); }
+    function set(voices) {
+      for (const t of list.splice(0)) drop(t);
+      list = voices.map(({ name = '', src, ...face }) => {
+        const audio = el('audio'), t = { name, face, audio, level: name ? levelOf(name) : { v: 1, off: false }, gain: null, row: null };
+        audio.preload = 'auto'; audio.crossOrigin = 'anonymous'; audio.src = src;
+        audio.addEventListener('error', () => { if (!list.includes(t)) return; list = list.filter((o) => o !== t); drop(t); apply(); }, { once: true });
+        if (name) t.row = personRow(t);
+        return t;
+      });
+      people.replaceChildren(...list.map((t) => t.row).filter(Boolean));
+      people.hidden = !people.childElementCount;
+      for (const t of list) added(t.audio);
+      apply();
+    }
+    const isOpen = () => !panel.hidden;
+    function open() { panel.hidden = false; btn.setAttribute('aria-expanded', 'true'); }
+    function close() { if (panel.hidden) return; panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+    btn.addEventListener('click', (e) => { e.stopPropagation(); if (isOpen()) { close(); focus(); } else open(); });
+    // Nas barrinhas, as setas mudam o volume; Esc fecha; V ainda liga e desliga a chamada.
+    panel.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); close(); btn.focus({ preventScroll: true }); }
+      else if (e.key.toLowerCase() === 'v' && !e.ctrlKey && !e.metaKey && !e.altKey) callRow.querySelector('button').click();
+      e.stopPropagation();
+    });
+    const outside = (e) => { if (isOpen() && !box.contains(e.target)) close(); };
+    document.addEventListener('pointerdown', outside, true);
+    return {
+      el: box, audios: () => list.map((t) => t.audio), set, apply, isOpen, close,
+      video: () => ({ volume: prefs.volume * prefs.video, muted: prefs.muted || prefs.videoOff }),
+      setCall(on) { prefs.voice = on; changed(); },
+      destroy() { document.removeEventListener('pointerdown', outside, true); for (const t of list.splice(0)) drop(t); ctx?.close().catch(() => {}); ctx = null; },
+    };
+  }
+
+  function create({ src, voices = [], start = 0, range: initialRange = null, autoplay = true, onError, onRange, onSaveFrame } = {}) {
     const prefs = loadPrefs();
     const root = el('div', 'vp is-paused');
     root.tabIndex = 0;
@@ -128,19 +265,13 @@
     video.playsInline = true;
     video.preload = 'auto';
     video.crossOrigin = 'anonymous';
-    video.volume = prefs.volume;
-    video.muted = prefs.muted;
     video.loop = prefs.loop;
+    // A voz de cada pessoa da chamada, cada uma num áudio que segue o vídeo.
+    const follows = new Map();
+    const mixer = createMixer({ prefs, focus: () => root.focus({ preventScroll: true }), changed: () => paintVolume(),
+      added: (audio) => follows.set(audio, follow(video, audio)), gone: (audio) => { follows.get(audio)?.stop(); follows.delete(audio); } });
+    ({ volume: video.volume, muted: video.muted } = mixer.video());
     video.src = src;
-    // A voz da chamada, num áudio que segue o vídeo.
-    let voiceAudio = null;
-    let voiceOn = prefs.voice;
-    if (voice) {
-      voiceAudio = el('audio');
-      voiceAudio.preload = 'auto';
-      voiceAudio.src = voice;
-      voiceAudio.addEventListener('error', () => { voiceBtn?.remove(); voiceFollow?.stop(); voiceFollow = null; }, { once: true });
-    }
 
     const feedback = el('div', 'vp-feedback');
     feedback.setAttribute('aria-hidden', 'true');
@@ -198,19 +329,17 @@
     const playBtn = button('play', __('Reproduzir'), 'K', () => toggle(), 'vp-play');
     const frameBackBtn = button('frameBack', __('Quadro anterior'), ',', () => stepFrame(-1), 'vp-frame');
     const frameNextBtn = button('frameNext', __('Próximo quadro'), '.', () => stepFrame(1), 'vp-frame');
-    const muteBtn = button('volume', __('Silenciar'), 'M', () => setMuted(!video.muted));
-    const voiceBtn = voiceAudio ? button('mic', __('Desligar a voz da chamada'), 'V', () => setVoice(!voiceOn), 'vp-voice') : null;
+    const muteBtn = button('volume', __('Silenciar'), 'M', () => setMuted(!prefs.muted));
     const volume = el('input', 'vp-volume');
     volume.type = 'range';
     volume.min = '0';
     volume.max = '1';
     volume.step = '0.05';
     volume.setAttribute('aria-label', __('Volume'));
-    volume.addEventListener('input', () => { video.volume = Number(volume.value); if (video.muted && video.volume > 0) video.muted = false; });
+    volume.addEventListener('input', () => { prefs.volume = Number(volume.value); if (prefs.volume > 0) prefs.muted = false; paintVolume(); });
     volume.addEventListener('keydown', (e) => e.stopPropagation());
     const volumeBox = el('div', 'vp-volume-box');
     volumeBox.append(muteBtn, volume);
-    if (voiceBtn) volumeBox.append(voiceBtn);
     const time = el('span', 'vp-time');
     const speedBtn = el('button', 'vp-speed', '1x');
     speedBtn.type = 'button';
@@ -253,7 +382,7 @@
 
     const row = el('div', 'vp-row');
     const left = el('div', 'vp-left');
-    left.append(playBtn, frameBackBtn, frameNextBtn, volumeBox, time, rangeChip);
+    left.append(playBtn, frameBackBtn, frameNextBtn, volumeBox, mixer.el, time, rangeChip);
     const right = el('div', 'vp-right');
     right.append(markABtn, markBBtn, speedBox, loopBtn, ...(saveBtn ? [saveBtn] : []), fullBtn);
     row.append(left, right);
@@ -276,7 +405,6 @@
     let lastMedia = null;
     let scrubbing = false;
     let wasPlaying = false;
-    let voiceFollow = null;
 
     // O quadro na tela e a duração de um quadro (a mediana entre quadros seguidos tocando).
     const rvfc = typeof video.requestVideoFrameCallback === 'function';
@@ -339,13 +467,14 @@
       big.innerHTML = svg(ended ? 'replay' : 'play');
       big.setAttribute('aria-label', label);
     }
+    // O volume do player, com o do vídeo e o da chamada dentro dele.
     function paintVolume() {
-      const v = video.muted ? 0 : video.volume;
+      const v = prefs.muted ? 0 : prefs.volume, sound = mixer.video();
       volume.value = String(v);
       volume.style.setProperty('--fill', `${v * 100}%`);
-      setIcon(muteBtn, v === 0 ? 'mute' : v < 0.5 ? 'volumeLow' : 'volume', video.muted || v === 0 ? __('Ativar som') : __('Silenciar'));
-      prefs.volume = video.volume; prefs.muted = video.muted;
-      if (voiceAudio) { voiceAudio.volume = video.volume; voiceAudio.muted = video.muted || !voiceOn; }
+      setIcon(muteBtn, v === 0 ? 'mute' : v < 0.5 ? 'volumeLow' : 'volume', v === 0 ? __('Ativar som') : __('Silenciar'));
+      video.volume = sound.volume; video.muted = sound.muted;
+      mixer.apply();
       savePrefs(prefs);
     }
     function paintRate() {
@@ -464,29 +593,23 @@
       const next = SPEEDS[Math.min(SPEEDS.length - 1, Math.max(0, (at < 0 ? SPEEDS.indexOf(1) : at) + dir))];
       setRate(next);
     }
-    // A voz da chamada: ligada ou não (fica salvo), com o mesmo volume do vídeo.
-    function paintVoice() {
-      if (!voiceBtn) return;
-      setIcon(voiceBtn, voiceOn ? 'mic' : 'micOff', voiceOn ? __('Desligar a voz da chamada') : __('Ligar a voz da chamada'));
-      voiceBtn.classList.toggle('is-off', !voiceOn);
-    }
+    // A chamada toda: ligada ou não (fica salvo).
     function setVoice(on) {
-      if (!voiceAudio) return;
-      voiceOn = on;
-      prefs.voice = on;
-      paintVoice();
-      paintVolume();
+      if (!mixer.audios().length) return;
+      mixer.setCall(on);
       flash(on ? 'mic' : 'micOff', on ? __('Voz ligada') : __('Voz desligada'));
     }
     function setMuted(m) {
-      video.muted = m;
-      if (!m && video.volume === 0) video.volume = 0.5;
+      prefs.muted = m;
+      if (!m && prefs.volume === 0) prefs.volume = 0.5;
+      paintVolume();
       flash(m ? 'mute' : 'volume');
     }
     function stepVolume(dir) {
-      video.muted = false;
-      video.volume = Math.min(1, Math.max(0, Math.round((video.volume + dir * 0.1) * 100) / 100));
-      flash(video.volume === 0 ? 'mute' : 'volume', `${Math.round(video.volume * 100)}%`);
+      prefs.muted = false;
+      prefs.volume = Math.min(1, Math.max(0, Math.round((prefs.volume + dir * 0.1) * 100) / 100));
+      paintVolume();
+      flash(prefs.volume === 0 ? 'mute' : 'volume', `${Math.round(prefs.volume * 100)}%`);
       showControls();
     }
     function setLoop(on) {
@@ -717,7 +840,7 @@
     function showControls() {
       root.classList.remove('is-idle');
       clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => { if (!video.paused && !scrubbing && speedMenu.hidden && !bar.matches(':hover')) root.classList.add('is-idle'); }, 2500);
+      idleTimer = setTimeout(() => { if (!video.paused && !scrubbing && speedMenu.hidden && !mixer.isOpen() && !bar.matches(':hover')) root.classList.add('is-idle'); }, 2500);
     }
     root.addEventListener('pointermove', showControls);
     root.addEventListener('pointerleave', () => { if (!video.paused) root.classList.add('is-idle'); });
@@ -744,14 +867,15 @@
       else if (k === 'Home') { seekTo(0); }
       else if (k === 'End') { seekTo(video.duration); }
       else if (/^[0-9]$/.test(k) && !e.shiftKey) seekTo((Number(k) / 10) * video.duration);
-      else if (lower === 'm') setMuted(!video.muted);
-      else if (lower === 'v' && voiceAudio) setVoice(!voiceOn);
+      else if (lower === 'm') setMuted(!prefs.muted);
+      else if (lower === 'v') setVoice(!prefs.voice);
       else if (k === 'ArrowUp') stepVolume(1);
       else if (k === 'ArrowDown') stepVolume(-1);
       else if (lower === 'f') toggleFull();
       else if (lower === 'a') markA();
       else if (lower === 'b') markB();
       else if (k === 'Delete' && rangeA != null) { setRange(null, null); flash(null, __('Sem trecho')); }
+      else if (k === 'Escape' && mixer.isOpen()) mixer.close();
       else if (k === 'Escape' && windowFull) { windowFull = false; paintFull(); }
       else return false;
       e.preventDefault();
@@ -761,7 +885,7 @@
     // Num botão do player, Enter aperta o botão, e o Espaço também, se o foco chegou pelo teclado (com o
     // mouse, ele toca e pausa); o resto vale como atalho.
     root.addEventListener('keydown', (e) => {
-      if (e.target.closest('.vp-speed-menu, input')) return;
+      if (e.target.closest('.vp-speed-menu, .vp-mix, input')) return;
       if (e.target.closest('button') && ((e.key === ' ' && !window.WssSpace?.fromMouse()) || e.key === 'Enter')) return;
       handleKey(e);
     });
@@ -775,14 +899,13 @@
     video.addEventListener('durationchange', paintProgress);
     video.addEventListener('loadedmetadata', () => { paintProgress(); paintBuffered(); });
     video.addEventListener('progress', paintBuffered);
-    video.addEventListener('volumechange', paintVolume);
     video.addEventListener('ratechange', paintRate);
     video.addEventListener('waiting', () => root.classList.add('is-waiting'));
     for (const ev of ['playing', 'canplay', 'seeked', 'pause']) video.addEventListener(ev, () => root.classList.remove('is-waiting'));
     video.addEventListener('error', () => { root.classList.add('is-error'); if (onError) onError(video.error); });
 
-    paintPlay(); paintVolume(); paintRate(); paintLoop(); paintFull(); paintProgress(); paintVoice();
-    if (voiceAudio) voiceFollow = follow(video, voiceAudio);
+    paintPlay(); paintVolume(); paintRate(); paintLoop(); paintFull(); paintProgress();
+    mixer.set(voices);
     video.addEventListener('durationchange', paintRange);
     if (initialRange && Number.isFinite(initialRange.a)) {
       video.addEventListener('loadedmetadata', () => setRange(initialRange.a, Number.isFinite(initialRange.b) ? initialRange.b : null), { once: true });
@@ -798,7 +921,7 @@
     return {
       el: root,
       video,
-      voice: voiceAudio,
+      voices: () => mixer.audios(),
       focus: () => root.focus({ preventScroll: true }),
       handleKey,
       range: () => (rangeA != null && rangeB != null ? { a: rangeA, b: rangeB } : null),
@@ -815,12 +938,12 @@
       },
       destroy() {
         destroyed = true;
-        voiceFollow?.stop();
+        mixer.destroy();
         clearTimeout(idleTimer); clearTimeout(feedbackTimer); clearTimeout(previewTimer);
         document.removeEventListener('fullscreenchange', paintFull);
         document.removeEventListener('pointerdown', outside, true);
         if (fullElement() === root) document.exitFullscreen?.().catch(() => {});
-        for (const v of [video, previewVideo, voiceAudio]) { if (!v) continue; v.pause(); v.removeAttribute('src'); v.load(); }
+        for (const v of [video, previewVideo]) { if (!v) continue; v.pause(); v.removeAttribute('src'); v.load(); }
         root.remove();
       },
     };
@@ -853,8 +976,8 @@
   // Os clipes de um momento lado a lado, num relógio só, com a voz da chamada uma vez e o som do
   // jogo de um clipe por vez (o alto-falante de cada um escolhe; clique toca e pausa, duplo
   // clique deixa um clipe sozinho na tela).
-  //   WssClipPlayer.createGroup({ clips: [{ src, voice, start, label }], autoplay, onError(clip) })
-  //     -> { el, videos, voice, focus(), handleKey(event), time(), duration(), offsets(), playing(), seekTo(s), destroy() }
+  //   WssClipPlayer.createGroup({ clips: [{ src, voices, start, label }], autoplay, onError(clip) })
+  //     -> { el, videos, voices(), focus(), handleKey(event), time(), duration(), offsets(), playing(), seekTo(s), destroy() }
   function createGroup({ clips = [], autoplay = true, onError } = {}) {
     const prefs = loadPrefs();
     const root = el('div', 'vp vp-group is-paused');
@@ -897,14 +1020,12 @@
       return t;
     });
     grid.append(...tiles.map((t) => t.tile));
-    // A voz: um áudio só, o do clipe escolhido no alinhamento.
-    const voiceAudio = el('audio');
-    voiceAudio.preload = 'auto';
+    // A voz de cada pessoa: a do clipe escolhido no alinhamento.
     let voiceAt = -1;
     let voiceOff = 0;
-    let voiceOn = prefs.voice;
-    voiceAudio.addEventListener('error', () => { if (voiceAt >= 0) { voiceAt = -1; voiceBtn.hidden = true; starting?.waiting.delete(voiceAudio); } });
-    voiceAudio.addEventListener('playing', () => { if (starting?.waiting.delete(voiceAudio) && !starting.waiting.size) sync(); });
+    const mixer = createMixer({ prefs, focus: () => root.focus({ preventScroll: true }), changed: () => paintVolume(),
+      added(audio) { audio.addEventListener('playing', () => { if (starting?.waiting.delete(audio) && !starting.waiting.size) sync(); }); },
+      gone(audio) { starting?.waiting.delete(audio); } });
 
     const feedback = el('div', 'vp-feedback');
     feedback.setAttribute('aria-hidden', 'true');
@@ -952,10 +1073,8 @@
     volume.setAttribute('aria-label', __('Volume'));
     volume.addEventListener('input', () => { prefs.volume = Number(volume.value); if (prefs.muted && prefs.volume > 0) prefs.muted = false; paintVolume(); });
     volume.addEventListener('keydown', (e) => e.stopPropagation());
-    const voiceBtn = button('mic', __('Desligar a voz da chamada'), 'V', () => setVoice(!voiceOn), 'vp-voice');
-    voiceBtn.hidden = true;
     const volumeBox = el('div', 'vp-volume-box');
-    volumeBox.append(muteBtn, volume, voiceBtn);
+    volumeBox.append(muteBtn, volume);
     const time = el('span', 'vp-time');
     const speedBtn = el('button', 'vp-speed', '1x');
     speedBtn.type = 'button';
@@ -982,7 +1101,7 @@
     const fullBtn = button('full', __('Tela cheia'), 'F', () => toggleFull());
     const row = el('div', 'vp-row');
     const left = el('div', 'vp-left');
-    left.append(playBtn, volumeBox, time);
+    left.append(playBtn, volumeBox, mixer.el, time);
     const right = el('div', 'vp-right');
     right.append(speedBox, fullBtn);
     row.append(left, right);
@@ -1012,14 +1131,14 @@
       const live = tiles.filter((t) => !t.failed);
       if (live.some((t) => t.video.readyState < 1)) return;
       const keep = now();
-      const a = align(tiles.map((t) => ({ start: t.clip.start, duration: t.failed ? 0 : t.video.duration, voice: Boolean(t.clip.voice) && !t.failed })));
+      const a = align(tiles.map((t) => ({ start: t.clip.start, duration: t.failed ? 0 : t.video.duration, voice: Boolean(t.clip.voices?.length) && !t.failed })));
       tiles.forEach((t, i) => { t.off = a.offsets[i]; });
       total = a.total;
       if (a.voice !== voiceAt) {
         voiceAt = a.voice;
-        if (voiceAt >= 0) { voiceAudio.src = tiles[voiceAt].clip.voice; voiceOff = tiles[voiceAt].off; } else voiceAudio.removeAttribute('src');
-      } else if (voiceAt >= 0) voiceOff = tiles[voiceAt].off;
-      voiceBtn.hidden = voiceAt < 0;
+        mixer.set(voiceAt >= 0 ? tiles[voiceAt].clip.voices : []);
+      }
+      if (voiceAt >= 0) voiceOff = tiles[voiceAt].off;
       setPos(keep);
       root.classList.add('is-ready');
       sync(true);
@@ -1059,7 +1178,7 @@
         x.tile.classList.toggle('is-out', !inside && (tt < 0 || x.off + (x.video.duration || 0) < total - 0.1));
         if (playing && inside && x.video.readyState < 3) stalled = true;
       }
-      if (voiceAt >= 0) steer(voiceAudio, t - voiceOff, playing && !holding, rate, force && !starting, 0.08);
+      for (const audio of mixer.audios()) steer(audio, t - voiceOff, playing && !holding, rate, force && !starting, 0.08);
       // Carregando: o relógio para onde está e volta quando todos podem tocar.
       if (stalled !== holding) { if (stalled) setPos(t); holding = stalled; if (!stalled) at = performance.now(); root.classList.toggle('is-waiting', stalled); }
     }
@@ -1099,16 +1218,14 @@
       volume.value = String(v);
       volume.style.setProperty('--fill', `${v * 100}%`);
       setIcon(muteBtn, v === 0 ? 'mute' : v < 0.5 ? 'volumeLow' : 'volume', prefs.muted || v === 0 ? __('Ativar som') : __('Silenciar'));
-      setIcon(voiceBtn, voiceOn ? 'mic' : 'micOff', voiceOn ? __('Desligar a voz da chamada') : __('Ligar a voz da chamada'));
-      voiceBtn.classList.toggle('is-off', !voiceOn);
+      const sound = mixer.video();
       tiles.forEach((t, i) => {
-        t.video.volume = prefs.volume;
-        t.video.muted = prefs.muted || i !== soundAt;
+        t.video.volume = sound.volume;
+        t.video.muted = sound.muted || i !== soundAt;
         t.tile.classList.toggle('is-sound', i === soundAt);
         t.tile.querySelector('.vp-tile-sound').setAttribute('aria-pressed', String(i === soundAt));
       });
-      voiceAudio.volume = prefs.volume;
-      voiceAudio.muted = prefs.muted || !voiceOn;
+      mixer.apply();
       savePrefs(prefs);
     }
     function paint() { paintPlay(); paintProgress(); paintVolume(); }
@@ -1132,7 +1249,7 @@
       // Os vídeos que vão tocar agora: o relógio espera cada um sair do lugar.
       const t = pos;
       const waiting = new Set(tiles.filter((x) => !x.failed && t - x.off >= 0 && t - x.off < (x.video.duration || 0) - 0.03).map((x) => x.video));
-      if (voiceAt >= 0 && t - voiceOff >= 0 && t - voiceOff < (voiceAudio.duration || 0) - 0.03) waiting.add(voiceAudio);
+      for (const audio of mixer.audios()) if (t - voiceOff >= 0 && t - voiceOff < (audio.duration || 0) - 0.03) waiting.add(audio);
       playing = true;
       holding = false;
       starting = null;
@@ -1156,7 +1273,7 @@
     function stepRate(dir) { const i = SPEEDS.indexOf(rate); const next = SPEEDS[Math.min(SPEEDS.length - 1, Math.max(0, (i < 0 ? 3 : i) + dir))]; setRate(next); flash(null, speedLabel(next)); }
     function setMuted(m) { prefs.muted = m; if (!m && prefs.volume === 0) prefs.volume = 0.5; paintVolume(); }
     function stepVolume(dir) { prefs.muted = false; prefs.volume = Math.min(1, Math.max(0, Math.round((prefs.volume + dir * 0.1) * 100) / 100)); paintVolume(); flash(prefs.volume === 0 ? 'mute' : 'volume', `${Math.round(prefs.volume * 100)}%`); }
-    function setVoice(on) { if (voiceAt < 0) return; voiceOn = on; prefs.voice = on; paintVolume(); flash(on ? 'mic' : 'micOff', on ? __('Voz ligada') : __('Voz desligada')); }
+    function setVoice(on) { if (!mixer.audios().length) return; mixer.setCall(on); flash(on ? 'mic' : 'micOff', on ? __('Voz ligada') : __('Voz desligada')); }
     function setSound(i) { soundAt = i; paintVolume(); }
     function setSolo(i) {
       solo = i;
@@ -1208,7 +1325,7 @@
     function showControls() {
       root.classList.remove('is-idle');
       clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => { if (playing && !scrubbing && speedMenu.hidden && !bar.matches(':hover')) root.classList.add('is-idle'); }, 2500);
+      idleTimer = setTimeout(() => { if (playing && !scrubbing && speedMenu.hidden && !mixer.isOpen() && !bar.matches(':hover')) root.classList.add('is-idle'); }, 2500);
     }
     root.addEventListener('pointermove', showControls);
     root.addEventListener('pointerleave', () => { if (playing) root.classList.add('is-idle'); });
@@ -1229,10 +1346,11 @@
       else if (k === 'End') seekTo(total);
       else if (/^[0-9]$/.test(k) && !e.shiftKey) seekTo((Number(k) / 10) * total);
       else if (lower === 'm') setMuted(!prefs.muted);
-      else if (lower === 'v') setVoice(!voiceOn);
+      else if (lower === 'v') setVoice(!prefs.voice);
       else if (k === 'ArrowUp') stepVolume(1);
       else if (k === 'ArrowDown') stepVolume(-1);
       else if (lower === 'f') toggleFull();
+      else if (k === 'Escape' && mixer.isOpen()) mixer.close();
       else if (k === 'Escape' && windowFull) { windowFull = false; paintFull(); }
       else return false;
       e.preventDefault();
@@ -1240,7 +1358,7 @@
       return true;
     }
     root.addEventListener('keydown', (e) => {
-      if (e.target.closest('.vp-speed-menu, input')) return;
+      if (e.target.closest('.vp-speed-menu, .vp-mix, input')) return;
       if (e.target.closest('button') && ((e.key === ' ' && !window.WssSpace?.fromMouse()) || e.key === 'Enter')) return;
       handleKey(e);
     });
@@ -1252,7 +1370,7 @@
     return {
       el: root,
       videos: tiles.map((t) => t.video),
-      voice: voiceAudio,
+      voices: () => mixer.audios(),
       focus: () => root.focus({ preventScroll: true }),
       handleKey,
       time: () => now(),
@@ -1266,7 +1384,8 @@
         document.removeEventListener('fullscreenchange', paintFull);
         document.removeEventListener('pointerdown', outside, true);
         if (fullElement() === root) document.exitFullscreen?.().catch(() => {});
-        for (const v of [...tiles.map((t) => t.video), voiceAudio]) { v.pause(); v.removeAttribute('src'); v.load(); }
+        mixer.destroy();
+        for (const v of tiles.map((t) => t.video)) { v.pause(); v.removeAttribute('src'); v.load(); }
         root.remove();
       },
     };

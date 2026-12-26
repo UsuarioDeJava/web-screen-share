@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { place, wav, RATE } = require('../../public/js/voice-clip');
+const { place, mix, loud, wav, RATE } = require('../../public/js/voice-clip');
 
 // Um bloco de n amostras, todas com o mesmo valor, começando na hora at (ms).
 const chunk = (at, n, value) => ({ at, pcm: new Int16Array(n).fill(value) });
@@ -44,4 +44,23 @@ test('voz dos clipes: WAV PCM 16 bits mono, 48 kHz, com o início no comentário
   assert.equal(data + 8 + samples.length * 2, buf.length, 'nada depois dos dados');
   // Sem comentário, sem LIST.
   assert.equal(Buffer.from(wav(samples, RATE)).indexOf('LIST'), -1);
+});
+
+test('voz dos clipes: o silêncio não ocupa memória, mas conta no tempo', () => {
+  const start = 1_000_000;
+  const chunks = [chunk(start, 4800, 5), { at: start + 100, n: 4800, pcm: null }, chunk(start + 200, 4800, 7)];
+  const { samples, covered } = place(chunks, start, 0.3, RATE);
+  assert.deepEqual([samples[4799], samples[4800], samples[9599], samples[9600]], [5, 0, 0, 7]);
+  assert.equal(covered, 1);
+  assert.equal(loud(new Int16Array(100).fill(30)), false, 'o chiado do microfone não é voz');
+  assert.equal(loud(new Int16Array(100).fill(-200)), true);
+});
+
+test('voz dos clipes: várias faixas numa só, sem estourar, e o nome de quem fala no arquivo', () => {
+  assert.deepEqual([...mix([new Int16Array([1, 2, 30000, -30000]), new Int16Array([10, 0, 9000, -9000])])], [11, 2, 32767, -32768]);
+  const buf = Buffer.from(wav(new Int16Array(3), RATE, { comment: 'Início', artist: 'Zé' }));
+  const at = buf.indexOf('IART');
+  assert.ok(at > 0 && buf.toString('utf8', at + 8, at + 8 + buf.readUInt32LE(at + 4)) === 'Zé\0');
+  assert.equal(buf.readUInt32LE(4), buf.length - 8);
+  assert.equal(buf.readUInt32LE(buf.indexOf('data') + 4), 6);
 });

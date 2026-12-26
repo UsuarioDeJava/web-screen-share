@@ -5470,12 +5470,23 @@
   // o download dele.
   // folder: no app, uma pasta nova dentro da escolhida para juntar os arquivos (o jogo e a hora).
   // notify: a notificação do Windows de salvo (o último de vários clipes avisa por todos).
+  // A voz de cada pessoa, uma por vez: juntas, num clipe longo, passariam de centenas de MB pela página.
+  async function handVoices(list) {
+    const out = [];
+    for (const v of list) {
+      const r = await window.wssDesktop.clipVoice({ data: await v.blob.arrayBuffer() }).catch((err) => ({ error: err?.message || String(err) }));
+      if (r?.file) out.push({ name: v.name, file: r.file }); else appLog(__('Clipe: não foi possível gravar a voz de {name} ({error}).', { name: v.name || '?', error: r?.error || '?' }), 'warn');
+    }
+    return out;
+  }
   async function storeCaptures(kind, files, folder = null, { notify = true } = {}) {
     const desktopApi = window.wssDesktop;
     if (desktopApi?.saveCaptures) {
       // Para a Galeria: o jogo, quem aparece, a duração e uma miniatura.
+      const voices = new Map();
+      for (const f of files) if (f.voices?.length) voices.set(f, await handVoices(f.voices));
       const packed = await Promise.all(files.map(async (f) => ({ name: f.name, ...(f.file ? { file: f.file } : { data: await f.blob.arrayBuffer() }),
-        ...(f.voice ? { voice: await f.voice.arrayBuffer() } : {}),
+        ...(f.voice ? { voice: await f.voice.arrayBuffer() } : {}), ...(voices.get(f)?.length ? { voices: voices.get(f) } : {}),
         ...(f.info ? { info: f.info } : {}), ...(f.thumb ? { thumb: new Uint8Array(await f.thumb.arrayBuffer()) } : {}) })));
       const result = await desktopApi.saveCaptures({ kind, files: packed, notify: userPrefs.saveNotify && notify, ...(folder ? { folder } : {}), ...(kind === 'clip' && userPrefs.clipSpace ? { limitGb: userPrefs.clipSpace } : {}) });
       // Sem pasta, o app não salva: avisa e, com a sala na frente, abre onde escolher (o
@@ -5630,11 +5641,14 @@
     const r = await new Promise((resolve) => socket.timeout(15000).emit('replay:clip', { stream: id, seconds: replay.seconds },
       (err, value) => resolve(err ? { error: __('Não foi possível pegar o replay agora.') } : value || {})));
     if (r.error) return { error: r.error };
-    let voiceWav = null;
+    // No app, um arquivo por pessoa (o volume de cada uma no player); num app antigo e no
+    // navegador, todos num só.
+    let voiceWav = null, voices = null;
     if (offset !== null && voiceClip && Number.isFinite(r.start) && Number.isFinite(r.duration)) {
       // O que foi falado no instante t chegou aqui voiceLagMs depois.
-      const v = voiceClip.clip(r.start - offset + voiceLagMs, r.duration, { comment: __('Início do vídeo: {toISOString}', { toISOString: new Date(r.start).toISOString() }) });
-      voiceWav = v ? v.blob : null;
+      const from = r.start - offset + voiceLagMs, info = { comment: __('Início do vídeo: {toISOString}', { toISOString: new Date(r.start).toISOString() }) };
+      if (window.wssDesktop?.clipVoice) voices = voiceClip.tracks(from, r.duration, info);
+      else voiceWav = voiceClip.clip(from, r.duration, info)?.blob || null;
     }
     // No log do app, cada clipe com o tamanho e o tempo: é o que mostra onde está a demora.
     const who = __('Clipe de {id}', { id: target?.name || id });
@@ -5662,7 +5676,7 @@
       const seconds = Math.max(1, Math.round(d.seconds ?? r.seconds));
       appLog(downloadLog({ who, mb: mb(d.size), seconds, mbps: rate(d.size, d.seconds ?? r.seconds), took: d.took.toFixed(1), speed: (d.size / 1048576 / Math.max(d.took, 0.001)).toFixed(1), answered: d.answered.toFixed(1) }));
       onProgress(1);
-      return { name: clipFileName(game, target?.name), file: d.file, size: d.size, seconds, target: target?.s, game, voice: voiceWav,
+      return { name: clipFileName(game, target?.name), file: d.file, size: d.size, seconds, target: target?.s, game, voice: voiceWav, voices,
         info: { game, people: target?.name ? [target.name] : [], seconds, ...(Number.isFinite(r.start) ? { start: r.start } : {}) }, thumb: thumb || await frameThumb(target?.s?.video) };
     }
     const res = await fetch(r.url, { cache: 'no-store' }).catch(() => null);
@@ -5804,7 +5818,7 @@
         clipStatus('error', `${part} ${__n(missing, 'Não foi possível pegar o outro.', 'Não foi possível pegar os outros {n}.')}`, { actions: open });
         return;
       }
-      const voice = saved.some((f) => f.voice);
+      const voice = saved.some((f) => f.voice || f.voices?.length);
       const seconds = saved[0].seconds;
       const n = saved.length;
       const text = n === 1
@@ -8257,8 +8271,9 @@
   voiceAudio.hidden = true;
   document.body.append(voiceAudio);
   // A voz da chamada nos clipes (voice-clip.js): com o Replay ligado e você na chamada, a sala
-  // guarda os últimos minutos do que você ouve de cada pessoa e do seu microfone; no clipe,
-  // corta o mesmo trecho do vídeo. Quem desligou "voz nos clipes" fica de fora. Fora da
+  // guarda os últimos minutos do que você ouve de cada pessoa e do seu microfone, cada um na
+  // faixa dele; no clipe, corta o mesmo trecho do vídeo. Quem desligou "voz nos clipes" e os bots
+  // ficam de fora. Fora da
   // chamada, com a sua tela no replay, guarda só o seu microfone, para os clipes da sua tela.
   const voiceClip = window.WssVoiceClip?.create({ keepSeconds: 30 }) || null;
   // Quanto a voz dos outros leva para chegar (ms): o pacote do Opus (20 ms) e o tempo que o
@@ -8314,12 +8329,14 @@
   const voiceForClip = (own) => own || voice.joined || Date.now() - lastCallAt < (replay.seconds + 2) * 1000;
   function voiceClipSources() {
     const list = [];
-    if (voice.stream) list.push({ key: 'mic', stream: voice.stream, delay: voiceLagMs / 1000 });
-    else if (!voice.joined && clipMic?.stream) list.push({ key: 'mic', stream: clipMic.stream, delay: voiceLagMs / 1000 });
+    const name = me?.name || '';
+    if (voice.stream) list.push({ key: 'mic', name, stream: voice.stream, delay: voiceLagMs / 1000 });
+    else if (!voice.joined && clipMic?.stream) list.push({ key: 'mic', name, stream: clipMic.stream, delay: voiceLagMs / 1000 });
     for (const [id, peer] of voicePeers) {
-      if (users.get(id)?.voice?.noClip) continue;
+      const u = users.get(id);
+      if (u?.voice?.noClip || u?.bot) continue;
       const stream = peer.audio && peer.audio.srcObject;
-      if (stream) list.push({ key: `peer:${id}`, stream });
+      if (stream) list.push({ key: `peer:${id}`, name: u?.name || '', stream });
     }
     return list;
   }
@@ -8407,6 +8424,7 @@
   }
   gallery = window.WssGallery?.create({ socket, me: () => me, users: () => users, button: $('btn-gallery'), showToast, openSettings, share: shareGalleryItem, sendImage: sendGalleryImage,
     busy: () => capturePending || captureProbePending,
+    face: (name) => { const color = markFill(toneOf(name)), photo = profileAvatars.get(name); return { color, ink: inkFor({ color }), photo: photo ? new URL(photo, location.href).href : null }; },
     saveFrame: window.wssDesktop?.saveCaptures ? saveGalleryFrame : null, saveClip: window.wssDesktop?.saveCaptures ? saveGalleryClip : null,
     log: (message, level = 'info') => { try { window.wssDesktop?.activity?.({ category: 'connection', direction: 'in', level, message }); } catch {} } }) || null;
   function syncGalleryButton() {

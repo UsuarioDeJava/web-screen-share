@@ -1,3 +1,10 @@
+## 5.6.0
+
+- **Clips:** el reproductor tiene un panel de volúmenes, con el vídeo, la llamada y cada persona.
+- **Clips:** la voz de cada persona se guarda en un archivo aparte.
+- **Clips:** el sonido de los bots ya no entra en la grabación.
+- **Clips:** guardar un clip largo tarda segundos, sin ralentizar la sala.
+
 ## 5.5.1
 
 - **Lista de personas y chat:** se ocultan cuando el ratón sale de encima, incluso con el botón pulsado.

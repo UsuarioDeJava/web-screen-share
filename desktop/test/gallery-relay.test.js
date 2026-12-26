@@ -105,6 +105,7 @@ test('galeria dos outros: a voz do clipe passa pelo servidor só em WAV, e o ín
   await owner.send('gallery:index', { items: [{ ...ITEM(1), voice: true, start: 1765805402000 }, ITEM(2)] });
   const { token, items } = await viewer.send('gallery:list', { owner: 'o' });
   assert.deepEqual(items.map((i) => [i.voice, i.start]), [[true, 1765805402000], [false, null]]);
+  assert.deepEqual(items.map((i) => i.voices), [[''], []], 'um app antigo não diz de quem é: uma voz só, com todos');
   const ask = { params: { token, id: ITEM(1).id, part: 'voice' }, headers: { range: 'bytes=0-' }, query: {} };
   const a = fakeRes(); await relay.serve(ask, a);
   assert.deepEqual([a.statusCode, a.headers['Content-Type'], a.headers['Content-Range'], a.body.length], [206, 'audio/wav', `bytes 0-${wav.length - 1}/${wav.length}`, wav.length]);
@@ -114,6 +115,18 @@ test('galeria dos outros: a voz do clipe passa pelo servidor só em WAV, e o ín
   assert.equal(b.statusCode, 404);
   const c = fakeRes(); await relay.serve({ ...ask, params: { ...ask.params, part: 'outra' } }, c);
   assert.equal(c.statusCode, 404, 'só media, voice e thumb');
+});
+
+test('galeria dos outros: a voz de cada pessoa, pelo número dela na lista', async () => {
+  const asked = [], voice = (n) => Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(8, n)]);
+  const { viewer, owner, relay } = room((req) => { asked.push(req.n); return req.part === 'voice' ? { data: voice(req.n), size: 12, type: 'audio/wav', name: 'a.wav', start: req.start } : undefined; });
+  await owner.send('gallery:index', { items: [{ ...ITEM(1), voice: true, voices: ['Ana', 'Bia', 7, 'x'.repeat(300)] }, { ...ITEM(2), voices: ['Ana'] }] });
+  const { token, items } = await viewer.send('gallery:list', { owner: 'o' });
+  assert.deepEqual(items.map((i) => i.voices), [['Ana', 'Bia', '', 'x'.repeat(80)], []]);
+  for (const [n, want] of [['1', 1], [undefined, 0], ['-3', 0], ['abc', 0], ['1e9', 99]]) {
+    const res = fakeRes(); await relay.serve({ params: { token, id: ITEM(1).id, part: 'voice' }, headers: { range: 'bytes=0-' }, query: { n } }, res);
+    assert.deepEqual([res.statusCode, res.body[11], asked.at(-1)], [206, want, want]);
+  }
 });
 
 test('galeria dos outros: tipo fora da galeria (um app mexido mandando HTML) não passa, e o nome baixado é do tipo', async () => {

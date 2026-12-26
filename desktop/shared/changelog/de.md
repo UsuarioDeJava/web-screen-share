@@ -1,3 +1,10 @@
+## 5.6.0
+
+- **Clips:** Der Player hat ein Lautstärke-Panel mit Video, Anruf und jeder Person.
+- **Clips:** Die Stimme jeder Person wird in einer eigenen Datei gespeichert.
+- **Clips:** Der Ton von Bots wird nicht mehr aufgenommen.
+- **Clips:** Ein langer Clip ist in Sekunden gespeichert, ohne den Raum zu verlangsamen.
+
 ## 5.5.1
 
 - **Personenliste und Chat:** Sie klappen ein, sobald die Maus sie verlässt, auch mit gedrückter Taste.

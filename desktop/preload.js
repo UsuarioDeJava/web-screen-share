@@ -182,6 +182,7 @@ if (receiverPage) {
     saveCaptures: (value) => ipcRenderer.invoke('desktop:save-captures', value),
     // O clipe pelo servidor: o app baixa direto para a pasta dos clipes (o vídeo não passa pela
     // página). onProgress(got, total) enquanto chega; dropClipDownload(file) se não for salvar.
+    clipVoice: (value) => ipcRenderer.invoke('desktop:clip-voice', value),
     clipDownload: (value, onProgress) => {
       const id = String(value?.id || '');
       const listener = (_event, p) => { if (p && p.id === id && typeof onProgress === 'function') onProgress(Number(p.got) || 0, Number(p.total) || 0); };

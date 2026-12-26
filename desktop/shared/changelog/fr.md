@@ -1,3 +1,10 @@
+## 5.6.0
+
+- **Clips :** le lecteur a un panneau de volumes, avec la vidéo, l’appel et chaque personne.
+- **Clips :** la voix de chaque personne est enregistrée dans un fichier séparé.
+- **Clips :** le son des bots n’est plus enregistré.
+- **Clips :** enregistrer un long clip prend quelques secondes, sans ralentir le salon.
+
 ## 5.5.1
 
 - **Liste des personnes et chat :** ils se replient quand la souris les quitte, même avec le bouton enfoncé.

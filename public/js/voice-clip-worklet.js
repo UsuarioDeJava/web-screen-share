@@ -1,6 +1,7 @@
 // Processador de áudio do gravador de voz dos clipes (voice-clip.js): junta a voz que chega
 // (já em mono) em blocos de 4096 amostras de 16 bits e manda para a página com o número da
-// primeira amostra no relógio do áudio. Sem voz no momento, manda silêncio: o tempo não pula.
+// primeira amostra no relógio do áudio. Um por pessoa. Sem voz no momento, manda silêncio: o tempo não
+// pula. Uma mensagem qualquer da página encerra.
 class WssVoiceTap extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -8,6 +9,8 @@ class WssVoiceTap extends AudioWorkletProcessor {
     this.buf = new Int16Array(this.size);
     this.n = 0;
     this.first = 0;
+    this.over = false;
+    this.port.onmessage = () => { this.over = true; };
   }
 
   process(inputs) {
@@ -31,7 +34,7 @@ class WssVoiceTap extends AudioWorkletProcessor {
         this.first = currentFrame + i + 1;
       }
     }
-    return true;
+    return !this.over;
   }
 }
 registerProcessor('wss-voice-tap', WssVoiceTap);

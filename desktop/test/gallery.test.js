@@ -188,6 +188,39 @@ test('galeria: clipes com voz em pasta própria, na raiz e dentro de um momento;
   assert.equal(fs.existsSync(path.join(clips, 'Fortnite_15-12-26_13-30')), true, 'apagar um clipe do momento não apaga o momento');
 });
 
+test('galeria: um arquivo de voz por pessoa, com o nome de cada uma; cortar, contar o espaço e apagar levam todos', async () => {
+  const { trimVoice, voiceFor } = require('../gallery');
+  const { wav } = require('../../public/js/voice-clip');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-gallery-'));
+  const clips = path.join(root, 'clips'), stem = 'Fortnite_Ana_26-12-26_13-24-19', dir = path.join(clips, stem);
+  fs.mkdirSync(dir, { recursive: true });
+  const used = new Set(), names = ['Zé: "o" <1>', 'Ana', 'ana'], files = names.map((n) => voiceFor(stem, n, used));
+  assert.deepEqual(files, [`${stem}_voz_Zé_ _o_ _1_.wav`, `${stem}_voz_Ana.wav`, `${stem}_voz_ana (2).wav`]);
+  fs.writeFileSync(path.join(dir, `${stem}.mp4`), 'video');
+  files.forEach((f, n) => fs.writeFileSync(path.join(dir, f), wav(new Int16Array(48000).fill(n + 1), 48000, { comment: 'Início do vídeo: 2026-12-26T13:24:19.000Z', artist: names[n] })));
+  const g = createGallery({ dirs: () => ({ clip: clips, print: null }), dataDir: path.join(root, 'data') });
+  fs.mkdirSync(path.join(root, 'data'), { recursive: true });
+  let [clip] = await g.list();
+  // Sem o que o app guardou (a pasta veio de outro PC): os nomes dos arquivos.
+  assert.deepEqual([clip.voice, [...clip.voices].sort()], [true, ['Ana', 'Zé_ _o_ _1_', 'ana (2)'].sort()]);
+  g.record('clip', path.join(dir, `${stem}.mp4`), { seconds: 1, savedAt: 1000, voices: files.map((file, n) => ({ file, name: names[n] })) });
+  [clip] = await g.list();
+  assert.deepEqual(clip.voices, names, 'na ordem em que foram salvas');
+  for (const n of [0, 1, 2]) assert.equal(path.basename((await g.file(clip.id, 'voice', String(n))).path), files[n]);
+  assert.equal(await g.file(clip.id, 'voice', 3), null);
+  assert.equal(path.basename((await g.file(clip.id, 'voice')).path), files[0], 'sem dizer qual, a primeira');
+  assert.equal(await trimVoice(path.join(dir, `${stem}.mp4`), 0.25, 0.75), true);
+  for (const [n, f] of files.entries()) {
+    const buf = fs.readFileSync(path.join(dir, f)), data = buf.indexOf('data');
+    assert.equal(buf.readUInt32LE(data + 4), 48000); assert.equal(buf.readInt16LE(data + 8), n + 1);
+    assert.ok(buf.includes(names[n]) && buf.includes('2026-12-26T13:24:19.250Z'));
+  }
+  const gone = [];
+  assert.equal(await g.makeRoom(100, async (f) => { gone.push(path.basename(f)); fs.unlinkSync(f); }), 1, 'as vozes contam no espaço');
+  assert.deepEqual(gone.sort(), [`${stem}.mp4`, ...files].sort());
+  assert.ok(!fs.existsSync(dir), 'e a pasta some');
+});
+
 test('galeria: os outros modelos de nome também dizem o jogo, quem e quando', () => {
   const a = fromName('clip', '2026-12-08_17-03-48_Google Chrome_Ana.mp4', '');
   assert.deepEqual([a.game, a.people, new Date(a.savedAt).getSeconds()], ['Google Chrome', ['Ana'], 48]);

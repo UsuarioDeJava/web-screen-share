@@ -157,7 +157,7 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
     dropThumbs(socketId);
   }
 
-  // /gallery/:token/:id/:part  (part: media, voice ou thumb; voice é a voz da chamada do clipe, em WAV)
+  // /gallery/:token/:id/:part  (part: media, voice ou thumb; voice?n=0 é a voz de uma pessoa no clipe, em WAV)
   async function serve(req, res) {
     res.setHeader('Cache-Control', 'private, no-store');
     for (const [name, value] of Object.entries(SAFE_HEADERS)) res.setHeader(name, value);
@@ -182,6 +182,7 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
     }
     if (req.params.part !== 'media' && req.params.part !== 'voice') return res.status(404).end();
     const part = req.params.part;
+    const what = part === 'voice' ? { id, part, n: Math.min(99, Math.max(0, Math.floor(Number(req.query?.n) || 0))) } : { id, part };
     // Só os tipos da galeria (um app antigo não conhece a voz e mandaria o vídeo: só passa WAV).
     const types = part === 'voice' ? VOICE_TYPES : MEDIA_TYPES;
     const wrong = (r) => r && r.data && !Object.hasOwn(types, r.type);
@@ -190,13 +191,13 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
     if (range && (range[1] || range[2])) {
       let start = range[1] ? Number(range[1]) : null;
       let end = range[2] ? Number(range[2]) : null;
-      let first = await ask(owner, 'gallery:read', { id, part, start: start ?? 0, end: start === null ? 0 : (end ?? start + CHUNK - 1) }, READ_TIMEOUT);
+      let first = await ask(owner, 'gallery:read', { ...what, start: start ?? 0, end: start === null ? 0 : (end ?? start + CHUNK - 1) }, READ_TIMEOUT);
       if (!first || !first.data || !Number.isFinite(first.size) || wrong(first)) return res.status(first ? 404 : 504).end();
       const size = first.size;
       if (start === null) { // "bytes=-N": os últimos N
         start = Math.max(0, size - end);
         end = size - 1;
-        first = await ask(owner, 'gallery:read', { id, part, start, end }, READ_TIMEOUT);
+        first = await ask(owner, 'gallery:read', { ...what, start, end }, READ_TIMEOUT);
         if (!first || !first.data) return res.status(504).end();
         if (wrong(first)) return res.status(404).end();
       }
@@ -215,7 +216,7 @@ function createGalleryRelay({ io, users, log = () => {}, listTimeout = LIST_TIME
     let size = null;
     for (;;) {
       if (!users.has(t.viewer)) return res.destroy();
-      const r = await ask(owner, 'gallery:read', { id, part, start: at, end: at + CHUNK - 1 }, READ_TIMEOUT);
+      const r = await ask(owner, 'gallery:read', { ...what, start: at, end: at + CHUNK - 1 }, READ_TIMEOUT);
       if (!r || !r.data || !Number.isFinite(r.size) || wrong(r)) {
         if (size === null) return res.status(r ? 404 : 504).end();
         return res.destroy();
@@ -251,6 +252,8 @@ function cleanItem(item) {
     savedAt: num(item.savedAt), game: str(item.game, 80), people: Array.isArray(item.people) ? item.people.filter((p) => typeof p === 'string').map((p) => p.slice(0, 80)).slice(0, 8) : [],
     seconds: num(item.seconds), width: num(item.width), height: num(item.height), thumb: item.thumb === true,
     voice: item.voice === true, start: num(item.start),
+    // De quem é cada voz (um app antigo não manda: uma só, com todos).
+    voices: item.voice === true ? (Array.isArray(item.voices) && item.voices.length ? item.voices.slice(0, 40).map((n) => str(n, 80)) : ['']) : [],
   };
 }
 

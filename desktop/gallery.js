@@ -1,15 +1,16 @@
 // Galeria: o que está nas pastas dos clipes e dos prints (Configurações › Clipes e prints).
 // A pasta é a galeria: quem está na sala vê o que tem nela. Lê a pasta e as subpastas de um
 // nível (os momentos do Salvar todos), só vídeos MP4 e imagens. Um clipe com a voz da chamada
-// fica numa pasta só dele, com o nome do vídeo (o vídeo e o WAV da voz dentro): essa pasta vale
-// como o próprio clipe, na raiz ou dentro de um momento. O que o app salvou guarda também o
+// fica numa pasta só dele, com o nome do vídeo (o vídeo e o WAV de cada pessoa dentro; nos
+// antigos, um WAV com todos): essa pasta vale como o próprio clipe, na raiz ou dentro de um
+// momento. O que o app salvou guarda também o
 // jogo, quem aparece, a duração e uma miniatura (gallery.json e gallery-thumbs na pasta do
 // app); o resto vem do nome do arquivo e da pasta.
 //   createGallery({ dirs, dataDir, onChange }) -> {
 //     list() -> [{ id, kind, name, folder, size, savedAt, game, people, seconds, width, height, thumb,
-//       voice, start }],
+//       voice, voices: [nome de cada voz, '' na de todos juntos], start }],
 //     invalidate() (a pasta mudou por fora: a próxima lista lê de novo),
-//     file(id, part?) -> { path, size, type } | null (part 'voice': o WAV), record(kind, absPath, meta),
+//     file(id, part?, n?) -> { path, size, type } | null (part 'voice': o WAV de voices[n]), record(kind, absPath, meta),
 //     setThumb(id, bytes),
 //     makeRoom(limit, trash, keep) (os clipes salvos pelo app cabem em limit bytes: os mais antigos saem),
 //     thumbFile(id) -> caminho | null, remove(id), idOf(kind, absPath) }
@@ -63,17 +64,36 @@ function fromName(kind, file, folder) {
 function isClipDir(name, entries) {
   return entries.some((f) => f.isFile() && path.extname(f.name).toLowerCase() === '.mp4' && f.name.slice(0, -4) === name);
 }
-// O WAV da voz de um vídeo: "Fortnite_Ana_08-12-26_17-03-48_voz.wav".
-const voiceName = (video) => `${video.replace(/\.mp4$/i, '')}_voz.wav`;
+// Os WAV da voz de um vídeo, entre os arquivos da pasta dele: um por pessoa
+// ("Fortnite_Ana_08-12-26_17-03-48_voz_Bia.wav") ou, nos clipes antigos, um com todos ("..._voz.wav").
+function voicesOf(video, names) {
+  const start = `${video.replace(/\.mp4$/i, '')}_voz`; // i18n-ok
+  return names.filter((n) => n.startsWith(start) && /^(?:_.+)?\.wav$/i.test(n.slice(start.length))).sort((a, b) => a.localeCompare(b));
+}
+// O nome do WAV de uma pessoa: sem o que o Windows não aceita, e sem repetir (used: os já dados).
+function voiceFor(stem, name, used = new Set()) {
+  const clean = String(name || '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, '_').trim().slice(0, 60).replace(/[. ]+$/, '') || '1';
+  let file = `${stem}_voz_${clean}.wav`; // i18n-ok
+  for (let i = 2; used.has(file.toLowerCase()); i += 1) file = `${stem}_voz_${clean} (${i}).wav`; // i18n-ok
+  used.add(file.toLowerCase());
+  return file;
+}
 
-// Cortou o vídeo de um clipe com voz (de from a to, em segundos): o WAV ao lado é cortado no
+// Cortou o vídeo de um clipe com voz (de from a to, em segundos): os WAV ao lado são cortados no
 // mesmo trecho, e o início no comentário anda junto. false: não há voz (ou não deu para ler).
 async function trimVoice(videoPath, from, to) {
-  const file = path.join(path.dirname(videoPath), voiceName(path.basename(videoPath)));
+  const dir = path.dirname(videoPath);
+  let names = [];
+  try { names = await fs.promises.readdir(dir); } catch { return false; }
+  let any = false;
+  for (const name of voicesOf(path.basename(videoPath), names)) any = (await trimWav(path.join(dir, name), from, to)) || any;
+  return any;
+}
+async function trimWav(file, from, to) {
   let buf;
   try { buf = await fs.promises.readFile(file); } catch { return false; }
   if (buf.length < 12 || buf.toString('latin1', 0, 4) !== 'RIFF' || buf.toString('latin1', 8, 12) !== 'WAVE') return false;
-  let fmt = null; let data = null; let comment = '';
+  let fmt = null; let data = null; const infos = [];
   for (let at = 12; at + 8 <= buf.length;) {
     const id = buf.toString('latin1', at, at + 4);
     const size = buf.readUInt32LE(at + 4);
@@ -83,7 +103,7 @@ async function trimVoice(videoPath, from, to) {
     else if (id === 'LIST' && buf.toString('latin1', body, body + 4) === 'INFO') {
       for (let q = body + 4; q + 8 <= body + size;) {
         const n = buf.readUInt32LE(q + 4);
-        if (buf.toString('latin1', q, q + 4) === 'ICMT') comment = buf.toString('utf8', q + 8, q + 8 + n).replace(/\0+$/, '');
+        infos.push([buf.toString('latin1', q, q + 4), buf.toString('utf8', q + 8, q + 8 + n).replace(/\0+$/, '')]);
         q += 8 + n + (n % 2);
       }
     }
@@ -95,11 +115,10 @@ async function trimVoice(videoPath, from, to) {
   const a = Math.min(data.length, Math.round(from * rate) * block);
   const b = Math.min(data.length, Math.round(to * rate) * block);
   const pcm = data.subarray(a, Math.max(a, b));
-  comment = comment.replace(/(\d{4}-\d{2}-\d{2}T[\d:.]+Z)/, (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t + from * 1000).toISOString() : iso; });
-  const text = comment ? Buffer.from(`${comment}\0`, 'utf8') : Buffer.alloc(0);
+  const later = (text) => text.replace(/(\d{4}-\d{2}-\d{2}T[\d:.]+Z)/, (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t + from * 1000).toISOString() : iso; });
   const chunk = (id, body) => { const head = Buffer.alloc(8); head.write(id, 0, 'latin1'); head.writeUInt32LE(body.length, 4); return Buffer.concat([head, body, Buffer.alloc(body.length % 2)]); };
   const parts = [chunk('fmt ', fmt)];
-  if (text.length) parts.push(chunk('LIST', Buffer.concat([Buffer.from('INFO', 'latin1'), chunk('ICMT', text)])));
+  if (infos.length) parts.push(chunk('LIST', Buffer.concat([Buffer.from('INFO', 'latin1'), ...infos.map(([id, text]) => chunk(id, Buffer.from(`${id === 'ICMT' ? later(text) : text}\0`, 'utf8')))])));
   parts.push(chunk('data', pcm));
   const body = Buffer.concat([Buffer.from('WAVE', 'latin1'), ...parts]);
   const out = Buffer.concat([chunk('RIFF', body)]);
@@ -206,7 +225,8 @@ function createGallery({ dirs, dataDir, onChange = () => {}, rescanMs = RESCAN_M
     }));
     let thumbs;
     try { thumbs = new Set(await fs.promises.readdir(thumbDir)); } catch { thumbs = new Set(); }
-    const voiceNames = new Set(entries.filter((e) => e.dir && /_voz\.wav$/i.test(e.name)).map((e) => `${e.dir}/${e.name}`));
+    const sounds = new Map(); // pasta -> os WAV dela
+    for (const e of entries) if (e.dir && /_voz(?:_.+)?\.wav$/i.test(e.name)) sounds.set(e.dir, [...(sounds.get(e.dir) || []), e.name]);
     for (let i = 0; i < wanted.length; i += 1) {
       if (out.length >= MAX_ITEMS) return;
       const { dir, folder, name } = wanted[i];
@@ -218,6 +238,11 @@ function createGallery({ dirs, dataDir, onChange = () => {}, rescanMs = RESCAN_M
       const id = idFor(kind, rel);
       const known = meta[id] || {};
       const guess = fromName(kind, name, folder);
+      // Quem é cada voz: o nome guardado ao salvar, na ordem em que foram salvas; sem ele, o do arquivo.
+      const told = Array.isArray(known.voices) ? known.voices : [];
+      const place = (n) => { const at = told.findIndex((v) => v.file === n); return at < 0 ? told.length : at; };
+      const voiceFiles = kind === 'clip' && dir !== folder ? voicesOf(name, sounds.get(dir) || []).sort((a, b) => place(a) - place(b)) : [];
+      const start = name.length - ext.length + '_voz_'.length;
       const item = {
         id, kind, name, folder, size: st.size,
         savedAt: known.savedAt || guess.savedAt || Math.round(st.mtimeMs),
@@ -228,10 +253,11 @@ function createGallery({ dirs, dataDir, onChange = () => {}, rescanMs = RESCAN_M
         start: Number.isFinite(known.start) ? known.start : null,
         width: known.width || null, height: known.height || null,
         thumb: thumbs.has(`${id}.jpg`),
-        voice: kind === 'clip' && dir !== folder && voiceNames.has(`${dir}/${voiceName(name)}`),
+        voice: voiceFiles.length > 0,
+        voices: voiceFiles.map((n) => told.find((v) => v.file === n)?.name ?? n.slice(start, -4)),
       };
       out.push(item);
-      index.set(id, { ...item, abs, rel, type: KINDS[kind].types[ext] });
+      index.set(id, { ...item, abs, rel, voiceFiles, type: KINDS[kind].types[ext] });
     }
   }
 
@@ -277,17 +303,18 @@ function createGallery({ dirs, dataDir, onChange = () => {}, rescanMs = RESCAN_M
       return listing;
     },
     // O arquivo de um id da última leitura, conferido de novo no disco e dentro da pasta.
-    // part 'voice': a voz da chamada (WAV) ao lado do clipe, na pasta dele.
-    async file(id, part = 'media') {
+    // part 'voice': a voz de uma pessoa (o WAV de voices[n]) ao lado do clipe, na pasta dele.
+    async file(id, part = 'media', n = 0) {
       if (typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id)) return null;
       if (!index.has(id)) await this.list();
       const item = index.get(id);
       if (!item || relOf(item.kind, item.abs) !== item.rel) return null;
-      if (part === 'voice' && !item.voice) return null;
-      const abs = part === 'voice' ? path.join(path.dirname(item.abs), voiceName(item.name)) : item.abs;
+      const sound = part === 'voice' ? item.voiceFiles[Number(n) || 0] : null;
+      if (part === 'voice' && !sound) return null;
+      const abs = sound ? path.join(path.dirname(item.abs), sound) : item.abs;
       try {
         const st = await fs.promises.stat(abs);
-        if (part === 'voice') return st.isFile() ? { path: abs, size: st.size, type: 'audio/wav', kind: item.kind, name: voiceName(item.name) } : null;
+        if (part === 'voice') return st.isFile() ? { path: abs, size: st.size, type: 'audio/wav', kind: item.kind, name: sound } : null;
         return st.isFile() ? { path: item.abs, size: st.size, type: item.type, kind: item.kind, name: item.name } : null;
       } catch { return null; }
     },
@@ -298,6 +325,7 @@ function createGallery({ dirs, dataDir, onChange = () => {}, rescanMs = RESCAN_M
       const clean = {};
       if (typeof info.game === 'string') clean.game = info.game.slice(0, 80);
       if (Array.isArray(info.people)) clean.people = info.people.filter((p) => typeof p === 'string').map((p) => p.slice(0, 80)).slice(0, 8);
+      if (Array.isArray(info.voices) && info.voices.length) clean.voices = info.voices.filter((v) => typeof v?.file === 'string').map((v) => ({ file: v.file, name: String(v.name || '').slice(0, 80) }));
       for (const key of ['seconds', 'width', 'height', 'savedAt', 'start']) if (Number.isFinite(info[key]) && info[key] >= 0) clean[key] = info[key];
       meta[id] = { ...(meta[id] || {}), ...clean };
       saveMeta();
@@ -352,8 +380,8 @@ function createGallery({ dirs, dataDir, onChange = () => {}, rescanMs = RESCAN_M
       const mine = (await this.list()).filter((i) => i.kind === 'clip' && Number.isFinite(meta[i.id]?.savedAt));
       const sizes = await Promise.all(mine.map(async (i) => {
         if (!i.voice) return i.size;
-        const voice = await this.file(i.id, 'voice');
-        return i.size + (voice?.size || 0);
+        const sounds = await Promise.all(i.voices.map((_, n) => this.file(i.id, 'voice', n)));
+        return i.size + sounds.reduce((sum, v) => sum + (v?.size || 0), 0);
       }));
       let total = sizes.reduce((sum, n) => sum + n, 0);
       let gone = 0;
@@ -371,9 +399,9 @@ function createGallery({ dirs, dataDir, onChange = () => {}, rescanMs = RESCAN_M
       await trash(item.path);
       // A voz vai junto e a pasta do clipe some se ficar vazia.
       if (item.kind === 'clip' && isClipDir(path.basename(path.dirname(item.path)), [{ name: item.name, isFile: () => true }])) {
-        const voice = path.join(path.dirname(item.path), voiceName(item.name));
-        if (fs.existsSync(voice)) await trash(voice).catch(() => {});
-        await fs.promises.rmdir(path.dirname(item.path)).catch(() => {});
+        const dir = path.dirname(item.path);
+        for (const n of voicesOf(item.name, await fs.promises.readdir(dir).catch(() => []))) await trash(path.join(dir, n)).catch(() => {});
+        await fs.promises.rmdir(dir).catch(() => {});
       }
       delete meta[id];
       saveMeta();
@@ -385,4 +413,4 @@ function createGallery({ dirs, dataDir, onChange = () => {}, rescanMs = RESCAN_M
   };
 }
 
-module.exports = { createGallery, fromName, isClipDir, voiceName, trimVoice };
+module.exports = { createGallery, fromName, isClipDir, voicesOf, voiceFor, trimVoice };
