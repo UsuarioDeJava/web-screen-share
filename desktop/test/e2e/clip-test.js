@@ -355,9 +355,16 @@ async function playable(page, bytes) {
   gw.on('pageerror', (e) => errors.push(`galeria da Ana: ${e.message}`));
   await gw.waitForSelector('.gallery-page .gallery-body', { timeout: 10000 }).catch(() => {});
   await sleep(800);
-  const anaNet = await win.context().newCDPSession(win);
-  await anaNet.send('Network.enable');
-  await anaNet.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: 120 * 1024, uploadThroughput: -1 });
+  // Quem baixa é o app, não a página: o clipe chega a ele em seis pedaços, um a cada 300 ms.
+  await app.evaluate(({ BrowserWindow }) => {
+    const { session } = BrowserWindow.getAllWindows().find((w) => /^http[^?#]*\/$/.test(w.webContents.getURL())).webContents, real = session.fetch.bind(session);
+    session.fetch = async (url, options) => {
+      const res = await real(url, options); if (!/\/replay\//.test(String(url))) return res;
+      const all = new Uint8Array(await res.arrayBuffer()), size = Math.ceil(all.length / 6); let at = 0;
+      return new Response(new ReadableStream({ async pull(c) { await new Promise((done) => setTimeout(done, 300)); if (at >= all.length) return c.close(); c.enqueue(all.slice(at, at + size)); at += size; } }), { status: res.status });
+    };
+    globalThis.fastAgain = () => { session.fetch = real; };
+  });
   await gw.evaluate(() => {
     window.__incoming = [];
     new MutationObserver(() => {
@@ -370,7 +377,7 @@ async function playable(page, bytes) {
   });
   await send('own');
   await gw.waitForFunction(() => window.__incoming.length && !document.querySelector('.gallery-item.is-incoming'), null, { timeout: 30000 }).catch(() => {});
-  await anaNet.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await app.evaluate(() => globalThis.fastAgain());
   await sleep(800);
   const inc = await gw.evaluate(() => window.__incoming);
   const incPcts = [...new Set(inc.map((x) => x.pct))];

@@ -224,11 +224,11 @@ function clipFolders(dir) {
     // A Galeria vê os dois clipes com voz, cada um no lugar certo.
     const list = await win.evaluate(() => window.wssDesktop.galleryList().then((r) => (r.items || r).filter((i) => i.kind === 'clip').map((i) => ({ name: i.name, folder: i.folder, voice: i.voice, voices: i.voices }))));
     check(list.length === 2 && list.every((i) => i.voice && i.voices.includes(biaName) && !i.voices.some((n) => /^DJ/.test(n))) && list.filter((i) => i.folder).length === 1, `a Galeria acha os dois, com voz (${JSON.stringify(list)})`);
-    // No navegador, não há pasta para um arquivo por pessoa: o vídeo e um WAV só, com todos, sem o bot.
+    // No navegador, os mesmos arquivos, baixados um a um: o vídeo e um WAV por pessoa, sem o bot.
     const got = []; bia.on('download', (d) => got.push(d)); await bia.locator('.tile').first().hover(); await bia.locator('.tile .clip-btn').first().click();
-    for (let i = 0; i < 40 && got.length < 2; i += 1) await sleep(250);
-    const webNames = got.map((d) => d.suggestedFilename()), webVoice = got.find((d) => /_voz\.wav$/.test(d.suggestedFilename()));
-    check(got.length === 2 && Boolean(webVoice), `no navegador, o vídeo e a voz num arquivo só (${webNames})`);
+    for (let i = 0; i < 40 && got.length < 2; i += 1) await sleep(250); await sleep(800);
+    const webNames = got.map((d) => d.suggestedFilename()), webVoice = got.find((d) => d.suggestedFilename().endsWith(`_voz_${biaName}.wav`));
+    check(Boolean(webVoice) && webNames.filter((n) => n.endsWith('.mp4')).length === 1 && webNames.every((n) => n.endsWith('.mp4') || n.endsWith(`_voz_${ana}.wav`) || n.endsWith(`_voz_${biaName}.wav`)), `no navegador, o vídeo e um arquivo por pessoa, sem o bot (${webNames.map((n) => n.split('_').slice(-2).join('_'))})`);
     if (webVoice) { const file = path.join(clipDir, '..', `${path.basename(clipDir)}-web.wav`); await webVoice.saveAs(file); const v = readWav(file); fs.rmSync(file); let loud = 0, n = 0; for (let i = 0; i < v.samples.length; i += 480) { n += 1; if (v.samples.subarray(i, i + 480).some((q) => Math.abs(q) > 600)) loud += 1; } check(onsets(v).length >= 5 && loud / n < 0.35, `com os apitos, sem a música do bot (${onsets(v).length}; ${Math.round((loud / n) * 100)}% do tempo com som)`); }
     // A Bia não quer a voz dela nos clipes dos outros: o próximo clipe da Ana sai sem.
     const off = await bia.evaluate(() => window.wssRoomSettings.action({ type: 'prefs-set', prefs: { voiceInClips: false } }));
