@@ -51,10 +51,10 @@
       const near = alive.map((b) => { const p = where(b, t); return { b, d: Math.hypot(p.x - x, p.y - y) }; }).sort((p, q) => p.d - q.d)[0];
       const dur = clamp(Math.hypot(x - from.x, y - from.y) / 900, 0.16, 1), to = near?.d < 48 ? where(near.b, t + dur) : { x, y };
       const a = { x: Math.round(from.x), y: Math.round(from.y) }; a.vx = Math.round((to.x - a.x) / dur); a.vy = Math.round((to.y - a.y) / dur - 0.5 * FALL * dur);
-      const hits = [];
+      const hits = []; // um balão que já é de outra flecha não conta
       for (let s = 0.06; s < 4 && hits.length < 4; s += 0.02) {
         const p = flight(a, s); if (p.y > H || p.x < -40 || p.x > W + 40) break;
-        for (const b of alive) { if (b.gone <= t + s || hits.some(([id]) => id === b.id)) continue; const q = where(b, t + s); if (q.y > -30 && q.y < H * 0.86 && Math.hypot(q.x - p.x, q.y - p.y) < HIT) { b.gone = t + s; hits.push([b.id, Math.round(s * 100) / 100]); gifts.push(t + s + GIFT); popped += 1; } }
+        for (const b of alive) { if (b.gone < Infinity) continue; const q = where(b, t + s); if (q.y > -30 && q.y < H * 0.86 && Math.hypot(q.x - p.x, q.y - p.y) < HIT) { b.gone = t + s; hits.push([b.id, Math.round(s * 100) / 100]); gifts.push(t + s + GIFT); popped += 1; } }
       }
       crowd.tell(['fire', by, a.x, a.y, a.vx, a.vy, hits, Math.round(t * 100) / 100]);
     }
