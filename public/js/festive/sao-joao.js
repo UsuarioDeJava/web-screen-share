@@ -82,8 +82,8 @@ WssFestiveScenes.define('sao-joao', (S) => {
   const balloonAt = (x, y) => [...balloons.values()].find((b) => !b.by && Math.hypot(b.px - x, b.py - y) < b.r * 1.5);
   const onSnake = (x, y) => { if (!snake) return false; const d = (x - X(snakeX())) * -snake.d; return d > -30 * U() && d < 130 * U() && y > soil() - 34 * U(); };
   // A lenha: voa da mão de quem jogou até a fogueira.
-  function log(by) { const p = named(by), from = p ? { x: X(p.x), y: feet() - 60 * U() } : { x: fireX() - 190 * S.Z, y: soil() - 50 * S.Z }; if (p) S.room.people.fling(by, S.fromX(fireX())); logs.push({ x0: from.x, y0: from.y, t: 0, dur: clamp(Math.abs(fireX() - from.x) / 900, 0.4, 0.9) }); }
-  function stoke() { flare = 1; ember(46, 1.3); pop(fireX(), soil() - 60 * S.Z, 6, 1.15, 7); jump = Math.max(jump, 0.6); }
+  function log(by, seed) { const p = named(by), from = p ? { x: X(p.x), y: feet() - 60 * U() } : { x: fireX() - 190 * S.Z, y: soil() - 50 * S.Z }; if (p) S.room.people.fling(by, S.fromX(fireX())); logs.push({ seed, x0: from.x, y0: from.y, t: 0, dur: clamp(Math.abs(fireX() - from.x) / 900, 0.4, 0.9) }); }
+  function stoke(seed) { flare = 1; ember(46, 1.3); pop(fireX(), soil() - 60 * S.Z, 6, 1.15, seed); jump = Math.max(jump, 0.6); }
   // O auge: chuva de pipoca, tudo do mesmo número, e o arraial inteiro pula.
   function party() {
     const at = S.clock() - peak.t0;
@@ -103,7 +103,7 @@ WssFestiveScenes.define('sao-joao', (S) => {
     if (Math.random() < dt * 0.24) pop(fireX(), soil() - 40 * S.Z, 2, 0.8);
     size += (heat - size) * Math.min(1, dt * 1.5);
     if (peak) { if (peaking()) party(); else peak = null; }
-    logs = logs.filter((l) => { l.t += dt / l.dur; if (l.t < 1) return true; stoke(); return false; });
+    logs = logs.filter((l) => { l.t += dt / l.dur; if (l.t < 1) return true; stoke(l.seed); return false; });
     if (Math.random() < dt * 1.5) notes.push({ x: fireX() - 104 * S.Z, y: soil() - 52 * S.Z, t: 0, k: Math.floor(rand(0, 2)), p: rand(0, TAU) });
     notes = notes.filter((n) => { n.t += dt; n.y -= 30 * dt; n.x += Math.sin(n.t * 3 + n.p) * 20 * dt; return n.t < 2.4; });
     // "Olha a cobra!": ela atravessa, e a quadrilha e as pessoas pulam quando passa.
@@ -264,7 +264,7 @@ WssFestiveScenes.define('sao-joao', (S) => {
       else if (kind === 'peak') peak = { seed: v[0], t0: S.clock(), done: 0 };
       else if (hidden) continue;
       else if (kind === 'corn') pop(S.toX(v[0]), S.toY(v[1]), 8, 1, v[2], v[3]);
-      else if (kind === 'log') log(v[0]);
+      else if (kind === 'log') log(...v);
     }
   }
 
