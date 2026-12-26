@@ -89,9 +89,11 @@ jobs:
           - name: conversas e salas
             tests: chat-tools here panels voice-volume options settings-profile backup-panel bot-commands rooms account-session
           - name: transmissão
-            tests: self-preview stage-column grid-steady tile-order quick-menu scene-crop scene-print code-lens festive-scenes
+            tests: self-preview stage-column grid-steady tile-order quick-menu scene-crop scene-print code-lens
           - name: atividades e línguas
-            tests: youtube youtube-add space-key snow snow-elf fest-shared fest-elf fest-beach konami gamepad-panel own-cursor-fx fx-editor mouse-game i18n
+            tests: youtube youtube-add space-key gamepad-panel own-cursor-fx fx-editor mouse-game i18n
+          - name: datas festivas
+            tests: snow snow-elf fest-shared fest-elf fest-beach fest-street fest-garden fest-roof fest-bonfire fest-haunt festive-scenes konami
     steps:
       - uses: actions/checkout@v4
       - name: Testes de navegador

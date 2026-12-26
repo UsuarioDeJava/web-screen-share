@@ -16,7 +16,7 @@ WssFestiveScenes.define('sao-joao', (S) => {
   const wide = () => S.R - S.L, soil = () => S.B - 9 * S.Z, feet = () => S.B - 3 * S.Z, fireX = () => S.R - 96 * S.Z, beat = () => S.clock() * 2.05;
   const scale = () => wide() / 1600, U = () => clamp(scale(), 0.6, 1.3), X = (x) => S.L + x * scale(), Y = (y) => (y / 900) * soil(); // do mundo de todos para a janela
   const named = (id) => { const p = S.room?.people.state().find((o) => o.id === id); return p?.name ? p : null; };
-  const peaking = () => peak && S.t - peak.t0 < PEAK, snakeX = () => (snake ? crawl(snake, S.clock()) : null);
+  const peaking = () => peak && S.clock() - peak.t0 < PEAK, snakeX = () => (snake ? crawl(snake, S.clock()) : null);
 
   // ---------- o traço: preto grosso por cima da cor, com um recorte de papel em volta ----------
   let halo = false;
@@ -86,7 +86,7 @@ WssFestiveScenes.define('sao-joao', (S) => {
   function stoke() { flare = 1; ember(46, 1.3); pop(fireX(), soil() - 60 * S.Z, 6, 1.15, 7); jump = Math.max(jump, 0.6); }
   // O auge: chuva de pipoca, tudo do mesmo número, e o arraial inteiro pula.
   function party() {
-    const at = S.t - peak.t0;
+    const at = S.clock() - peak.t0;
     for (; peak.done < Math.min(at, PEAK - 1) / 0.4; peak.done += 1) { const seed = peak.seed + peak.done * 101, R = seeded(seed); if (at - peak.done * 0.4 > 1 || document.hidden) continue; pop(X(R.rand(80, 1520)), Y(R.rand(150, 620)), 9, 1, seed); }
     if (Math.random() < 0.3) ember(4, 1.6); flare = 1; jump = 1; for (const r of ropes) for (const q of r.nodes) q.v += Math.sin(S.t * 9 + q.x * 0.05) * 0.5;
     S.room?.people.party();
@@ -253,7 +253,7 @@ WssFestiveScenes.define('sao-joao', (S) => {
       ink(g, oval(h.x - side * 3, h.y + 2, 3.2), PAPER, 1.5);
     },
   };
-  function enter(msg) { balloons.clear(); logs = []; held = null; for (const b of msg.b || []) up(...b); snake = msg.n ? { x: msg.n[0], d: msg.n[1], at: msg.n[2], fast: msg.n[3] } : null; peak = msg.peak !== undefined ? { seed: 1, t0: S.t - msg.peak, done: Math.ceil(msg.peak / 0.4) } : null; }
+  function enter(msg) { balloons.clear(); logs = []; held = null; for (const b of msg.b || []) up(...b); snake = msg.n ? { x: msg.n[0], d: msg.n[1], at: msg.n[2], fast: msg.n[3] } : null; peak = msg.peak !== undefined ? { seed: 1, t0: S.clock() - msg.peak, done: Math.ceil(msg.peak / 0.4) } : null; }
   function hear(msg) {
     if (msg.h !== undefined) heat = msg.h;
     const hidden = document.hidden || document.fullscreenElement; // com a sala escondida, não acumula para a volta
@@ -261,7 +261,7 @@ WssFestiveScenes.define('sao-joao', (S) => {
       if (kind === 'up' || kind === 'toss') up(...v);
       else if (kind === 'grab') { const b = balloons.get(v[0]); if (b) { b.by = v[1]; if (held === b && v[1] !== S.me()) { held = null; if (S.room) S.room.holds.delete(S.me()); } } }
       else if (kind === 'snake') { snake = { x: v[0], d: v[1], at: v[2], fast: v[3] }; }
-      else if (kind === 'peak') peak = { seed: v[0], t0: S.t, done: 0 };
+      else if (kind === 'peak') peak = { seed: v[0], t0: S.clock(), done: 0 };
       else if (hidden) continue;
       else if (kind === 'corn') pop(S.toX(v[0]), S.toY(v[1]), 8, 1, v[2], v[3]);
       else if (kind === 'log') log(v[0]);

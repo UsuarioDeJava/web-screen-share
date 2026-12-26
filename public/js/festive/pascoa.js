@@ -56,12 +56,12 @@ WssFestiveScenes.define('pascoa', (S) => {
   }
   // Chegou: na cestinha da pessoa ou na cesta grande.
   function land(e) {
-    if (!e.pour && S.t >= danceUntil && named(e.by)) { if (!bags.has(e.by)) bags.set(e.by, []); bags.get(e.by).push(e); S.room.people.jump(e.by); return; }
+    if (!e.pour && S.clock() >= danceUntil && named(e.by)) { if (!bags.has(e.by)) bags.set(e.by, []); bags.get(e.by).push(e); S.room.people.jump(e.by); return; }
     basket.bump = 1; basket.got.push({ ...e, tilt: rand(-0.5, 0.5) });
   }
   // Todos achados: as cestinhas vão para a cesta grande.
   function win(ids, left) {
-    kings = ids; danceUntil = S.t + left; wins += 1; let k = 0;
+    kings = ids; danceUntil = S.clock() + left; wins += 1; let k = 0;
     for (const [id, bag] of bags) { const from = bagOf(id); for (const e of bag) { air.push({ ...e, x: from.x, y: from.y, x0: from.x, y0: from.y, t: -k * 0.14, state: 'fly', pour: true, dur: 0.95, high: 190 * S.Z }); k += 1; } }
     bags.clear(); petals(basketX(), soil() - 60 * S.Z, 40, ['#ffd76a', '#ff9ec4', '#a8ecc5', '#ffffff']);
   }
@@ -113,7 +113,7 @@ WssFestiveScenes.define('pascoa', (S) => {
       land(e); return false;
     });
     // Os pintinhos, em fila atrás de quem achou o ovo deles.
-    const row = new Map(), u = U() / scale(), dancing = S.t < danceUntil;
+    const row = new Map(), u = U() / scale(), dancing = S.clock() < danceUntil;
     for (const [i, c] of chicks.entries()) {
       const p = named(c.by), n = row.get(c.by) || 0; row.set(c.by, n + 1); c.t += dt;
       const to = p ? p.x - (S.room.people.get(c.by).turn || 1) * (36 + n * 19) * u : (basketX() - S.L - (44 + i * 19) * S.Z) / scale(), d = to - c.x;
@@ -263,7 +263,7 @@ WssFestiveScenes.define('pascoa', (S) => {
   // O que chega do mundo: os ovos, o coelho e quem achou o quê.
   const lay = (id, x, seed, chick, t) => { if (!eggs.has(id)) eggs.set(id, { id, x, chick, t, ...design(seed) }); };
   function enter(msg) {
-    eggs.clear(); bags.clear(); air = []; chicks = []; basket = { got: [], bump: 0 }; kings = msg.w || []; waiting = msg.n || 0; danceUntil = msg.d ? S.t + msg.d : -1;
+    eggs.clear(); bags.clear(); air = []; chicks = []; basket = { got: [], bump: 0 }; kings = msg.w || []; waiting = msg.n || 0; danceUntil = msg.d ? S.clock() + msg.d : -1;
     for (const e of msg.e || []) lay(...e, 9);
     if (msg.b) { const [from, leap, dur, gone, mode] = msg.b; bunny.mode = mode; hop(from, leap, dur, mode, gone); }
     for (const [by, seed, chick] of msg.g || []) { const e = design(seed); if (msg.d) basket.got.push(e); else { if (!bags.has(by)) bags.set(by, []); bags.get(by).push(e); } if (chick && chicks.length < 9) chicks.push({ by, x: S.room.people.get(by)?.x ?? 1300, y: 0, dir: 1, t: rand(0, 9) }); }

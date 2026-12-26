@@ -5,7 +5,7 @@
 //     jump: dá dois pulinhos; fling: joga algo para o lado de x, com o braço
 //     who: { name, letter, color, ink, photo }; h: { id, by, at: 'face' | 'body', dir, r }
 //     wear: a roupa da data, com leg(g, c, lado, x, y), torso(g, c), neck(g, c), hat(g, c), sleeve(c, frente), hand(c, frente) e, se tiver, prop(g, c)
-//       (o que leva na mão), breath (o bafo no frio), cheers (levanta os braços na festa), tall (px a mais de chapéu), dance(p) -> { hop, tilt, up } (parado, no
+//       (o que leva na mão), breath (o bafo no frio), cheers (levanta os braços na festa), tall (px a mais de chapéu, ou uma conta pela pessoa), dance(p) -> { hop, tilt, up } (parado, no
 //       ritmo), back(g, c) (o que fica nas costas), ink (a cor do contorno grosso) e ring (a do aro do rosto). A do Natal é a WINTER.
 //   WssFestPeople.arms(p, segura, tamanho) -> { dx, dy, far }: para onde vão os braços de quem segura algo, e até onde.
 (function () {
@@ -168,7 +168,7 @@
       g.translate(p.x, p.y - hop); g.scale(big, big);
       g.rotate(back + lay * 1.45 * p.side + p.v * 0.00028 + (sway?.tilt || 0) * idle);
       g.lineCap = 'round'; g.lineJoin = 'round';
-      const c = { p, side, color, ink, dark, light, breath, clock, scale, big };
+      const c = { p, name: look.name, side, color, ink, dark, light, breath, clock, scale, big };
       wear.back?.(g, c);
       for (const k of [1, -1]) {
         const s = p.stride + (k > 0 ? 0 : 3.1416);
@@ -243,7 +243,7 @@
       g.font = `700 ${size}px Inter, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
       for (const p of order()) {
         const look = p.y !== null && lookOf(p); if (!look) continue;
-        const name = look.name.length > 18 ? `${look.name.slice(0, 17)}…` : look.name, y = p.y - (HEAD + 49 + (wear.tall || 0) - (down(p) ? 42 : 0)) * grow;
+        const name = look.name.length > 18 ? `${look.name.slice(0, 17)}…` : look.name, y = p.y - (HEAD + 49 + (typeof wear.tall === 'function' ? wear.tall(look) : wear.tall || 0) - (down(p) ? 42 : 0)) * grow;
         g.strokeStyle = 'rgb(9 12 24 / 0.78)'; g.lineWidth = size * 0.32; g.strokeText(name, p.x, y);
         g.fillStyle = '#ffffff'; g.fillText(name, p.x, y);
       }

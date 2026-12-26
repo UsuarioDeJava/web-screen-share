@@ -20,7 +20,7 @@ WssFestiveScenes.define('carnaval', (S) => {
   const beat = () => S.clock() * 2.15; // batidas; o bloco inteiro segue esta conta
   // A frente do bloco, no mundo de todos. Saindo de um lado, descansa um pouco e volta do outro.
   const gone = () => S.clock() * SPEED + 1122, front = () => (gone() % TRIP) - 130, passes = () => Math.floor(gone() / TRIP);
-  const peaking = () => peak && S.t - peak.t0 < PEAK;
+  const peaking = () => peak && S.clock() - peak.t0 < PEAK;
 
   // ---------- a ladeira ----------
   // Com o mesmo sorteio em todas as telas: as mesmas casas, com as mesmas janelas acesas.
@@ -100,7 +100,7 @@ WssFestiveScenes.define('carnaval', (S) => {
 
   // A apoteose: chuva de papel e serpentina dos dois lados, tudo do mesmo número.
   function party() {
-    const at = S.t - peak.t0;
+    const at = S.clock() - peak.t0;
     for (; peak.done < Math.min(at, PEAK - 1) / 0.4; peak.done += 1) {
       const seed = peak.seed + peak.done * 101, R = seeded(seed), side = peak.done % 2 ? 1 : -1;
       if (at - peak.done * 0.4 > 1 || document.hidden) continue; // quem chegou no meio não vê tudo de uma vez
@@ -289,11 +289,11 @@ WssFestiveScenes.define('carnaval', (S) => {
   };
   // O que chega da sala: confete, serpentina e a apoteose.
   function hear(msg) {
-    if (msg.full) { peak = msg.peak !== undefined ? { seed: 1, t0: S.t - msg.peak, done: Math.ceil(msg.peak / 0.4) } : null; }
+    if (msg.full) { peak = msg.peak !== undefined ? { seed: 1, t0: S.clock() - msg.peak, done: Math.ceil(msg.peak / 0.4) } : null; }
     if (msg.h !== undefined) lit = msg.h;
     if (document.hidden || document.fullscreenElement) return; // para não estourar tudo na volta
     for (const [kind, x, y, seed, by, vx, vy] of msg.r || []) {
-      if (kind === 'peak') peak = { seed: x, t0: S.t, done: 0 };
+      if (kind === 'peak') peak = { seed: x, t0: S.clock(), done: 0 };
       else if (kind === 'pop') pop(S.toX(x), S.toY(y), by ? 42 : 20, by ? 1 : 0.7, seed, by || null);
       else if (kind === 'rib') {
         const r = rolls.get(by), px = vx * scale(), py = (vy * ground()) / 900;

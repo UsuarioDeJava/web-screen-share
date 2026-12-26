@@ -6,7 +6,7 @@
 //     { step(dt), draw(g), resize?(), over?(x, y) -> cursor, down?(x, y) -> pegou?, move?(x, y), up?(x, y), cheer?(tipo, nome, chave), state?(), crowd? }
 //     crowd: a cena é de todos na sala (server/fest.js), com um personagem para cada pessoa: { wear, feet() -> y onde eles pisam,
 //       box() -> o mundo na janela, near(y) -> o mouse ali conta no mundo?, enter?(msg), hear?(msg), leave?(), held?(o que alguém segura, quem),
-//       to?: até onde se anda, do lado direito }
+//       to?: até onde se anda, do lado direito; stay?: a pessoa para a essa distância do mouse }
 //   S: W, H (a janela), L e R (o fundo visível, de lado a lado), B (o chão: a janela, ou o campo do chat no meio), K (escala dos personagens), Z (a do
 //     cenário, menor com o chat no meio), calm (o chat está no meio), t (segundos), mouse, tops (o topo dos
 //     quadros e das coisas do chat: x0, x1, y), count ({ at, year }: a virada do Ano Novo), now() (a hora certa), room (com a sala:
@@ -189,7 +189,11 @@
       if (aimed && (t - aimed.t < 60 || (aimed.x === wx && aimed.y === wy && aimed.seed === seed))) return;
       aimed = { t, x: wx, y: wy, seed }; act({ t: 'aim', x: wx, y: wy, s: seed });
     }
-    const walk = (x) => { if (S.room) S.room.people.go(clamp((x - S.L) / S.room.scale, 24, scene.crowd.to || WORLD - 24)); };
+    function walk(x) {
+      const mine = S.room?.people.me(), { to = WORLD - 24, stay = 0 } = scene?.crowd || {}; if (!mine) return;
+      const at = (x - S.L) / S.room.scale, d = at - mine.to; if (stay && Math.abs(d) <= stay) return;
+      S.room.people.go(clamp(at - Math.sign(d) * stay, 24, to));
+    }
     function tip(id, x, y, more = 0) {
       const p = S.room?.people.get(id); if (!p || p.y === null) return null;
       const { scale, size } = S.room, big = 1.25 * size, { dx, dy, far } = window.WssFestPeople.arms(p, handle(x, y, id), big), q = far + more;
