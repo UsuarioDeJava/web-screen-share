@@ -46,7 +46,7 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
       const a = await t.state(); await t.page.mouse.move(600, 790); await t.page.mouse.move(620, 796); await t.ahead(0.6); const open = (await t.state()).lean; check(open > 0.5, `o capim se abre no mouse (${open.toFixed(2)})`);
       for (const e of a.eggs) { await t.click(e.x, e.y); await t.ahead(0.15); } await t.ahead(2.4); const b = await t.state(); check(b.basket === a.eggs.length && b.bunny.mode === 'dance', `os ${a.eggs.length} ovos vão para a cesta e o coelho dança (${b.basket}, ${b.bunny.mode})`);
       await t.ahead(40); const c = await t.state(); check(c.rounds === 1 && c.basket === 0 && c.eggs.length === a.eggs.length, `e ele esconde tudo de novo (${c.eggs.length})`);
-      await t.page.mouse.move(700, 300); await t.ahead(14); const m = (await t.state()).flies.some((f) => Math.hypot(f.x - 700, f.y - 300) < 34); check(m, 'com o mouse parado, uma borboleta pousa nele');
+      await t.page.mouse.move(250, 300); await t.ahead(14); const m = (await t.state()).flies.some((f) => Math.hypot(f.x - 250, f.y - 300) < 34); check(m, 'com o mouse parado, uma borboleta pousa nele');
     },
     async namorados(t) {
       await t.ahead(6); const a = await t.state(); const aim = async () => { const b = (await t.state()).balloons.filter((q) => q.y < 640 && q.y > 90 && q.x > 20)[0]; if (b) await t.click(b.x, b.y - 8); await t.ahead(b ? 1.5 : 2); }; for (let i = 0; i < 5; i += 1) await aim(); const b = await t.state(); check(b.popped > 0 && b.gap < a.gap, `o Cupido estoura balões e os gatos se aproximam (${b.popped}, ${Math.round(a.gap)} → ${Math.round(b.gap)} px)`);
@@ -73,10 +73,13 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
   async function scene(id) {
     const t = await open(id);
     check(t.asked.join() === id, `${id}: já na tela de entrada, e só o arquivo dela (${t.asked.join(', ')})`); await t.ahead(3); await t.shot('entrada');
+    // Estas têm as regras em js/fest/: na entrada, o mundo é só da página, e dá para adiantar o relógio.
+    const alone = id !== 'ano-novo'; if (alone) await PLAY[id](t);
     await t.enter(); await t.ahead(2);
     const cost = await t.page.evaluate(() => { const w = window.WssFestiveRoom.stage(), a = performance.now(); for (let i = 0; i < 400; i += 1) w.step(1 / 40); const b = performance.now(); for (let i = 0; i < 20; i += 1) w.draw(); return [(b - a) / 400, (performance.now() - b) / 20]; });
     check(cost[0] < 1.5 && cost[1] < 9, `${id}: leve (${cost.map((v) => v.toFixed(2)).join(' e ')} ms por quadro)`);
-    await PLAY[id](t); await t.shot('sala');
+    if (!alone) await PLAY[id](t);
+    if (alone) check(await t.page.waitForFunction(() => window.WssFestiveRoom.stage().state().shared, null, { timeout: 5000 }).then(() => true, () => false), `${id}: na sala, o mundo é o de todos`); await t.shot('sala');
     const before = JSON.stringify(await t.state()); await t.page.evaluate(() => window.WssFestiveRoom.cheer('join')); check(JSON.stringify(await t.state()) !== before, `${id}: alguém entrou, a cena comemora`);
     // O mouse em cima dos botões é da sala.
     await t.page.hover('#btn-share'); check(await t.page.evaluate(() => !document.documentElement.dataset.fx), `${id}: em cima de um botão, o mouse é o normal`);
