@@ -1,10 +1,12 @@
 // As datas festivas da sala, iguais para todo mundo: quem está com os efeitos da mesma data na mesma sala
-// divide o mesmo mundo (o do Natal em fest-snow.js, o do Ano Novo em fest-beach.js). O mundo fica guardado por um tempo sem ninguém.
+// divide o mesmo mundo (o do Natal em fest-snow.js, o do Ano Novo em
+// fest-beach.js, os outros em public/js/fest/<data>.js). O mundo fica guardado por um tempo sem ninguém.
 //   createFest({ send(id, dados), now() }) -> { join(user, data), leave(user), move(user), act(user, op), close() }
 const { createSnowWorld } = require('./fest-snow');
 const { createBeachWorld } = require('./fest-beach');
 
-const WORLDS = { natal: createSnowWorld, 'ano-novo': createBeachWorld }; // i18n-ok
+const shared = (id) => require(`../public/js/fest/${id}.js`).create;
+const WORLDS = { natal: createSnowWorld, 'ano-novo': createBeachWorld, carnaval: shared('carnaval') }; // i18n-ok
 const TICK = 50;
 const KEEP = 6 * 3600000; // sem ninguém, o mundo ainda vale por esse tempo
 

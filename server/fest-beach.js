@@ -2,11 +2,11 @@
 // todo mundo. Cada foguete vai com um número sorteado, e dele saem a cor, o tipo e cada faísca: a tela de
 // cada um faz a conta (public/js/festive/ano-novo.js) e o estouro sai igual.
 //   createBeachWorld({ send(id, dados), now() }) -> { join(id), leave(id), act(id, op), away(s), tick(), snapshot(), state(), people }
-//     As pessoas, a mira e o que vai pela rede são de fest-crowd.js. Aqui o céu vai até 826, onde começa o mar.
+//     As pessoas, a mira e o que vai pela rede são de public/js/fest/crowd.js. Aqui o céu vai até 826, onde começa o mar.
 //     op: { t: 'fire', x, y, v, big, s } soltou o foguete que mirava (v: a força; big: abre em desenho; s: o número sorteado)
 //     dados: r: [x, y, v, big, s, quem], sem o de quem recebe, que já viu; left: ms até a virada, com a data ligada antes da hora
 const { newYear, parts } = require('../desktop/shared/festive.js');
-const { createCrowd, W, num, rand, seed } = require('./fest-crowd');
+const { create: createCrowd, W, num, rand, seed } = require('../public/js/fest/crowd.js');
 
 const SKY = 826;
 const EARLY = 10000; // ms de contagem com a data ligada antes da hora

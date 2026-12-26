@@ -1,19 +1,32 @@
 // Carnaval: o bloco desce a ladeira de casinhas coloridas. Estandarte, bonecos gigantes, passistas de
 // frevo com a sombrinha e a bateria passam no ritmo. Arrastar joga serpentina, que cai, se enrola e fica
 // pendurada nos quadros; clicar estoura confete, e o bloco pula. O mouse levanta o confete do chão.
+// Dentro da sala, é a mesma ladeira para todo mundo (js/fest/carnaval.js): cada pessoa tem um personagem
+// fantasiado, com a sombrinha do frevo, que joga o confete e segura a serpentina. Quanto mais a sala joga,
+// mais os cordões de luz acendem; cheios, é a apoteose: chove papel e todos pulam.
 WssFestiveScenes.define('carnaval', (S) => {
-  const { rand, pick, clamp, dot, glow, line, shape, layer, TAU } = S;
+  const { rand, clamp, dot, glow, line, shape, layer, seeded, TAU } = S;
   const COLORS = ['#ff4d6d', '#ffd166', '#06d6a0', '#4cc9f0', '#b07bff', '#ff8fd0', '#ff9f43'];
   const PAPERS = 560, LINK = 9;
   const SKIN = ['#8d5a3b', '#c68d62', '#e3b189', '#6b4430', '#a9714b'];
-  let street = null, bulbs = [], papers = [], ribbons = [], hold = null, front = null, joy = 0, thrown = 0, nextGift = 3, passes = 0;
+  const LENGTH = 800, SPEED = 40, TRIP = 2850; // o bloco: o tamanho, o passo e a volta inteira, em px do mundo
+  const { PEAK } = window.WssFestWorlds.carnaval;
+  let street = null, bulbs = [], papers = [], ribbons = [], joy = 0, thrown = 0, lit = 0, peak = null, bursts = [];
+  const rolls = new Map(); // quem -> a serpentina na mão; a minha é a ''
 
-  const wide = () => S.R - S.L, ground = () => S.H - 7 * S.Z;
-  const beat = () => S.t * 2.15; // batidas; o bloco inteiro segue esta conta
+  const newSeed = () => Math.floor(Math.random() * 0x7fffffff);
+  const wide = () => S.R - S.L, ground = () => S.B - 11 * S.Z, feet = () => S.B - 2 * S.Z;
+  const scale = () => wide() / 1600, U = () => clamp(scale(), 0.6, 1.3); // o tamanho do bloco e dos personagens
+  const beat = () => S.clock() * 2.15; // batidas; o bloco inteiro segue esta conta
+  // A frente do bloco, no mundo de todos. Saindo de um lado, descansa um pouco e volta do outro.
+  const gone = () => S.clock() * SPEED + 1122, front = () => (gone() % TRIP) - 130, passes = () => Math.floor(gone() / TRIP);
+  const peaking = () => peak && S.t - peak.t0 < PEAK;
 
   // ---------- a ladeira ----------
+  // Com o mesmo sorteio em todas as telas: as mesmas casas, com as mesmas janelas acesas.
   function resize() {
-    const Z = S.Z, h = 250 * Z, base = h - 14 * Z, w = S.W;
+    const { next: chance, rand, pick } = seeded(214);
+    const Z = S.Z, h = 256 * Z, base = h - 20 * Z, w = S.W;
     bulbs = [];
     street = layer(w, h, (g) => {
       const air = g.createLinearGradient(0, base - 210 * Z, 0, base); air.addColorStop(0, 'rgb(255 120 160 / 0)'); air.addColorStop(1, 'rgb(255 140 120 / 0.2)'); g.fillStyle = air; g.fillRect(0, 0, w, base);
@@ -36,78 +49,113 @@ WssFestiveScenes.define('carnaval', (S) => {
         for (let k = 0; k < n; k += 1) {
           const wx = x + (bw * (k + 0.5)) / n, ww = 11 * Z;
           const open = (wy, wh, lit) => { g.fillStyle = 'rgb(255 245 225 / 0.8)'; g.beginPath(); g.moveTo(wx - ww / 2 - 1.6 * Z, wy + wh); g.lineTo(wx - ww / 2 - 1.6 * Z, wy + 3 * Z); g.quadraticCurveTo(wx, wy - 5 * Z, wx + ww / 2 + 1.6 * Z, wy + 3 * Z); g.lineTo(wx + ww / 2 + 1.6 * Z, wy + wh); g.fill(); g.fillStyle = lit ? '#ffcf73' : '#2c1f3f'; g.fillRect(wx - ww / 2, wy + 3 * Z, ww, wh - 3 * Z); g.strokeStyle = 'rgb(60 30 40 / 0.6)'; g.lineWidth = 1; g.strokeRect(wx - ww / 2, wy + 3 * Z, ww / 2, wh - 3 * Z); };
-          if (two) { open(y + 13 * Z, 22 * Z, Math.random() < 0.6); g.fillStyle = 'rgb(30 18 45 / 0.85)'; g.fillRect(wx - 9 * Z, y + 35 * Z, 18 * Z, 1.6 * Z); for (let q = -8; q <= 8; q += 3.2) g.fillRect(wx + q * Z, y + 29 * Z, 0.9 * Z, 7 * Z); }
-          open(base - 38 * Z, k === 1 ? 38 * Z : 24 * Z, Math.random() < 0.7);
+          if (two) { open(y + 13 * Z, 22 * Z, chance() < 0.6); g.fillStyle = 'rgb(30 18 45 / 0.85)'; g.fillRect(wx - 9 * Z, y + 35 * Z, 18 * Z, 1.6 * Z); for (let q = -8; q <= 8; q += 3.2) g.fillRect(wx + q * Z, y + 29 * Z, 0.9 * Z, 7 * Z); }
+          open(base - 38 * Z, k === 1 ? 38 * Z : 24 * Z, chance() < 0.7);
         }
         x += bw;
       }
       // A rua de pedra.
-      g.fillStyle = '#3a3146'; g.fillRect(0, base, w, 14 * Z);
-      for (let y = 0; y < 3; y += 1) for (let x = (y % 2) * 6 * Z; x < w; x += 13 * Z) { g.fillStyle = `rgb(${pick(['92 78 104', '80 68 94', '104 90 112'])} / 0.75)`; g.beginPath(); g.roundRect(x, base + 1 + y * 4.6 * Z, 12 * Z, 3.8 * Z, 1.6 * Z); g.fill(); }
+      g.fillStyle = '#3a3146'; g.fillRect(0, base, w, 20 * Z);
+      for (let y = 0; y < 5; y += 1) for (let x = (y % 2) * 6 * Z; x < w; x += 13 * Z) { g.fillStyle = `rgb(${pick(['92 78 104', '80 68 94', '104 90 112'])} / 0.75)`; g.beginPath(); g.roundRect(x, base + 1 + y * 4.6 * Z, 12 * Z, 3.8 * Z, 1.6 * Z); g.fill(); }
     });
     // Os cordões de luz, de ponta a ponta.
-    for (let x = S.L - 20; x < S.R; x += 210 * Z) for (let k = 0; k < 9; k += 1) { const q = k / 9; bulbs.push({ x: x + q * 210 * Z, y: S.H - (146 - Math.sin(q * Math.PI) * 26) * Z, c: COLORS[(k + Math.round(x / 90)) % COLORS.length < 0 ? 0 : (k + Math.abs(Math.round(x / 90))) % COLORS.length], p: k }); }
+    for (let x = S.L - 20; x < S.R; x += 210 * Z) for (let k = 0; k < 9; k += 1) { const q = k / 9; bulbs.push({ x: x + q * 210 * Z, y: S.B - (152 - Math.sin(q * Math.PI) * 26) * Z, c: COLORS[(k + Math.round(x / 90)) % COLORS.length < 0 ? 0 : (k + Math.abs(Math.round(x / 90))) % COLORS.length], p: k }); }
   }
 
   // ---------- papel no ar ----------
-  function paper(x, y, vx, vy) { if (papers.length >= PAPERS) papers.shift(); papers.push({ x, y, vx, vy, turn: rand(0, TAU), spin: rand(-7, 7), phase: rand(0, TAU), w: rand(4, 7.2), h: rand(2.8, 4.4), color: pick(COLORS), rest: false, life: rand(9, 16) }); }
-  function pop(x, y, n = 42, power = 1) {
-    for (let i = 0; i < n; i += 1) { const a = rand(-Math.PI, 0) + rand(-0.3, 0.3), v = rand(80, 460) * power; paper(x + rand(-4, 4), y + rand(-4, 4), Math.cos(a) * v, Math.sin(a) * v); }
+  // on: na cabeça de quem ele parou; floor: a que distância do fim da rua ele para.
+  function paper(x, y, vx, vy, { rand, pick } = S, color = pick(COLORS)) { if (papers.length >= PAPERS) papers.shift(); papers.push({ x, y, vx, vy, turn: rand(0, TAU), spin: rand(-7, 7), phase: rand(0, TAU), w: rand(4, 7.2), h: rand(2.8, 4.4), color, floor: rand(1, 16), rest: false, on: null, life: rand(9, 16) }); }
+  // Do número sorteado saem a cor e a força de cada papelzinho: o estouro é o mesmo em todas as telas.
+  function pop(x, y, n = 42, power = 1, seed = newSeed(), by = null) {
+    const R = seeded(seed), mark = R.next(), u = S.K;
+    if (by) {
+      // Da mão de quem jogou sai um punhado, na direção do estouro.
+      const h = hand(by, x, y); S.room.people.fling(by, S.fromX(x));
+      if (h) for (let i = 0; i < 12; i += 1) { const k = R.rand(0.5, 1.5); paper(h.x, h.y, clamp((x - h.x) * 2.2, -620, 620) * k + R.rand(-50, 50), clamp((y - h.y) * 2.2, -640, -60) * k + R.rand(-50, 50), R); }
+    }
+    for (let i = 0; i < n; i += 1) { const a = R.rand(-Math.PI, 0) + R.rand(-0.3, 0.3), v = R.rand(80, 460) * power * u; paper(x + R.rand(-4, 4), y + R.rand(-4, 4), Math.cos(a) * v, Math.sin(a) * v, R); }
     joy = Math.min(1.6, joy + 0.5 * power); thrown += 1;
+    // Quem está debaixo pula.
+    if (S.room) for (const p of S.room.people.state()) if (Math.abs(S.toX(p.x) - x) < 130 * U()) S.room.people.jump(p.id);
+    bursts = [...bursts.slice(-29), { x: Math.round(S.fromX(x)), y: Math.round(S.fromY(y)), by, mark }]; // para conferir entre telas
   }
+  const hand = (id, x, y) => S.tip(id, x, y, 4);
   // Uma serpentina jogada: a ponta vai na frente e o rolo desenrola atrás.
-  function ribbon(x, y, vx, vy, n = 30) {
+  const colorOf = (seed) => seeded(seed).pick(COLORS);
+  function ribbon(x, y, vx, vy, seed = newSeed(), n = 30) {
     const nodes = Array.from({ length: n }, (_, i) => { const k = (i / n) ** 0.8; return { x: x + i * 0.4, y, px: x + i * 0.4 - vx * k * 0.025, py: y - vy * k * 0.025 }; });
-    ribbons.push({ nodes, color: pick(COLORS), life: 15, phase: rand(0, 6) });
-    if (ribbons.length > 12) ribbons.shift();
+    loose({ nodes, color: colorOf(seed), phase: (seed % 60) / 10 });
   }
-  const under = (x, y0, y1) => { for (const s of S.tops) if (x >= s.x0 && x <= s.x1 && y0 <= s.y + 3 && y1 >= s.y) return s.y; return y1 >= ground() ? ground() : null; };
+  function loose(r) { r.life = 15; ribbons.push(r); if (ribbons.length > (S.room ? 18 : 12)) ribbons.shift(); }
+  // Sai da mão com a força dela.
+  function release(r, vx, vy) { r.nodes.forEach((n, i) => { const k = i / r.nodes.length; n.px = n.x - vx * k * 0.02; n.py = n.y - vy * k * 0.02; }); loose(r); joy = Math.min(1.6, joy + 0.25); thrown += 1; }
+  // Onde o papel para: em cima de um quadro, na cabeça de alguém ou na rua.
+  let heads = [];
+  function crowdHeads() { heads = []; if (!S.room) return; const u = U(), k = scale(); for (const p of S.room.people.state()) if (p.name) heads.push({ id: p.id, x: S.L + p.x * k, y: feet() - 89 * u, r: 19 * u, still: Math.abs(p.to - p.x) < 3 && !p.joy }); }
+  const under = (x, y0, y1, floor = 5) => {
+    for (const s of S.tops) if (x >= s.x0 && x <= s.x1 && y0 <= s.y + 3 && y1 >= s.y) return { y: s.y };
+    if (y1 > feet() - 130 * U()) for (const h of heads) { const dx = x - h.x; if (Math.abs(dx) >= h.r) continue; const y = h.y + h.r - Math.sqrt(h.r * h.r - dx * dx) * 0.9; if (h.still && y0 <= y + 3 && y1 >= y) return { y, on: h.id, dx }; }
+    const y = S.B - floor * S.Z; return y1 >= y ? { y } : null;
+  };
+
+  // A apoteose: chuva de papel e serpentina dos dois lados, tudo do mesmo número.
+  function party() {
+    const at = S.t - peak.t0;
+    for (; peak.done < Math.min(at, PEAK - 1) / 0.4; peak.done += 1) {
+      const seed = peak.seed + peak.done * 101, R = seeded(seed), side = peak.done % 2 ? 1 : -1;
+      if (at - peak.done * 0.4 > 1 || document.hidden) continue; // quem chegou no meio não vê tudo de uma vez
+      pop(S.toX(R.rand(80, 1520)), S.toY(R.rand(120, 640)), 26, 1, seed);
+      if (peak.done % 3 === 0) ribbon(side > 0 ? S.L + 8 : S.R - 8, S.toY(R.rand(560, 760)), side * R.rand(500, 860) * S.K, -R.rand(420, 640) * S.K, seed);
+    }
+    S.room?.people.party(); joy = 1.6;
+  }
 
   function step(dt) {
-    joy = Math.max(0, joy - dt * 0.35);
+    joy = Math.max(0, joy - dt * 0.35); crowdHeads();
+    if (peak) { if (peaking()) { lit = 1; party(); } else peak = null; }
     if (Math.random() < dt * 5) paper(rand(S.L, S.R), -8, rand(-20, 20), rand(10, 50));
-    if (S.t > nextGift) { nextGift = S.t + rand(4, 8); const side = Math.random() < 0.5; if (Math.random() < 0.6) ribbon(side ? S.L + 6 : S.R - 6, S.H - rand(120, 170) * S.Z, (side ? 1 : -1) * rand(360, 640), -rand(240, 460)); else pop(rand(S.L + 60, S.R - 60), S.H - 120 * S.Z, 20, 0.7); }
-    // O bloco anda; saindo de um lado, descansa um pouco e volta do outro.
-    if (front === null) front = S.L + wide() * 0.62;
-    front += (36 + joy * 8) * S.K * dt;
-    if (front - LENGTH * S.K > S.R + 60) { front = S.L - 130 * S.K; passes += 1; }
 
     const m = S.mouse, wind = m.free && S.t - m.at < 0.2 ? Math.hypot(m.vx, m.vy) : 0;
     papers = papers.filter((p) => {
       p.life -= dt;
-      if (wind > 60) { const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy); if (d < 74) { const k = (1 - d / 74) * dt * 9; p.vx += (m.vx * 0.55 + (dx / (d + 1)) * 90) * k; p.vy += (m.vy * 0.4 - 150) * k; p.rest = false; } }
+      if (wind > 60) { const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy); if (d < 74) { const k = (1 - d / 74) * dt * 9; p.vx += (m.vx * 0.55 + (dx / (d + 1)) * 90) * k; p.vy += (m.vy * 0.4 - 150) * k; p.rest = false; p.on = null; } }
+      // Na cabeça de alguém: vai junto, e cai quando a pessoa anda ou pula.
+      if (p.on) { const h = heads.find((q) => q.id === p.on); if (h?.still) p.x = h.x + p.dx; else { p.rest = false; p.on = null; p.vy = -rand(30, 90); p.vx = rand(-40, 40); } }
       if (p.rest) return p.life > 0;
       const drag = 1 - Math.min(0.9, dt * 2.6);
       p.vx *= drag; p.vy = p.vy * drag + 230 * dt; p.turn += p.spin * dt;
       const y0 = p.y; p.x += (p.vx + Math.sin(S.t * 3.4 + p.phase) * 26) * dt; p.y += p.vy * dt;
-      if (p.vy > 0) { const top = under(p.x, y0, p.y); if (top !== null) { p.y = top - rand(0, 1.5); p.rest = true; p.vx = p.vy = 0; } }
+      if (p.vy > 0) { const top = under(p.x, y0, p.y, p.floor); if (top) { p.y = top.y - rand(0, 1.5); p.rest = true; p.on = top.on || null; p.dx = top.dx; p.vx = p.vy = 0; } }
       return p.life > 0 && p.y < S.H + 10;
     });
-    if (hold) {
-      // Na mão: o rolo vai soltando papel atrás do mouse.
-      const head = hold.nodes[hold.nodes.length - 1], d = Math.hypot(m.x - head.x, m.y - head.y);
-      if (d > LINK) for (let i = 1, n = Math.min(4, Math.floor(d / LINK)); i <= n; i += 1) hold.nodes.push({ x: S.lerp(head.x, m.x, i / n), y: S.lerp(head.y, m.y, i / n), px: head.x, py: head.y });
-      if (hold.nodes.length > 70) hold.nodes.splice(0, hold.nodes.length - 70);
-      const tip = hold.nodes[hold.nodes.length - 1]; tip.x = tip.px = m.x; tip.y = tip.py = m.y;
+    // Na mão: o rolo vai soltando papel atrás do mouse, o meu e o de cada um.
+    const mine = rolls.get('');
+    if (mine) { mine.x = m.x; mine.y = m.y; const me = S.room?.people.me(); if (me) { S.room.people.go(clamp(S.fromX(m.x), 24, 1576)); S.hold(me.id, m.x, m.y, { color: mine.color }); S.aim(m.x, m.y, mine.seed); } }
+    for (const [id, r] of rolls) {
+      if (id) { const h = S.room?.holds.get(id); if (!h) { rolls.delete(id); if (r.nodes.length > 4) loose(r); continue; } const k = Math.min(1, dt * 14); r.x += (S.L + h.x * scale() - r.x) * k; r.y += (feet() + h.y * scale() - r.y) * k; }
+      const N = r.nodes, head = N[N.length - 1], d = Math.hypot(r.x - head.x, r.y - head.y);
+      if (d > LINK) for (let i = 1, n = Math.min(4, Math.floor(d / LINK)); i <= n; i += 1) N.push({ x: S.lerp(head.x, r.x, i / n), y: S.lerp(head.y, r.y, i / n), px: head.x, py: head.y });
+      if (N.length > 70) N.splice(0, N.length - 70);
+      const tip = N[N.length - 1]; tip.x = tip.px = r.x; tip.y = tip.py = r.y;
     }
-    for (const r of hold ? [...ribbons, hold] : ribbons) {
-      const N = r.nodes, last = N.length - (r === hold ? 1 : 0);
-      if (r !== hold) r.life -= dt;
+    const held = new Set(rolls.values());
+    for (const r of [...ribbons, ...held]) {
+      const N = r.nodes, last = N.length - (held.has(r) ? 1 : 0);
+      if (!held.has(r)) r.life -= dt;
       for (let i = 0; i < last; i += 1) {
         const n = N[i], vx = (n.x - n.px) * (n.still ? 0.2 : 0.972), vy = (n.y - n.py) * (n.still ? 0 : 0.972), y0 = n.y;
         n.px = n.x; n.py = n.y; n.x += vx + Math.sin(S.t * 2 + i * 0.4 + r.phase) * 7 * dt; n.y += vy + 150 * dt * dt + 0.35 * dt * 60 * 0.4;
-        const top = n.y > y0 ? under(n.x, y0, n.y) : null; n.still = top !== null; if (n.still) n.y = top - 1;
+        const top = n.y > y0 ? under(n.x, y0, n.y) : null; n.still = Boolean(top); if (top) n.y = top.y - 1;
       }
       for (let pass = 0; pass < 3; pass += 1) for (let i = 0; i < N.length - 1; i += 1) {
         const a = N[i], b = N[i + 1], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, k = (d - LINK) / d; if (d < LINK) continue;
-        const wb = r === hold && i + 1 === N.length - 1 ? 0 : 0.5, wa = 1 - wb; a.x += dx * k * wa; a.y += dy * k * wa; b.x -= dx * k * wb; b.y -= dy * k * wb;
+        const wb = held.has(r) && i + 1 === N.length - 1 ? 0 : 0.5, wa = 1 - wb; a.x += dx * k * wa; a.y += dy * k * wa; b.x -= dx * k * wb; b.y -= dy * k * wb;
       }
     }
     ribbons = ribbons.filter((r) => r.life > 0);
   }
 
   // ---------- o bloco: quem está em cada lugar, contando da frente ----------
-  const LENGTH = 800;
   const outfit = (i) => ({ skin: SKIN[i % 5], a: COLORS[i % 7], b: COLORS[(i + 3) % 7] });
   const bounce = (k = 0) => Math.abs(Math.sin((beat() + k) * Math.PI));
   function limb(g, pts, color, w) { g.lineCap = 'round'; g.lineJoin = 'round'; line(g, pts, color, w); }
@@ -197,7 +245,68 @@ WssFestiveScenes.define('carnaval', (S) => {
     },
   };
   const BLOC = [['banner', 0], ['frevo', 70], ['frevo', 128], ['giant', 208], ['frevo', 286], ['frevo', 344], ['horn', 402], ['drum', 456], ['drum', 512], ['drum', 566], ['giant', 648], ['frevo', 726], ['frevo', 784]];
-  const places = () => BLOC.map(([act, back], i) => ({ act, i, x: front - back * S.K }));
+  const places = () => { const x = S.L + front() * scale(), u = U(); return BLOC.map(([act, back], i) => ({ act, i, x: x - back * u })); };
+
+  // ---------- os personagens ----------
+  // A fantasia: colete de arlequim e penacho na cor da pessoa, gola de babados e a sombrinha do frevo girando.
+  const near = (p) => { const back = front() - p.x; return back > -90 && back < LENGTH + 60 ? 1 : 0; };
+  const wear = {
+    cheers: true, tall: 25,
+    dance(p) { const k = 0.45 + 0.55 * near(p), b = beat() + p.seed * 0.1; return { hop: Math.abs(Math.sin(b * Math.PI)) * 7 * k, tilt: Math.sin(b * Math.PI * 0.5) * 0.12 * k, up: 0.42 + 0.3 * k * Math.sin(b * Math.PI * 0.5) ** 2 }; },
+    sleeve: (c, front) => (front ? c.color : c.dark),
+    hand: (_c, front) => (front ? '#fdf6ea' : '#d9cdbd'),
+    leg(g, c, k, fx, fy) {
+      const front = k * c.side > 0, mx = S.lerp(k * 4, fx, 0.55), my = S.lerp(-16, fy, 0.55);
+      line(g, [[k * 4, -16], [mx, my]], front ? '#ffd166' : '#d9a83e', 7.6); line(g, [[mx, my], [fx, fy]], front ? '#fdf6ea' : '#d9cdbd', 5.4);
+      g.lineCap = 'butt'; line(g, [[S.lerp(mx, fx, 0.3), S.lerp(my, fy, 0.3)], [S.lerp(mx, fx, 0.55), S.lerp(my, fy, 0.55)]], c.color, 5.4); g.lineCap = 'round';
+      g.fillStyle = front ? c.light : c.color; g.beginPath(); g.ellipse(fx + c.side * 2.4, fy + 1, 6.4, 3.6, 0, 0, TAU); g.fill(); dot(g, fx + c.side * 7.6, fy - 0.6, 1.9, '#ffd166');
+    },
+    torso(g, { side, color, dark, light, breath }) {
+      g.save(); g.beginPath(); g.moveTo(-8, -37 + breath * 0.3); g.quadraticCurveTo(0, -41, 8, -37 + breath * 0.3); g.quadraticCurveTo(12.6, -26, 11.4, -13); g.lineTo(-11.4, -13); g.quadraticCurveTo(-12.6, -26, -8, -37 + breath * 0.3); g.fillStyle = color; g.fill(); g.clip();
+      // Os losangos do arlequim.
+      for (let y = 0; y < 5; y += 1) for (let x = -2; x <= 2; x += 1) { const cx = x * 7 + (y % 2) * 3.5, cy = -37 + y * 6; shape(g, [[cx, cy - 6], [cx + 3.5, cy], [cx, cy + 6], [cx - 3.5, cy]], ['#ffd166', light, dark, '#fdf6ea'][(x + y * 2 + 8) % 4]); }
+      const shade = g.createLinearGradient(-12, 0, 12, 0); shade.addColorStop(side > 0 ? 0 : 1, 'rgb(20 8 40 / 0.42)'); shade.addColorStop(0.55, 'rgb(20 8 40 / 0)'); g.fillStyle = shade; g.fillRect(-14, -42, 28, 32); g.restore();
+      // A barra em bicos, com guizos.
+      for (let i = 0; i < 5; i += 1) { const x = -9.4 + i * 4.7; shape(g, [[x - 2.6, -14], [x + 2.6, -14], [x, -8.6]], i % 2 ? '#fdf6ea' : '#ffd166'); dot(g, x, -8, 1.2, i % 2 ? '#ffd166' : '#fdf6ea'); }
+    },
+    neck(g, { color }) { for (let i = 0; i <= 6; i += 1) { const a = (i / 6 - 0.5) * 2; g.save(); g.translate(a * 11.5, 14 + (1 - a * a) * 6.4); g.rotate(-a * 0.7); g.fillStyle = i % 2 ? color : '#fdf6ea'; g.beginPath(); g.ellipse(0, 1.6, 3.4, 5, 0, 0, TAU); g.fill(); g.restore(); } },
+    hat(g, { side, color, light, dark, clock, p }) {
+      const sway = Math.sin(clock * 3 + p.seed) * 0.05 + p.moving * -side * 0.12;
+      for (const [a, len, c] of [[-0.95, 19, dark], [0.95, 19, dark], [-0.5, 24, light], [0.5, 24, light], [0, 28, color]]) {
+        g.save(); g.translate(a * 9, -13.4 + Math.abs(a) * 2.4); g.rotate(a * 0.72 + sway * (1 + len / 20)); g.fillStyle = c; g.beginPath(); g.moveTo(-2, 1); g.bezierCurveTo(-8.4, -len * 0.5, -7, -len, 0, -len - 1); g.bezierCurveTo(7, -len, 8.4, -len * 0.5, 2, 1); g.fill();
+        line(g, [[0, 0], [0, -len * 0.8]], 'rgb(255 255 255 / 0.55)', 1); dot(g, 0, -len * 0.72, 3.3, '#ffd166'); dot(g, 0, -len * 0.72, 1.7, '#2b1650'); g.restore();
+      }
+      g.strokeStyle = '#ffd166'; g.lineWidth = 5; g.beginPath(); g.moveTo(-17.2, -8.4); g.quadraticCurveTo(0, -15.6, 17.2, -8.4); g.stroke();
+      g.strokeStyle = '#fff3cf'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(-16.8, -10); g.quadraticCurveTo(0, -17.2, 16.8, -10); g.stroke();
+      for (const [x, y] of [[-10.4, -10.6], [0, -12.1], [10.4, -10.6]]) dot(g, x, y, 1.9, x ? '#fdf6ea' : color);
+    },
+    // A sombrinha, ou o rolo da serpentina.
+    prop(g, { p, front: h, side, big }) {
+      const held = p.reach || p.last;
+      if (p.arms > 0.5 && held) { const { dx, dy, far } = window.WssFestPeople.arms(p, held, big), x = dx * far, y = -30 + dy * far; dot(g, x, y, 5.6, held.color || '#ffd166'); dot(g, x, y, 2.2, 'rgb(255 255 255 / 0.75)'); return; }
+      g.save(); g.translate(h.x, h.y); g.rotate(side * 0.34); line(g, [[0, 4], [0, -10]], '#f0e6d2', 1.6); parasol(g, 0, -17, 14, S.clock() * 4.4 + p.seed); g.restore();
+    },
+  };
+  // O que chega da sala: confete, serpentina e a apoteose.
+  function hear(msg) {
+    if (msg.full) { peak = msg.peak !== undefined ? { seed: 1, t0: S.t - msg.peak, done: Math.ceil(msg.peak / 0.4) } : null; }
+    if (msg.h !== undefined) lit = msg.h;
+    if (document.hidden || document.fullscreenElement) return; // para não estourar tudo na volta
+    for (const [kind, x, y, seed, by, vx, vy] of msg.r || []) {
+      if (kind === 'peak') peak = { seed: x, t0: S.t, done: 0 };
+      else if (kind === 'pop') pop(S.toX(x), S.toY(y), by ? 42 : 20, by ? 1 : 0.7, seed, by || null);
+      else if (kind === 'rib') {
+        const r = rolls.get(by), px = vx * scale(), py = (vy * ground()) / 900;
+        if (by) S.room.people.fling(by, x + vx);
+        if (r && r.nodes.length > 4) { rolls.delete(by); release(r, px, py); } else { rolls.delete(by); ribbon(S.toX(x), S.toY(y), px, py, seed); }
+      }
+    }
+  }
+  function held(h, id) {
+    h.color = colorOf(h.seed); const r = rolls.get(id); if (r?.seed === h.seed) return;
+    const x = S.L + h.x * scale(), y = feet() + h.y * scale(); rolls.set(id, roll(x, y, h.seed));
+  }
+  const roll = (x, y, seed) => ({ nodes: [{ x, y, px: x, py: y }], x, y, seed, color: colorOf(seed), phase: (seed % 60) / 10, life: 15 });
 
   function drawRibbon(g, r, held) {
     const N = r.nodes; if (N.length < 2) return;
@@ -208,33 +317,54 @@ WssFestiveScenes.define('carnaval', (S) => {
     g.globalAlpha = 1;
   }
   function draw(g) {
-    street.draw(g, 0, S.H - street.h);
-    // Os cordões acendem com a batida.
+    street.draw(g, 0, S.B - street.h);
+    // Com o chat no meio, a rua fica em cima do campo de digitar e some por trás dele.
+    if (S.B < S.H - 8) { const deep = g.createLinearGradient(0, S.B, 0, S.B + 46); deep.addColorStop(0, 'rgb(58 49 70 / 0.9)'); deep.addColorStop(1, 'rgb(58 49 70 / 0)'); g.fillStyle = deep; g.fillRect(0, S.B - 0.5, S.W, 47); }
+    // Os cordões acendem com a batida; de ponta a ponta, conforme a festa esquenta.
     g.strokeStyle = 'rgb(255 235 200 / 0.28)'; g.lineWidth = 1; g.beginPath(); bulbs.forEach((b, i) => (i % 9 ? g.lineTo(b.x, b.y) : i ? g.lineTo(b.x, b.y) : g.moveTo(b.x, b.y))); g.stroke();
     const now = Math.floor(beat() * 2);
-    for (const b of bulbs) { const on = (b.p + now) % 3 === 0; glow(g, b.x, b.y + 3, (on ? 13 : 8) * S.Z, b.c, on ? 0.85 : 0.35); dot(g, b.x, b.y + 3, 2.2 * S.Z, on ? '#fff6e0' : b.c); }
-    for (const { act, i, x } of places()) { if (x < S.L - 60 || x > S.R + 60) continue; const y = ground() + ((i * 7) % 5) * S.Z * 0.6; g.fillStyle = 'rgb(10 6 24 / 0.32)'; g.beginPath(); g.ellipse(x, y, (act === 'giant' ? 24 : 13) * S.K, 3 * S.K, 0, 0, TAU); g.fill(); g.save(); g.translate(x, y); g.scale(S.K * 1.12, S.K * 1.12); ACTS[act](g, i); g.restore(); }
+    const all = peaking();
+    for (const [i, b] of bulbs.entries()) { const full = i < lit * bulbs.length, on = all ? (b.p + now) % 2 === 0 : full || (b.p + now) % 3 === 0; glow(g, b.x, b.y + 3, (full ? (on ? 24 : 15) : on ? 12 : 7) * S.Z, b.c, on ? 0.9 : 0.35); dot(g, b.x, b.y + 3, (full ? 3.1 : 2.1) * S.Z, on ? '#fff6e0' : b.c); }
+    for (const { act, i, x } of places()) { if (x < S.L - 60 || x > S.R + 60) continue; const y = ground() + ((i * 7) % 5) * S.Z * 0.6, u = U(); g.fillStyle = 'rgb(10 6 24 / 0.32)'; g.beginPath(); g.ellipse(x, y, (act === 'giant' ? 24 : 13) * u, 3 * u, 0, 0, TAU); g.fill(); g.save(); g.translate(x, y); g.scale(u * 1.16, u * 1.16); ACTS[act](g, i); g.restore(); }
+    S.cast(g, 'draw');
     for (const r of ribbons) drawRibbon(g, r);
     for (const p of papers) {
       g.save(); g.globalAlpha = Math.min(1, p.life * 0.8); g.translate(p.x, p.y); g.rotate(p.turn); if (!p.rest) g.scale(1, Math.abs(Math.sin(S.t * 6 + p.phase)) * 0.8 + 0.2); else g.scale(1, 0.55);
       g.fillStyle = p.color; g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); g.restore();
     }
-    if (hold) drawRibbon(g, hold, true);
+    for (const r of rolls.values()) drawRibbon(g, r, true);
+    S.cast(g, 'names');
   }
 
   resize();
   return {
     step, draw, resize,
     over: () => 'pointer',
-    down(x, y) { hold = { nodes: [{ x, y, px: x, py: y }], color: pick(COLORS), phase: rand(0, 6), life: 15, x0: x, y0: y }; return true; },
+    down(x, y) { rolls.set('', roll(x, y, newSeed())); return true; },
     up(x, y) {
-      const r = hold; hold = null; if (!r) return;
-      if (r.nodes.length < 5) { pop(x, y); return; }
+      const r = rolls.get(''), me = S.me(); rolls.delete(''); if (!r) return;
+      const to = { x: S.fromX(x), y: S.fromY(y), s: r.seed };
+      if (me) S.hold(me, x, y, { color: r.color, until: S.t + 0.3 });
+      if (r.nodes.length < 5) { if (me) S.room.holds.delete(me); S.act({ t: 'drop' }); S.act({ t: 'pop', ...to }); pop(x, y, 42, 1, r.seed, me); return; }
       // Solta com a força da mão.
-      const vx = clamp(S.mouse.vx, -900, 900), vy = clamp(S.mouse.vy, -900, 900); r.nodes.forEach((n, i) => { const k = i / r.nodes.length; n.px = n.x - vx * k * 0.02; n.py = n.y - vy * k * 0.02; });
-      ribbons.push(r); if (ribbons.length > 12) ribbons.shift(); joy = Math.min(1.6, joy + 0.25);
+      const vx = clamp(S.mouse.vx, -900, 900), vy = clamp(S.mouse.vy, -900, 900);
+      S.act({ t: 'rib', ...to, vx: vx / scale(), vy: (vy * 900) / ground() }); S.room?.people.fling(me, to.x + vx);
+      release(r, vx, vy);
     },
-    cheer(kind) { if (kind === 'message') { pop(rand(S.L + 80, S.R - 80), S.H - 130 * S.Z, 24, 0.8); return; } for (const side of [1, -1]) { const x = side > 0 ? S.L + 10 : S.R - 10; pop(x, S.H - 60 * S.Z, 46, 1.25); ribbon(x, S.H - 90 * S.Z, side * rand(420, 700), -rand(320, 520)); } },
-    state: () => ({ papers: papers.length, resting: papers.filter((p) => p.rest).length, ribbons: ribbons.length, nodes: ribbons.reduce((a, r) => a + r.nodes.length, 0), front, joy, thrown, passes }),
+    // Uma mensagem estoura confete em cima de quem escreveu; alguém que chega ou entra ao vivo, dos dois lados da rua.
+    cheer(kind, name, key) {
+      const seed = key === undefined ? newSeed() : S.hash(`${kind}|${key}`), R = seeded(seed + 7), by = kind === 'message' && name && S.room?.people.named(name);
+      if (by) { pop(S.toX(clamp(by.x + R.rand(-60, 60), 20, 1580)), feet() - R.rand(170, 230) * U(), 30, 0.8, seed, by.id); return; }
+      if (kind === 'message') { pop(S.toX(R.rand(100, 1500)), S.B - 130 * S.Z, 24, 0.8, seed); return; }
+      for (const side of [1, -1]) { const x = side > 0 ? S.L + 10 : S.R - 10; pop(x, S.B - 60 * S.Z, 46, 1.25, seed + side); ribbon(x, S.B - 90 * S.Z, side * R.rand(420, 700), -R.rand(320, 520), seed + side * 3); }
+    },
+    crowd: {
+      wear, feet, hear, held,
+      box: () => ({ left: S.L, top: 0, width: wide(), height: ground() }),
+      // Com o chat no meio, o alto tem mensagens: só vale perto da rua.
+      near: (y) => !S.calm || y > S.B - 130 * S.Z,
+      leave() { for (const id of [...rolls.keys()]) if (id) rolls.delete(id); peak = null; lit = 0; },
+    },
+    state: () => ({ papers: papers.length, resting: papers.filter((p) => p.rest).length, hats: papers.filter((p) => p.on).length, ribbons: ribbons.length, nodes: ribbons.reduce((a, r) => a + r.nodes.length, 0), rolls: [...rolls].map(([id, r]) => ({ id, nodes: r.nodes.length })), front: S.L + front() * scale(), at: front(), joy, thrown, passes: passes(), lit, peak: Boolean(peaking()), bursts }),
   };
 });

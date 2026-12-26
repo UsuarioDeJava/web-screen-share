@@ -310,7 +310,7 @@ WssFestiveScenes.define('ano-novo', (S) => {
       if (!charge) return;
       const { k, seed } = charge, power = 0.8 + k * 1.15, big = k > 0.75 ? 1 : 0, me = S.room?.people.me()?.id;
       charge = null;
-      if (me) S.room.act({ t: 'fire', x: fromX(x), y: fromY(y), v: power, big, s: seed });
+      if (me) S.act({ t: 'fire', x: fromX(x), y: fromY(y), v: power, big, s: seed });
       launch({ x, y, power, big, seed, from: me ? shoot(me, x, y, seed) : null });
     },
     // Uma mensagem solta um foguete da mão de quem escreveu; alguém que chega ou entra ao vivo, três das balsas.

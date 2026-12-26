@@ -1,6 +1,7 @@
 // O palco das datas festivas (js/festive.js): um canvas atrás da sala, o relógio, o mouse no fundo da
 // sala e o que as cenas têm em comum. Cada data tem a cena dela em js/festive/<data>.js, carregada só
-// no dia (o Natal tem o motor próprio: js/snow.js).
+// no dia (o Natal tem o motor próprio: js/snow.js). As regras do mundo da data ficam em js/fest/<data>.js, as
+// mesmas do servidor: fora de uma sala, a página cuida de um mundo só dela.
 //   WssFestiveScenes.define(id, (S) => cena) com cena:
 //     { step(dt), draw(g), resize?(), over?(x, y) -> cursor, down?(x, y) -> pegou?, move?(x, y), up?(x, y), cheer?(tipo, nome, chave), state?(), crowd? }
 //     crowd: a cena é de todos na sala (server/fest.js), com um personagem para cada pessoa: { wear, feet() -> y onde eles pisam,
@@ -8,7 +9,7 @@
 //   S: W, H (a janela), L e R (o fundo visível, de lado a lado), B (o chão: a janela, ou o campo do chat no meio), K (escala dos personagens), Z (a do
 //     cenário, menor com o chat no meio), calm (o chat está no meio), t (segundos), mouse, tops (o topo dos
 //     quadros e das coisas do chat: x0, x1, y), count ({ at, year }: a virada do Ano Novo), now() (a hora certa), room (com a sala:
-//     { people, holds, act(op), scale, size }) e os ajudantes; seeded(n): sorteios iguais para o mesmo número.
+//     { people, holds, scale, size }), act(op): o que eu faço no mundo, me(): eu, e os ajudantes; seeded(n): sorteios iguais para o mesmo número.
 //     Do mundo de todos (1600 x 900, do alto até o chão) para a janela, e de volta: toX, toY, fromX, fromY. clock(): os segundos do
 //     mundo, os mesmos para todos na sala. hold(id, x, y, mais): alguém segura algo e aponta para ali; aim(x, y, s): eu, e a sala fica
 //     sabendo; tip(id, x, y, sobra): a ponta do que a pessoa segura; cast(g, 'draw' | 'names'): desenha os personagens.
@@ -32,15 +33,19 @@
 
   const scenes = {}, loading = new Map();
   window.WssFestiveScenes = Object.freeze({ define(id, make) { scenes[id] = make; } });
-  function load(id) {
-    if (scenes[id]) return Promise.resolve();
-    if (!loading.has(id)) loading.set(id, new Promise((resolve, reject) => {
+  const WORLDS = ['carnaval', 'pascoa', 'namorados', 'sao-joao', 'halloween']; // i18n-ok: os que têm as regras em js/fest/
+  function file(path) {
+    if (!loading.has(path)) loading.set(path, new Promise((resolve, reject) => {
       const node = document.createElement('script');
-      node.src = new URL(`js/festive/${id}.js`, document.baseURI).href;
-      node.addEventListener('load', resolve); node.addEventListener('error', () => { loading.delete(id); node.remove(); reject(new Error(id)); });
+      node.src = new URL(`js/${path}.js`, document.baseURI).href;
+      node.addEventListener('load', resolve); node.addEventListener('error', () => { loading.delete(path); node.remove(); reject(new Error(path)); });
       document.head.append(node);
     }));
-    return loading.get(id);
+    return loading.get(path);
+  }
+  async function load(id) {
+    if (WORLDS.includes(id)) { await file('fest/crowd'); await file(`fest/${id}`); }
+    if (!scenes[id]) await file(`festive/${id}`);
   }
 
   // ---------- desenho ----------
@@ -108,7 +113,7 @@
     function step(dt) {
       S.t += dt;
       if (S.t - lookAt > 0.1) { lookAt = S.t; look(false); }
-      meet();
+      meet(); alone(dt);
       scene?.step(dt);
       crowd(dt);
       const slow = 1 - Math.min(1, dt * 7);
@@ -127,21 +132,28 @@
     // ---------- a data de todos ----------
     // O mundo tem largura fixa e cada janela mostra ele inteiro, no fundo visível. Fora da sala ou sem conexão,
     // a cena continua, só aqui. Conferido algumas vezes por segundo.
-    let joined = null, meetAt = 0, wentAt = 0, went = null, turn = null;
+    const ALONE = 'só'; // i18n-ok: eu, no mundo que é só desta página
+    let joined = null, meetAt = 0, wentAt = 0, went = null, turn = null, own = null;
+    const me = () => (own ? ALONE : link?.id());
+    const act = (op) => (own ? own.world.act(ALONE, op) : link.act(op));
     function meet() {
-      if (!link || !scene?.crowd || !window.WssFestPeople || S.t < meetAt) return;
+      if (!scene?.crowd || !window.WssFestPeople || S.t < meetAt) return;
       meetAt = S.t + 0.4;
-      const me = link.id();
-      if (me === joined) return;
+      const next = link?.id() || (window.WssFestWorlds?.[id] ? ALONE : null);
+      if (next === joined) return;
       if (joined) part();
-      joined = me;
-      if (me) link.join(id);
+      joined = next;
+      if (next !== ALONE) { if (next) link.join(id); return; }
+      own = { t: 0, left: 0 };
+      own.world = window.WssFestWorlds[id].create({ send: (_to, msg) => hear(msg), now: () => own.t * 1000 });
+      own.world.join(ALONE);
     }
-    function part() { joined = null; turn = null; if (!S.room) return; S.room = null; aimed = null; scene?.crowd?.leave?.(); }
+    function alone(dt) { if (!own) return; own.t += dt; for (own.left += dt; own.left >= 0.05; own.left -= 0.05) own.world.tick(); }
+    function part() { joined = null; turn = null; own = null; if (!S.room) return; S.room = null; aimed = null; scene?.crowd?.leave?.(); }
     function hear(msg) {
       if (!canvas || !joined || !msg || !scene?.crowd || (msg.full && msg.f !== id)) return;
       if (msg.full) {
-        S.room ||= { people: window.WssFestPeople.create({ who: link.who, me: link.id, wear: scene.crowd.wear }), holds: new Map(), act: (op) => link.act(op), scale: 1, size: 1 };
+        S.room ||= { people: window.WssFestPeople.create({ who: (who) => (own ? null : link.who(who)), me, wear: scene.crowd.wear }), holds: new Map(), scale: 1, size: 1 };
         S.room.holds.clear(); fit();
         if (Number.isFinite(msg.c)) S.room.born = performance.now() / 1000 - msg.c;
         S.room.people.take(msg.p, true);
@@ -153,7 +165,7 @@
       if (msg.left !== undefined) { turn = now() + msg.left; turned(); }
       if (msg.full) scene.crowd.enter?.(msg);
       for (const [id, x, y, seed, sec] of msg.a || []) {
-        if (id === link.id()) continue;
+        if (id === me()) continue;
         const h = S.room.holds.get(id);
         if (x === undefined) { if (h?.until === Infinity) S.room.holds.delete(id); continue; }
         hold(id, toX(x), toY(y), { seed, since: h?.since ?? S.t - sec });
@@ -161,12 +173,12 @@
       }
       scene.crowd.hear?.(msg);
     }
-    link?.listen(hear);
+    link?.listen((msg) => { if (!own) hear(msg); });
     // Estreita demais, os personagens não encolhem mais: só ficam mais perto uns dos outros.
     function fit() { S.room.scale = Math.max(0.05, (S.R - S.L) / WORLD); S.room.size = clamp(S.room.scale, SMALL, LARGE) / S.room.scale; }
     const toX = (x) => { const b = scene.crowd.box(); return b.left + (x / WORLD) * b.width; }, toY = (y) => { const b = scene.crowd.box(); return b.top + (y / HIGH) * b.height; };
     const fromX = (x) => { const b = scene.crowd.box(); return clamp(((x - b.left) / b.width) * WORLD, 10, WORLD - 10); }, fromY = (y) => { const b = scene.crowd.box(); return clamp(((y - b.top) / b.height) * HIGH, 10, HIGH); };
-    const clock = () => (S.room?.born === undefined ? S.t : performance.now() / 1000 - S.room.born);
+    const clock = () => (own ? own.t : S.room?.born === undefined ? S.t : performance.now() / 1000 - S.room.born);
     // until: até quando segura; solto, os braços ainda ficam um instante onde estavam.
     let aimed = null;
     const handle = (x, y, id) => ({ by: id, x: (x - S.L) / S.room.scale, y: (y - scene.crowd.feet()) / S.room.scale, r: 4, tight: true });
@@ -174,7 +186,7 @@
     function aim(x, y, seed) {
       const t = performance.now(), wx = Math.round(fromX(x)), wy = Math.round(fromY(y));
       if (aimed && (t - aimed.t < 60 || (aimed.x === wx && aimed.y === wy && aimed.seed === seed))) return;
-      aimed = { t, x: wx, y: wy, seed }; link.act({ t: 'aim', x: wx, y: wy, s: seed });
+      aimed = { t, x: wx, y: wy, seed }; act({ t: 'aim', x: wx, y: wy, s: seed });
     }
     function tip(id, x, y, more = 0) {
       const p = S.room?.people.get(id); if (!p || p.y === null) return null;
@@ -186,13 +198,13 @@
     function crowd(dt) {
       if (!S.room) return;
       fit();
-      const { people, holds } = S.room, id = link.id(), t = performance.now();
+      const { people, holds } = S.room, id = me(), t = performance.now();
       for (const [who, h] of holds) if (S.t > h.until) holds.delete(who);
       floor.balls = [...holds.values()];
       people.step(dt, floor, holds.get(id) || null);
-      const me = people.me();
-      if (me) went ??= me.to;
-      if (me && Math.abs(me.to - went) > 3 && t - wentAt > 90) { wentAt = t; went = me.to; link.act({ t: 'go', x: Math.round(me.to) }); }
+      const mine = people.me();
+      if (mine) went ??= mine.to;
+      if (mine && Math.abs(mine.to - went) > 3 && t - wentAt > 90) { wentAt = t; went = mine.to; act({ t: 'go', x: Math.round(mine.to) }); }
     }
     // Desenha os personagens, ou os nomes, no lugar deles na janela.
     function cast(g, what) {
@@ -200,10 +212,10 @@
       const { people, scale, size } = S.room;
       g.save(); g.translate(S.L, scene.crowd.feet()); g.scale(scale, scale); people[what](g, floor, scale, size); g.restore();
     }
-    Object.assign(S, { cast, toX, toY, fromX, fromY, clock, hold, aim, tip });
+    Object.assign(S, { cast, act: (op) => { if (S.room) act(op); }, me: () => (S.room ? me() : null), toX, toY, fromX, fromY, clock, hold, aim, tip });
     // O mundo de todos nesta janela, para o mouse dos outros (shared/here.js). Com um alvo: só no fundo da sala.
     function ground(target, y) {
-      if (!S.room) return null;
+      if (!S.room || own) return null;
       return target && !holding && !(free(target) && scene.crowd.near(y)) ? null : scene.crowd.box();
     }
 
@@ -250,13 +262,15 @@
       if (!canvas) return;
       for (const [on, type, fn] of events) on.removeEventListener(type, fn);
       cursor(null); root.classList.remove('fx-holding');
-      if (joined && link.id()) link.join(null);
+      if (joined && !own && link.id()) link.join(null);
       part(); meetAt = 0;
       canvas.remove(); canvas = null; g = null; scene = null; id = null; holding = false;
     }
     // Algo aconteceu na sala (mensagem, alguém entrou, alguém ao vivo): a cena comemora.
     function cheer(kind, name, key) { if (!scene?.cheer) return; if (name) S.room?.people.cheer(name); if (S.t - cheerAt < 0.5) return; cheerAt = S.t; scene.cheer(kind, name, key ?? name); }
-    return { start, stop, cheer, step, draw, ground, turn: () => turn, count: (value) => { S.count = value; }, state: () => ({ id, ready: Boolean(scene), W: S.W, H: S.H, L: S.L, R: S.R, B: S.B, calm: S.calm, shared: Boolean(S.room), people: S.room?.people.state() || [], ...scene?.state?.() }) };
+    // Adiantar à mão, nos testes: o relógio de todos vai junto.
+    const ahead = (dt) => { if (S.room?.born !== undefined) S.room.born -= dt; step(dt); };
+    return { start, stop, cheer, step: ahead, draw, ground, turn: () => turn, count: (value) => { S.count = value; }, state: () => ({ id, ready: Boolean(scene), W: S.W, H: S.H, L: S.L, R: S.R, B: S.B, calm: S.calm, shared: Boolean(S.room && !own), people: S.room?.people.state() || [], ...scene?.state?.() }) };
   }
   window.WssFestiveStage = Object.freeze({ create });
 })();

@@ -3,15 +3,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createBeachWorld, W, SKY } = require('../fest-beach');
 const { createFest } = require('../fest');
+const { fakeWorld } = require('./fest-helper');
 
-// Um mundo com o relógio na mão, e tudo o que cada pessoa recebeu.
-function world(start = Date.UTC(2026, 7, 5, 15)) {
-  const got = new Map(), clock = { t: start };
-  const w = createBeachWorld({ now: () => clock.t, send(id, msg) { if (!got.has(id)) got.set(id, []); got.get(id).push(msg); } });
-  const run = (seconds) => { for (let i = 0; i < seconds * 20; i += 1) { clock.t += 50; w.tick(); } };
-  const rockets = (id) => (got.get(id) || []).flatMap((m) => m.r || []);
-  return { w, got, run, rockets, clock, last: (id, key) => (got.get(id) || []).filter((m) => key in m).at(-1)?.[key] };
-}
+const world = (start) => { const t = fakeWorld(createBeachWorld, start); return { ...t, rockets: t.events }; };
 const midnight = Date.UTC(2027, 0, 1, 3); // meia-noite em Brasília
 
 test('o foguete de um chega aos outros, igual, e não volta para quem soltou', () => {
