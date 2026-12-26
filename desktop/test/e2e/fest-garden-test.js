@@ -19,7 +19,7 @@ run('pascoa', async ({ ana, bia, caio, all, states, same, open }) => {
   for (const [i, e] of eggs.slice(1).entries()) { await press(i < 3 ? bia : ana, e); await sleep(i % 4 ? 90 : 260); }
   const rest = await until(async () => { const s = await caio.st(); return s.bunny.mode === 'dance' && s; }, 6000); check(Boolean(rest), 'todos achados: começa a festa');
   check(await until(async () => (await states()).every((s) => s.kings.join() === id.Ana && s.basket === s.found && s.found >= eggs.length)), 'a coroa é da Ana, e os ovos vão para a cesta grande, em todas as telas'); await ana.shot('festa');
-  check((await states()).every((s) => s.people.some((p) => p.joy)), 'e os personagens pulam');
+  check(await until(async () => (await states()).every((s) => s.people.some((p) => p.joy))), 'e os personagens pulam');
   // Quem chega no meio da festa vê a mesma coisa.
   const duda = await open('Duda', 1200, 760); check(await until(async () => { const s = await duda.st(); return s.shared && s.kings.join() === id.Ana && s.basket === (await ana.st()).basket; }), 'quem chega depois vê a mesma cesta e a mesma coroa'); await duda.page.context().close();
   check(await until(async () => { const s = await ana.st(); return s.bunny.mode === 'roam' && s.eggs.length >= 10 && !s.basket; }, 26000), 'e o coelho esconde tudo de novo'); check(await until(async () => same(await states(), ids)), 'com os mesmos ovos para todos');

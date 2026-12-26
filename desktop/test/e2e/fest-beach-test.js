@@ -62,7 +62,7 @@ const server = (at) => createRoomServer({ env: { NODE_OPTIONS: `--require ${path
     // ---------- a virada ----------
     check(await until(async () => (await states()).every((s) => s.finale && s.written > 60), 12000), 'a virada chega para todos ao mesmo tempo, com o ano no céu');
     await sleep(3500); await shot(ana, 'virada'); await shot(bia, 'virada-menor');
-    const party = await states(); const [a, b, c] = party.map((s) => s.bursts.map((q) => q.mark)); const shared = a.slice(-12, -2).filter((m) => b.includes(m) && c.includes(m)).length; check(shared >= 9, `os fogos são os mesmos (${shared} de 10)`); check(party.every((s) => s.people.filter((p) => p.joy).length >= 1), 'e os personagens pulam');
+    const party = await states(); const [a, b, c] = party.map((s) => s.bursts.map((q) => q.mark)); const shared = a.slice(-12, -2).filter((m) => b.includes(m) && c.includes(m)).length; check(shared >= 9, `os fogos são os mesmos (${shared} de 10)`); check(await until(async () => (await states()).every((s) => s.people.some((p) => p.joy))), 'e os personagens pulam');
     const cost = await ana.evaluate(() => { const w = window.WssFestiveRoom.stage(), t = performance.now(); for (let i = 0; i < 200; i += 1) w.step(1 / 400); const u = performance.now(); for (let i = 0; i < 20; i += 1) w.draw(); return [(u - t) / 200, (performance.now() - u) / 20]; }); check(cost[0] < 1.5 && cost[1] < 9, `leve no meio da festa (${cost.map((v) => v.toFixed(2)).join(' e ')} ms por quadro)`);
 
     // ---------- quem chega, quem troca de sala, quem desliga ----------

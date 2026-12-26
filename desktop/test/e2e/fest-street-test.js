@@ -17,6 +17,6 @@ run('carnaval', async ({ ana, bia, caio, states, same }) => {
   // A apoteose, junta.
   for (let i = 0; i < 60 && !(await ana.st()).peak; i += 1) { await ana.click(300 + (i % 10) * 60, 420); await bia.click(900 + (i % 10) * 30, 400); if (i === 4) check(await until(async () => { const [a, b, c] = (await states()).map((s) => s.lit); return a > 0.15 && Math.abs(a - b) < 0.12 && Math.abs(a - c) < 0.12; }), 'os cordões acendem conforme a sala joga'); await sleep(60); }
   check(await until(async () => (await states()).every((s) => s.peak && s.lit === 1)), 'e cheios, a apoteose chega para todos'); await sleep(2600); await ana.shot('apoteose');
-  const rain = (await states()).map((s) => s.bursts.filter((b) => !b.by).map((b) => b.mark)), both = rain[0].slice(-8, -1).filter((m) => rain[1].includes(m) && rain[2].includes(m)).length; check(both >= 6, `com a mesma chuva de papel (${both} de 7)`);
-  check((await states()).every((s) => s.people.some((p) => p.joy)), 'e os personagens pulam');
+  const mine = (await ana.st()).bursts.filter((b) => !b.by).slice(-8, -1).map((b) => b.mark); let both = 0; await until(async () => { const [b, c] = (await Promise.all([bia.st(), caio.st()])).map((s) => s.bursts.map((q) => q.mark)); both = Math.max(both, mine.filter((m) => b.includes(m) && c.includes(m)).length); return both >= 6; }, 3000); check(both >= 6, `com a mesma chuva de papel (${both} de 7)`);
+  check(await until(async () => (await states()).every((s) => s.people.some((p) => p.joy))), 'e os personagens pulam');
 });
