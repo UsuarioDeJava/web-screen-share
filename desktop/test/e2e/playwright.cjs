@@ -8,7 +8,7 @@ catch { pw = require(process.env.WSS_PLAYWRIGHT || '/opt/node22/lib/node_modules
 // E as salas ficam num dia comum: numa data festiva, o efeito na tela (a neve do Natal ocupa meio
 // núcleo sem placa de vídeo) atrasa o arrastar e muda a foto de quem entra. Os testes das datas põem
 // a hora deles.
-const DATED = /(?:festive|snow|options)-test\.js$/.test(process.argv[1] || '');
+const DATED = /(?:festive|snow|options|fest-beach)-test\.js$/.test(process.argv[1] || '');
 const calmDay = () => {
   const real = window.fetch;
   window.fetch = (url, init) => (String(url).startsWith('/api/time') ? Promise.resolve(new Response(JSON.stringify({ now: Date.UTC(2026, 7, 5, 15) }), { headers: { 'Content-Type': 'application/json' } })) : real.call(window, url, init));
