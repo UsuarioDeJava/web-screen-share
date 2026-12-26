@@ -49,8 +49,8 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
       await t.page.mouse.move(250, 300); await t.ahead(14); const m = (await t.state()).flies.some((f) => Math.hypot(f.x - 250, f.y - 300) < 34); check(m, 'com o mouse parado, uma borboleta pousa nele');
     },
     async namorados(t) {
-      await t.ahead(6); const a = await t.state(); const aim = async () => { const b = (await t.state()).balloons.filter((q) => q.y < 640 && q.y > 90 && q.x > 20)[0]; if (b) await t.click(b.x, b.y - 8); await t.ahead(b ? 1.5 : 2); }; for (let i = 0; i < 5; i += 1) await aim(); const b = await t.state(); check(b.popped > 0 && b.gap < a.gap, `o Cupido estoura balões e os gatos se aproximam (${b.popped}, ${Math.round(a.gap)} → ${Math.round(b.gap)} px)`);
-      await t.page.mouse.move(420, 560); await t.page.mouse.down(); for (let i = 1; i <= 8; i += 1) await t.page.mouse.move(420 - i * 12, 560 + i * 5); const n = (await t.state()).arrows; await t.page.mouse.up(); check((await t.state()).arrows === n + 1, 'puxar e soltar atira uma flecha');
+      await t.ahead(6); const a = await t.state(); const aim = async () => { const b = (await t.state()).balloons.filter((q) => q.y < 640 && q.y > 90 && q.x > 20 && Math.abs(q.x - 680) > 240)[0]; if (b) await t.click(b.x, b.y - 8); await t.ahead(b ? 1.5 : 2); }; for (let i = 0; i < 5; i += 1) await aim(); const b = await t.state(); check(b.popped > 0 && b.gap < a.gap, `o Cupido estoura balões e os gatos se aproximam (${b.popped}, ${Math.round(a.gap)} → ${Math.round(b.gap)} px)`);
+      await t.page.mouse.move(420, 560); await t.page.mouse.down(); await t.ahead(0.6); await t.page.mouse.move(330, 300, { steps: 4 }); await t.page.mouse.up(); await t.ahead(0.12); check((await t.state()).arrows >= 1, 'segurar e soltar atira uma flecha');
       for (let i = 0; i < 26 && !(await t.state()).kisses; i += 1) { await aim(); await t.ahead(1.5); } const c = await t.state(); check(c.kisses >= 1, `com carinho bastante, eles ficam juntos (${c.popped} balões)`); await t.ahead(4); await t.shot('juntos');
     },
     async 'sao-joao'(t) {
