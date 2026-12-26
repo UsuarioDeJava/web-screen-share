@@ -6,7 +6,7 @@
 //     who: { name, letter, color, ink, photo }; h: { id, by, at: 'face' | 'body', dir, r }
 //     wear: a roupa da data, com leg(g, c, lado, x, y), torso(g, c), neck(g, c), hat(g, c), sleeve(c, frente), hand(c, frente) e, se tiver, prop(g, c)
 //       (o que leva na mão), breath (o bafo no frio), cheers (levanta os braços na festa), tall (px a mais de chapéu), dance(p) -> { hop, tilt, up } (parado, no
-//       ritmo), ink (a cor do contorno grosso) e ring (a do aro do rosto). A do Natal é a WINTER.
+//       ritmo), back(g, c) (o que fica nas costas), ink (a cor do contorno grosso) e ring (a do aro do rosto). A do Natal é a WINTER.
 //   WssFestPeople.arms(p, segura, tamanho) -> { dx, dy, far }: para onde vão os braços de quem segura algo, e até onde.
 (function () {
   const Core = window.WssSnowCore;
@@ -169,6 +169,7 @@
       g.rotate(back + lay * 1.45 * p.side + p.v * 0.00028 + (sway?.tilt || 0) * idle);
       g.lineCap = 'round'; g.lineJoin = 'round';
       const c = { p, side, color, ink, dark, light, breath, clock, scale, big };
+      wear.back?.(g, c);
       for (const k of [1, -1]) {
         const s = p.stride + (k > 0 ? 0 : 3.1416);
         wear.leg(g, c, k, k * 4.6 * (1 - m * 0.5) + Math.sin(s) * 8.5 * m * side, -3.5 - Math.max(0, Math.cos(s)) * 4.5 * m);
@@ -180,7 +181,8 @@
         if (arc) { const a = -2.4 + throwing * 2.9; return k * side > 0 ? { x: side * Math.cos(a) * 19 + side * 6, y: -30 + Math.sin(a) * 19 } : rest; }
         const held = p.reach || p.last;
         if (p.arms < 0.02 || !held) return rest;
-        const { dx, dy, far } = arms(p, held, big), spread = held.tight ? 2.6 : clamp(held.r * 0.35, 3, 11) + clamp(-dy, 0, 1) * 13, to = { x: dx * far - dy * spread * k, y: -30 + dy * far + dx * spread * k };
+        // pull: a mão de trás puxa a corda.
+        const { dx, dy, far: reach } = arms(p, held, big), far = reach - (held.pull && k * side < 0 ? held.pull : 0), spread = held.tight ? 2.6 : clamp(held.r * 0.35, 3, 11) + clamp(-dy, 0, 1) * 13, to = { x: dx * far - dy * spread * k, y: -30 + dy * far + dx * spread * k };
         return { x: rest.x + (to.x - rest.x) * p.arms, y: rest.y + (to.y - rest.y) * p.arms };
       };
       const arm = (k) => {
