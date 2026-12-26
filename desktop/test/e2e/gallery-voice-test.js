@@ -41,22 +41,25 @@ const voice = (d) => Buffer.from(wav(new Int16Array(Math.round(d * 48000)).map((
   const clipDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-galvoz-'));
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'wss-galvoz-data-'));
   const moment = 'Fortnite_15-12-26_14-00';
-  const put = (rel, d, hue) => {
+  // people: um WAV por pessoa; sem ele, um só com todos (os clipes de antes).
+  const put = (rel, d, hue, people = null) => {
     const dir = path.join(clipDir, path.dirname(rel));
     fs.mkdirSync(dir, { recursive: true });
     const abs = path.join(clipDir, rel);
     mp4(abs, d, hue);
-    fs.writeFileSync(abs.replace(/\.mp4$/, '_voz.wav'), voice(d));
+    if (people) for (const n of people) fs.writeFileSync(abs.replace(/\.mp4$/, `_voz_${n}.wav`), voice(d)); else fs.writeFileSync(abs.replace(/\.mp4$/, '_voz.wav'), voice(d));
     return abs;
   };
   const cid = put('Cid_15-12-26_13-00-00/Cid_15-12-26_13-00-00.mp4', 5, 0);
-  const ana = put(`${moment}/Ana_15-12-26_14-00-01/Ana_15-12-26_14-00-01.mp4`, 6, 90);
-  const bia = put(`${moment}/Bia_15-12-26_14-00-01/Bia_15-12-26_14-00-01.mp4`, 4, 200);
+  const ana = put(`${moment}/Ana_15-12-26_14-00-01/Ana_15-12-26_14-00-01.mp4`, 6, 90, ['Ana', 'Bia', 'Z_']);
+  const bia = put(`${moment}/Bia_15-12-26_14-00-01/Bia_15-12-26_14-00-01.mp4`, 4, 200, ['Ana', 'Bia']);
+  // Uma chamada cheia: dez vozes, mais do que as conexões que o navegador abre de uma vez com o servidor.
+  const crowd = Array.from({ length: 10 }, (_, i) => `P${i}`); const eva = put('Eva_15-12-26_12-00-00/Eva_15-12-26_12-00-00.mp4', 40, 120, crowd);
   // O que o app guarda ao salvar: o início de cada vídeo (relógio do servidor).
   const g = createGallery({ dirs: () => ({ clip: clipDir, print: null }), dataDir: userData });
   const T0 = Date.parse('2026-12-15T14:00:01.000Z');
-  g.record('clip', cid, { people: ['Cid'], seconds: 5 });
-  g.record('clip', ana, { game: 'Fortnite', people: ['Ana'], seconds: 6, start: T0 });
+  g.record('clip', cid, { people: ['Cid'], seconds: 5 }); g.record('clip', eva, { people: ['Eva'], seconds: 40 });
+  g.record('clip', ana, { game: 'Fortnite', people: ['Ana'], seconds: 6, start: T0, voices: ['Bia', 'Ana', 'Z_'].map((n) => ({ file: `Ana_15-12-26_14-00-01_voz_${n}.wav`, name: n === 'Z_' ? 'Zé?' : n })) });
   g.record('clip', bia, { game: 'Fortnite', people: ['Bia'], seconds: 4, start: T0 + 1500 });
   await sleep(600);
   const version = require(path.join(ROOT, 'package.json')).version;
@@ -78,15 +81,14 @@ const voice = (d) => Buffer.from(wav(new Int16Array(Math.round(d * 48000)).map((
     await gw.waitForSelector('.gallery-item', { timeout: 15000 });
     // O áudio da voz não fica na página: o teste guarda o que o player criou.
     const spy = () => { const P = window.WssClipPlayer; window.WssClipPlayer = { ...P,
-      create: (o) => { const p = P.create(o); window.__lastVoice = p.voice; return p; },
-      createGroup: (o) => { const p = P.createGroup(o); window.__lastGroup = p; window.__lastGroupVoice = p.voice; return p; } }; };
+      create: (o) => { const p = P.create(o); window.__last = p; window.__lastVoice = p.voices()[0]; return p; },
+      createGroup: (o) => { const p = P.createGroup(o); window.__lastGroup = p; Object.defineProperty(window, '__lastGroupVoice', { configurable: true, get: () => p.voices()[0] }); return p; } }; };
     await gw.evaluate(spy);
 
     // ---------- um clipe com a voz ----------
     await gw.locator('.gallery-item', { hasText: 'Cid' }).click();
     await gw.waitForSelector('.vp video', { timeout: 8000 });
-    const voiceBtn = await gw.locator('.vp-voice').count();
-    check(voiceBtn === 1, 'o player do clipe com voz tem o botão da voz');
+    check(await gw.locator('.vp-voice').isVisible(), 'o player do clipe com voz tem o botão de volumes');
     await gw.waitForFunction(() => window.__lastVoice && !document.querySelector('.vp video').paused && document.querySelector('.vp video').currentTime > 0.5, null, { timeout: 8000 }).catch(() => {});
     // A diferença entre a voz e o vídeo (ms), tocando.
     const probe = () => gw.evaluate(async () => {
@@ -111,6 +113,14 @@ const voice = (d) => Buffer.from(wav(new Int16Array(Math.round(d * 48000)).map((
     p = await probe();
     check(p && p.muted && await gw.locator('.vp-voice.is-off').count() === 1, 'V desliga a voz (o vídeo continua com som)');
     await gw.keyboard.press('v'); await sleep(200);
+    // Clipe de antes, com todos num arquivo só: o vídeo e a chamada, sem as pessoas.
+    await gw.click('.vp-voice'); const rows = (page) => page.evaluate(() => [...document.querySelectorAll('.vp-mix-row')].filter((n) => n.offsetParent).map((n) => `${n.querySelector('.vp-mix-name').textContent} ${n.querySelector('.vp-mix-value').textContent}${n.classList.contains('is-off') ? ' mudo' : ''}`));
+    check((await rows(gw)).join() === 'Vídeo 100%,Chamada 100%', `clipe antigo: o volume do vídeo e o da chamada toda (${await rows(gw)})`);
+    const slide = (page, name, value) => page.evaluate(([n, v]) => { const row = [...document.querySelectorAll('.vp-mix-row')].find((o) => o.querySelector('.vp-mix-name').textContent === n), i = row.querySelector('input'); i.value = String(v); i.dispatchEvent(new Event('input', { bubbles: true })); }, [name, value]);
+    await slide(gw, 'Chamada', 30); const low = await gw.evaluate(() => [document.querySelector('.vp video').volume, window.__lastVoice.volume]);
+    check(low[0] === 1 && Math.abs(low[1] - 0.3) < 0.01, `baixar a chamada não mexe no vídeo (${low})`);
+    await slide(gw, 'Vídeo', 50); await gw.keyboard.press('Escape'); await sleep(150);
+    check(!(await gw.locator('.vp-mix').isVisible()) && await gw.locator('.vp video').count() === 1, 'Esc fecha só o painel'); await gw.click('.vp-voice'); await slide(gw, 'Chamada', 100); await slide(gw, 'Vídeo', 100); await gw.click('.vp-voice');
     // No meio do clipe (o de 5 s já pode ter acabado), tocando, e pausa.
     await gw.evaluate(() => { const v = document.querySelector('.vp video'); v.currentTime = 1; return v.play(); }); await sleep(600);
     await gw.keyboard.press('k'); await sleep(400);
@@ -118,6 +128,24 @@ const voice = (d) => Buffer.from(wav(new Int16Array(Math.round(d * 48000)).map((
     check(paused[0] && paused[1], 'pausou: a voz para junto');
     if (SHOTS) await gw.screenshot({ path: path.join(SHOTS, 'galeria-voz.png') });
     await gw.keyboard.press('Escape'); await sleep(400);
+
+    // ---------- uma voz por pessoa ----------
+    // Na chamada, a Ana deixou a Bia em 40% e silenciou o Zé: o clipe começa assim.
+    await gw.evaluate(() => { localStorage.setItem('wss-voice-volumes', JSON.stringify({ Bia: 0.4 })); localStorage.setItem('wss-voice-muted', JSON.stringify(['Zé?'])); });
+    const openAna = async (page) => { await page.locator('.gallery-item', { hasText: 'Ana' }).first().click(); await page.waitForFunction(() => window.__last?.voices().length === 3 && window.__last.voices().every((a) => a.readyState >= 2), null, { timeout: 12000 }).catch(() => {}); await page.hover('.vp'); await page.click('.vp-voice'); };
+    await openAna(gw); const sounds = (page) => page.evaluate(() => window.__last.voices().map((a) => (a.muted ? 'mudo' : a.volume.toFixed(2))));
+    check((await rows(gw)).slice(2).join() === 'Bia 40%,Ana 100%,Zé? 100% mudo', `cada pessoa, com o volume que ela tem na chamada (${(await rows(gw)).slice(2)})`);
+    check((await sounds(gw)).join() === '0.40,1.00,mudo', `e cada voz toca no volume dela (${await sounds(gw)})`);
+    await gw.evaluate(() => { const v = document.querySelector('.vp video'); v.currentTime = 1; return v.play(); }); await sleep(900);
+    const together3 = await gw.evaluate(() => { const v = document.querySelector('.vp video'); return window.__last.voices().map((a) => Math.round((a.currentTime - v.currentTime) * 1000)); });
+    check(together3.every((d) => Math.abs(d) < 90), `as três juntas com o vídeo (${together3} ms)`); if (SHOTS) await gw.screenshot({ path: path.join(SHOTS, 'galeria-volumes.png') });
+    await slide(gw, 'Ana', 25); await slide(gw, 'Bia', 160); await gw.locator('.vp-mix-row', { hasText: 'Zé?' }).locator('button').click();
+    const mixed = await gw.evaluate(() => window.__last.voices().map((a) => [a.muted, Math.round(a.volume * 100)]));
+    check(JSON.stringify(mixed) === '[[false,100],[false,25],[false,100]]' && (await rows(gw)).slice(2).join() === 'Bia 160%,Ana 25%,Zé? 100%', `mudar uma não mexe nas outras, e passa de 100% (${(await rows(gw)).slice(2)})`);
+    const level = await gw.evaluate(async () => { const a = window.__last.voices()[0]; return !a.paused && a.readyState >= 3; }); check(level, 'acima de 100%, a voz continua tocando');
+    await gw.keyboard.press('Escape'); await gw.keyboard.press('Escape'); await sleep(300); await openAna(gw);
+    check((await rows(gw)).slice(2).join() === 'Bia 160%,Ana 25%,Zé? 100%', 'abrir de novo mantém os volumes'); check(await gw.evaluate(() => JSON.parse(localStorage.getItem('wss-voice-volumes')).Bia) === 0.4, 'e os da chamada continuam como estavam');
+    await gw.click('.vp-mix-row:nth-child(2) button'); check((await sounds(gw)).every((v) => v === 'mudo') && await gw.locator('.vp-voice.is-off').count() === 1, 'silenciar a chamada cala todos'); await gw.click('.vp-mix-row:nth-child(2) button'); await gw.keyboard.press('Escape'); await gw.keyboard.press('Escape'); await sleep(300);
 
     // ---------- Assistir juntos ----------
     const together = gw.locator('.gallery-group', { hasText: 'Fortnite' }).locator('.gallery-together');
@@ -180,8 +208,9 @@ const voice = (d) => Buffer.from(wav(new Int16Array(Math.round(d * 48000)).map((
     s = await state();
     check(!s.out[ib] && s.playing[ib] && s.drift < 90, `em 1,5 s ela entra no lugar certo (${s.drift} ms)`);
     if (SHOTS) { await gw.hover('.vp-tile >> nth=0'); await gw.screenshot({ path: path.join(SHOTS, 'galeria-juntos.png') }); }
-    await gw.keyboard.press('k'); await sleep(300);
-    const allPaused = await gw.evaluate(() => [...document.querySelectorAll('.vp-tile video')].every((v) => v.paused) && window.__lastGroupVoice.paused);
+    await gw.hover('.vp-group'); await gw.click('.vp-voice'); check((await rows(gw)).join() === 'Vídeo 100%,Chamada 100%,Bia 160%,Ana 25%,Zé? 100%', `os mesmos volumes nos clipes juntos (${await rows(gw)})`); if (SHOTS) await gw.screenshot({ path: path.join(SHOTS, 'galeria-juntos-volumes.png') }); await gw.click('.vp-voice');
+    await gw.focus('.vp-group'); await gw.keyboard.press('k'); await sleep(300);
+    const allPaused = await gw.evaluate(() => [...document.querySelectorAll('.vp-tile video')].every((v) => v.paused) && window.__lastGroup.voices().length === 3 && window.__lastGroup.voices().every((a) => a.paused));
     check(allPaused, 'pausar para todos e a voz');
     await gw.keyboard.press('Escape'); await sleep(300);
     check(await gw.isVisible('.gallery-body'), 'Esc volta para a galeria');
@@ -205,7 +234,14 @@ const voice = (d) => Buffer.from(wav(new Int16Array(Math.round(d * 48000)).map((
     await bg.locator('.gallery-item', { hasText: 'Cid' }).click();
     await bg.waitForFunction(() => window.__lastVoice && window.__lastVoice.readyState >= 2 && !window.__lastVoice.paused, null, { timeout: 15000 }).catch(() => {});
     const remote = await bg.evaluate(() => ({ url: window.__lastVoice?.currentSrc.replace(location.origin, '').replace(/\/gallery\/[^/]+\//, '/gallery/<chave>/'), playing: window.__lastVoice && !window.__lastVoice.paused, duration: window.__lastVoice?.duration }));
-    check(remote.playing && /\/voice$/.test(remote.url) && Math.abs(remote.duration - 5) < 0.1, `a Bia ouve a voz do clipe da Ana pelo servidor (${JSON.stringify(remote)})`);
+    check(remote.playing && /\/voice\?n=0$/.test(remote.url) && Math.abs(remote.duration - 5) < 0.1, `a Bia ouve a voz do clipe da Ana pelo servidor (${JSON.stringify(remote)})`);
+    await bg.keyboard.press('Escape'); await sleep(300); await openAna(bg); await sleep(700);
+    const far = await bg.evaluate(() => { const v = document.querySelector('.vp video'); return window.__last.voices().map((a) => ({ n: new URL(a.currentSrc).search, on: !a.paused, drift: Math.round((a.currentTime - v.currentTime) * 1000) })); });
+    check((await rows(bg)).slice(2).map((t) => t.split(' ')[0]).join() === 'Bia,Ana,Zé?' && far.map((f) => f.n).join() === '?n=0,?n=1,?n=2' && far.every((f) => f.on && Math.abs(f.drift) < 120), `e a de cada pessoa, com os volumes dela (${JSON.stringify(far)})`); await bg.keyboard.press('Escape'); await bg.keyboard.press('Escape'); await sleep(200);
+    await bg.locator('.gallery-item', { hasText: 'Eva' }).first().click(); await bg.waitForFunction(() => window.__last?.voices().length === 10 && window.__last.voices().every((a) => !a.paused && a.currentTime > 0.5), null, { timeout: 15000 }).catch(() => {});
+    const full = async () => bg.evaluate(async () => { const v = document.querySelector('.vp video'), t0 = v.currentTime, at = performance.now(); await new Promise((r) => setTimeout(r, 4000)); const list = window.__last.voices(); return { ran: Math.round((v.currentTime - t0) / ((performance.now() - at) / 1000) * 100), on: list.filter((a) => !a.paused).length, drift: Math.round(Math.max(...list.map((a) => Math.abs(a.currentTime - v.currentTime))) * 1000) }; });
+    const live = await full(); check(live.on === 10 && live.ran > 95 && live.drift < 150, `dez vozes de longe, sem travar o vídeo (${JSON.stringify(live)})`);
+    await bg.evaluate(() => { document.querySelector('.vp video').currentTime = 28; }); await sleep(1500); const later = await full(); check(later.on === 10 && later.ran > 95 && later.drift < 150, `e depois de pular (${JSON.stringify(later)})`); await bg.keyboard.press('Escape'); await sleep(200);
     const together2 = await bg.locator('.gallery-together').count();
     check(together2 === 1, 'e também tem "Assistir juntos" na galeria da Ana');
   } finally {
