@@ -5499,8 +5499,8 @@
       if (result?.removed) notices.show({ id: 'clip-space', kind: 'info', text: __n(result.removed, 'Um clipe antigo foi para a Lixeira para caber no espaço escolhido.', '{n} clipes antigos foram para a Lixeira para caber no espaço escolhido.') });
       return result;
     }
-    // No navegador, cada arquivo baixa separado: o vídeo e, com a voz, o WAV com o mesmo nome.
-    const downloads = files.flatMap((f) => [[f.name, f.blob], ...(f.voice ? [[f.name.replace(/\.mp4$/i, '_voz.wav'), f.voice]] : [])]);
+    // No navegador, cada arquivo baixa separado: o vídeo e o WAV de cada pessoa, com o mesmo nome.
+    const downloads = files.flatMap((f) => [[f.name, f.blob], ...(f.voices || []).map((v) => [f.name.replace(/\.mp4$/i, `_voz_${window.wssClipNames.clean(v.name, 60) || '1'}.wav`), v.blob])]); // i18n-ok
     for (const [name, blob] of downloads) {
       const url = URL.createObjectURL(blob);
       const link = el('a');
@@ -5641,14 +5641,13 @@
     const r = await new Promise((resolve) => socket.timeout(15000).emit('replay:clip', { stream: id, seconds: replay.seconds },
       (err, value) => resolve(err ? { error: __('Não foi possível pegar o replay agora.') } : value || {})));
     if (r.error) return { error: r.error };
-    // No app, um arquivo por pessoa (o volume de cada uma no player); num app antigo e no
-    // navegador, todos num só.
+    // Um arquivo por pessoa (o volume de cada uma no player); num app antigo, todos num só.
     let voiceWav = null, voices = null;
     if (offset !== null && voiceClip && Number.isFinite(r.start) && Number.isFinite(r.duration)) {
       // O que foi falado no instante t chegou aqui voiceLagMs depois.
       const from = r.start - offset + voiceLagMs, info = { comment: __('Início do vídeo: {toISOString}', { toISOString: new Date(r.start).toISOString() }) };
-      if (window.wssDesktop?.clipVoice) voices = voiceClip.tracks(from, r.duration, info);
-      else voiceWav = voiceClip.clip(from, r.duration, info)?.blob || null;
+      if (window.wssDesktop?.saveCaptures && !window.wssDesktop.clipVoice) voiceWav = voiceClip.clip(from, r.duration, info)?.blob || null;
+      else voices = voiceClip.tracks(from, r.duration, info);
     }
     // No log do app, cada clipe com o tamanho e o tempo: é o que mostra onde está a demora.
     const who = __('Clipe de {id}', { id: target?.name || id });
@@ -5699,7 +5698,7 @@
     const real = await mediaDuration(blob);
     const seconds = Math.max(1, Math.round(real ?? r.seconds));
     appLog(downloadLog({ who, mb: mb(blob.size), seconds, mbps: rate(blob.size, real ?? r.seconds), took: took.toFixed(1), speed: (blob.size / 1048576 / Math.max(took, 0.001)).toFixed(1), answered }));
-    return { name: clipFileName(game, target?.name), blob, seconds, target: target?.s, game, voice: voiceWav,
+    return { name: clipFileName(game, target?.name), blob, seconds, target: target?.s, game, voice: voiceWav, voices,
       info: { game, people: target?.name ? [target.name] : [], seconds, ...(Number.isFinite(r.start) ? { start: r.start } : {}) }, thumb: thumb || await frameThumb(target?.s?.video) };
   }
   // O que está acontecendo com o clipe, num aviso só: salvando (na hora que aperta), salvo ou

@@ -13,8 +13,8 @@
 //     para chegar, e assim todo mundo fica alinhado no mesmo instante)
 //     covers(fromMs, toMs) -> fração do trecho com a chamada gravada,
 //     tracks(startMs, seconds, { comment }) -> [{ name, blob }], só de quem falou no trecho,
-//     clip(startMs, seconds, { comment }) -> { blob, covered } | null: todos num arquivo só (no
-//     navegador e nos apps que ainda não guardam um por pessoa) }
+//     clip(startMs, seconds, { comment }) -> { blob, covered } | null: todos num arquivo só (nos
+//     apps que ainda não guardam um por pessoa) }
 //   (as horas em ms no relógio deste PC, como Date.now(); quem chama converte a do servidor)
 //   WssVoiceClip.place(chunks, startMs, seconds, rate) -> { samples, covered },
 //   WssVoiceClip.mix([samples]) -> samples, WssVoiceClip.loud(pcm) -> tem voz? e
