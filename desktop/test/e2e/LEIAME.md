@@ -167,6 +167,9 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
 - `own-cursor-fx-test.js` (só navegador): o efeito animado na sua própria setinha. O Bruno,
   com "Pulsando", assiste a Ana e o cursor dele troca de quadro sozinho, com o mesmo tamanho
   e a mesma ponta; com "reduzir movimento", fica parado; o Arco-íris dos outros muda de cor.
+- `youtube-marks-test.js`: o mouse dos outros, o ping, o desenho e as reações por cima do YouTube
+  juntos, no mesmo ponto da imagem em quadros de formatos diferentes, com o clique livre para o
+  player. Sobe o próprio servidor, com um oEmbed de mentira.
 - `monitor-test.js`: o monitoramento pela administração, com uma transmissão pelo app, perda de
   propósito, queda da sala, o arquivo baixado e os testes pedidos de longe. Precisa do MediaMTX
   no ar (`obs-env.sh`); sobe o próprio servidor. Usa `whip-publisher.cjs`, o OBS de mentira.

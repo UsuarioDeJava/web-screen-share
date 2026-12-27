@@ -76,7 +76,7 @@ const watchUrl = (id) => `https://www.youtube.com/watch?v=${id}&pp=ygUEdGVzdA%3D
   await press(ana, 'Assistir agora');
   const first = await until(async () => (await state(ana)).Ana?.video && state(ana));
   check(first?.Ana?.video === V[0], `Assistir agora abre um YouTube com o vídeo (${JSON.stringify(first)})`);
-  check((await buttons(ana)).join() === 'Assistir agora,Adicionar à fila', `vendo um, aparece também a fila: ${await buttons(ana)}`);
+  check(await until(async () => (await buttons(ana)).join() === 'Assistir agora,Adicionar à fila', 3000), `vendo um, aparece também a fila: ${await buttons(ana)}`);
   check((await buttons(bia)).join() === 'Assistir agora', 'quem não controla não vê a fila');
   await pop(ana);
   const spot = await ana.evaluate(() => { const a = document.querySelector('.chat-msg:last-of-type a[data-yt]').getBoundingClientRect(), p = document.querySelector('.link-pop').getBoundingClientRect(); return { apart: p.top >= a.bottom || p.bottom <= a.top, inside: p.left >= 0 && p.right <= innerWidth && p.bottom <= innerHeight }; });
@@ -104,7 +104,8 @@ const watchUrl = (id) => `https://www.youtube.com/watch?v=${id}&pp=ygUEdGVzdA%3D
   await blur(ana);
   await paste(ana, watchUrl(V[1]));
   check(await until(async () => (await state(ana)).Ana.queue === 1), 'Ctrl+V fora de um campo: vai para a fila');
-  check((await toasts(ana)).includes('Vídeo adicionado à fila.'), `com o aviso (${await toasts(ana)})`);
+  // O estado novo chega antes da resposta, e o aviso é da resposta.
+  check(await until(async () => (await toasts(ana)).includes('Vídeo adicionado à fila.'), 2000), `com o aviso (${await toasts(ana)})`);
   await ana.locator('.tile-yt .volume').focus();
   await paste(ana, `https://youtu.be/${V[2]}?t=30`);
   check(await until(async () => (await state(ana)).Ana.queue === 2), 'com o volume em foco também');
