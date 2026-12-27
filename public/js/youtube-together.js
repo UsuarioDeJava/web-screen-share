@@ -5,7 +5,8 @@
 // da sala continua só com os scripts dela.
 //
 // Quem abriu escolhe o vídeo, avança, mexe na fila e escolhe quem controla junto; qualquer
-// pessoa pausa e retoma (clique no vídeo, espaço ou o botão da barra). Volume é de cada um.
+// pessoa pausa e retoma (clique no vídeo, espaço ou o botão da barra). Volume é de cada um. O mouse
+// de todos, o ping, o desenho e as reações por cima do vídeo são os das transmissões (app.js).
 //   WssYouTube.create(deps) -> { start(url?), stop(), mine(), ofUser(id), show(id), list(),
 //     canQueue() (está vendo um que você controla), watch(url), queue(url), paste(evento) }
 // Um vídeo entra pelo campo do quadro, colado em qualquer lugar da sala (Ctrl+V), largado nela
@@ -186,7 +187,7 @@
       end.append(btnPin, btnFull, btnMore, btnClose);
       bar.append(actions, audioBox, end);
 
-      const v = { id: st.id, state: st, tile, media, status: base.status, frame, shield, title, flash, notice, blocked, progress, loaded, fill, knob, empty, queuePanel,
+      const v = { id: st.id, state: st, tile, media, fx: base.fx, bar, actions, status: base.status, frame, shield, title, flash, notice, blocked, progress, loaded, fill, knob, empty, queuePanel,
         btnPlay, time, btnNext, btnQueue, queueCount, btnMute, slider, btnPin, btnFull, btnMore, btnClose, awayTag,
         key: `yt:${st.id}`, pinShown: null, player: null, info: { at: 0 }, loadedId: null, seekedAt: 0, playAskedAt: 0,
         metaSent: null, endedSent: null, lastSeen: null, dragging: null, emptyKind: null, failed: false };
@@ -204,12 +205,15 @@
       v.toggle = toggle;
       btnPlay.addEventListener('click', toggle);
       let clickTimer = null;
-      shield.addEventListener('click', () => {
+      // Alt + clique ou arrastar (no toque, segurar) marca o vídeo em vez de pausar (app.js).
+      const marking = (e) => e.altKey || performance.now() - (v.markedAt ?? -1000) < 400;
+      shield.addEventListener('click', (e) => {
+        if (marking(e)) return;
         clearTimeout(clickTimer);
         clickTimer = setTimeout(toggle, 220); // espera para ver se não é um duplo clique
       });
-      shield.addEventListener('dblclick', () => { clearTimeout(clickTimer); deps.toggleFullscreen(v); });
-      shield.addEventListener('contextmenu', (e) => { e.preventDefault(); openMenu(v, e); });
+      shield.addEventListener('dblclick', (e) => { if (marking(e)) return; clearTimeout(clickTimer); deps.toggleFullscreen(v); });
+      shield.addEventListener('contextmenu', (e) => { e.preventDefault(); if (e.pointerType !== 'touch') openMenu(v, e); });
       blocked.addEventListener('click', () => unblock(v));
       btnNext.addEventListener('click', () => ask('yt:next', { id: v.id }).then(fail));
       btnQueue.addEventListener('click', () => setQueueOpen(v, queuePanel.hidden));
@@ -644,6 +648,7 @@
           window.open(`https://www.youtube.com/watch?v=${encodeURIComponent(st.video.id)}${t > 1 ? `&t=${t}s` : ''}`, '_blank', 'noopener');
         } });
       }
+      if (st.video) items.push(...(deps.markItems?.(v) || []));
       items.push({ sep: true });
       if (isOwner(st)) items.push({ label: __('Encerrar o YouTube'), iconEl: icon('close'), run: stop });
       else items.push({ label: __('Parar de assistir'), iconEl: icon('eyeOff'), run: () => hide(v.id) });

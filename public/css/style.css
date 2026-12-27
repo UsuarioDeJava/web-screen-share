@@ -3524,11 +3524,17 @@ html.wp-on body::before {
 .yt-drop.is-on::before { transform: none; }
 .yt-drop .icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; background: #ff0033; }
 .yt-drop .icon svg { width: 26px; height: 26px; }
-.tile-yt .tile-media { overflow: hidden; }
+/* clip: a bolinha do progresso passa da borda, e com hidden o quadro rolava uns pixels ao mudar de
+   tamanho, o que fechava um menu aberto. */
+.tile-yt .tile-media { overflow: hidden; overflow: clip; }
 .yt-frame, .yt-iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .yt-shield { position: absolute; inset: 0; z-index: 1; cursor: pointer; outline: none; }
 .yt-shield:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-2); }
 .tile-yt.yt-is-empty .yt-shield { display: none; }
+/* Por cima do vídeo, o cursor é o seu ponteiro, como nas transmissões (app.js, mirrorCursor). */
+.tile-media.mirror-cursor .yt-shield { cursor: inherit; }
+.alt-down .tile-media .yt-shield { cursor: crosshair; }
+.tile:fullscreen.is-idle .yt-shield { cursor: none; }
 .yt-top {
   position: absolute;
   inset: 0 0 auto;

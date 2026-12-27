@@ -12,6 +12,11 @@ const crypto = require('crypto');
 
 const { parseVideo, parseTime } = require('../public/js/youtube-link');
 
+// O oEmbed arredonda (16:9 vem como 200 × 113): perto dos formatos comuns, vale o exato.
+function cleanRatio(raw) {
+  if (!Number.isFinite(raw) || raw < 0.2 || raw > 5) return 0;
+  return [16 / 9, 9 / 16, 4 / 3, 1].find((r) => Math.abs(raw / r - 1) < 0.012) || raw;
+}
 const cleanTitle = (raw) => (typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200) : '');
 
 function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStart = () => null, fetchTitle = async () => null,
@@ -36,7 +41,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
       owner: s.away ? null : s.owner.id, ownerName: s.owner.name, away: Boolean(s.away),
       controllers: here.filter((u) => s.controllers.has(keyOf(u)) && u.id !== s.owner.id).map((u) => u.id),
       openQueue: s.openQueue,
-      video: s.video ? { id: s.video.id, title: s.video.title || '', duration: s.video.duration || 0 } : null,
+      video: s.video ? { id: s.video.id, title: s.video.title || '', duration: s.video.duration || 0, ...(s.video.ratio ? { ratio: s.video.ratio } : {}) } : null,
       playing: s.playing, pos: Math.round(s.pos * 1000) / 1000, at: s.at,
       queue: s.queue.map((q) => ({ uid: q.uid, id: q.id, title: q.title || '' })),
       last: s.last,
@@ -51,21 +56,24 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     logEvent(`YouTube de ${s.owner.name} encerrado${why ? ` (${why})` : ''}`);
   }
 
-  // O título pelo oEmbed do YouTube (no servidor); o player também conta (yt:meta).
+  // O título e o formato pelo oEmbed do YouTube (no servidor); o player também conta o título
+  // (yt:meta). O formato (largura / altura) põe as marcações no mesmo ponto da imagem para todos,
+  // com quadros de tamanhos diferentes.
   function lookupTitle(s, item) {
-    Promise.resolve().then(() => fetchTitle(item.id)).then((title) => {
-      const clean = cleanTitle(title);
-      if (!clean || item.title || !sessions.has(s.id)) return;
-      item.title = clean;
+    Promise.resolve().then(() => fetchTitle(item.id)).then((found) => {
+      const title = item.title || cleanTitle(typeof found === 'string' ? found : found?.title);
+      const ratio = item.ratio || cleanRatio(found?.ratio);
+      if ((title === item.title && ratio === (item.ratio || 0)) || !sessions.has(s.id)) return;
+      Object.assign(item, { title, ratio });
       broadcast(s);
     }).catch(() => {});
   }
   function play(s, item) {
-    s.video = { id: item.id, title: item.title || '', duration: 0 };
+    s.video = { id: item.id, title: item.title || '', duration: 0, ratio: item.ratio || 0 };
     s.pos = item.start || 0;
     s.at = now();
     s.playing = true;
-    if (!s.video.title) lookupTitle(s, s.video);
+    if (!s.video.title || !s.video.ratio) lookupTitle(s, s.video);
   }
   // O próximo da fila, ou parado no fim.
   function advance(s) {
@@ -275,7 +283,10 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     }
   }
 
-  return { attach, onEnter, onLeave, onMove, endFor, recheck, listFor, sessions, position, parseVideo };
+  // Um aberto nessa sala, com vídeo: aceita as marcações (o ping, o desenho e as reações).
+  const marks = (id, room) => { const s = sessions.get(id); return Boolean(s && s.room === room && s.video); };
+
+  return { marks, attach, onEnter, onLeave, onMove, endFor, recheck, listFor, sessions, position, parseVideo };
 }
 
-module.exports = { createYouTube, parseVideo, parseTime };
+module.exports = { createYouTube, parseVideo, parseTime, cleanRatio };

@@ -997,6 +997,10 @@ o servidor guarda só o vídeo, a posição e a fila.
 - **Todos podem adicionar à fila**, em **Quem controla**: a sala inteira põe vídeos na fila;
   tirar, pular e avançar continuam com quem controla. A escolha vale para os próximos que você
   abrir.
+- **Por cima do vídeo**, como nas transmissões: o mouse de cada pessoa aparece só de passar por cima,
+  **Alt + clique** aponta, **Alt + arrastar** desenha (com **Shift**, uma flecha) e **Reagir** sobe um
+  emoji. No toque, segurar aponta e segurar e arrastar desenha. O clique continua do player. O seu
+  mouse sai em **Meu ponteiro nesta transmissão**, no menu do quadro.
 - **Volume e legendas** são de cada um. As legendas vêm na língua do app, se o vídeo tiver; senão, na
   do vídeo.
 - A **tecla de mídia** do teclado pausa e continua para a sala, mesmo com o app atrás de outra janela.
@@ -1005,8 +1009,8 @@ o servidor guarda só o vídeo, a posição e a fila.
 - O quadro acaba quando quem abriu encerra, troca de sala ou sai. Se a conexão dessa
   pessoa cair, o vídeo continua para os outros por 30 segundos, esperando a volta.
 
-O título dos vídeos vem do YouTube (oEmbed, sem chave); sem internet no servidor, vem do
-player de quem assiste. Vídeos que o dono não deixa tocar fora do YouTube avisam no quadro.
+O título e o formato dos vídeos vêm do YouTube (oEmbed, sem chave); sem internet no servidor, o
+título vem do player de quem assiste e as marcações contam com um vídeo 16:9. Vídeos que o dono não deixa tocar fora do YouTube avisam no quadro.
 
 ## App de desktop (Windows)
 

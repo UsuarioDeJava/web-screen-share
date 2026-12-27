@@ -1313,13 +1313,14 @@ const scenes = require('./scenes').createScenes({
   },
 });
 // Assistir YouTube juntos: uma atividade por pessoa, como uma transmissão (youtube.js).
-// O título vem do oEmbed do YouTube (sem chave); sem internet, do player de quem assiste.
+// O título e o formato vêm do oEmbed do YouTube (sem chave); sem internet, o título vem do player
+// de quem assiste e o formato vale 16:9.
 async function youtubeTitle(id) {
   const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`,
     { signal: AbortSignal.timeout(4000) });
   if (!res.ok) return null;
   const data = await res.json();
-  return typeof data?.title === 'string' ? data.title : null;
+  return { title: typeof data?.title === 'string' ? data.title : '', ratio: Number(data?.width) / Number(data?.height) };
 }
 const youtube = require('./youtube').createYouTube({
   io, users, roomKey, allow, logEvent,
@@ -2288,10 +2289,11 @@ io.on('connection', (socket) => {
   scenes.attach(socket);
   youtube.attach(socket);
 
-  // Uma transmissão no ar na sala de quem mandou.
+  // Uma transmissão no ar na sala de quem mandou, ou um YouTube juntos (yt:<id>).
   const isLive = (id) => {
     const me = users.get(socket.id);
     if (typeof id !== 'string' || !me) return false;
+    if (id.startsWith('yt:')) return youtube.marks(id.slice(3), me.room);
     const user = users.get(id);
     if (user) return user.sharing && user.room === me.room;
     return streamRooms.get(id) === me.room;

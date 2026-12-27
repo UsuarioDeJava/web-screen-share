@@ -2463,12 +2463,18 @@
     place: (tile) => { tileOrder.place(tile); layoutGrid(); },
     remove: (tile) => { tile.remove(); layoutGrid(); },
     layout: () => layoutGrid(),
-    register: (v) => extraTiles.add(v),
-    unregister: (v) => { extraTiles.delete(v); if (pinnedKey === v.key) pinnedKey = null; },
+    register: (v) => { extraTiles.add(v); addYoutubeMarks(v); },
+    unregister: (v) => { extraTiles.delete(v); removeYoutubeMarks(v); if (pinnedKey === v.key) pinnedKey = null; },
     togglePin: (v) => togglePin(v),
     toggleFullscreen: (v) => toggleFullscreen(v),
     focus: (tile) => revealTile(tile),
     autoOpen: () => userPrefs.autoYoutube,
+    // No menu do quadro: reagir, quando o botão não cabe na barra, e o seu mouse.
+    markItems: (v) => {
+      const s = ytMarks.get(`yt:${v.id}`), on = cursorOnFor(s);
+      return [...(s.btnReact.getClientRects().length ? [] : [{ label: __('Reagir'), iconEl: icon('smile'), run: () => toggleReactions(s) }]),
+        ...(userPrefs.mouseShare ? [{ label: __('Meu ponteiro nesta transmissão'), iconEl: icon('pointer'), checked: on, run: () => setCursorFor(s, !on) }] : [])];
+    },
     changed: () => { renderUsers(); fillLinkPop(); syncMediaSession(); },
   }) || null;
   // Controlando o PC de alguém, o Ctrl+V vai para lá.
@@ -4528,6 +4534,37 @@
 
   // ---------- reações, "olha aqui", print e picture-in-picture ----------
 
+  // Onde dá para marcar: as transmissões e o YouTube juntos (yt:<id>), que entra com o que as
+  // marcações usam de uma transmissão (addYoutubeMarks).
+  const ytMarks = new Map();
+  const markTile = (id) => streams.get(id) || ytMarks.get(id) || null;
+  const markTiles = () => [...streams.values(), ...ytMarks.values()];
+  function addYoutubeMarks(v) {
+    const id = `yt:${v.id}`;
+    const s = { id, name: `yt:${v.state.ownerName}`, youtube: true, over: false, tile: v.tile, media: v.media, fx: v.fx,
+      get watching() { return !v.tile.hidden && Boolean(v.state.video); },
+      // O player é um iframe: a imagem fica no meio dele, no formato que o servidor descobriu.
+      video: { get videoWidth() { return (v.state.video?.ratio || 16 / 9) * 1000; }, videoHeight: 1000, getBoundingClientRect: () => v.frame.getBoundingClientRect() } };
+    s.btnReact = iconButton('smile', __('Reagir'));
+    s.btnReact.classList.add('react-btn');
+    s.btnReact.addEventListener('click', () => toggleReactions(s));
+    v.actions.append(s.btnReact);
+    s.reactPop = el('div', 'react-pop motion-pop');
+    s.reactPop.hidden = true;
+    s.reactPop.replaceChildren(...reactChoices(s));
+    v.tile.append(s.reactPop);
+    ytMarks.set(id, s);
+    enableMarkup(s, () => (s.watching ? id : null), () => { v.markedAt = performance.now(); });
+    enableCursorShare(s);
+  }
+  function removeYoutubeMarks(v) {
+    const s = ytMarks.get(`yt:${v.id}`);
+    if (!s) return;
+    ytMarks.delete(s.id);
+    s.cursorShare.close();
+    clearPeerCursors((key) => key.startsWith(`${s.id}|`));
+  }
+
   let lastReactionAt = 0;
 
   function sendReaction(streamId, emoji) {
@@ -4545,7 +4582,7 @@
   }
 
   function closeReactions() {
-    for (const s of streams.values()) {
+    for (const s of markTiles()) {
       s.reactPop.hidden = true;
       s.btnReact.classList.remove('active');
     }
@@ -4560,7 +4597,7 @@
   // sua) ou o de quem você está assistindo.
   function fxTarget(streamId) {
     if (me && streamId === me.id) return selfTile;
-    const s = streams.get(streamId);
+    const s = markTile(streamId);
     return s && s.watching && !s.tile.hidden ? s : null;
   }
 
@@ -4994,10 +5031,11 @@
   // Alt + clique aponta e Alt + arrastar desenha, ao vivo, pra todo mundo que está vendo
   // a transmissão (inclusive quem transmite, que também pode marcar a própria tela). No
   // celular: tocar e segurar aponta; segurar e arrastar desenha.
-  function enableMarkup(target, streamId) {
+  // onMark: a cada marca (no YouTube, o clique que vem junto não pausa).
+  function enableMarkup(target, streamId, onMark = () => {}) {
     const { media, video } = target;
     let gesture = null;
-    const outside = (node) => node.closest('.tile-bar, .tile-stats');
+    const outside = (node) => node.closest('.tile-bar, .tile-stats, .yt-queue, .yt-progress, .yt-empty, .yt-blocked');
     const ping = (clientX, clientY) => {
       const point = videoPoint(video, clientX, clientY);
       const id = streamId();
@@ -5010,6 +5048,7 @@
     const finish = (g, cancelled, altKey = false) => {
       clearTimeout(g.timer);
       if (gesture === g) gesture = null;
+      if (g.armed) onMark();
       if (g.stroke) endStroke(g.stroke, altKey);
       else if (g.armed && !cancelled) ping(g.x, g.y);
     };
@@ -7098,7 +7137,7 @@
       });
       return pick;
     }));
-    for (const s of [selfTile, ...streams.values()]) s?.tile?.querySelector('.react-pop')?.replaceChildren(...reactChoices(s));
+    for (const s of [selfTile, ...markTiles()]) s?.tile?.querySelector('.react-pop')?.replaceChildren(...reactChoices(s));
     window.WssMobileHost?.changed?.();
   }
   paintEmojis();
@@ -10265,9 +10304,10 @@
       for (const [name, on] of Object.entries(saved)) if (typeof on === 'boolean') cursorPrefs[name] = on;
     }
   } catch {}
-  const TILE_CONTROLS = '.tile-bar, .tile-audio, .tile-stats, .cursor-hint, button, select, input';
+  const TILE_CONTROLS = '.tile-bar, .tile-audio, .tile-stats, .cursor-hint, .yt-queue, .yt-progress, button, select, input';
   const cursorOnFor = (s) => (typeof cursorPrefs[s.name] === 'boolean' ? cursorPrefs[s.name] : cursorDefault);
-  const cursorLive = (s) => activeStream === s.id && cursorOnFor(s) && controlling !== s.id && s.watching;
+  // No YouTube o clique é do player: o seu mouse aparece só de passar por cima do vídeo.
+  const cursorLive = (s) => (s.youtube ? s.over && userPrefs.mouseShare : activeStream === s.id) && cursorOnFor(s) && controlling !== s.id && s.watching;
 
 
   function saveCursorPrefs() {
@@ -10281,7 +10321,7 @@
   function setCursorFor(s, on) {
     cursorPrefs[s.name] = on;
     saveCursorPrefs();
-    if (!on && activeStream === s.id) deactivateCursor();
+    if (!on && (s.youtube || activeStream === s.id)) deactivateCursor();
     renderCursorToggle(s);
   }
 
@@ -10291,7 +10331,7 @@
     cursorPrefs = {};
     saveCursorPrefs();
     if (!on) deactivateCursor();
-    for (const s of streams.values()) renderCursorToggle(s);
+    for (const s of markTiles()) renderCursorToggle(s);
   }
 
   function activateCursor(s, e) {
@@ -10306,6 +10346,7 @@
   }
 
   function deactivateCursor() {
+    for (const y of ytMarks.values()) { y.over = false; y.cursorShare?.hide(); }
     const s = activeStream && streams.get(activeStream);
     activeStream = null;
     if (!s) return;
@@ -10370,7 +10411,7 @@
   // por segundo) pra quem transmite, que vê uma setinha na sua cor, na tela dela.
   function enableCursorShare(s) {
     let inside = false;
-    const live = () => Boolean(me && socket.connected && streams.get(s.id) === s && cursorLive(s));
+    const live = () => Boolean(me && socket.connected && markTile(s.id) === s && cursorLive(s));
     // Controlando o mouse de lá: a posição vai pelo controle, mas aqui continua o seu mouse
     // (setinha, foto e rastro), como em qualquer transmissão ativa.
     const visual = () => live() || Boolean(me && streams.get(s.id) === s && controlling === s.id && controlAllowed.get(s.id)?.devices.mouse);
@@ -10403,17 +10444,20 @@
     };
     s.cursorShare = { update, hide, close() { positions.clear(); visuals.clear(); } };
     s.media.addEventListener('pointermove', (e) => {
+      if (s.youtube) s.over = e.pointerType !== 'touch';
       update(e, false);
-      if (e.pointerType !== 'touch' && !e.target.closest(TILE_CONTROLS)) showCursorHint(s);
+      if (!s.youtube && e.pointerType !== 'touch' && !e.target.closest(TILE_CONTROLS)) showCursorHint(s);
     });
     s.media.addEventListener('pointerleave', () => {
       s.hintShown = false;
       hideCursorHint(s);
       hide();
+      s.over = false;
     });
     s.media.addEventListener('pointercancel', hide);
     // Clique e rolagem viram a animaçãozinha no seu mouse, pros outros (e no seu, aqui).
     const sendClick = (e, click) => {
+      if (s.youtube) return; // ali o clique pausa e retoma
       if (e.pointerType === 'touch' || !me || e.target.closest(TILE_CONTROLS)) return;
       // Controlando: o efeito aparece aqui (lá, o app de quem transmite desenha no mouse de verdade).
       if (!cursorLive(s)) { if (visual() && videoPoint(s.video, e.clientX, e.clientY)) showMyClick(s, e, click); return; }
@@ -10427,7 +10471,7 @@
     s.media.addEventListener('pointerdown', (e) => {
       if (e.button > 2 || e.pointerType === 'touch' || e.target.closest(TILE_CONTROLS)) return;
       // O clique que ativa a transmissão já conta (como numa janela do Windows).
-      if (cursorOnFor(s) && controlling !== s.id && s.watching) activateCursor(s, e);
+      if (!s.youtube && cursorOnFor(s) && controlling !== s.id && s.watching) activateCursor(s, e);
       if (e.altKey) return; // Alt + clique é o "olha aqui"
       sendClick(e, e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left');
     });
@@ -10483,7 +10527,7 @@
   function setMyCursorCss(css, image = cursorImages.get(css)) {
     myCursor.css = css;
     myCursor.image = image || null;
-    for (const s of streams.values()) {
+    for (const s of markTiles()) {
       if (!s.mirrorOn) continue;
       s.mirrorCss = css;
       if (!s.edgeOn) s.media.style.cursor = css;
@@ -10599,7 +10643,7 @@
     clearTimeout(myCursor.timer);
     myCursor.timer = null;
     const frames = myCursor.frames;
-    if (document.hidden || !frames || frames.length < 2 || ![...streams.values()].some((s) => s.mirrorOn)) return;
+    if (document.hidden || !frames || frames.length < 2 || !markTiles().some((s) => s.mirrorOn)) return;
     myCursor.timer = setTimeout(() => {
       myCursor.frame = (myCursor.frame + 1) % frames.length;
       setMyCursorCss(frames[myCursor.frame].css, frames[myCursor.frame].image);
@@ -10671,7 +10715,7 @@
       buildMyCursor();
       const active = activeStream && streams.get(activeStream);
       if (active) active.tile.style.setProperty('--cursor-c', markFill(toneOf(me.name)));
-      for (const s of streams.values()) {
+      for (const s of markTiles()) {
         if (s.myBadge) paintCursor(s.myBadge, me.name);
       }
     }
@@ -10733,6 +10777,7 @@
   socket.on('cursor', (msg) => {
     if (!showCursors || !msg || typeof msg.name !== 'string' || typeof msg.id !== 'string') return;
     const { stream, id, name, x, y, gone } = msg;
+    if (ytMarks.has(stream) && !userPrefs.mouseSee) return;
     const photo = profileAvatars.get(name);
     toDesktopOverlay(stream, {
       // color só de quem escolheu: a automática o app ainda separa das parecidas.
