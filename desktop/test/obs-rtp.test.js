@@ -2,7 +2,7 @@
 // quadro-chave (PLI/FIR) de quem assiste e o que o servidor relata (perda, NACK).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { keyframeStart, keyframeRequest, receiverLoss, nackedSequences } = require('../obs-rtp');
+const { keyframeStart, keyframeRequest, receiverLoss, nackedSequences, resendCheck } = require('../obs-rtp');
 
 test('H.264: IDR e SPS sozinhos, em STAP-A e no primeiro pedaço do FU-A', () => {
   assert.equal(keyframeStart(Buffer.from([0x65, 1]), 'H264'), true, 'IDR');
@@ -164,4 +164,19 @@ test('entrada: avisa uma vez do x264 e dos B-frames, e resume perda e pausa a ca
   native.packet(rtp(1, sei('bframes=3 rc_lookahead=40')), sei('bframes=3 rc_lookahead=40'));
   native.packet(rtp(2, Buffer.from([0x41, 0xa8, 0x00])), Buffer.from([0x41, 0xa8, 0x00]));
   assert.deepEqual(app, [], 'captura nativa e câmera: sem olhar o codificador');
+});
+
+test('reenvio: de novo se o primeiro também se perdeu, poucas vezes e só enquanto adianta', () => {
+  const bytes = Buffer.alloc(20);
+  bytes.writeUInt16BE(700, 2);
+  const sent = { bytes, at: 1000, tries: 0, last: 0 };
+  const ask = (now, seq = 700) => { const { why, send } = resendCheck(sent, seq, now); return `${why} ${send}`; };
+  assert.equal(ask(1010), 'resent true');
+  assert.equal(ask(1020), 'twice false', 'o primeiro reenvio ainda está a caminho');
+  assert.equal(ask(1050), 'twice true');
+  assert.equal(ask(1100), 'twice true');
+  assert.equal(ask(1150), 'twice false', 'três vezes bastam');
+  assert.equal(ask(1010, 701), 'gone false', 'outro pacote ocupou o lugar');
+  assert.deepEqual(resendCheck(undefined, 5, 0), { why: 'gone', send: false });
+  assert.deepEqual(resendCheck({ bytes, at: 1000, tries: 0, last: 0 }, 700, 1201), { why: 'old', send: false });
 });

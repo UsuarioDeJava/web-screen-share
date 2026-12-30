@@ -255,7 +255,7 @@ function createMonitor({ directory, io, users, allow, version = 'dev', mtx = nul
       await fs.promises.unlink(run.raw).catch(() => {});
       const s = doc.summary;
       const record = { id: run.id, kind: 'monitor', name: run.name, by: run.by, at: run.startedAt, durationMs: doc.durationMs, ended: reason, size: Buffer.byteLength(text), file,
-        summary: { stream: s.stream, lost: s.lost, lossPct: s.lossPct, bursts: s.bursts.length, causes: s.causes, longestMs: Math.max(0, ...s.bursts.map((b) => b.ms)) } };
+        summary: { stream: s.stream, lost: s.lost, back: s.back, lossPct: s.lossPct, bursts: s.bursts.length, causes: s.causes, longestMs: Math.max(0, ...s.bursts.map((b) => b.ms)) } };
       keep(record);
       logEvent(`Monitoramento de ${run.name} salvo: ${Math.round(doc.durationMs / 60000)} min, ${s.bursts.length} rajada(s) de perda.`);
       return record;
@@ -306,10 +306,10 @@ function createMonitor({ directory, io, users, allow, version = 'dev', mtx = nul
     if (others.streams) serverRow(run, 'server.others', SERVER_OTHERS, s.at, others);
     serverRow(run, 'server.sys', SERVER_SYS, s.at, s.sys);
     const live = run.live;
-    live.points.push([s.at, lost, Math.round(kb * 8.192)]);
+    live.points.push([s.at, lost, Math.round(kb * 8.192), 0]);
     if (live.points.length > LIVE) live.points.shift();
     live.lost += lost; live.packets += packets;
-    if (lost) { if (s.at - live.lostAt > 2500) live.bursts += 1; live.lostAt = s.at; }
+    if (lost) burstAt(live, s.at);
     run.n += 1;
     if (run.n % 5 === 0) { flush(run); invite(run); }
   }
@@ -364,7 +364,7 @@ function createMonitor({ directory, io, users, allow, version = 'dev', mtx = nul
     run.raw = path.join(dir, `${run.id}.ndjson`);
     run.out = fs.createWriteStream(run.raw, { flags: 'a' });
     run.out.on('error', (error) => { logEvent(`AVISO: o monitoramento parou de gravar (${error.message}).`); });
-    run.live = { points: [], lost: 0, packets: 0, bursts: 0, lostAt: 0, person: {} };
+    run.live = { points: [], lost: 0, again: 0, packets: 0, bursts: 0, hits: new Set(), person: {} };
     line(run, { start: run.startedAt, name: run.name, by: run.by, server: null });
     void Promise.resolve().then(summary).then((s) => { if (run.out) line(run, { start: run.startedAt, server: s }); }, () => {});
     logEvent(`Monitoramento de ${run.name} ligado${run.by ? ` por ${run.by}` : ''}.`);
@@ -381,6 +381,29 @@ function createMonitor({ directory, io, users, allow, version = 'dev', mtx = nul
       logEvent(`${run.kind === 'connection' ? 'Teste de conexão' : run.kind === 'log' ? 'Log do app' : 'Diagnóstico da transmissão'} de ${run.name} salvo na administração.`);
       return finish(run, 'saved');
     }).catch(() => finish(run, 'failed'));
+  }
+
+  // Uma rajada no painel: segundos com perda separados por menos de 3 s. Os do servidor e os do app
+  // chegam fora de ordem, então cada um só mexe na conta dos vizinhos.
+  function burstAt(live, at) {
+    const s = Math.round(at / 1000), hits = live.hits;
+    if (hits.has(s)) return;
+    const starts = () => [s, s + 1, s + 2].filter((k) => hits.has(k) && !hits.has(k - 1) && !hits.has(k - 2)).length;
+    const before = starts();
+    hits.add(s);
+    live.bursts += starts() - before;
+  }
+  // O que o app reenviou a pedido do servidor: foi perdido no caminho.
+  function takeAgain(live, s) {
+    const i = s ? s.f.indexOf('resent') + 1 : 0;
+    if (!i) return;
+    for (const row of s.r) {
+      if (!(row[i] > 0)) continue;
+      live.again += row[i];
+      burstAt(live, row[0]);
+      const point = live.points.findLast((p) => p[0] <= row[0]) || live.points[0];
+      if (point && row[0] - point[0] < 3000) point[3] += row[i];
+    }
   }
 
   // ---------- o que chega da sala ----------
@@ -415,6 +438,7 @@ function createMonitor({ directory, io, users, allow, version = 'dev', mtx = nul
     if (who === 'target') {
       const tail = (key, field) => { const s = series[key], i = s ? s.f.indexOf(field) + 1 : 0; return i ? s.r.at(-1)[i] : undefined; };
       for (const [k, v] of [['gateway', tail('ping.gateway', 'ms')], ['server', tail('ping.server', 'ms') ?? tail('page', 'rtt')], ['cpu', tail('pc', 'cpu')], ['up', tail('nic', 'up')]]) if (v !== undefined) run.live.person[k] = v;
+      for (const key of ['relay.stream', 'relay.camera']) takeAgain(run.live, series[key]);
     }
   }
 
@@ -477,7 +501,7 @@ function createMonitor({ directory, io, users, allow, version = 'dev', mtx = nul
     return { minutes: MINUTES, last, records: records.slice().reverse().map(listed),
       runs: [...runs.values()].map((r) => ({ id: r.id, kind: r.kind, name: r.name, status: r.status === 'running' && !r.socket ? 'away' : r.status, askedAt: r.askedAt, startedAt: r.startedAt || null,
         until: r.kind === 'monitor' && r.minutes ? r.until || null : null, app: r.app, deep: Boolean(r.deep), viewers: r.members.size,
-        ...(r.live ? { live: { points: r.live.points.map((p) => [p[0] - r.startedAt, p[1], p[2]]), lost: r.live.lost, packets: r.live.packets, bursts: r.live.bursts, person: r.live.person } } : {}) })), now: now() };
+        ...(r.live ? { live: { points: r.live.points.map((p) => [p[0] - r.startedAt, p[1], p[2], Math.max(0, p[3] - p[1])]), lost: r.live.lost, back: Math.max(0, r.live.again - r.live.lost), packets: r.live.packets, bursts: r.live.bursts, person: r.live.person } } : {}) })), now: now() };
   }
   return {
     attach, joined, left, state, ready: () => recovered,

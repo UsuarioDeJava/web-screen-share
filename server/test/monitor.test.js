@@ -94,6 +94,29 @@ test('liga com a permissão, junta servidor, pessoa e quem assiste, e salva um a
   await r.monitor.close();
 });
 
+test('o que se perdeu no caminho e voltou no reenvio aparece separado', async () => {
+  const r = room();
+  const ana = r.join('ana');
+  r.world.streams = [{ stream: 'pub_1', ownerId: 'ana', source: 'game' }];
+  const { id } = r.monitor.start('Dono', { id: 'ana', minutes: 30 });
+  const { key } = ana.last('monitor:ask');
+  ana.send('monitor:answer', { key, yes: true, app: '5.7.1', deep: true });
+  await until(() => r.monitor.state().runs[0].live?.points.length > 3);
+  r.world.lost = 4;
+  await until(() => r.monitor.state().runs[0].live.lost === 4);
+  const at = Date.now(), again = (seq, rows) => ana.send('monitor:data', batch(key, seq, { series: { 'relay.stream': { f: ['nack', 'resent'], r: rows } } }));
+  await again(0, [[at, 20, 10], [at + 1000, 0, 0]]);
+  let live = r.monitor.state().runs[0].live;
+  assert.deepEqual([live.lost, live.back, live.bursts], [4, 6, 1], 'os 4 perdidos também foram reenviados, tarde');
+  assert.equal(live.points.reduce((n, p) => n + p[3], 0) >= 6, true);
+  // Segundos vizinhos são a mesma rajada, em qualquer ordem de chegada; um distante é outra.
+  await again(1, [[at + 9000, 3, 3], [at + 2000, 3, 3], [at + 7000, 3, 3], [at + 4000, 3, 3], [at + 8000, 3, 3]]);
+  live = r.monitor.state().runs[0].live;
+  assert.deepEqual([live.back, live.bursts], [21, 2]);
+  await r.monitor.stop(id);
+  assert.equal(r.read(id).summary.back, 21);
+});
+
 test('recusar, não responder e parar do lado da pessoa', async () => {
   const r = room({ waitAnswer: 60 });
   const ana = r.join('ana');
@@ -238,6 +261,16 @@ test('sem perda, sem rajada; perdas seguidas são uma rajada só', () => {
   assert.equal(s.lost, 20);
   assert.equal(s.lossPct, 0.03);
   assert.equal(summarize({ durationMs: 5000, series: {}, events: [] }).stream, false);
+});
+
+test('perda recuperada pelo reenvio também é rajada, sem contar como perdida', () => {
+  const s = summarize(record((i, now) => { if (i === 10) now.relay.resent = 12; if (i === 40) { now.relay.resent = 12; now.in1.lost = 5; } }));
+  assert.deepEqual(s.bursts.map((b) => [b.at, b.lost, b.back]), [[10000, 0, 12], [40000, 5, 7]]);
+  assert.deepEqual([s.lost, s.back], [5, 19]);
+  // Um app antigo, sem os números do repasse: como antes.
+  const old = record((i, now) => { if (i === 10) now.in1.lost = 5; });
+  delete old.series['target.relay.stream'];
+  assert.deepEqual(summarize(old).bursts.map((b) => [b.lost, b.back]), [[5, 0]]);
 });
 
 test('a origem de cada rajada, pelo que mais aconteceu no mesmo instante', () => {

@@ -1,3 +1,10 @@
+## 5.7.1
+
+- **Transmisiones:** las pérdidas breves en la red de quien transmite ya no rompen la imagen ni cortan el sonido.
+- **Transmisiones:** el sonido y la imagen ya no se retrasan después de una pérdida.
+- **Administración:** la Supervisión muestra por separado los paquetes perdidos y los recuperados.
+- **YouTube juntos:** el ratón de todos, el ping, el dibujo y las reacciones aparecen sobre el vídeo.
+
 ## 5.7.0
 
 - **Administración:** la pestaña Supervisión registra la transmisión de una persona cada segundo, desde su PC hasta el servidor, y muestra el origen probable de las pérdidas.

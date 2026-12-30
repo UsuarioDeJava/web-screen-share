@@ -1,4 +1,8 @@
-FROM bluenviron/mediamtx:1.21.2 AS mediamtx
+# O MediaMTX com o ajuste para perda de pacotes (docker/mediamtx).
+FROM golang:1.27-alpine AS mediamtx
+RUN apk add --no-cache patch
+COPY docker/mediamtx /ajuste
+RUN sed -i 's/\r$//' /ajuste/build.sh /ajuste/mediamtx.patch && sh /ajuste/build.sh /mediamtx
 
 FROM node:22-alpine
 

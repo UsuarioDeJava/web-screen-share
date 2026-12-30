@@ -5,6 +5,13 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.7.1 — 2026-12-30
+
+- **Transmissão:** perdas curtas na rede de quem transmite não quebram mais a imagem nem cortam o som.
+- **Transmissão:** o som e a imagem não ficam mais atrasados depois de uma perda.
+- **Administração:** o Monitoramento mostra, separados, os pacotes perdidos e os recuperados.
+- **YouTube juntos:** o mouse de todos, o ping, o desenho e as reações aparecem por cima do vídeo.
+
 ## 5.7.0 — 2026-12-26
 
 - **Administração:** a aba Monitoramento registra a transmissão de uma pessoa a cada segundo, do PC dela até o servidor, e mostra a origem provável das perdas.

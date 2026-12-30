@@ -249,6 +249,26 @@ replay gravando, sai um a cada 10 s, porque o clipe começa no quadro-chave ante
 `public/js/stream-probe.js` (Salvar diagnóstico) mede tudo isso: `dipsAtKeyframes` diz quantos
 vieram com queda e quanto.
 
+## Perda de pacotes até o servidor
+
+A imagem leva um MediaMTX compilado com um ajuste (`docker/mediamtx`). O original pede um pacote
+perdido de novo num relógio de 100 ms, só no vídeo, e espera por ele contando pacotes (64). A
+14 Mb/s esses 64 passam em 36 ms: o reenvio chegava tarde e o quadro quebrava. No áudio eles são
+1,3 s: um pacote perdido calava o som e deixava a transmissão com mais de 1 s de atraso.
+
+| Arquivo | O que faz |
+| --- | --- |
+| `webrtc/inbound_reorder.go` | põe os pacotes em ordem, espera por tempo (200 ms) e diz o que pedir de novo |
+| `mediamtx.patch` | liga isso no MediaMTX e aceita no SRTP o pacote que chega atrasado |
+| `build.sh` | baixa o código da versão fixada, aplica o ajuste, testa e compila (Go 1.27) |
+| `loss-test.js` | publica com o repasse do app, joga pacotes fora no caminho e confere o que chegou |
+
+    sh docker/mediamtx/build.sh /tmp/mediamtx
+    node docker/mediamtx/loss-test.js /tmp/mediamtx
+
+Para mudar de versão, troque `VERSION` no `build.sh` e rode os dois. Se o patch não entrar, refaça-o
+sobre os arquivos novos. O `room-tests.yml` compila pelo Dockerfile e roda o teste a cada envio.
+
 ## Monitoramento pela administração
 
 `server/monitor.js` conduz: pede a permissão à sala (`monitor:ask`), junta os lotes

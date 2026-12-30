@@ -1,3 +1,10 @@
+## 5.7.1
+
+- **Streams:** short losses on the streamer’s network no longer break the picture or cut the sound.
+- **Streams:** sound and picture no longer fall behind after a loss.
+- **Administration:** Monitoring shows lost and recovered packets separately.
+- **YouTube together:** everyone’s mouse, pings, drawings and reactions appear over the video.
+
 ## 5.7.0
 
 - **Administration:** the Monitoring tab records a person’s stream every second, from their PC to the server, and shows the likely source of losses.

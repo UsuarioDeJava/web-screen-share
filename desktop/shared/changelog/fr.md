@@ -1,3 +1,10 @@
+## 5.7.1
+
+- **Streams :** les pertes brèves sur le réseau du diffuseur ne cassent plus l’image et ne coupent plus le son.
+- **Streams :** le son et l’image ne prennent plus de retard après une perte.
+- **Administration :** la Surveillance affiche séparément les paquets perdus et récupérés.
+- **YouTube ensemble :** la souris de chacun, le ping, le dessin et les réactions s’affichent par-dessus la vidéo.
+
 ## 5.7.0
 
 - **Administration :** l’onglet Surveillance enregistre le stream d’une personne chaque seconde, de son PC jusqu’au serveur, et indique l’origine probable des pertes.

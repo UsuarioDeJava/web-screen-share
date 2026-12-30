@@ -1,16 +1,14 @@
 require('./shared/i18n'); // __ e __n (textos traduzidos)
 const http=require('node:http');
 const crypto=require('node:crypto');
-const {formats,packet,media,release,createIngressWatch,negotiate,keyframeStart,keyframeRequest,receiverReport,nackedSequences,withPlayoutDelay,PLAYOUT_DELAY_LINE}=require('./obs-rtp');
+const {formats,packet,media,release,createIngressWatch,negotiate,keyframeStart,keyframeRequest,receiverReport,nackedSequences,resendCheck,withPlayoutDelay,PLAYOUT_DELAY_LINE}=require('./obs-rtp');
 // Quadro-chave a cada pedido é caro: ele leva a imagem inteira, gasta a banda de vários quadros e a
 // qualidade cai por um instante. O servidor de mídia pede um a cada 2 s, com ou sem necessidade; com
 // um servidor que avisa quem precisa (info.keys), esse pedido só vale se faz muito que não vem um.
 const KEY_GAP=1000,KEY_FALLBACK=60000;
 const KEY_GAP_WARN=4000; // quadro-chave mais espaçado que isso: quem entra fica esse tempo no preto
 const LOSS_WARN=0.03; // perda média até o servidor, já no ritmo mais suave: falta banda
-// Reenvio: o MediaMTX só espera uns 64 pacotes por um que faltou. Mais velho que isso não
-// adianta, e reenviar num caminho que já está no limite só aumenta a perda.
-const RESEND_KEEP=1024,RESEND_AGE=150;
+const RESEND_KEEP=1024; // pacotes de vídeo guardados para reenviar (as regras: resendCheck, no obs-rtp)
 // A conexão até o servidor caiu (rede oscilou, o servidor reiniciou): publica de novo, com o
 // OBS ou a captura ainda ligados no app. Desiste depois de RECONNECT_GIVE_UP sem conseguir.
 const RECONNECT_DELAYS=[500,1000,2000,3000,5000,5000,10000];
@@ -84,10 +82,9 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
           const now=Date.now();
           for(const seq of nacked.slice(0,128)){
             const sent=out.sent[seq%RESEND_KEEP];
-            const why=!sent || sent.bytes.readUInt16BE(2)!==seq?'gone':sent.resent?'twice':now-sent.at>RESEND_AGE?'old':'resent';
+            const {why,send}=resendCheck(sent,seq,now);
             measured?.nack(why);
-            if(why!=='resent')continue;
-            sent.resent=true;
+            if(!send)continue;
             dest.send(sent.bytes.length,()=>{if(out.track.isOpen()){try{out.track.sendMessageBinary(sent.bytes);}catch{/* fechou */}}},{resend:true});
           }
         }
@@ -283,7 +280,7 @@ function createObsLocal({fetch,renew,port=47981,rtc:injected,onWarning=()=>{},re
             const deliver=()=>{
               if(!t.track.isOpen())return;
               t.config.timestamp=bytes.readUInt32BE(4);
-              if(t.sent)t.sent[bytes.readUInt16BE(2)%RESEND_KEEP]={bytes,at:Date.now(),resent:false};
+              if(t.sent)t.sent[bytes.readUInt16BE(2)%RESEND_KEEP]={bytes,at:Date.now(),tries:0,last:0};
               let ok=false;
               try{ok=t.track.sendMessageBinary(bytes)!==false;}catch{/* A conexão pode fechar com um pacote em trânsito. */}
               measured?.output(bytes.length,since,ok);

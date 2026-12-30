@@ -1,3 +1,10 @@
+## 5.7.1
+
+- **Trasmissioni:** le brevi perdite nella rete di chi trasmette non rovinano più l’immagine e non interrompono più l’audio.
+- **Trasmissioni:** audio e immagine non restano più in ritardo dopo una perdita.
+- **Amministrazione:** il Monitoraggio mostra separati i pacchetti persi e quelli recuperati.
+- **YouTube insieme:** il mouse di tutti, il ping, il disegno e le reazioni compaiono sopra il video.
+
 ## 5.7.0
 
 - **Amministrazione:** la scheda Monitoraggio registra la trasmissione di una persona ogni secondo, dal suo PC al server, e mostra l’origine probabile delle perdite.

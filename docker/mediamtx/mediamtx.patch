@@ -1,0 +1,215 @@
+--- a/internal/protocols/webrtc/inbound_track.go
++++ b/internal/protocols/webrtc/inbound_track.go
+@@ -2,6 +2,7 @@
+ 
+ import (
+ 	"crypto/rand"
++	"sync"
+ 	"time"
+ 
+ 	"github.com/bluenviron/gortsplib/v5/pkg/rtpreceiver"
+@@ -206,6 +207,8 @@
+ 		Channels:    2,
+ 		SDPFmtpLine: "minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1",
+ 		PayloadType: 111,
++		// Web Screen Share: áudio perdido também é pedido de novo.
++		RTCPFeedback: []webrtc.RTCPFeedback{{Type: "nack"}},
+ 	},
+ 	{
+ 		MimeType:    webrtc.MimeTypeG722,
+@@ -287,11 +290,89 @@
+ 	twccExtID             uint8
+ 	inboundRTPPacketsLost *counterdumper.Dumper
+ 	rtpReceiver           *rtpreceiver.Receiver
++	reorderMutex          sync.Mutex
++	reorderer             *inboundReorderer
++	seqNumberOffset       uint16
++	seqNumberOffsetReady  bool
++	closed                chan struct{}
+ }
+ 
+ func (t *InboundTrack) initialize() {
+ 	t.OnPacketRTP = func(*rtp.Packet) {}
+ 	t.twccExtID = inboundTrackTWCCExtensionID(t.receiver.GetParameters())
++	t.reorderer = newInboundReorderer()
++	t.closed = make(chan struct{})
++}
++
++// Quem publica atende pedido de reenvio desta trilha? O vídeo, quando combinado; o Opus, sempre:
++// quem não atende ignora o pedido.
++func (t *InboundTrack) canAskAgain() bool {
++	if t.track.Codec().MimeType == webrtc.MimeTypeOpus {
++		return true
++	}
++	for _, fb := range t.track.Codec().RTCPFeedback {
++		if fb.Type == "nack" && fb.Parameter == "" {
++			return true
++		}
++	}
++	return false
++}
++
++// Pede de novo o que falta e solta o que esperou demais, mesmo sem chegar mais nada.
++func (t *InboundTrack) runReorder() {
++	ticker := time.NewTicker(nackTick)
++	defer ticker.Stop()
++
++	canAskAgain := t.canAskAgain()
++
++	for {
++		select {
++		case <-ticker.C:
++			t.reorderMutex.Lock()
++			now := time.Now()
++			t.deliver(t.reorderer.release(now), now)
++			wanted := t.reorderer.wanted(now)
++			t.reorderMutex.Unlock()
++
++			if canAskAgain && len(wanted) != 0 {
++				t.writeRTCP([]rtcp.Packet{&rtcp.TransportLayerNack{ //nolint:errcheck
++					MediaSSRC: uint32(t.track.SSRC()),
++					Nacks:     rtcp.NackPairsFromSequenceNumbers(wanted),
++				}})
++			}
++
++		case <-t.closed:
++			return
++		}
++	}
++}
++
++func (t *InboundTrack) deliver(packets []*rtp.Packet, now time.Time) {
++	for _, pkt := range packets {
++		_, lost := t.rtpReceiver.ProcessPacket2(pkt, now, true)
++		if lost != 0 {
++			t.inboundRTPPacketsLost.Add(lost)
++			// do not return
++		}
++
++		// sometimes Chrome sends empty RTP packets. ignore them.
++		if len(pkt.Payload) == 0 {
++			if t.seqNumberOffsetReady {
++				t.seqNumberOffset--
++			}
++			continue
++		}
++
++		// recompute SequenceNumber, in order to account for the Chrome filtering above
++		if !t.seqNumberOffsetReady {
++			t.seqNumberOffset -= pkt.SequenceNumber
++			t.seqNumberOffsetReady = true
++		}
++		pkt.SequenceNumber += t.seqNumberOffset
++
++		t.stripTWCCExtension(pkt)
++		t.OnPacketRTP(pkt)
++	}
+ }
+ 
+ func (t *InboundTrack) stripTWCCExtension(pkt *rtp.Packet) {
+@@ -341,8 +422,9 @@
+ 	t.inboundRTPPacketsLost.Start()
+ 
+ 	t.rtpReceiver = &rtpreceiver.Receiver{
+-		ClockRate:            int(t.track.Codec().ClockRate),
+-		UnrealiableTransport: true,
++		ClockRate: int(t.track.Codec().ClockRate),
++		// Web Screen Share: a ordem e a espera ficam no inbound_reorder.go.
++		UnrealiableTransport: false,
+ 		Period:               1 * time.Second,
+ 		WritePacketRTCP: func(p rtcp.Packet) {
+ 			t.writeRTCP([]rtcp.Packet{p}) //nolint:errcheck
+@@ -400,11 +482,12 @@
+ 
+ 	// read incoming RTP packets.
+ 
+-	seqNumberOffset, err := randUint16()
++	t.seqNumberOffset, err = randUint16()
+ 	if err != nil {
+ 		panic(err)
+ 	}
+-	seqNumberOffsetInitialized := false
++
++	go t.runReorder()
+ 
+ 	go func() {
+ 		for {
+@@ -413,32 +496,10 @@
+ 				return
+ 			}
+ 
+-			packets, lost := t.rtpReceiver.ProcessPacket2(pkt, time.Now(), true)
+-
+-			if lost != 0 {
+-				t.inboundRTPPacketsLost.Add(lost)
+-				// do not return
+-			}
+-
+-			for _, pkt := range packets {
+-				// sometimes Chrome sends empty RTP packets. ignore them.
+-				if len(pkt.Payload) == 0 {
+-					if seqNumberOffsetInitialized {
+-						seqNumberOffset--
+-					}
+-					continue
+-				}
+-
+-				// recompute SequenceNumber, in order to account for the Chrome filtering above
+-				if !seqNumberOffsetInitialized {
+-					seqNumberOffset -= pkt.SequenceNumber
+-					seqNumberOffsetInitialized = true
+-				}
+-				pkt.SequenceNumber += seqNumberOffset
+-
+-				t.stripTWCCExtension(pkt)
+-				t.OnPacketRTP(pkt)
+-			}
++			t.reorderMutex.Lock()
++			now := time.Now()
++			t.deliver(t.reorderer.push(pkt, now), now)
++			t.reorderMutex.Unlock()
+ 		}
+ 	}()
+ }
+@@ -449,6 +510,9 @@
+ }
+ 
+ func (t *InboundTrack) close() {
++	if t.closed != nil {
++		close(t.closed)
++	}
+ 	if t.inboundRTPPacketsLost != nil {
+ 		t.inboundRTPPacketsLost.Stop()
+ 	}
+--- a/internal/protocols/webrtc/peer_connection.go
++++ b/internal/protocols/webrtc/peer_connection.go
+@@ -15,6 +15,7 @@
+ 
+ 	"github.com/pion/ice/v4"
+ 	"github.com/pion/interceptor"
++	"github.com/pion/interceptor/pkg/nack"
+ 	"github.com/pion/sdp/v3"
+ 	"github.com/pion/transport/v5"
+ 	"github.com/pion/webrtc/v4"
+@@ -109,7 +110,10 @@
+ 	interceptorRegistry *interceptor.Registry,
+ 	onStatsInterceptor func(s *statsInterceptor),
+ ) error {
+-	err := webrtc.ConfigureNack(mediaEngine, interceptorRegistry)
++	// Web Screen Share: o que chega é pedido de novo pelo inbound_track.go, não pelo relógio de 100 ms daqui.
++	err := webrtc.ConfigureNackWithOptions(mediaEngine, interceptorRegistry, []nack.GeneratorOption{
++		nack.GeneratorStreamsFilter(func(*interceptor.StreamInfo) bool { return false }),
++	})
+ 	if err != nil {
+ 		return err
+ 	}
+@@ -221,6 +225,9 @@
+ 
+ 	settingsEngine.SetIncludeLoopbackCandidate(true)
+ 
++	// Web Screen Share: o SRTP recusa o que chega mais de 64 pacotes atrás, e o reenvio chega.
++	settingsEngine.SetSRTPReplayProtectionWindow(reorderSize)
++
+ 	// always enable TCP since we might be the client of a remote TCP listener
+ 	networkTypes := []webrtc.NetworkType{webrtc.NetworkTypeTCP4}
+ 	if co.SupportsIPv6 {

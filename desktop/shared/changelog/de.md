@@ -1,3 +1,10 @@
+## 5.7.1
+
+- **Streams:** Kurze Verluste im Netz der streamenden Person zerstören nicht mehr das Bild und unterbrechen nicht mehr den Ton.
+- **Streams:** Ton und Bild hängen nach einem Verlust nicht mehr hinterher.
+- **Verwaltung:** Die Überwachung zeigt verlorene und wiederhergestellte Pakete getrennt.
+- **YouTube zusammen:** Die Maus aller, Pings, Zeichnungen und Reaktionen erscheinen über dem Video.
+
 ## 5.7.0
 
 - **Verwaltung:** Der Tab Überwachung zeichnet den Stream einer Person jede Sekunde auf, vom PC bis zum Server, und zeigt die wahrscheinliche Ursache der Verluste.

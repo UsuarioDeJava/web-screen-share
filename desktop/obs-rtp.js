@@ -228,4 +228,15 @@ function nackedSequences(bytes,ssrc){
   }
   return list;
 }
-module.exports={formats,packet,media,release,h264Units,x264Options,x264Delay,sliceKind,createIngressWatch,negotiate,keyframeStart,keyframeRequest,receiverLoss,receiverReport,nackedSequences,withPlayoutDelay,PLAYOUT_DELAY_LINE};
+// Reenviar o pacote que o servidor pediu? Ele espera 200 ms por um que faltou (docker/mediamtx) e pede
+// de novo se o reenvio também se perder; mais velho que isso não adianta. sent: { bytes, at, tries, last }.
+// why: o que o monitoramento conta (relay-meter); send: reenviar agora.
+const RESEND_AGE=200,RESEND_GAP=35,RESEND_TRIES=3;
+function resendCheck(sent,seq,now){
+  if(!sent || sent.bytes.readUInt16BE(2)!==seq)return {why:'gone',send:false};
+  const why=sent.tries?'twice':now-sent.at>RESEND_AGE?'old':'resent';
+  const send=now-sent.at<=RESEND_AGE && sent.tries<RESEND_TRIES && (!sent.tries || now-sent.last>=RESEND_GAP);
+  if(send){sent.tries+=1;sent.last=now;}
+  return {why,send};
+}
+module.exports={formats,packet,media,release,h264Units,x264Options,x264Delay,sliceKind,createIngressWatch,negotiate,keyframeStart,keyframeRequest,receiverLoss,receiverReport,nackedSequences,resendCheck,withPlayoutDelay,PLAYOUT_DELAY_LINE};

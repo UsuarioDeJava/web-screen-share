@@ -71,8 +71,8 @@ function createRelayMeter({ now = () => performance.now(), clock = Date.now } = 
       outPeak.add(at, size);
       if (at - since > c.wait) c.wait = at - since;
     },
-    // O servidor pediu pacotes de novo. why: resent (reenviado), old (velho demais), twice (já
-    // reenviado), gone (não está mais guardado) ou held (o envio já está no ritmo mais suave).
+    // O servidor pediu pacotes de novo. why: resent (reenviado), old (velho demais), twice (já tinha
+    // sido reenviado), gone (não está mais guardado) ou held (o envio já está no ritmo mais suave).
     nack(why, count = 1) { c.nack += count; c[why === 'resent' ? why : `n${why}`] += count; },
     report({ fraction, lost, jitter, lsr, dlsr }) {
       c.rrlost = Math.max(c.rrlost ?? 0, round(fraction * 100));

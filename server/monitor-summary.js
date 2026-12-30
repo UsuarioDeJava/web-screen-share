@@ -1,7 +1,8 @@
 // O que o monitoramento de uma transmissão (monitor.js) mostrou: acha as rajadas de perda até o
 // servidor e, para cada uma, o que mais aconteceu no mesmo instante, do PC de quem transmite até o
 // servidor. Só contas: recebe o registro montado e devolve o resumo.
-//   summarize(registro) -> { seconds, lost, packets, lossPct, bursts: [{ at, ms, lost, cause, signs }], causes: { causa: quantas } }
+//   summarize(registro) -> { seconds, lost, back, packets, lossPct, bursts: [{ at, ms, lost, back, cause, signs }], causes: { causa: quantas } }
+// lost: não chegou nem no reenvio. back: perdido no caminho e recuperado a tempo pelo reenvio.
 // Causas: 'origin' (já chegou ao app faltando), 'app' (o app ou o PC travou), 'lan' (entre o PC e o
 // roteador), 'internet' (do roteador ao servidor), 'upload' (o envio estava no limite), 'server'
 // (o servidor não deu conta), 'peak' (só no pico do próprio vídeo) e 'unknown'.
@@ -19,6 +20,7 @@ function table(series) {
   const at = (name) => series.f.indexOf(name) + 1;
   return {
     rows: series.r,
+    field: at,
     col(name, from = -Infinity, to = Infinity) {
       const i = at(name);
       if (!i) return [];
@@ -43,14 +45,19 @@ function pingOf(series) {
   } };
 }
 
-function findBursts(main) {
+// Os segundos com perda: o que o servidor não recebeu e o que o app reenviou a pedido dele.
+function findBursts(main, relay) {
+  const seconds = main.rows.map((row) => ({ at: row[0], lost: row[main.lostAt] || 0, broken: row[main.errAt] || 0, again: 0 }));
+  const col = relay ? relay.field('resent') : 0;
+  if (col) for (const row of relay.rows) seconds.push({ at: row[0], lost: 0, broken: 0, again: row[col] || 0 });
   const bursts = [];
-  for (const row of main.rows) {
-    const lost = row[main.lostAt] || 0, broken = row[main.errAt] || 0;
-    if (!(lost > 0) && !(broken > 0)) continue;
-    const last = bursts.at(-1);
-    if (last && row[0] - last.to <= GAP) { last.to = row[0]; last.lost += lost; last.broken += broken; last.peak = Math.max(last.peak, lost); } else bursts.push({ from: row[0], to: row[0], lost, broken, peak: lost });
+  for (const { at, lost, broken, again } of seconds.filter((x) => x.lost > 0 || x.broken > 0 || x.again > 0).sort((a, b) => a.at - b.at)) {
+    let b = bursts.at(-1);
+    if (!b || at - b.to > GAP) bursts.push(b = { from: at, to: at, lost: 0, broken: 0, again: 0, peak: 0 });
+    b.to = at; b.lost += lost; b.broken += broken; b.again += again; b.peak = Math.max(b.peak, lost, again);
   }
+  // O reenvio que chegou tarde também conta como perdido: só o resto voltou a tempo.
+  for (const b of bursts) b.back = Math.max(0, b.again - b.lost);
   return bursts;
 }
 
@@ -60,7 +67,7 @@ function summarize(record) {
   const inbound = Object.keys(s).filter((k) => /^server\.in\d+$/.test(k)).sort((a, b) => sum(table(s[b])?.col('pk') || []) - sum(table(s[a])?.col('pk') || []));
   const seconds = Math.round((record.durationMs || 0) / 1000);
   const main = inbound.length ? table(s[inbound[0]]) : null;
-  if (!main) return { seconds, stream: false, lost: 0, packets: 0, lossPct: 0, bursts: [], causes: {}, marks: [] };
+  if (!main) return { seconds, stream: false, lost: 0, back: 0, packets: 0, lossPct: 0, bursts: [], causes: {}, marks: [] };
   main.lostAt = s[inbound[0]].f.indexOf('lost') + 1; main.errAt = s[inbound[0]].f.indexOf('err') + 1;
 
   const sys = table(s['server.sys']), others = table(s['server.others']);
@@ -75,7 +82,7 @@ function summarize(record) {
   // Com quadro-chave a cada poucos segundos, sempre há um por perto: aí ele não explica nada.
   const keysRare = Boolean(relay) && sum(relay.col('keys')) * 10 < seconds;
 
-  const bursts = findBursts(main).map((b) => {
+  const bursts = findBursts(main, relay).map((b) => {
     const from = b.from - BEFORE, to = b.to + AFTER, signs = {};
     // No servidor: o sistema jogou fora pacotes que tinham chegado, ou outra transmissão perdeu junto.
     if (sys) {
@@ -116,7 +123,7 @@ function summarize(record) {
     if (udpWorks) { const sent = sum(udp.col('sent', from, to)), lost = sum(udp.col('lost', from, to)); if (lost) signs.probeLost = { lost, of: sent }; }
     if (events.some((e) => e[2] === 'wifi-roam' && e[0] >= from - 2000 && e[0] <= to)) signs.wifiRoam = true;
 
-    const cause = signs.originLost && signs.originLost >= b.lost * 0.5 ? 'origin'
+    const cause = signs.originLost && signs.originLost >= (b.lost + b.back) * 0.5 ? 'origin'
       : signs.serverRefused ? 'server'
         : signs.appLagMs || signs.sendPauseMs || signs.sendRefused ? 'app'
           : signs.gatewayPing || signs.wifiRoam || signs.nicRefused ? 'lan'
@@ -124,12 +131,12 @@ function summarize(record) {
               : signs.othersLost && !signs.probeLost ? 'server'
                 : signs.probeLost || signs.serverPing || signs.ispPing || signs.otherTrafficLost ? 'internet'
                   : signs.peakKb || (signs.keyframes && keysRare) ? 'peak' : 'unknown';
-    return { at: b.from, ms: b.to - b.from + 1000, lost: b.lost, broken: b.broken, peak: b.peak, cause, signs };
+    return { at: b.from, ms: b.to - b.from + 1000, lost: b.lost, back: b.back, broken: b.broken, peak: b.peak, cause, signs };
   });
   const causes = {};
   for (const b of bursts) causes[b.cause] = (causes[b.cause] || 0) + 1;
   const packets = sum(main.col('pk')), lost = sum(main.col('lost'));
-  return { seconds, stream: true, packets, lost, lossPct: packets + lost ? Math.round((lost * 10000) / (packets + lost)) / 100 : 0, bursts, causes,
+  return { seconds, stream: true, packets, lost, back: sum(bursts.map((b) => b.back)), lossPct: packets + lost ? Math.round((lost * 10000) / (packets + lost)) / 100 : 0, bursts, causes,
     probes: { gateway: Boolean(pings.gateway), isp: Boolean(pings.isp), server: Boolean(pings.server), udp: udpWorks },
     marks: events.filter((e) => e[2] === 'mark').map((e) => e[0]) };
 }

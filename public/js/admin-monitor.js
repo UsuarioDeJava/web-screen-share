@@ -77,17 +77,23 @@ window.WssAdminMonitor = function ({ panel, el, button, holdButton, ask, when, m
     canvas.width = width * ratio; canvas.height = height * ratio;
     const ctx = canvas.getContext('2d'), style = getComputedStyle(canvas);
     ctx.scale(ratio, ratio);
-    const top = Math.max(10, ...points.map((p) => p[1])), left = 34, floor = height - 6, step = (width - left) / 240;
+    const top = Math.max(10, ...points.map((p) => p[1] + (p[3] || 0))), left = 34, floor = height - 6, step = (width - left) / 240;
     ctx.font = '11px sans-serif'; ctx.fillStyle = style.getPropertyValue('--muted') || '#889'; ctx.textAlign = 'right';
     ctx.fillText(number(top), left - 6, 12); ctx.fillText('0', left - 6, floor);
     ctx.fillStyle = style.getPropertyValue('--border-strong') || '#445';
     ctx.fillRect(left, floor, width - left, 1);
-    ctx.fillStyle = style.getPropertyValue('--live') || '#f55';
-    const last = points.at(-1)?.[0] || 0;
-    for (const [at, lost] of points) {
-      if (!lost) continue;
-      const x = width - ((last - at) / 1000 + 1) * step, h = Math.max(3, ((floor - 8) * lost) / top);
-      if (x >= left) ctx.fillRect(x, floor - h, Math.max(2, step - 1), h);
+    const last = points.at(-1)?.[0] || 0, red = style.getPropertyValue('--live') || '#f55', green = style.getPropertyValue('--ok') || '#3c8';
+    for (const [at, lost, , back] of points) {
+      const x = width - ((last - at) / 1000 + 1) * step;
+      if (x < left) continue;
+      let y = floor;
+      // Embaixo, o que voltou a tempo; em cima, o que se perdeu.
+      for (const [n, color] of [[back, green], [lost, red]]) {
+        if (!n) continue;
+        const h = Math.max(3, ((floor - 8) * n) / top);
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y -= h, Math.max(2, step - 1), h);
+      }
     }
   }
   const STATES = { waiting: __('Aguardando a permissão'), running: __('Ligado'), away: __('Pessoa desconectada'), saving: __('Salvando') };
@@ -109,7 +115,8 @@ window.WssAdminMonitor = function ({ panel, el, button, holdButton, ask, when, m
       const ms = (v) => (Number.isFinite(v) ? `${number(v, 1)} ms` : __('sem resposta'));
       const facts = [
         [__('Tempo'), run.until ? `${length(state.now - run.startedAt)} / ${length(run.until - run.startedAt)}` : length(state.now - run.startedAt)],
-        [__('Perdidos'), `${number(live.lost)} · ${number(total ? (live.lost * 100) / total : 0, 2)}%`],
+        [__('Perdidos'), `${number(live.lost)} · ${number(total ? (live.lost * 100) / total : 0, 2)}%`, 'lost'],
+        ...(run.deep ? [[__('Recuperados'), number(live.back), 'back']] : []),
         [__('Rajadas'), number(live.bursts)],
         [__('Chegando'), last ? `${number(last[2] / 1000, 1)} Mbps` : '—'], // i18n-ok
         ...('gateway' in p ? [[__('Roteador'), ms(p.gateway)]] : []),
@@ -117,7 +124,7 @@ window.WssAdminMonitor = function ({ panel, el, button, holdButton, ask, when, m
         ...('cpu' in p ? [[__('Processador'), `${number(p.cpu)}%`]] : []),
         [__('Espectadores medidos'), number(run.viewers)],
       ];
-      c.facts.replaceChildren(...facts.map(([k, v]) => { const d = el('div'); d.append(el('dt', null, k), el('dd', null, v)); return d; }));
+      c.facts.replaceChildren(...facts.map(([k, v, mark]) => { const d = el('div'); d.append(el('dt', mark ? `monitor-key is-${mark}` : null, k), el('dd', null, v)); return d; }));
       draw(c.chart, live.points);
     }
   }
@@ -127,7 +134,9 @@ window.WssAdminMonitor = function ({ panel, el, button, holdButton, ask, when, m
     if (!s.stream) return __('Sem transmissão durante o registro.');
     if (!s.bursts) return __('Nenhuma perda até o servidor.');
     const causes = Object.entries(s.causes).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, n]) => __('{cause} em {n} de {total}', { cause: CAUSES[k] || k, n: number(n), total: number(s.bursts) })).join('; ');
-    return `${__('{bursts}, {lost} pacotes, {percent}%.', { bursts: __n(s.bursts, '{n} rajada de perda', '{n} rajadas de perda'), lost: number(s.lost), percent: number(s.lossPct, 2) })} ${__('Origem provável: {causes}.', { causes })}`;
+    // Tudo o que se perdeu no caminho voltou a tempo: ninguém viu.
+    const lost = s.back && !s.lost ? __('Nenhuma perda para quem assiste.') : __('{bursts}, {lost} pacotes, {percent}%.', { bursts: __n(s.bursts, '{n} rajada de perda', '{n} rajadas de perda'), lost: number(s.lost), percent: number(s.lossPct, 2) });
+    return [lost, s.back ? __n(s.back, '{n} pacote recuperado.', '{n} pacotes recuperados.', { n: number(s.back) }) : '', __('Origem provável: {causes}.', { causes })].filter(Boolean).join(' ');
   }
   function renderRecords(records) {
     const key = records.map((r) => r.id).join();
