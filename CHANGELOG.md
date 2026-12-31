@@ -11,6 +11,7 @@ nova do app. As notas de cada release no GitHub vêm daqui.
 - **Transmissão:** o som e a imagem não ficam mais atrasados depois de uma perda.
 - **Administração:** o Monitoramento mostra, separados, os pacotes perdidos e os recuperados.
 - **YouTube juntos:** o mouse de todos, o ping, o desenho e as reações aparecem por cima do vídeo.
+- **Lyric Stage WSS:** palavras como cidade e rua mostram prédios com janelas acesas dentro das letras.
 
 ## 5.7.0 — 2026-12-26
 

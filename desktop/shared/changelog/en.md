@@ -4,6 +4,7 @@
 - **Streams:** sound and picture no longer fall behind after a loss.
 - **Administration:** Monitoring shows lost and recovered packets separately.
 - **YouTube together:** everyone’s mouse, pings, drawings and reactions appear over the video.
+- **Lyric Stage WSS:** words such as city and street show buildings with lit windows inside the letters.
 
 ## 5.7.0
 

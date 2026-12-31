@@ -4,6 +4,7 @@
 - **Trasmissioni:** audio e immagine non restano più in ritardo dopo una perdita.
 - **Amministrazione:** il Monitoraggio mostra separati i pacchetti persi e quelli recuperati.
 - **YouTube insieme:** il mouse di tutti, il ping, il disegno e le reazioni compaiono sopra il video.
+- **Lyric Stage WSS:** parole come città e strada mostrano palazzi con le finestre accese dentro le lettere.
 
 ## 5.7.0
 

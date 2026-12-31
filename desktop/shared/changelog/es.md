@@ -4,6 +4,7 @@
 - **Transmisiones:** el sonido y la imagen ya no se retrasan después de una pérdida.
 - **Administración:** la Supervisión muestra por separado los paquetes perdidos y los recuperados.
 - **YouTube juntos:** el ratón de todos, el ping, el dibujo y las reacciones aparecen sobre el vídeo.
+- **Lyric Stage WSS:** palabras como ciudad y calle muestran edificios con ventanas encendidas dentro de las letras.
 
 ## 5.7.0
 

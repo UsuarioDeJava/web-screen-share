@@ -4,6 +4,7 @@
 - **Streams :** le son et l’image ne prennent plus de retard après une perte.
 - **Administration :** la Surveillance affiche séparément les paquets perdus et récupérés.
 - **YouTube ensemble :** la souris de chacun, le ping, le dessin et les réactions s’affichent par-dessus la vidéo.
+- **Lyric Stage WSS :** des mots comme ville et rue montrent des immeubles aux fenêtres allumées dans les lettres.
 
 ## 5.7.0
 

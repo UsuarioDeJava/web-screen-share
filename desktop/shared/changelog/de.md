@@ -4,6 +4,7 @@
 - **Streams:** Ton und Bild hängen nach einem Verlust nicht mehr hinterher.
 - **Verwaltung:** Die Überwachung zeigt verlorene und wiederhergestellte Pakete getrennt.
 - **YouTube zusammen:** Die Maus aller, Pings, Zeichnungen und Reaktionen erscheinen über dem Video.
+- **Lyric Stage WSS:** Wörter wie Stadt und Straße zeigen in den Buchstaben Gebäude mit erleuchteten Fenstern.
 
 ## 5.7.0
 
