@@ -237,6 +237,18 @@ O envio do som (`game-capture-host.cjs`) completa com 20 ms de silêncio quando 
 Antes de completar, lê as mensagens pendentes: depois de uma parada, os timers do Node rodam antes
 delas, e o som que já tinha chegado virava silêncio.
 
+## A captura parou no meio
+
+O worker manda um quadro por vez e espera o app confirmar (`native-frame-pipe.cs`), por até 20 s: um
+PC engasgado atrasa a confirmação, e isso não é motivo para parar. Se ele sair por outro erro (a placa
+reiniciou, o gancho saiu do jogo), o `game-capture-host.cjs` liga outro na mesma publicação, com
+esperas crescentes, por até 3 minutos sem imagem. Só encerra quando o worker diz que o jogo ou a janela
+fechou (etapa `exit`, ou `window` ao religar). Um jogo em "Não respondendo" não derruba a captura: ela
+segue com a última imagem.
+
+Nos testes: `WSS_FAKE_GAME_PLAN` diz como cada worker de mentira termina. No Windows do GitHub, o
+`game-capture-check.yml` trava um jogo de teste (`--probe <fonte> <gancho> --hang`) e atrasa a confirmação.
+
 ## Quadros-chave da captura nativa
 
 Um quadro-chave leva a imagem inteira e, com pouca banda para ele, sai borrado: cada um aparece
