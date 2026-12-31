@@ -53,6 +53,8 @@ internal static class PipeStallTest {
 
   private static int Main(string[] args) {
     if (args.Length == 1) return Child(args[0] == "patient");
+    // Sem isto, o .NET escreve a marca do UTF-8 antes da primeira confirmação.
+    try { Console.InputEncoding = new System.Text.UTF8Encoding(false); } catch (IOException) { }
     int code, failures = 0; long ms;
     string said = Run("patient", -1, out code, out ms);
     Console.WriteLine("engasgo de 1,5 s, prazo da captura do app: " + code + " · " + said);
