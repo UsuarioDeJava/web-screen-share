@@ -877,23 +877,59 @@
       x.shadowBlur = 0;
     },
     city(x) {
-      fill(x, ['#352f8a', '#4a2f8e', '#243a80'], 0, 0, 0, PH);
-      const L = ['255,204,102', '255,136,68', '255,95,162', '95,215,255', '255,255,255', '180,140,255'];
-      x.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 260; i++) {
-        const px = Math.random() * PW,
-          py = Math.random() * PH,
-          r = rnd(8, 38),
-          c = L[i % L.length],
-          g = x.createRadialGradient(px, py, r * 0.7, px, py, r);
-        g.addColorStop(0, 'rgba(' + c + ',' + rnd(0.35, 0.7).toFixed(2) + ')');
-        g.addColorStop(1, 'rgba(' + c + ',0)');
-        x.fillStyle = g;
-        x.beginPath();
-        x.arc(px, py, r, 0, Math.PI * 2);
-        x.fill();
+      // Buildings side by side at dusk, their windows lit, and the cars' light
+      // trails on the street below: lit windows show wherever the letters
+      // cut the picture (so it reads as a city, not as stars)
+      fill(x, ['#4a5cc0', '#9a6ac8', '#ff94a8'], 0, 0, 0, PH * 0.4);
+      const FACES = [
+          ['#8a98e6', '#9c8ce0', '#7ea2e2'],
+          ['#6676cc', '#7a68c8', '#5f86c6'],
+        ],
+        WIN = ['255,220,120', '255,244,200', '255,186,96', '190,240,255'];
+      for (let layer = 0; layer < 2; layer++) {
+        let bx = -rnd(0, 40);
+        while (bx < PW) {
+          const bw = rnd(55, 130),
+            top = layer ? rnd(PH * 0.16, PH * 0.42) : rnd(PH * 0.02, PH * 0.2),
+            ww = rnd(5, 8),
+            wh = rnd(7, 11),
+            gx = ww + rnd(4, 7),
+            gy = wh + rnd(5, 8),
+            lit = rnd(0.45, 0.8);
+          x.fillStyle = FACES[layer][Math.floor(Math.random() * 3)];
+          x.fillRect(bx, top, bw, PH - top);
+          x.fillStyle = 'rgba(255,255,255,.08)';
+          x.fillRect(bx, top, 3, PH - top);
+          for (let wy = top + 8; wy < PH * 0.84; wy += gy)
+            for (let wx = bx + 7; wx + ww < bx + bw - 5; wx += gx)
+              if (Math.random() < lit) {
+                x.fillStyle = 'rgba(' + WIN[Math.floor(Math.random() * WIN.length)] + ',' + rnd(0.75, 1).toFixed(2) + ')';
+                x.fillRect(wx, wy, ww, wh);
+              }
+          bx += bw + (layer ? rnd(0, 12) : rnd(-25, 0));
+        }
       }
-      dots(x, 900, ['rgba(255,220,140,.9)', 'rgba(255,255,255,.8)', 'rgba(140,220,255,.8)'], 1.5, 3.5, [0, PH * 0.45, PW, PH * 0.55]);
+      // the street: lamps, then the head and tail lights streaking past
+      fill(x, ['#46509a', '#343c80'], 0, PH * 0.84, 0, PH, [0, PH * 0.84, PW, PH * 0.16]);
+      x.globalCompositeOperation = 'lighter';
+      for (let lx = rnd(0, 60); lx < PW; lx += rnd(70, 120)) blob(x, lx, PH * 0.84, 34, '255,190,110', 0.55);
+      x.lineCap = 'round';
+      for (let i = 0; i < 22; i++) {
+        const y = rnd(PH * 0.87, PH * 0.98),
+          x0 = rnd(-100, PW),
+          len = rnd(120, 420),
+          c = i % 2 ? '255,70,80' : '255,240,205',
+          g = x.createLinearGradient(x0, 0, x0 + len, 0);
+        g.addColorStop(0, 'rgba(' + c + ',0)');
+        g.addColorStop(0.5, 'rgba(' + c + ',.9)');
+        g.addColorStop(1, 'rgba(' + c + ',0)');
+        x.strokeStyle = g;
+        x.lineWidth = rnd(2, 4.5);
+        x.beginPath();
+        x.moveTo(x0, y);
+        x.lineTo(x0 + len, y + rnd(-3, 3));
+        x.stroke();
+      }
     },
     aurora(x) {
       fill(x, ['#0d2c52', '#0e3d55', '#0a2240'], 0, 0, 0, PH);
