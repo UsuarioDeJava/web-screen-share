@@ -229,6 +229,29 @@ async function measure(page, selector) {
   await stopShare(win).catch(() => {});
   await app.close();
 
+  // ---- 4) a captura para no meio (o PC engasgou, a placa reiniciou): liga de novo, sem encerrar
+  const count = path.join(os.tmpdir(), `wss-plan-${process.pid}`);
+  ({ app, win } = await openApp({ WSS_FAKE_GAME_PLAN: JSON.stringify([{ after: 7000, code: 1, stage: 'live', error: 'IOException: native frame pipe' }, {}]), WSS_FAKE_GAME_PLAN_COUNT: count }));
+  win.on('pageerror', (e) => errors.push(`app4: ${e.message}`));
+  await win.waitForSelector('#login-form', { timeout: 20000 });
+  await win.fill('#nick', 'Ana');
+  await win.click('#login-btn');
+  await win.waitForSelector('#app:not([hidden])');
+  await win.waitForTimeout(1500);
+  await pickGame(app, win);
+  const path4 = () => bruno.evaluate(() => [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tag-obs'))?.querySelector('video')?.currentTime || 0);
+  await bruno.waitForFunction(() => { const v = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tag-obs'))?.querySelector('video'); return v && v.readyState >= 2 && v.currentTime > 0.5; }, null, { timeout: 25000 }).catch(() => {});
+  for (let i = 0; i < 120 && fs.readFileSync(count, 'utf8').trim().split('\n').length < 2; i += 1) await bruno.waitForTimeout(250);
+  await bruno.waitForTimeout(1500);
+  const again = await measure(bruno, 'video');
+  check(await path4() > 0.5 && again && again.advanced > 0.7, `a captura parou no meio: o app liga de novo e o Bruno continua vendo ${JSON.stringify(again)}`);
+  check(await win.evaluate(() => document.getElementById('btn-share').dataset.state === 'on'), 'e a transmissão da Ana não encerrou');
+  const said = await win.evaluate(() => [...document.querySelectorAll('#notices .notice-text')].map((t) => t.textContent).join(' | '));
+  check(!/encerrada|parou/.test(said), `sem aviso de fim (${said})`);
+  fs.rmSync(count, { force: true });
+  await stopShare(win).catch(() => {});
+  await app.close();
+
   console.log('toasts:', JSON.stringify(toasts));
   check(errors.length === 0, `sem erros nas páginas ${JSON.stringify(errors)}`);
   await browser.close();
