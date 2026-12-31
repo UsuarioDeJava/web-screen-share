@@ -30,6 +30,7 @@ internal sealed class ObsGameHook : IDisposable {
 
   [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
   [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr window);
+  [DllImport("user32.dll")] private static extern bool IsHungAppWindow(IntPtr window);
   [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, uint flags);
   [DllImport("user32.dll", SetLastError = true)] private static extern bool IsImmersiveProcess(IntPtr process);
   [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] private static extern IntPtr CreateMutexW(IntPtr attributes, bool owner, string name);
@@ -85,6 +86,12 @@ internal sealed class ObsGameHook : IDisposable {
     this.hookDirectory = hookDirectory;
   }
 
+  // Religando uma transmissão que já estava no ar: com o jogo travado, espera ele voltar (até
+  // HungMs) em vez de desistir do gancho.
+  internal bool Patient;
+  private const int HungMs = 120000;
+  private bool Waiting(Stopwatch clock) { return Patient && clock.ElapsedMilliseconds < HungMs && IsHungAppWindow(window); }
+
   internal string[] HookLog { get { lock (hookLog) return hookLog.ToArray(); } }
 
   private void Step(string text) { lock (Steps) Steps.Add(text); }
@@ -129,6 +136,7 @@ internal sealed class ObsGameHook : IDisposable {
       infoMap = OpenFileMappingW(FILE_MAP_RW, false, Name("CaptureHook_HookInfo", pid));
       if (infoMap != IntPtr.Zero) break;
       CheckAlive();
+      if (Waiting(clock)) timeoutMs = (int)Math.Max(timeoutMs, clock.ElapsedMilliseconds + RemapMs);
       if (clock.ElapsedMilliseconds > timeoutMs) throw new HookException("load", "O gancho não carregou no jogo (anti-cheat ou permissão).");
       Thread.Sleep(50);
     }
@@ -169,6 +177,7 @@ internal sealed class ObsGameHook : IDisposable {
         }
       }
       CheckAlive();
+      if (Waiting(clock)) timeoutMs = (int)Math.Max(timeoutMs, clock.ElapsedMilliseconds + RemapMs);
       if (clock.ElapsedMilliseconds > timeoutMs) throw missing ?? new HookException("ready", "O jogo não respondeu ao gancho (está minimizado, ou não usa DirectX/OpenGL?).");
     }
   }
@@ -212,7 +221,8 @@ internal sealed class ObsGameHook : IDisposable {
     catch (HookException error) {
       // A imagem já saiu e vem outra: fica com a última até ela chegar.
       if (error.Stage != "map") throw;
-      if (remap == null) remap = Stopwatch.StartNew();
+      // Travou bem na hora de refazer a imagem: o prazo conta de quando ele voltar.
+      if (remap == null || IsHungAppWindow(window)) remap = Stopwatch.StartNew();
       if (remap.ElapsedMilliseconds > RemapMs) throw;
       return false;
     }
@@ -224,7 +234,7 @@ internal sealed class ObsGameHook : IDisposable {
 
   private void CheckAlive() {
     if (process != IntPtr.Zero && WaitForSingleObject(process, 0) == WAIT_OBJECT_0) throw new HookException("exit", "O jogo fechou.");
-    if (exit != IntPtr.Zero && WaitForSingleObject(exit, 0) == WAIT_OBJECT_0) throw new HookException("exit", "O gancho saiu do jogo.");
+    if (exit != IntPtr.Zero && WaitForSingleObject(exit, 0) == WAIT_OBJECT_0) throw new HookException("unhooked", "O gancho saiu do jogo.");
     if (!IsWindow(window)) throw new HookException("exit", "A janela do jogo fechou.");
   }
 
@@ -381,7 +391,8 @@ internal sealed class ObsGameHook : IDisposable {
 }
 
 // Falha com a etapa (pra decidir o plano B e pro log): window, process, uwp, keepalive,
-// busy, files, inject, load, events, ready, info, map, version, exit, memory, offsets.
+// busy, files, inject, load, events, ready, info, map, version, exit (o jogo ou a janela fechou),
+// unhooked (o gancho saiu e o jogo continua), memory, offsets.
 internal sealed class HookException : Exception {
   internal string Stage { get; private set; }
   internal HookException(string stage, string message) : base(message) { Stage = stage; }

@@ -4,6 +4,8 @@
 // obedece aos pedidos de quadro-chave e de parar. WSS_FAKE_GAME_FAIL=hook: sai com 3 (o gancho
 // não ligou); =encoder: sai com 1 na etapa "encoder" (sem codificador na placa). WSS_FAKE_GAME_RESIZE_MS: depois desse tempo, sai com 4 (o jogo mudou de tamanho).
 // WSS_FAKE_GAME_KEYS: um arquivo que ganha uma linha por quadro-chave pedido.
+// WSS_FAKE_GAME_PLAN: como cada vez que ele liga termina, em ordem ([{ after, code, stage, error }];
+// {} fica no ar). WSS_FAKE_GAME_PLAN_COUNT: o arquivo que conta as vezes.
 // follow:<x>,<y> (a "Ativa"): avisa a tela no stderr ({"event":"monitor",...}); com
 // WSS_FAKE_FOLLOW_RECTS (lista de [x, y, largura, altura]) e WSS_FAKE_FOLLOW_SWITCH_MS, vai
 // passando pelas telas da lista a cada tanto (como se o mouse mudasse de tela).
@@ -60,10 +62,17 @@ else {
   });
   process.stdin.on('end', () => { stopping = true; });
   const resizeAt = Number(process.env.WSS_FAKE_GAME_RESIZE_MS) || 0;
+  let plan = {};
+  if (process.env.WSS_FAKE_GAME_PLAN) {
+    fs.appendFileSync(process.env.WSS_FAKE_GAME_PLAN_COUNT, `${args[1]} ${process.env.WSS_NATIVE_RESUME || 0}\n`);
+    const list = JSON.parse(process.env.WSS_FAKE_GAME_PLAN), times = fs.readFileSync(process.env.WSS_FAKE_GAME_PLAN_COUNT, 'utf8').trim().split('\n').length;
+    plan = list[Math.min(times, list.length) - 1];
+  }
   const started = Date.now();
   (async function loop() {
     let next = Date.now();
     while (!stopping) {
+      if (plan.code !== undefined && Date.now() - started >= (plan.after || 0)) done(plan.code, { error: plan.error, stage: plan.stage });
       if (resizeAt && Date.now() - started > resizeAt) done(4, { error: 'O jogo mudou de tamanho.', stage: 'resized' });
       const unit = units[index % units.length]; index++;
       const payload = bytes.subarray(unit.from, unit.to);
@@ -73,7 +82,7 @@ else {
       header.writeBigInt64LE(BigInt(ticks), 16); header.writeBigInt64LE(BigInt(duration), 24);
       const acknowledged = new Promise((resolve) => { waiting = { sequence, resolve }; });
       process.stdout.write(Buffer.concat([header, payload]));
-      const timer = new Promise((resolve) => setTimeout(() => resolve('late'), sequence === 0 ? 1000 : 250));
+      const timer = new Promise((resolve) => setTimeout(() => resolve('late'), 20000));
       if (await Promise.race([acknowledged, timer]) === 'late') done(1, { error: 'native frame pipe ACK deadline' });
       report.frames++; sequence++; ticks += duration;
       next += 1000 / fps;

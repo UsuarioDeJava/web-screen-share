@@ -143,7 +143,7 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
       if (!msg || typeof msg !== 'object') return;
       // O relatório do worker vai pro log mesmo depois de parar (é o que diz o que aconteceu).
       if (msg.report?.encoder) log(`${__('Captura nativa')} · ${row.kind}: ${encoderLine(msg.report)}`);
-      if (msg.report) log(`${__('Captura nativa')} · ${row.kind} (${msg.type}): ${JSON.stringify(msg.report).slice(0, 4000)}`);
+      if (msg.report) log(`${__('Captura nativa')} · ${row.kind} (${msg.type}): ${JSON.stringify({ stage: msg.report.stage, error: msg.report.error, slowestAckMs: msg.report.pipe?.slowestAckMs, slowAcks: msg.report.pipe?.slowAcks, ...msg.report }).slice(0, 4000)}`);
       if (row.cleaned) return;
       if (msg.type === 'offer') {
         try {
@@ -182,7 +182,10 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
         return;
       }
       if (msg.type === 'live') tell({ type: 'live' });
-      else if (msg.type === 'restarting') tell({ type: 'restarting' });
+      else if (msg.type === 'restarting') {
+        if (msg.recover) log(__('A captura parou no meio e está religando, tentativa {n}: {error}', { n: msg.recover, error: errorText(msg.error) || '?' }));
+        tell({ type: 'restarting' });
+      }
       else if (['fallback', 'ended', 'error', 'stopped'].includes(msg.type)) {
         row.done = true;
         tell({ type: msg.type, error: errorText(msg.error), stage: msg.stage || undefined });

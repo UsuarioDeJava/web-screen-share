@@ -270,6 +270,7 @@
   'A captura do som não foi refeita: {error}': 'The sound capture was not restarted: {error}',
   'A captura não ligou.': 'Capture didn\'t start.',
   'A captura nativa não iniciou. Usando a captura do navegador.': 'Native capture didn\'t start. Using browser capture.',
+  'A captura parou no meio e está religando, tentativa {n}: {error}': 'The capture stopped midway and is restarting, attempt {n}: {error}',
   'A captura parou.': 'The capture stopped.',
   'A conexão caiu no meio do clipe. Tente de novo.': 'The connection dropped in the middle of the clip. Try again.',
   'A conexão com a sala mudou.': 'The connection to the room changed.',

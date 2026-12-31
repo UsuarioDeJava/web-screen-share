@@ -6,6 +6,8 @@
 // fallback (o gancho não ligou: usar a captura normal), switched, switch-failed, ended, error, stopped.
 // Trocar a fonte (switch): o worker novo liga ao lado do antigo e entra no lugar dele no
 // primeiro quadro, na mesma publicação; se não ligar, o antigo continua.
+// O worker parou no meio (o PC engasgou, a placa reiniciou): liga de novo na mesma publicação, e quem
+// assiste fica na última imagem até ela voltar. Só acaba se o jogo ou a janela fechou, ou se não voltar.
 const {spawn}=require('node:child_process');
 const crypto=require('node:crypto');
 const rtc=require('node-datachannel');
@@ -22,12 +24,18 @@ const SILENCE=Buffer.from([0xf8,0xff,0xfe]); // 20 ms de silêncio (Opus)
 // Pedidos de quadro-chave ao codificador: o motor aceita 4 a cada 10 s, com 500 ms entre eles.
 const KEY_WINDOW=10500,KEY_MAX=4,KEY_GAP=700,KEY_IDLE=60000;
 const EXIT_HOOK=3,EXIT_RESIZED=4;
+// Religar: as esperas entre as tentativas e por quanto tempo insistir sem nenhuma imagem. Voltou e
+// ficou RECOVER_STEADY no ar: a conta recomeça.
+const RECOVER_DELAYS=[300,1000,2000,3000,5000],RECOVER_FOR=180000,RECOVER_STEADY=20000,RECOVER_MAX=30;
+const RESIZE_WINDOW=60000,RESIZE_MAX=20;
 const SOURCE=/^(?:(?:game|window):\d+|(?:screen|follow):-?\d+,-?\d+)$/;
 
 // child: o worker que está no ar. pending: o da fonte nova, enquanto não manda o primeiro quadro.
 let config,pc,video,audio,videoConfig,audioConfig,packer,child=null,pending=null;
 let closing=false,connected=false,frames=0,received=0,restarts=0,lastKeySeen=0,needKey=true,audioTimer;
 const keyTimes=[];let lastReport=null;
+let recovery=null; // { source, since, tries, timer, steady }: religando a captura que parou no meio
+let resizes=[];
 const post=value=>{if(process.connected)process.send(value);};
 
 // Um evento de parar por worker (ele fica marcado depois de usado). Fora do Windows (só nos
@@ -53,6 +61,7 @@ function finish(code){
 }
 function end(){
   if(closing)return;closing=true;
+  if(recovery)clearTimeout(recovery.timer);
   if(pending){retire(pending);pending=null;}
   if(child){const proc=child;try{proc.stop.signal();}catch{}setTimeout(()=>{if(proc.exitCode===null)proc.kill();},5000).unref();}
   else{post({type:'stopped',frames,restarts,report:lastReport});finish(0);}
@@ -132,9 +141,25 @@ function keyAllowed(now){
   return keyTimes.length<KEY_MAX && (!keyTimes.length || now-keyTimes.at(-1)>=KEY_GAP);
 }
 
-function worker(source,stop=stopEventFor(),next=false){
+// Liga de novo a fonte que estava no ar. Devolve false quando já insistiu demais.
+function recover(source,report){
+  const now=performance.now();
+  if(recovery?.steady && now-recovery.steady>=RECOVER_STEADY)recovery=null;
+  if(!recovery)recovery={since:now,tries:0,timer:null,steady:0};
+  recovery.source=source;
+  if(!recovery.steady && now-recovery.since>=(config.recoverFor||RECOVER_FOR) || recovery.tries>=RECOVER_MAX)return false;
+  const wait=RECOVER_DELAYS[Math.min(recovery.tries,RECOVER_DELAYS.length-1)];
+  if(recovery.steady){recovery.steady=0;recovery.since=now;}
+  recovery.tries++;restarts++;needKey=true;
+  post({type:'restarting',recover:recovery.tries,error:report?.error||null,report});
+  recovery.timer=setTimeout(()=>{if(!closing && !child && !pending)worker(source,stopEventFor(),false,true);},wait);
+  return true;
+}
+
+// resume: a transmissão já estava no ar (com o jogo travado, o worker espera ele voltar).
+function worker(source,stop=stopEventFor(),next=false,resume=false){
   const args=['--run',source,String(process.pid),config.hookDir,String(config.fps),String(config.maxWidth),String(config.maxHeight),String(config.bitrate)];
-  const proc=spawn(config.executable,args,{windowsHide:true,env:{...process.env,WSS_NATIVE_STOP_EVENT:stop.name},stdio:['pipe','pipe','pipe']});
+  const proc=spawn(config.executable,args,{windowsHide:true,env:{...process.env,WSS_NATIVE_STOP_EVENT:stop.name,WSS_NATIVE_RESUME:resume?'1':''},stdio:['pipe','pipe','pipe']});
   stop.proc=proc;
   Object.assign(proc,{source,stop,parser:new NativeFrameParser({version:4,maxPayload:MAX_FRAME}),stderrText:'',got:0,drainSent:false,retired:false,failure:null});
   if(next)pending=proc;else child=proc;
@@ -179,6 +204,7 @@ function worker(source,stop=stopEventFor(),next=false){
       // Fora do ar: só confirma (pedindo pra parar) até ele sair.
       if(proc.retired || (proc!==child && proc!==pending)){ack(frame,false,true);return;}
       proc.got++;
+      if(recovery && !recovery.steady && proc===child)recovery.steady=performance.now();
       // Primeiro quadro da fonte nova: ela entra no lugar da antiga, na mesma publicação.
       if(proc===pending){
         const old=child;
@@ -218,6 +244,8 @@ function worker(source,stop=stopEventFor(),next=false){
       pending=null;
       try{proc.stop.close();}catch{}
       post({type:'switch-failed',error:proc.failure||report?.error||__k('A fonte nova não iniciou.'),stage:report?.stage||null,report});
+      // Trocou enquanto a antiga religava: volta a insistir nela.
+      if(!child && !closing && recovery && !recover(recovery.source,lastReport)){post({type:'error',error:lastReport?.error||__k('A captura parou.'),report:lastReport});closing=true;finish(1);}
       return;
     }
     // A fonte antiga, depois de uma troca: o relatório dela vai pro registro.
@@ -225,14 +253,20 @@ function worker(source,stop=stopEventFor(),next=false){
     child=null;
     lastReport=report;
     // Mudou de tamanho (o jogo, de tela cheia pra janela; a janela): liga de novo, mesma publicação.
-    if(!closing && code===EXIT_RESIZED && restarts<20){restarts++;needKey=true;post({type:'restarting',report});worker(proc.source,proc.stop);return;}
+    if(!closing && code===EXIT_RESIZED){
+      const now=performance.now();
+      resizes=[...resizes.filter(t=>now-t<RESIZE_WINDOW),now];
+      if(resizes.length<=RESIZE_MAX){restarts++;needKey=true;post({type:'restarting',report});worker(proc.source,proc.stop,false,received>0);return;}
+    }
     try{proc.stop.close();}catch{}
     if(closing){post({type:'stopped',frames,restarts,report});finish(0);return;}
     // A fonte antiga acabou (o jogo fechou) no meio da troca: a nova assume quando mandar imagem.
     if(pending){child=pending;pending=null;needKey=true;post({type:'switched'});return;}
     // Nunca saiu imagem: não deu pra capturar (ou não tem codificador da placa).
     if(received===0 && code!==0){post({type:'fallback',error:report?.error||__k('A captura não ligou.'),stage:report?.stage||null,report});closing=true;finish(0);return;}
-    if(code===0){post({type:'ended',report});closing=true;finish(0);return;}
+    // O jogo ou a janela fechou: na hora ("exit"), ou ao tentar religar ("window").
+    if(code===0 && report?.stage==='exit' || code===EXIT_HOOK && report?.stage==='window'){post({type:'ended',report});closing=true;finish(0);return;}
+    if(recover(proc.source,report))return;
     post({type:'error',error:report?.error||__k('A captura parou.'),report});closing=true;finish(1);
   });
   return proc;
@@ -252,7 +286,8 @@ function switchSource(value){
   if(!SOURCE.test(source)){post({type:'switch-failed',error:__k('Fonte inválida.')});return;}
   if(pending){const old=pending;pending=null;retire(old);}
   config={...config,source};
-  if(!child){worker(source);return;}
+  if(recovery)clearTimeout(recovery.timer);
+  if(!child && !received){worker(source);return;}
   worker(source,stopEventFor(),true);
 }
 

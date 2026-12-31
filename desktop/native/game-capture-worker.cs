@@ -19,13 +19,14 @@ using Windows.Graphics.Capture;
 //       vira uma imagem de teste (metade de cima vermelha, de baixo azul) como a do jogo em
 //       OpenGL, na placa e na memória, e confere que ficou de pé, em JSON (teste).
 //   --run <fonte> <pid do pai> <pasta do gancho> <fps 30|60> <largura máx> <altura máx> <bitrate inicial>
-//       transmite até o pai pedir pra parar (evento em WSS_NATIVE_STOP_EVENT).
+//       transmite até o pai pedir pra parar (evento em WSS_NATIVE_STOP_EVENT). Com
+//       WSS_NATIVE_RESUME=1 (religando uma transmissão no ar), espera o jogo travado voltar.
 // Fonte: game:<hwnd> (só o número também é jogo), window:<hwnd>, screen:<x>,<y> (o monitor
 // nesse ponto, em pixels de verdade) ou follow:<x>,<y> (a captura "Ativa": a tela onde está o
 // mouse, trocando sozinha; avisa cada troca numa linha {"event":"monitor",...} no stderr).
 // Jogo em que o gancho não pega vai pela captura da janela.
-// Saída: 0 parou normal (ou a janela fechou); 3 não deu pra capturar (o app usa a captura do
-// navegador); 4 mudou de tamanho (o app religa); 1 outro erro. A última linha do stderr é um
+// Saída: 0 parou normal (ou a janela fechou, etapa "exit"); 3 não deu pra capturar (o app usa a
+// captura do navegador); 4 mudou de tamanho e 1 outro erro (o app religa). A última linha do stderr é um
 // JSON com o motivo, as etapas e o log do gancho.
 internal static class GameCaptureWorker {
   internal const int ExitHookFailed = 3, ExitResized = 4;
@@ -94,9 +95,9 @@ internal static class GameCaptureWorker {
         report["monitors"] = layout.Monitors;
       }
       if (source.Kind == "game") {
-        hook = new ObsGameHook(source.Window, hookDir);
+        hook = new ObsGameHook(source.Window, hookDir) { Patient = Environment.GetEnvironmentVariable("WSS_NATIVE_RESUME") == "1" };
         report["hook"] = hook.Steps;
-        try { hook.Connect(fps, false, 8000); report["game"] = Describe(hook); }
+        try { hook.Connect(fps, false, hook.Patient ? 20000 : 8000); report["game"] = Describe(hook); }
         catch (HookException error) {
           report["hookFailure"] = new Dictionary<string, object> { { "stage", error.Stage }, { "error", error.Message }, { "hookLog", hook.HookLog } };
           hook.Dispose(); hook = null;
@@ -127,6 +128,7 @@ internal static class GameCaptureWorker {
       MftTextureEncodeProbe.AnyOutputSize = true;
       NativeFramePipe.MaxPayloadBytes = 4194304;
       NativeFramePipe.MaxBitRate = 50000000;
+      NativeFramePipe.AckDeadlineMs = NativeFramePipe.FirstAckDeadlineMs = 20000;
       CodecProbeControls.MaxBitRate = 50000000;
       MftEncoderProbe.InitialBitRate = bitRate;
       CodecProbeControls.MaxHrdBytes = 2000000;
@@ -198,6 +200,13 @@ internal static class GameCaptureWorker {
               continue;
             }
           }
+          // Parou no meio por outro motivo (a placa reiniciou, o app não respondeu): o app liga de novo.
+          string lost = capture != null ? LiveError(encoderReport) : null;
+          if (lost != null) {
+            report["error"] = lost; report["stage"] = "live"; if (hook != null) report["hookLog"] = hook.HookLog;
+            Console.Error.WriteLine(json.Serialize(report));
+            return 1;
+          }
           if (capture == null) { report["stage"] = "encoder"; throw new InvalidOperationException("nenhum codificador H.264 da placa aceitou"); }
           break;
         }
@@ -211,6 +220,17 @@ internal static class GameCaptureWorker {
       try { Console.Error.WriteLine(json.Serialize(report)); } catch { Console.Error.WriteLine("{\"error\":\"report\"}"); }
       return 1;
     } finally { if (hook != null) hook.Dispose(); }
+  }
+
+  // O erro que parou o codificador com a captura já ligada (o Execute guarda no relatório dele).
+  private static string LiveError(Dictionary<string, object> encoderReport) {
+    object encoders, error;
+    if (encoderReport == null || !encoderReport.TryGetValue("encoders", out encoders) || !(encoders is List<object>)) return null;
+    foreach (object item in (List<object>)encoders) {
+      Dictionary<string, object> entry = item as Dictionary<string, object>;
+      if (entry != null && entry.ContainsKey("encoding") && entry.TryGetValue("error", out error)) return Convert.ToString(error);
+    }
+    return null;
   }
 
   // O essencial de uma tentativa recusada (o relatório inteiro do codificador não cabe no log).

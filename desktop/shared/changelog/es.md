@@ -1,3 +1,8 @@
+## 5.7.2
+
+- **Transmisiones:** ya no terminan cuando el juego o el PC se congela por un momento. Quien mira se queda en la última imagen hasta que vuelva.
+- **Transmisiones:** si la captura se detiene a mitad, la aplicación la vuelve a activar sola. Solo termina cuando se cierra el juego o la ventana.
+
 ## 5.7.1
 
 - **Transmisiones:** las pérdidas breves en la red de quien transmite ya no rompen la imagen ni cortan el sonido.

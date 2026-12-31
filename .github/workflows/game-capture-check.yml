@@ -68,6 +68,17 @@ jobs:
           & $exe (Resolve-Path desktop/native/obs-capture).Path | Out-Host
           if ($LASTEXITCODE -ne 0) { throw 'O gancho desistiu antes da imagem do jogo.' }
 
+      # O PC engasgou e o app demorou a confirmar um quadro: o worker espera.
+      - name: Frame pipe stall
+        shell: pwsh
+        run: |
+          $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+          $exe = Join-Path $env:RUNNER_TEMP 'pipe-stall-test.exe'
+          & (Join-Path $framework 'csc.exe') /nologo /codepage:65001 /target:exe /platform:x64 /optimize+ /main:PipeStallTest "/out:$exe" desktop\native\native-frame-pipe.cs desktop\test\native\pipe-stall-test.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Compilação do teste da confirmação falhou.' }
+          & $exe | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw 'O worker não aguentou o engasgo.' }
+
       # Jogo em OpenGL: a imagem vem de cabeça pra baixo e a captura vira (na placa e na memória).
       - name: Flip
         shell: pwsh

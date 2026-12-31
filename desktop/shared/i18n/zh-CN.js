@@ -270,6 +270,7 @@
   'A captura do som não foi refeita: {error}': '未能重新捕获声音:{error}',
   'A captura não ligou.': '捕获未能启动。',
   'A captura nativa não iniciou. Usando a captura do navegador.': '原生捕获未启动。改用浏览器捕获。',
+  'A captura parou no meio e está religando, tentativa {n}: {error}': '采集中途停止，正在重新启动，第 {n} 次：{error}',
   'A captura parou.': '捕获已停止。',
   'A conexão caiu no meio do clipe. Tente de novo.': '剪辑传输途中连接中断。请重试。',
   'A conexão com a sala mudou.': '与房间的连接已更改。',

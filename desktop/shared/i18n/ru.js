@@ -270,6 +270,7 @@
   'A captura do som não foi refeita: {error}': 'Захват звука не перезапущен: {error}',
   'A captura não ligou.': 'Захват не запустился.',
   'A captura nativa não iniciou. Usando a captura do navegador.': 'Встроенный захват не запустился. Используется захват браузера.',
+  'A captura parou no meio e está religando, tentativa {n}: {error}': 'Захват прервался и запускается снова, попытка {n}: {error}',
   'A captura parou.': 'Захват остановился.',
   'A conexão caiu no meio do clipe. Tente de novo.': 'Соединение прервалось посреди клипа. Попробуйте ещё раз.',
   'A conexão com a sala mudou.': 'Соединение с комнатой изменилось.',

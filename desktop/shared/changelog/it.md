@@ -1,3 +1,8 @@
+## 5.7.2
+
+- **Trasmissioni:** non terminano più quando il gioco o il PC si blocca per un momento. Chi guarda resta sull’ultima immagine finché non torna.
+- **Trasmissioni:** se la cattura si ferma a metà, l’app la riavvia da sola. Termina solo quando il gioco o la finestra si chiude.
+
 ## 5.7.1
 
 - **Trasmissioni:** le brevi perdite nella rete di chi trasmette non rovinano più l’immagine e non interrompono più l’audio.

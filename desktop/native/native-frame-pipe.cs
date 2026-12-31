@@ -10,6 +10,11 @@ using System.Threading;
 internal sealed class NativeFramePipe {
   // Limites (o motor da janela usa os padrões; a captura de jogo sobe pra 1080p+ e mais taxa).
   internal static int MaxPayloadBytes=262144;internal static uint MaxBitRate=4000000;
+  // Quanto espera a confirmação de um quadro. A captura do app sobe bastante: um PC engasgado (jogo
+  // pesado, disco, memória) atrasa o app por mais de um segundo e isso não é motivo para parar. Se o
+  // app fechar, o pipe acaba e o worker sai na hora, sem esperar o prazo.
+  internal static int AckDeadlineMs=250,FirstAckDeadlineMs=1000;
+  private double slowestAckMs;private int slowAcks;private bool keyOwed;
   private readonly Stream output=Console.OpenStandardOutput(),input=Console.OpenStandardInput();
   internal bool Continuous;private readonly Queue<long> keyTimes=new Queue<long>();
   private uint sequence;private bool faulted;private int acknowledged;private Task pending;
@@ -47,15 +52,21 @@ internal sealed class NativeFramePipe {
         if(feedback){flags=BitConverter.ToUInt32(ack,4);uint allowed=requestDrain!=null?7u:changeBitRate!=null?3u:1u;if((flags&~allowed)!=0)throw new InvalidDataException("unsupported native feedback flags");}
         if(changeBitRate!=null){bitRate=BitConverter.ToUInt32(ack,8);bool needsRate=(flags&2u)!=0||prepareNext&&(flags&4u)!=0;if(needsRate?bitRate<64000||bitRate>MaxBitRate:bitRate!=0)throw new InvalidDataException("invalid native feedback bitrate");if(prepareNext&&(flags&6u)==6u)throw new InvalidDataException("ambiguous native drain rate");}
       });
-      if(!pending.Wait(sequence==0?1000:250))throw new TimeoutException("native frame pipe ACK deadline");
+      long sentAt=clock.ElapsedMilliseconds;
+      if(!pending.Wait(sequence==0?FirstAckDeadlineMs:AckDeadlineMs))throw new TimeoutException("native frame pipe ACK deadline");
+      long ackMs=clock.ElapsedMilliseconds-sentAt;if(ackMs>slowestAckMs)slowestAckMs=ackMs;if(ackMs>250)slowAcks++;
       if((flags&2u)!=0){
         if(!Continuous&&rateChanges.Count>=rateChangeBudget || clock.ElapsedMilliseconds-lastRateChange<250)throw new InvalidOperationException("bitrate feedback budget exceeded");
         Dictionary<string,object> rate=changeBitRate(bitRate);rate["afterSequence"]=sequence;rateChanges.Add(rate);if(Continuous&&rateChanges.Count>32)rateChanges.RemoveAt(0);lastRateChange=clock.ElapsedMilliseconds;
       }
-      if((flags&1u)!=0){
+      if((flags&1u)!=0||keyOwed){
         while(keyTimes.Count>0&&clock.ElapsedMilliseconds-keyTimes.Peek()>=10000)keyTimes.Dequeue();
-        if(requestKeyFrame==null || (Continuous?keyTimes.Count>=4:requests.Count>=4) || clock.ElapsedMilliseconds-lastRequest<500)throw new InvalidOperationException("keyframe feedback budget exceeded");
-        Dictionary<string,object> result=requestKeyFrame();result["afterSequence"]=sequence;requests.Add(result);keyTimes.Enqueue(clock.ElapsedMilliseconds);if(Continuous&&requests.Count>32)requests.RemoveAt(0);lastRequest=clock.ElapsedMilliseconds;
+        bool early=(Continuous?keyTimes.Count>=4:requests.Count>=4)||clock.ElapsedMilliseconds-lastRequest<500;
+        if(requestKeyFrame==null || early&&!Continuous)throw new InvalidOperationException("keyframe feedback budget exceeded");
+        // Depois de um engasgo, dois pedidos espaçados no app chegam juntos aqui: o segundo espera a vez.
+        keyOwed=early;
+        if(!early){
+        Dictionary<string,object> result=requestKeyFrame();result["afterSequence"]=sequence;requests.Add(result);keyTimes.Enqueue(clock.ElapsedMilliseconds);if(Continuous&&requests.Count>32)requests.RemoveAt(0);lastRequest=clock.ElapsedMilliseconds;}
       }
       if((flags&4u)!=0){if(drainRequested)throw new InvalidOperationException("duplicate native drain request");if(prepareNext)nextStageBitRate=bitRate;requestDrain();drainRequested=true;drainAfterSequence=sequence;}
       acknowledged++;sequence++;
@@ -64,7 +75,7 @@ internal sealed class NativeFramePipe {
   }
   internal Dictionary<string,object> Snapshot(){
     Dictionary<string,object> r=new Dictionary<string,object>();r["version"]=prepareNext?6:segment>=0?5:requestDrain!=null?4:changeBitRate!=null?3:feedback?2:1;r["acknowledgedFrames"]=acknowledged;r["faulted"]=faulted;r["keyframeRequests"]=requests;r["rateChanges"]=rateChanges;r["drainRequested"]=drainRequested;if(segment>=0)r["segment"]=segment;if(drainRequested)r["drainAfterSequence"]=drainAfterSequence;if(nextStageBitRate.HasValue)r["nextStageBitRate"]=nextStageBitRate.Value;
-    r["rateChangeBudget"]=rateChangeBudget;r["maximumOutstandingPackets"]=1;r["ackDeadlineMs"]=250;r["firstAckDeadlineMs"]=1000;
+    r["rateChangeBudget"]=rateChangeBudget;r["maximumOutstandingPackets"]=1;r["ackDeadlineMs"]=AckDeadlineMs;r["firstAckDeadlineMs"]=FirstAckDeadlineMs;r["slowestAckMs"]=slowestAckMs;r["slowAcks"]=slowAcks;
     r["continuous"]=Continuous;r["historyLimit"]=Continuous?32:rateChangeBudget;r["keyframeRequestsPerTenSeconds"]=4;
     r["writePendingAtExit"]=pending!=null&&!pending.IsCompleted;
     r["scatterWrite"]=scatterWrite;r["framingPackets"]=framingPackets;r["framingArrayBytes"]=framingArrayBytes;r["framingPayloadBytesCopied"]=payloadBytesCopied;r["streamWriteCalls"]=Interlocked.CompareExchange(ref writeCalls,0,0);

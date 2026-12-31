@@ -270,6 +270,7 @@
   'A captura do som não foi refeita: {error}': '音声のキャプチャをやり直せませんでした: {error}',
   'A captura não ligou.': 'キャプチャを開始できませんでした。',
   'A captura nativa não iniciou. Usando a captura do navegador.': 'ネイティブキャプチャを開始できませんでした。ブラウザのキャプチャを使います。',
+  'A captura parou no meio e está religando, tentativa {n}: {error}': 'キャプチャが途中で止まったため再開しています。{n}回目: {error}',
   'A captura parou.': 'キャプチャが停止しました。',
   'A conexão caiu no meio do clipe. Tente de novo.': 'クリップの途中で接続が切れました。もう一度お試しください。',
   'A conexão com a sala mudou.': 'ルームとの接続が変わりました。',

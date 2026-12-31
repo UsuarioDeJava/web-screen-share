@@ -1,3 +1,8 @@
+## 5.7.2
+
+- **Streams :** ils ne s’arrêtent plus quand le jeu ou le PC se fige un instant. Les spectateurs restent sur la dernière image jusqu’à son retour.
+- **Streams :** si la capture s’arrête en cours de route, l’application la relance toute seule. Le stream ne se termine que lorsque le jeu ou la fenêtre se ferme.
+
 ## 5.7.1
 
 - **Streams :** les pertes brèves sur le réseau du diffuseur ne cassent plus l’image et ne coupent plus le son.

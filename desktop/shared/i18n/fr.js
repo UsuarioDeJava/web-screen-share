@@ -270,6 +270,7 @@
   'A captura do som não foi refeita: {error}': 'La capture du son n\'a pas été relancée : {error}',
   'A captura não ligou.': 'La capture n\'a pas démarré.',
   'A captura nativa não iniciou. Usando a captura do navegador.': 'La capture native n\'a pas démarré. Utilisation de la capture du navigateur.',
+  'A captura parou no meio e está religando, tentativa {n}: {error}': 'La capture s’est arrêtée en cours de route et redémarre, tentative {n} : {error}',
   'A captura parou.': 'La capture s\'est arrêtée.',
   'A conexão caiu no meio do clipe. Tente de novo.': 'La connexion a été coupée au milieu du clip. Réessayez.',
   'A conexão com a sala mudou.': 'La connexion au salon a changé.',

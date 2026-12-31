@@ -1,3 +1,8 @@
+## 5.7.2
+
+- **Streams:** Sie enden nicht mehr, wenn das Spiel oder der PC kurz einfriert. Zuschauer sehen das letzte Bild, bis es weitergeht.
+- **Streams:** Stoppt die Aufnahme mittendrin, startet die App sie von selbst neu. Der Stream endet nur, wenn das Spiel oder das Fenster geschlossen wird.
+
 ## 5.7.1
 
 - **Streams:** Kurze Verluste im Netz der streamenden Person zerstören nicht mehr das Bild und unterbrechen nicht mehr den Ton.

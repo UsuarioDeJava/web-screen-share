@@ -1,3 +1,8 @@
+## 5.7.2
+
+- **Streams:** they no longer end when the game or the PC freezes for a moment. Viewers stay on the last image until it comes back.
+- **Streams:** if the capture stops midway, the app turns it back on by itself. It only ends when the game or the window closes.
+
 ## 5.7.1
 
 - **Streams:** short losses on the streamer’s network no longer break the picture or cut the sound.
