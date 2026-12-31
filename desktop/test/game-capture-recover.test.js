@@ -9,6 +9,7 @@ const path = require('node:path');
 const { fork } = require('node:child_process');
 const rtc = require('node-datachannel');
 const { formats, media, negotiate } = require('../obs-rtp');
+const { cleanLine } = require('../monitor');
 
 const ROOT = path.resolve(__dirname, '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -64,6 +65,10 @@ test('a captura cai no meio: liga de novo e o vídeo segue na mesma conexão', {
     const from = r.packets.length;
     await until(() => r.packets.length > from + 60, 'o vídeo de volta');
     assert.equal(r.messages.find((m) => m.type === 'restarting').error, 'IOException: native frame pipe');
+    // O motivo chega inteiro no registro que sai pela administração (o que está entre aspas é apagado).
+    const { reason, report } = r.messages.find((m) => m.type === 'restarting');
+    assert.equal(cleanLine(`Captura nativa · game (restarting) · ${reason}`), 'Captura nativa · game (restarting) · live · IOException: native frame pipe');
+    assert.doesNotMatch(cleanLine(JSON.stringify(report)), /native frame pipe/);
     assert.deepEqual(r.runs(), ['game:1 0', 'game:1 1', 'game:1 1'], 'religando, o worker sabe que já estava no ar');
     assert.equal(new Set(r.packets.map((p) => p.ssrc)).size, 1);
     const seqs = r.packets.map((p) => p.seq);

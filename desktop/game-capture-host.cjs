@@ -36,7 +36,13 @@ let closing=false,connected=false,frames=0,received=0,restarts=0,lastKeySeen=0,n
 const keyTimes=[];let lastReport=null;
 let recovery=null; // { source, since, tries, timer, steady }: religando a captura que parou no meio
 let resizes=[];
-const post=value=>{if(process.connected)process.send(value);};
+const post=value=>{if(process.connected)process.send(value?.report?{...value,reason:reasonOf(value.report)}:value);};
+// Por que o worker parou, numa linha curta e sem aspas: o registro que sai pela administração apaga o
+// que está entre aspas, e o motivo sumia dentro do relatório. slow: a confirmação de quadro mais lenta.
+function reasonOf(report){
+  const slow=Math.round(report.pipe?.slowestAckMs||0);
+  return [report.stage,report.error,slow>250?`slow ${slow} ms`:null].filter(Boolean).join(' · ').replace(/["“”«»]/g,'').slice(0,300);
+}
 
 // Um evento de parar por worker (ele fica marcado depois de usado). Fora do Windows (só nos
 // testes, com o worker de mentira): parar = SIGTERM.

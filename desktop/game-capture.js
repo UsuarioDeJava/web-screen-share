@@ -143,7 +143,8 @@ function createGameCapture({ obs, notify, log = () => {}, quality = () => DEFAUL
       if (!msg || typeof msg !== 'object') return;
       // O relatório do worker vai pro log mesmo depois de parar (é o que diz o que aconteceu).
       if (msg.report?.encoder) log(`${__('Captura nativa')} · ${row.kind}: ${encoderLine(msg.report)}`);
-      if (msg.report) log(`${__('Captura nativa')} · ${row.kind} (${msg.type}): ${JSON.stringify({ stage: msg.report.stage, error: msg.report.error, slowestAckMs: msg.report.pipe?.slowestAckMs, slowAcks: msg.report.pipe?.slowAcks, ...msg.report }).slice(0, 4000)}`);
+      if (msg.reason) log(`${__('Captura nativa')} · ${row.kind} (${msg.type}) · ${msg.reason}`);
+      if (msg.report) log(`${__('Captura nativa')} · ${row.kind} (${msg.type}): ${JSON.stringify(msg.report).slice(0, 4000)}`);
       if (row.cleaned) return;
       if (msg.type === 'offer') {
         try {
