@@ -347,6 +347,7 @@ internal static class GameCaptureWorker {
     string hookDir = Path.GetFullPath(args[2]);
     string option = args.Length > 3 ? args[3] : "";
     report["source"] = source.Kind;
+    if (option == "--hang") return ProbeHang(source, hookDir, report, json);
     if (source.Kind == "game") return ProbeGame(source.Window, hookDir, option == "--memory", report, json);
     if (source.Kind == "follow") return ProbeFollow(source, args.Length > 4 ? args[4] : "", report, json);
     // Janela ou tela pela WGC.
@@ -486,6 +487,71 @@ internal static class GameCaptureWorker {
       Slot<UnmapFn>(context, 15)(context, staging, 0);
       return new uint[] { pixel };
     } finally { if (staging != IntPtr.Zero) Marshal.Release(staging); }
+  }
+
+  // Teste (--probe <fonte> <gancho> --hang): a captura com o programa travado ("Não respondendo").
+  // Trava o jogo de teste por 16 s, clica nele (o Windows troca a janela pela esbranquiçada) e
+  // segue pegando quadros até uns segundos depois de ele voltar. Conta, a cada segundo, o que chegou.
+  [DllImport("user32.dll")] private static extern bool PostMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+  [DllImport("user32.dll")] private static extern bool IsHungAppWindow(IntPtr window);
+  [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr window);
+  [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowW(string className, string title);
+  [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+  [DllImport("user32.dll")] private static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+  private static int ProbeHang(Source source, string hookDir, Dictionary<string, object> report, JavaScriptSerializer json) {
+    ObsGameHook hook = null; ICaptureSource capture = null; IntPtr device = IntPtr.Zero, context = IntPtr.Zero;
+    List<object> seconds = new List<object>(); report["seconds"] = seconds;
+    try {
+      CreateDevice(out device, out context);
+      if (source.Kind == "game") {
+        hook = new ObsGameHook(source.Window, hookDir);
+        hook.Connect(60, false, 15000);
+        report["game"] = Describe(hook);
+        capture = new GameCaptureSource(device, hook, 60);
+      } else capture = new WgcCaptureSource(device, WgcCaptureSource.Item(source.Window, 0, 0), 60);
+      WindowRect rect; GetWindowRect(source.Window, out rect);
+      Stopwatch clock = Stopwatch.StartNew(); long next = 1000; int taken = 0, clicks = 0; bool hung = false, ghost = false, asked = false; HookException stopped = null;
+      while (clock.ElapsedMilliseconds < 26000 && stopped == null) {
+        capture.Ready.WaitOne(100);
+        try {
+          capture.CheckSource();
+          MftTextureEncodeProbe.CapturedInput frame = capture.TakeLatest();
+          if (frame != null) { taken++; frame.Dispose(); }
+        } catch (HookException error) { stopped = error; }
+        if (!asked && clock.ElapsedMilliseconds >= 2000) { asked = true; PostMessageW(source.Window, 0x8001, new IntPtr(16), IntPtr.Zero); }
+        if (clock.ElapsedMilliseconds < next && stopped == null) continue;
+        next += 1000;
+        // Cliques na janela travada: é com eles que o Windows mostra a janela esbranquiçada.
+        if (asked && clicks < 8) {
+          clicks++;
+          SetForegroundWindow(source.Window); SetCursorPos((rect.left + rect.right) / 2, rect.top + 12);
+          mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+          SetCursorPos(5, 5);
+        }
+        bool hungNow = IsHungAppWindow(source.Window), ghostNow = FindWindowW("Ghost", null) != IntPtr.Zero;
+        hung |= hungNow; ghost |= ghostNow;
+        Dictionary<string, object> shot = capture.Snapshot();
+        object received; if (!shot.TryGetValue("receivedFrames", out received)) received = shot["copiedFrames"];
+        seconds.Add(new Dictionary<string, object> { { "ms", clock.ElapsedMilliseconds }, { "taken", taken }, { "received", received }, { "hung", hungNow }, { "ghost", ghostNow },
+          { "window", IsWindow(source.Window) }, { "visible", IsWindowVisible(source.Window) } });
+      }
+      report["hung"] = hung; report["ghost"] = ghost; report["taken"] = taken; report["stoppedAt"] = stopped == null ? (object)null : clock.ElapsedMilliseconds;
+      if (stopped != null) { report["stage"] = stopped.Stage; report["error"] = stopped.Message; }
+      report["capture"] = capture.Snapshot();
+      if (hook != null) report["hookLog"] = hook.HookLog;
+      report["ok"] = stopped == null;
+      Console.WriteLine(json.Serialize(report));
+      return 0;
+    } catch (HookException error) {
+      report["error"] = error.Message; report["stage"] = error.Stage;
+      Console.WriteLine(json.Serialize(report));
+      return ExitHookFailed;
+    } finally {
+      if (capture != null) capture.Dispose();
+      if (hook != null) hook.Dispose();
+      foreach (IntPtr p in new IntPtr[] { context, device }) if (p != IntPtr.Zero) Marshal.Release(p);
+    }
   }
 
   private static int ProbeGame(IntPtr window, string hookDir, bool memory, Dictionary<string, object> report, JavaScriptSerializer json) {

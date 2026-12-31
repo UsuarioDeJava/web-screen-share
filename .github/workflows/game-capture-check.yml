@@ -128,6 +128,32 @@ jobs:
           Write-Host 'Captura de jogo: ok'
           exit 0
 
+      # Jogo travado ("Não respondendo"): a captura continua, com a última imagem, e volta com ele.
+      - name: Hung game
+        shell: pwsh
+        run: |
+          $bin = (Resolve-Path desktop/native/bin).Path
+          $hook = (Resolve-Path desktop/native/obs-capture).Path
+          $failed = @()
+          foreach ($kind in 'game', 'window') {
+            $game = Start-Process -FilePath (Join-Path $bin 'test-game.exe') -ArgumentList 300 -PassThru
+            try {
+              for ($i = 0; $i -lt 40 -and -not $game.MainWindowHandle.ToInt64(); $i++) { Start-Sleep -Milliseconds 250; $game.Refresh() }
+              Start-Sleep -Seconds 2
+              $out = & (Join-Path $bin 'game-capture-worker.exe') --probe "${kind}:$($game.MainWindowHandle.ToInt64())" $hook --hang
+              Write-Host "--hang $kind -> $LASTEXITCODE"
+              $r = ($out | Select-Object -Last 1) | ConvertFrom-Json
+              $r.seconds | ForEach-Object { Write-Host ($_ | ConvertTo-Json -Compress) }
+              $r.seconds = $null
+              Write-Host ($r | ConvertTo-Json -Compress -Depth 6)
+              if (-not $r.hung) { $failed += "${kind}: o jogo de teste não travou" }
+              if (-not $r.ok) { $failed += "${kind}: a captura parou com o jogo travado ($($r.stage): $($r.error))" }
+            } finally { Stop-Process -Id $game.Id -Force -ErrorAction SilentlyContinue }
+          }
+          if ($failed.Count) { throw ($failed -join '; ') }
+          Write-Host 'Jogo travado: ok'
+          exit 0
+
       # O modo de transmissão (--run) liga o gancho do mesmo jeito. Aqui não tem codificador de
       # placa de vídeo: depois de ligar no jogo, o worker para com erro (ou para pelo evento).
       - name: Run mode

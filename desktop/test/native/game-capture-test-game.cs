@@ -6,6 +6,7 @@ using System.Windows.Forms;
 // "Jogo" de teste da captura de jogo: uma janela D3D11 que pinta a tela de uma cor só
 // (R 0x33, G 0x66, B 0x99) e apresenta 60 vezes por segundo. O gancho do OBS pega o Present
 // dela, e o --probe do game-capture-worker confere a cor do meio. Uso: test-game.exe [segundos] [fullscreen]
+// A mensagem WM_APP+1 trava o jogo por wParam segundos, como um jogo "Não respondendo".
 internal static class GameCaptureTestGame {
   [StructLayout(LayoutKind.Sequential)] private struct SwapChainDesc {
     public uint width, height, refreshNumerator, refreshDenominator, format, scanline, scaling;
@@ -22,9 +23,16 @@ internal static class GameCaptureTestGame {
     return (T)(object)Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(obj), slot * IntPtr.Size), typeof(T));
   }
 
+  private sealed class GameForm : Form {
+    protected override void WndProc(ref Message m) {
+      if (m.Msg == 0x8001) { Thread.Sleep(Math.Min(60, m.WParam.ToInt32()) * 1000); return; }
+      base.WndProc(ref m);
+    }
+  }
+
   [STAThread] private static int Main(string[] args) {
     int seconds = args.Length > 0 ? Int32.Parse(args[0]) : 120;
-    Form form = new Form { Text = "WSS Test Game", ClientSize = new System.Drawing.Size(640, 360), StartPosition = FormStartPosition.Manual, Left = 40, Top = 40 };
+    Form form = new GameForm { Text = "WSS Test Game", ClientSize = new System.Drawing.Size(640, 360), StartPosition = FormStartPosition.Manual, Left = 40, Top = 40 };
     // "fullscreen": janela sem borda do tamanho da tela (como um jogo em tela cheia).
     if (args.Length > 1 && args[1] == "fullscreen") { form.FormBorderStyle = FormBorderStyle.None; form.Bounds = Screen.PrimaryScreen.Bounds; }
     form.Show();
