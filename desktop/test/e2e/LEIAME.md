@@ -253,6 +253,9 @@ Testes da 4.0 (salas, Ativa e monitor virtual):
   código pequeno, sem código, tela cheia, Q e Esc, o quadro estreito com o item no menu ⋯ e a
   transmissão acabando. Os outros formatos não têm imagem de teste. `WSS_BASE` troca o
   servidor e `SHOTS` guarda as fotos.
+- `youtube-saved-test.js` (só navegador; servidor próprio): o cartão Continuar assistindo de …?, só para
+  quem pôs o vídeo, a fila salva com nome, a lista no quadro vazio, a aba Salvas, apagar segurando e tudo
+  de volta depois de o servidor reiniciar. Com `SHOTS=pasta`, também as fotos no tema claro.
 - `youtube-add-test.js` (só navegador; servidor próprio): pôr um vídeo do YouTube na sala por
   fora do quadro: Ctrl+V em qualquer lugar, um link largado na sala, o popup do link no chat (mouse, teclado e toque),
   quem não controla, o interruptor Todos podem adicionar à fila e dois YouTubes abertos (a
