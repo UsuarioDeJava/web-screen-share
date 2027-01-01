@@ -6,7 +6,7 @@ const { createAdminSessions } = require('./admin-sessions');
 // accounts/accountAuth (só com ACCOUNTS=on): o painel abre com o nick e a senha de uma conta
 // com administração (no lugar do ADMIN_PASSWORD) e ganha as contas.
 function createAdmin({ router, password, io, users, config, diagnostics, monitor = null, moderate, moderation = () => ({ bans: [], mutes: [] }), clearChat, onSettings, logEvent, version, obsAvailable, checkServices, guided,
-  backup = null, restartForBackup = () => false, bootId = '', accounts = null, accountAuth = null, bots = null, botControl = null, rooms = null }) {
+  backup = null, restartForBackup = () => false, jellyfin = null, bootId = '', accounts = null, accountAuth = null, bots = null, botControl = null, rooms = null }) {
   let services=null, pendingCheck=null;
   const startedAt = Date.now();
   const sessions = createAdminSessions({
@@ -177,6 +177,19 @@ function createAdmin({ router, password, io, users, config, diagnostics, monitor
     logEvent(`${who(req)} restaurou um backup.`);
     res.json({ ok: true, restarting: restartForBackup() });
   });
+  // Jellyfin (server/jellyfin-client.js): a chave só entra, nunca volta para o painel.
+  if (jellyfin) {
+    const { client, changed } = jellyfin;
+    const jellyfinRoute = (name, run, text) => router.post(`/api/${name}`, async (req, res) => {
+      const result = await run(req.body || {});
+      if (result.ok && text) { changed(result.reset); logEvent(`${who(req)} ${text}`); }
+      res.status(result.error ? 400 : 200).json(result);
+    });
+    jellyfinRoute('jellyfin-state', () => client.users());
+    jellyfinRoute('jellyfin-connect', (body) => client.connect(body), 'conectou o Jellyfin.');
+    jellyfinRoute('jellyfin-options', (body) => client.options(body), 'mudou as opções do Jellyfin.');
+    jellyfinRoute('jellyfin-remove', () => client.remove(), 'desconectou o Jellyfin.');
+  }
   // Moderação: as mesmas ações de quem tem administração na sala (index.js, moderate).
   const modRoute = (name, run) => router.post(`/api/${name}`, (req, res) => {
     const result = run(req.by || null, req.body || {});

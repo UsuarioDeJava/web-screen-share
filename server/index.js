@@ -1064,6 +1064,7 @@ function moveUser(socket, to, how = 'switch') {
   if (user.commands) { commandsChanged(from); commandsChanged(to); }
   scenes.onMove(socket, user, from);
   youtube.onMove(socket, user, from);
+  jellyfin.onMove(socket, user, from);
   if (obs) for (const stream of obs.list()) if (stream.ownerId === user.id) placeStream(stream);
   rooms.vacated(from);
   logEvent(`${user.name} foi para a sala ${room.name}`);
@@ -1117,7 +1118,7 @@ const sharingRefused = (user) => Boolean(accounts) && roomConfig.get().sharing =
 // O que a sala mostra (todo mundo, inclusive na tela de entrada).
 function publicSettings() {
   const { roomName, notice, control, sharing, tempRooms, fileLimitMb } = roomConfig.get();
-  return { roomName, notice, control, sharing: accounts ? sharing : 'all', tempRooms, fileLimitMb };
+  return { roomName, notice, control, sharing: accounts ? sharing : 'all', tempRooms, fileLimitMb, jellyfin: jellyfin.ready() };
 }
 
 // IP de onde o cliente chega até este servidor (ex.: o do Tailscale). Vai junto dos
@@ -1166,13 +1167,13 @@ const moderate = {
     logEvent(`${m.who} ${on ? 'silenciou' : 'liberou'} o microfone de ${m.user.name}.`);
     return { ok: true };
   },
-  // Tudo o que a pessoa está transmitindo: a tela, o OBS, a câmera e o YouTube juntos.
+  // Tudo o que a pessoa está transmitindo: a tela, o OBS, a câmera, o YouTube e o Jellyfin juntos.
   stop(by, id) {
     const m = moderated(by, id);
     if (m.error) return m;
     const { user } = m;
     const own = obs ? obs.list().filter((s) => s.ownerId === user.id) : [];
-    const watching = youtube.endFor(user);
+    const watching = [youtube, jellyfin].map((x) => x.endFor(user)).some(Boolean);
     if (!user.sharing && !own.length && !watching) return { error: __('{name} não está transmitindo.', { name: user.name }) };
     if (own.length) for (const key of keysFor(user)) streamHolds.set(key, Date.now() + STREAM_HOLD_MS);
     m.socket?.emit('share:stopped', { by: m.name });
@@ -1237,6 +1238,7 @@ function applySettings(changed) {
       if (user.sharing && !user.admin) { const target = io.sockets.sockets.get(user.id); target?.emit('share:refused', { reason: lang.say(target, __('Agora nesta sala só contas com administração transmitem.')) }); }
     }
     youtube.recheck();
+    jellyfin.recheck();
   }
   if (changed.chatHistory !== undefined) {
     for (const [room, list] of chats) if (!keepsAll(room) && list.length > changed.chatHistory) list.splice(0, list.length - changed.chatHistory);
@@ -1273,8 +1275,10 @@ const backup = createBackup({ dir: DATA_DIR, parts: BACKUP_PARTS, version: VERSI
   flush: async () => { scenes.flush(); await Promise.all([chatStore.flush(), chatArchive.flush(), direct?.flush(), youtubeSaved.flush()]); } });
 // Restaurado: no container, o servidor para e o Docker sobe de novo, já com os dados novos.
 const restartForBackup = () => { if (!process.env.IN_CONTAINER) return false; setTimeout(() => process.kill(process.pid, 'SIGTERM'), 400); return true; };
+// O Jellyfin da casa, ligado no painel; a chave de API fica em jellyfin.json, que não entra no backup.
+const jellyfinClient = require('./jellyfin-client').createJellyfinClient({ file: path.join(DATA_DIR, 'jellyfin.json'), log: (m) => logEvent(m) });
 createAdmin({ monitor, backup, restartForBackup, bootId: BOOT_ID, guided,checkServices,router: adminRouter, password: process.env.ADMIN_PASSWORD, io, users, config: roomConfig, diagnostics,
-  moderate, moderation: () => moderation.list(), clearChat, onSettings: applySettings, logEvent, version: VERSION, obsAvailable: Boolean(obs), accounts, accountAuth,
+  moderate, moderation: () => moderation.list(), clearChat, onSettings: applySettings, jellyfin: { client: jellyfinClient, changed: (reset) => { if (reset) jellyfin.reset(); applySettings({}); } }, logEvent, version: VERSION, obsAvailable: Boolean(obs), accounts, accountAuth,
   bots, botControl: { online: (id) => Boolean(botUser(id)), kick: kickBot, refresh: refreshBot, imageType: avatarType,
     room(id, room) {
       const user = botUser(id), socket = user && io.sockets.sockets.get(user.id);
@@ -1331,6 +1335,12 @@ const youtube = require('./youtube').createYouTube({
   fetchTitle: youtubeTitle,
   saved: youtubeSaved, personKey: (user) => keysFor(user)[0],
 });
+// Jellyfin juntos: o mesmo, com a biblioteca da casa (jellyfin.js).
+const jellyfin = require('./jellyfin').createJellyfin({
+  client: jellyfinClient, io, users, roomKey, allow, logEvent,
+  canStart: (user) => (sharingRefused(user) ? __('Nesta sala só contas com administração transmitem.') : null),
+});
+jellyfin.routes(app);
 app.get('/scene-asset/:file', scenes.serveAsset);
 app.get('/chat-image/:file', chatImages.serve);
 app.post('/chat-file-upload', chatFiles.upload);
@@ -1966,6 +1976,7 @@ function removeUser(socket, revokePublication = true) {
   if (user.commands) commandsChanged(user.room);
   scenes.onLeave(user);
   youtube.onLeave(user, { dropped: !revokePublication });
+  jellyfin.onLeave(user, { dropped: !revokePublication });
   // Caiu a conexão (revokePublication falso): a temporária espera um pouco a volta.
   rooms.vacated(user.room, { grace: !revokePublication });
   if (obs && user && user.account) obs.refreshOwners();
@@ -2078,6 +2089,7 @@ io.on('connection', (socket) => {
     monitor.joined(socket);
     scenes.onEnter(socket, user);
     youtube.onEnter(socket, user);
+    jellyfin.onEnter(socket, user);
   });
 
   // Trocar de sala (ou criar uma temporária e já ir pra ela).
@@ -2299,12 +2311,14 @@ io.on('connection', (socket) => {
   moderationEvents(socket);
   scenes.attach(socket);
   youtube.attach(socket);
+  jellyfin.attach(socket);
 
-  // Uma transmissão no ar na sala de quem mandou, ou um YouTube juntos (yt:<id>).
+  // Uma transmissão no ar na sala de quem mandou, um YouTube (yt:<id>) ou um Jellyfin juntos (jf:<id>).
   const isLive = (id) => {
     const me = users.get(socket.id);
     if (typeof id !== 'string' || !me) return false;
     if (id.startsWith('yt:')) return youtube.marks(id.slice(3), me.room);
+    if (id.startsWith('jf:')) return jellyfin.marks(id.slice(3), me.room);
     const user = users.get(id);
     if (user) return user.sharing && user.room === me.room;
     return streamRooms.get(id) === me.room;

@@ -850,7 +850,7 @@ da GPU. O padrão permanece Completo.
     pro quadro debaixo do mouse (ou o em tela cheia, o fixado ou o único na tela):
     **M** som, **F** tela cheia, **P** fixar, **S** print, **R** clipe, **Q** ler
     códigos, **1** a **6** reações,
-    **C** chat, **V** voz/microfone, **Espaço** pausa o YouTube. As teclas da sala e as globais do app dá para trocar
+    **C** chat, **V** voz/microfone, **Espaço** pausa o YouTube e o Jellyfin. As teclas da sala e as globais do app dá para trocar
     na mesma aba.
     **Replay e clipes**: tudo começa desligado. O **Replay**, no topo das transmissões, liga
     a gravação e a da sua própria tela (mesmo com a prévia fechada); cada transmissão liga no
@@ -1018,6 +1018,29 @@ o servidor guarda só o vídeo, a posição e a fila.
 
 O título e o formato dos vídeos vêm do YouTube (oEmbed, sem chave); sem internet no servidor, o
 título vem do player de quem assiste e as marcações contam com um vídeo 16:9. Vídeos que o dono não deixa tocar fora do YouTube avisam no quadro.
+
+### Jellyfin juntos
+
+Com um Jellyfin ligado ao servidor, a setinha ao lado de **Compartilhar tela** ganha **Assistir
+Jellyfin**: um quadro como o do YouTube juntos, com a biblioteca (filmes, séries e busca) no lugar do
+link. Quem abre escolhe o vídeo, a fila e quem mais controla; qualquer pessoa pausa e retoma. Legendas,
+áudio, volume e qualidade são de cada um, no menu do quadro.
+
+**Ligar**: em `/admin`, **Configurações › Jellyfin**, com o endereço e uma chave de API (no Jellyfin:
+Painel, Chaves de API). Depois, escolha o **usuário da biblioteca**: a sala vê o que ele vê. Um usuário
+só para a sala, sem administração e só com as bibliotecas que você quer mostrar, é o recomendado.
+
+- **HTTPS pelo IP**: o certificado vale para um domínio, não para o IP. O painel mostra o nome dele e
+  passa a conferir por esse nome, com a verificação ligada. Um certificado que você mesmo fez vale
+  depois de conferir a impressão digital; se ele mudar, a conexão para até você confirmar o novo.
+- **A chave** dá administração no Jellyfin. Ela fica em `jellyfin.json`, na pasta de dados, não volta
+  para o painel, não vai para a sala e não entra no backup.
+- **Internet**: o vídeo passa por este servidor, e cada pessoa recebe a sua cópia. **Qualidade máxima
+  por pessoa** limita isso; abaixo da original, o Jellyfin converte o vídeo.
+- **Formatos**: o que o navegador toca vai sem conversão. O resto (DTS, H.265 em alguns aparelhos,
+  legendas que são imagem) o Jellyfin converte, uma vez para todos que veem igual.
+
+O que foi assistido na sala não marca progresso no Jellyfin.
 
 ## App de desktop (Windows)
 
