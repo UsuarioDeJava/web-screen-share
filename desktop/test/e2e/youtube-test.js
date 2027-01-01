@@ -79,7 +79,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // Legendas: começam desligadas, ligam na língua do app (antes das automáticas), desligam, voltam e
   // são só de quem ligou. O player de mentira faz como o do YouTube: desligada, só uma faixa liga.
-  const captions = async () => { await ana.locator(T).hover(); await ana.locator(`${T} .more-btn`).click(); await ana.locator('.img-menu button', { hasText: 'Legendas' }).click(); };
+  // O menu anterior some numa animação: só abre de novo quando ele saiu da página.
+  const captions = async () => { await ana.locator('.img-menu').first().waitFor({ state: 'detached' }); await ana.locator(T).hover(); await ana.locator(`${T} .more-btn`).click(); await ana.locator('.img-menu button', { hasText: 'Legendas' }).click(); };
   const capOff = (await fake(ana)).caption;
   await captions(); const capOn = await until(async () => (await fake(ana)).caption);
   await captions(); const capGone = await until(async () => (await fake(ana)).caption === null);
