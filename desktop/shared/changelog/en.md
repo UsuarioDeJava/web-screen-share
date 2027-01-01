@@ -1,3 +1,11 @@
+## 5.9.0
+
+- **Jellyfin together:** watch movies and shows from your Jellyfin with the room, with search, a queue, and each person's own subtitles and audio.
+- **Administration:** Jellyfin is turned on in Settings, with its address and an API key.
+- **YouTube together:** whoever opened it can hand over control to someone else, in the tile menu.
+- **YouTube together:** when whoever opened it closes it or leaves, the video goes on with the person who has been watching the longest.
+- **Settings:** more even spacing and controls, also in administration and on phones.
+
 ## 5.8.0
 
 - **YouTube together:** a video you already started asks whether to continue from where you stopped.

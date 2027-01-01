@@ -1,3 +1,11 @@
+## 5.9.0
+
+- **Jellyfin insieme:** guarda i film e le serie del tuo Jellyfin con la stanza, con ricerca, coda e sottotitoli e audio di ogni persona.
+- **Amministrazione:** Jellyfin si attiva nelle Impostazioni, con l’indirizzo e una chiave API.
+- **YouTube insieme:** chi lo ha aperto può passare il controllo a un’altra persona, nel menu del riquadro.
+- **YouTube insieme:** quando chi lo ha aperto lo chiude o esce, il video continua con chi guarda da più tempo.
+- **Impostazioni:** spaziature e controlli più uniformi, anche nell’amministrazione e sul telefono.
+
 ## 5.8.0
 
 - **YouTube insieme:** un video già iniziato chiede se continuare da dove eri rimasto.

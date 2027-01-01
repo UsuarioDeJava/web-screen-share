@@ -1,3 +1,11 @@
+## 5.9.0
+
+- **Jellyfin ensemble :** regardez les films et séries de votre Jellyfin avec le salon, avec recherche, file d’attente, et sous-titres et audio propres à chacun.
+- **Administration :** Jellyfin s’active dans les Paramètres, avec son adresse et une clé d’API.
+- **YouTube ensemble :** la personne qui l’a ouvert peut passer le contrôle à une autre, dans le menu du cadre.
+- **YouTube ensemble :** quand la personne qui l’a ouvert le ferme ou s’en va, la vidéo continue avec celle qui regarde depuis le plus longtemps.
+- **Paramètres :** espacements et commandes plus homogènes, aussi dans l’administration et sur mobile.
+
 ## 5.8.0
 
 - **YouTube ensemble :** une vidéo déjà commencée propose de reprendre là où vous vous êtes arrêté.

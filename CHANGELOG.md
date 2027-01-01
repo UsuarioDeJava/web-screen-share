@@ -5,6 +5,14 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.9.0 — 2027-01-01
+
+- **Jellyfin juntos:** assista aos filmes e séries do seu Jellyfin com a sala, com busca, fila e legendas e áudio de cada pessoa.
+- **Administração:** o Jellyfin é ligado em Configurações, com o endereço e uma chave de API.
+- **YouTube juntos:** quem abriu pode passar o controle para outra pessoa, no menu do quadro.
+- **YouTube juntos:** quando quem abriu fecha ou sai, o vídeo continua com quem está assistindo há mais tempo.
+- **Configurações:** espaçamentos e controles mais uniformes, também na administração e no celular.
+
 ## 5.8.0 — 2027-01-01
 
 - **YouTube juntos:** um vídeo que você já começou pergunta se é para continuar de onde parou.

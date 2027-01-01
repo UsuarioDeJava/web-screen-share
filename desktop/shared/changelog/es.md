@@ -1,3 +1,11 @@
+## 5.9.0
+
+- **Jellyfin juntos:** mira las películas y series de tu Jellyfin con la sala, con búsqueda, cola y subtítulos y audio de cada persona.
+- **Administración:** Jellyfin se activa en Ajustes, con la dirección y una clave de API.
+- **YouTube juntos:** quien lo abrió puede pasar el control a otra persona, en el menú del recuadro.
+- **YouTube juntos:** cuando quien lo abrió lo cierra o sale, el vídeo sigue con quien lleva más tiempo mirando.
+- **Ajustes:** espacios y controles más uniformes, también en la administración y en el móvil.
+
 ## 5.8.0
 
 - **YouTube juntos:** un vídeo que ya empezaste pregunta si quieres seguir desde donde lo dejaste.

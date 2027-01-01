@@ -1,3 +1,11 @@
+## 5.9.0
+
+- **Jellyfin zusammen:** Filme und Serien aus deinem Jellyfin mit dem Raum ansehen, mit Suche, Warteschlange und eigenen Untertiteln und eigenem Ton für jede Person.
+- **Verwaltung:** Jellyfin wird in den Einstellungen mit der Adresse und einem API-Schlüssel eingeschaltet.
+- **YouTube zusammen:** Wer es geöffnet hat, kann die Steuerung im Menü der Kachel an jemand anderen übergeben.
+- **YouTube zusammen:** Schließt oder verlässt diese Person es, läuft das Video bei der Person weiter, die am längsten zusieht.
+- **Einstellungen:** Gleichmäßigere Abstände und Bedienelemente, auch in der Verwaltung und auf dem Handy.
+
 ## 5.8.0
 
 - **YouTube zusammen:** Bei einem bereits begonnenen Video wirst du gefragt, ob es an der letzten Stelle weitergehen soll.
