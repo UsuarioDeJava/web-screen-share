@@ -190,3 +190,93 @@ test('youtube: dono sai, cai e volta, troca de sala; permissão e limite', async
   const bot = h2.join('b1', 'Robo', 'sala', { bot: true });
   assert.match((await bot.ask('yt:start', {})).error, /Só pessoas/);
 });
+
+test('youtube: o dono passa o lugar para alguém', async () => {
+  const h = harness();
+  const ana = h.join('s1', 'Ana'), bia = h.join('s2', 'Bia'), caio = h.join('s3', 'Caio');
+  h.join('b1', 'Robo', 'sala', { bot: true });
+  const { id } = await ana.ask('yt:start', { url: 'dQw4w9WgXcQ' });
+  assert.match((await bia.ask('yt:pass', { id, user: 's2' })).error, /Só quem abriu/, 'ninguém toma o lugar');
+  for (const user of ['s1', 'b1', 'x', undefined]) assert.match((await ana.ask('yt:pass', { id, user })).error, /não está na sala/);
+  const other = await caio.ask('yt:start', {});
+  assert.match((await ana.ask('yt:pass', { id, user: 's3' })).error, /Caio já tem um YouTube/);
+  await caio.ask('yt:stop', { id: other.id });
+  await ana.ask('yt:controllers', { id, user: 's2', on: true });
+  h.tick(20000);
+  assert.ok((await ana.ask('yt:pass', { id, user: 's2' })).ok);
+  const st = h.last();
+  assert.deepEqual([st.id, st.owner, st.ownerName, st.controllers, st.playing, st.last.what], [id, 's2', 'Bia', [], true, 'host'], 'o vídeo continua');
+  assert.deepEqual(h.sent.filter((m) => m.event === 'yt:host'), [{ target: 's2', event: 'yt:host', data: { id, from: 'Ana', auto: false } }], 'só a Bia recebe o aviso');
+  assert.match((await ana.ask('yt:seek', { id, pos: 5 })).error, /Só quem abriu/);
+  assert.ok((await bia.ask('yt:seek', { id, pos: 5 })).ok);
+  assert.match((await ana.ask('yt:stop', { id })).error, /Só quem abriu/);
+  assert.notEqual((await ana.ask('yt:start', {})).id, id, 'a Ana pode abrir outro');
+  // Sem permissão para transmitir, não assume.
+  const h2 = harness({ canStart: (u) => (u.admin ? null : 'Nesta sala só contas com administração transmitem.') });
+  const dona = h2.join('d1', 'Dona', 'sala', { admin: true }), eva = h2.join('d2', 'Eva');
+  const only = await dona.ask('yt:start', { url: 'dQw4w9WgXcQ' });
+  assert.match((await dona.ask('yt:pass', { id: only.id, user: 'd2' })).error, /administração/);
+  await eva.ask('yt:seen', { id: only.id, video: h2.last().video.uid });
+  assert.deepEqual(await dona.ask('yt:leave', { id: only.id }), { ok: true, passed: false });
+  assert.equal(h2.yt.sessions.size, 0);
+});
+
+test('youtube: o dono fecha, sai, troca de sala ou cai: vai para quem assiste há mais tempo', async () => {
+  const open = async () => {
+    const h = harness({ graceMs: 40 });
+    const ana = h.join('s1', 'Ana'), caio = h.join('s2', 'Caio'), bia = h.join('s3', 'Bia');
+    h.join('s4', 'Duda'); // na sala, mas sem assistir
+    const { id } = await ana.ask('yt:start', { url: 'dQw4w9WgXcQ' });
+    const see = (p) => p.ask('yt:seen', { id, video: h.last().video.uid });
+    await see(ana); await see(bia); h.tick(5000); await see(caio);
+    // O vídeo muda e a Bia continua sendo quem chegou antes, mesmo avisando depois.
+    await ana.ask('yt:load', { id, url: 'jNQXAC9IVRw' });
+    h.tick(5000); await see(caio); await see(ana); h.tick(1000); await see(bia);
+    return { h, ana, bia, caio, id, hosts: () => h.sent.filter((m) => m.event === 'yt:host').map((m) => [m.target, m.data.from, m.data.auto]) };
+  };
+  const passed = (x) => { assert.deepEqual([x.h.last().id, x.h.last().owner, x.h.last().away, x.h.last().playing], [x.id, 's3', false, true]); assert.deepEqual(x.hosts(), [['s3', 'Ana', true]]); };
+
+  let x = await open();
+  assert.match((await x.bia.ask('yt:leave', { id: x.id })).error, /Só quem abriu/);
+  assert.deepEqual(await x.ana.ask('yt:leave', { id: x.id }), { ok: true, passed: true });
+  passed(x);
+  // E assim por diante, até não ter mais ninguém.
+  assert.equal((await x.bia.ask('yt:seen', { id: x.id, gone: true })).ok, true);
+  await x.ana.ask('yt:seen', { id: x.id, gone: true });
+  assert.equal((await x.bia.ask('yt:leave', { id: x.id })).passed, true);
+  assert.equal(x.h.last().owner, 's2');
+  assert.equal((await x.caio.ask('yt:leave', { id: x.id })).passed, false);
+  assert.ok(x.h.sent.some((m) => m.event === 'yt:closed' && m.data.id === x.id));
+
+  x = await open();
+  x.h.users.delete('s1'); x.h.yt.onLeave(x.ana.user);
+  passed(x);
+
+  x = await open();
+  x.ana.user.room = 'outra'; x.h.yt.onMove(x.ana.socket, x.ana.user, 'sala');
+  passed(x);
+
+  // Caiu: espera a volta; não voltou, passa. Voltando depois, a Ana é uma pessoa da sala.
+  x = await open();
+  x.h.users.delete('s1'); x.h.yt.onLeave(x.ana.user, { dropped: true });
+  assert.deepEqual([x.h.last().away, x.hosts().length], [true, 0]);
+  await new Promise((r) => setTimeout(r, 80));
+  passed(x);
+  x.h.join('s9', 'Ana');
+  assert.equal(x.h.last().owner, 's3');
+
+  // Voltou a tempo: continua dela.
+  x = await open();
+  x.h.users.delete('s1'); x.h.yt.onLeave(x.ana.user, { dropped: true });
+  x.h.join('s9', 'Ana');
+  await new Promise((r) => setTimeout(r, 80));
+  assert.deepEqual([x.h.last().owner, x.hosts().length], ['s9', 0]);
+
+  // Encerrar e a administração parar continuam acabando para todos.
+  x = await open();
+  assert.ok((await x.ana.ask('yt:stop', { id: x.id })).ok);
+  assert.deepEqual([x.h.yt.sessions.size, x.hosts().length], [0, 0]);
+  x = await open();
+  assert.equal(x.h.yt.endFor(x.ana.user), true);
+  assert.deepEqual([x.h.yt.sessions.size, x.hosts().length], [0, 0]);
+});

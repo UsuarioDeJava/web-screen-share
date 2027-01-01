@@ -2460,6 +2460,12 @@
     people: () => [...users.values()],
     serverNow: () => Date.now() + serverOffset,
     toast: (text) => showToast(text),
+    // Um aviso que não pode passar batido: com a janela atrás, também no Windows, e fica até você voltar.
+    alert: (text) => {
+      const front = inFront();
+      showToast(text, front ? 8000 : 0);
+      if (!front && !isQuiet()) window.wssDesktop?.notify?.({ title: text, body: currentRoom?.name || '', kind: 'live' });
+    },
     popup: (e, items, opts) => imageTools?.popup(e, items, opts),
     place: (tile) => { tileOrder.place(tile); layoutGrid(); },
     remove: (tile) => { tile.remove(); layoutGrid(); },

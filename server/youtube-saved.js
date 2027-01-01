@@ -20,7 +20,7 @@ const { createSnapshotStore } = require('./snapshot-store');
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const QUEUE_ID = /^[a-f0-9]{12}$/;
 const START = 30; // antes disso, não há o que continuar
-const ENOUGH = 10; // segundos vistos para valer
+const ENOUGH = 8; // segundos vistos para valer: menos que os 10 do aviso da página, que varia um pouco
 const REWATCH = 120; // segundos vistos para um ponto anterior valer no lugar do que estava guardado
 const YEAR = 365 * 24 * 3600 * 1000;
 const number = (v, max = 86400 * 2) => (Number.isFinite(v) && v > 0 ? Math.min(v, max) : 0);

@@ -229,7 +229,7 @@
       btnFull.addEventListener('click', () => deps.toggleFullscreen(v));
       btnMore.addEventListener('click', (e) => { e.stopPropagation(); openMenu(v, e, btnMore); });
       btnClose.addEventListener('click', () => {
-        if (isOwner(v.state)) stop();
+        if (isOwner(v.state)) leave(v);
         else hide(v.id);
       });
       btnMute.addEventListener('click', () => {
@@ -417,7 +417,7 @@
       const video = v.state.video;
       const state = v.info.playerState;
       if (!video || !v.player?.ready || v.loadedId !== video.id || v.offers.some((o) => o.uid === video.uid)) return;
-      if (v.state.playing ? state !== 1 && state !== 3 : state !== 2) return;
+      if (v.state.playing ? state !== 1 && state !== 3 : ![0, 2, 5].includes(state)) return; // parado: no fim, pausado ou pronto
       if (v.seenVideo === video.uid && performance.now() - v.seenAt < SEEN_EVERY) return;
       v.seenVideo = video.uid;
       v.seenAt = performance.now();
@@ -664,7 +664,6 @@
     function render(v) {
       const st = v.state;
       const control = canControl(st);
-      const owner = isOwner(st);
       v.tile.classList.toggle('yt-can-control', control);
       v.tile.classList.toggle('is-paused', Boolean(st.video) && !st.playing);
       v.title.textContent = st.video ? (st.video.title || v.info.videoData?.title || '') : '';
@@ -674,7 +673,6 @@
       v.btnNext.hidden = !control || !st.queue.length;
       v.btnQueue.hidden = !canAdd(st) && !st.queue.length;
       v.queueCount.textContent = st.queue.length ? String(st.queue.length) : '';
-      setIcon(v.btnClose, 'close', owner ? __('Encerrar o YouTube') : __('Parar de assistir'));
       v.progress.classList.toggle('is-seekable', control && Boolean(st.video));
       v.progress.hidden = !st.video;
       // Quem fez a última coisa (a não ser você): "Bia pausou".
@@ -683,7 +681,7 @@
         v.lastSeen = st.last.at;
         const name = st.last.name;
         const what = { play: __('{name} retomou', { name }), pause: __('{name} pausou', { name }), seek: __('{name} mudou a posição', { name }), load: __('{name} trocou o vídeo', { name }),
-          next: __('{name} pulou para o próximo', { name }), queue: __('{name} pôs um vídeo na fila', { name }), saved: __('{name} abriu uma fila salva', { name }) }[st.last.what];
+          next: __('{name} pulou para o próximo', { name }), queue: __('{name} pôs um vídeo na fila', { name }), saved: __('{name} abriu uma fila salva', { name }), host: __('{name} controla o YouTube agora', { name }) }[st.last.what];
         if (!first && st.last.what === 'saved' && !v.queuePanel.hidden) loadSaved(v);
         if (!first && what && st.last.by !== myId()) {
           showNotice(v, what);
@@ -856,8 +854,16 @@
       }
       if (st.video) items.push(...(deps.markItems?.(v) || []));
       items.push({ sep: true });
-      if (isOwner(st)) items.push({ label: __('Encerrar o YouTube'), iconEl: icon('close'), run: stop });
-      else items.push({ label: __('Parar de assistir'), iconEl: icon('eyeOff'), run: () => hide(v.id) });
+      // Longe de Quem controla: as duas listas são de nomes, e uma abriria no lugar da outra.
+      if (isOwner(st)) {
+        items.push({ label: __('Passar o controle'), icon: 'swap', sub: () => {
+          const list = people().filter((u) => u.id !== myId() && !u.bot && !u.kind);
+          return list.length ? list.map((u) => ({ label: u.name, iconEl: avatar(u.name), run: () => ask('yt:pass', { id: v.id, user: u.id }).then(fail) }))
+            : [{ label: __('Ninguém mais na sala'), disabled: true, run: () => {} }];
+        } });
+      }
+      items.push({ label: __('Parar de assistir'), iconEl: icon('eyeOff'), run: () => (isOwner(v.state) ? leave(v) : hide(v.id)) });
+      if (isOwner(st)) items.push({ label: __('Encerrar para todos'), iconEl: icon('close'), danger: true, run: stop });
       if (owner) {
         owner.setAttribute('aria-expanded', 'true');
         popup(e, items, { owner, anchor: owner, onClose: () => owner.setAttribute('aria-expanded', 'false') });
@@ -873,6 +879,11 @@
       const was = v.state;
       v.state = st;
       if (fresh || was.owner !== st.owner) v.tile.querySelector('.tile-name').textContent = st.owner === myId() ? __('Você') : st.ownerName;
+      if (!fresh && was.ownerName !== st.ownerName) { // passou para outra pessoa
+        v.tile.dataset.owner = st.ownerName;
+        v.tile.querySelector('.tile-who .avatar')?.replaceWith(avatar(st.ownerName));
+      }
+      if (isOwner(st) && hidden.delete(st.id)) saveJson(HIDDEN_KEY, [...hidden]);
       // Sem abrir sozinho (Configurações › Assistir): fica na lista da sala, como um que você fechou.
       if (fresh && !isOwner(st) && deps.autoOpen && !deps.autoOpen() && !opened.has(st.id)) hidden.add(st.id);
       const hide = hidden.has(st.id) && !isOwner(st);
@@ -945,6 +956,11 @@
     });
     socket.on('yt:state', upsert);
     socket.on('yt:closed', (msg) => close(msg?.id));
+    // O YouTube passou para você: o dono escolheu, ou saiu e você assistia há mais tempo.
+    socket.on('yt:host', (msg) => {
+      const name = String(msg?.from || '');
+      deps.alert(msg?.auto ? __('{name} parou de assistir. Agora você controla o YouTube.', { name }) : __('{name} passou o YouTube para você.', { name }));
+    });
     // Caiu a conexão: os quadros ficam até a lista nova chegar (a sala volta a mesma).
 
     const mine = () => [...views.values()].find((v) => isOwner(v.state)) || null;
@@ -969,6 +985,11 @@
     async function stop() {
       const v = mine();
       if (v) fail(await ask('yt:stop', { id: v.id }));
+    }
+    // Fechar o seu: continua para os outros, com quem assistia há mais tempo. Sem ninguém, acaba.
+    async function leave(v) {
+      const res = await ask('yt:leave', { id: v.id });
+      if (fail(res) && res.passed) hide(v.id);
     }
     function ofUser(userId) {
       const v = [...views.values()].find((x) => x.state.owner === userId);
