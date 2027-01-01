@@ -140,7 +140,7 @@ const watchUrl = (id) => `https://www.youtube.com/watch?v=${id}&pp=ygUEdGVzdA%3D
   check(await until(async () => (await toasts(bia)).some((t) => /quem ele escolheu controlam/.test(t))), 'sem controlar, colar diz por quê');
 
   // Quem controla › Todos podem adicionar à fila: a Bia adiciona, e só isso.
-  const openWho = async () => { await ana.evaluate(() => document.querySelector('.tile-yt[data-owner="Ana"] .more-btn').click()); await ana.locator('.img-menu-item', { hasText: 'Quem controla' }).click(); };
+  const openWho = async () => { await ana.evaluate(() => document.querySelector('.tile-yt[data-owner="Ana"] .more-btn').click()); await sleep(350); await ana.locator('.img-menu-item', { hasText: 'Quem controla' }).click(); await sleep(350); }; // a animação do menu acaba
   const everyone = ana.locator('.img-menu-item.is-switch', { hasText: 'Todos podem adicionar à fila' });
   await openWho();
   check(await everyone.getAttribute('aria-checked') === 'false', 'Todos podem adicionar à fila começa desligado');
@@ -175,7 +175,9 @@ const watchUrl = (id) => `https://www.youtube.com/watch?v=${id}&pp=ygUEdGVzdA%3D
 
   // Dois que a Bia controla: ela escolhe.
   await ana.evaluate(() => document.querySelector('.tile-yt[data-owner="Ana"] .more-btn').click());
+  await sleep(350);
   await ana.locator('.img-menu-item', { hasText: 'Quem controla' }).click();
+  await sleep(350);
   await ana.locator('.img-menu-item', { hasText: 'Bia' }).click();
   await sleep(400);
   await blur(bia);
@@ -196,7 +198,7 @@ const watchUrl = (id) => `https://www.youtube.com/watch?v=${id}&pp=ygUEdGVzdA%3D
 
   // A escolha fica para o próximo YouTube da mesma pessoa.
   await openWho(); await everyone.click(); await sleep(300); await ana.keyboard.press('Escape'); await ana.keyboard.press('Escape');
-  await ana.locator('.tile-yt[data-owner="Ana"] .close-btn').click();
+  await ana.click('#btn-share-more'); await ana.locator('.img-menu-item', { hasText: 'Encerrar o YouTube' }).click();
   await until(async () => !(await state(ana)).Ana);
   await press(ana, 'Assistir agora');
   await until(async () => (await state(ana)).Ana?.video);

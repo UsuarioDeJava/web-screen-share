@@ -165,7 +165,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check(muted && !(await fake(bia)).muted, 'silenciar vale só para quem silenciou');
 
   // O dono encerra: o quadro some para todos.
-  await ana.click(`${T} .close-btn`);
+  await ana.click('#btn-share-more'); await ana.locator('.img-menu-item', { hasText: 'Encerrar o YouTube' }).click();
   check(Boolean(await until(async () => !(await bia.$(`${T}`)) && !(await duda.$(`${T}`)))), 'a Ana encerrou e o quadro sumiu para todos');
 
   await browser.close();

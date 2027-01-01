@@ -141,7 +141,7 @@ const RATIO = 4 / 3; // o vídeo é 4:3: o quadro sobra dos lados ou em cima
   check(Boolean(touched) && await playing() && await caio.locator('.img-menu-item').count() === 0, `no toque, segurar aponta, sem pausar (${touched})`);
 
   // Encerrou: nada fica para trás.
-  await ana.click('.tile-yt .close-btn');
+  await ana.click('#btn-share-more'); await ana.locator('.img-menu-item', { hasText: 'Encerrar o YouTube' }).click();
   check(await until(async () => await bia.locator('.tile-yt').count() === 0), 'encerrado');
   await bia.mouse.move(300, 500, { steps: 4 });
   check(errors.length === 0, `sem erros nas páginas ${JSON.stringify(errors)}`);
