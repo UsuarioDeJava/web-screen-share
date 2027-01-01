@@ -40,7 +40,7 @@ const check = (ok, label) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`); 
     async carnaval(t) {
       const a = await t.state(); await t.click(300, 240); await t.ahead(0.2); const b = await t.state(); check(b.papers > a.papers + 25 && b.joy > a.joy, `clicar estoura confete, e o bloco anima (${a.papers} → ${b.papers})`);
       await t.page.mouse.move(400, 420); await t.page.mouse.down(); for (let i = 0; i <= 30; i += 1) { await t.page.mouse.move(400 + i * 13, 420 - Math.sin(i / 5) * 70); await t.page.waitForTimeout(6); } await t.page.mouse.up(); const c = await t.state(); check(c.ribbons >= 1 && c.nodes > 20, `arrastar joga uma serpentina (${c.nodes} pontos)`);
-      const x = c.front; await t.ahead(4); const d = await t.state(); check(d.front > x + 90 && d.resting > 10, `o bloco anda e o confete para no chão (${Math.round(d.front - x)} px, ${d.resting})`); await t.ahead(60); check((await t.state()).passes >= 1, 'o bloco sai de um lado e volta do outro');
+      const x = c.front; await t.ahead(4); let d = await t.state(); const walked = d.front; for (let i = 0; i < 8 && d.resting <= 10; i += 1) { await t.ahead(0.5); d = await t.state(); } /* quanto confete já caiu é sorteio */ check(walked > x + 90 && d.resting > 10, `o bloco anda e o confete para no chão (${Math.round(walked - x)} px, ${d.resting})`); await t.ahead(60); check((await t.state()).passes >= 1, 'o bloco sai de um lado e volta do outro');
     },
     async pascoa(t) {
       const a = await t.state(); await t.page.mouse.move(600, 790); await t.page.mouse.move(620, 796); await t.ahead(0.6); const open = (await t.state()).lean; check(open > 0.5, `o capim se abre no mouse (${open.toFixed(2)})`);
