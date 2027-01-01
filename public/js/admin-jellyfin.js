@@ -15,7 +15,7 @@ window.WssAdminJellyfin = ({ panel, el, button, input, holdButton, ask, message 
   };
   const url = input({ maxLength: 300, placeholder: 'http://192.168.0.10:8096', autocomplete: 'off', spellcheck: false, name: 'url' });
   const key = input({ type: 'password', maxLength: 128, autocomplete: 'new-password', name: 'key' });
-  const name = input({ maxLength: 253, placeholder: 'jellyfin.exemplo.com', autocomplete: 'off', spellcheck: false, name: 'serverName' });
+  const name = input({ maxLength: 253, placeholder: 'jellyfin.example.com', autocomplete: 'off', spellcheck: false, name: 'serverName' });
   field(__('Endereço do Jellyfin'), url);
   field(__('Chave de API'), key, __('No Jellyfin: Painel, Chaves de API. Ela fica só neste servidor e não entra no backup.'));
   const nameRow = field(__('Domínio do certificado'), name, __('O certificado é conferido por este nome, mesmo com o endereço sendo um IP.'));
