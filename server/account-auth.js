@@ -18,7 +18,13 @@ function createAccountAuth({ io, accounts, users, removeUser, logEvent = () => {
   const reply = (ack) => (typeof ack === 'function' ? ack : () => {});
   const str = (value, max = 200) => (typeof value === 'string' ? value.slice(0, max) : '');
 
+  // Quem troca a senha perde as sessões abertas no painel (admin.js diz como).
+  let passwordChanged = () => {};
+
   function setAccount(socket, account, token) {
+    // Outra conta na mesma conexão: sai da sala, para ninguém ficar nela com a conta anterior.
+    const user = users.get(socket.id);
+    if (user && user.account !== (account ? account.id : undefined)) removeUser(socket);
     socket.data.account = account || null;
     if (token !== undefined) socket.data.token = token || null;
   }
@@ -71,6 +77,7 @@ function createAccountAuth({ io, accounts, users, removeUser, logEvent = () => {
       if (!allow(socket, 'password', 8, 60000)) return done({ error: __('Muitas tentativas. Espere um pouco.') });
       const res = await accounts.changePassword(account.id, { current: str(msg && msg.current), next: str(msg && msg.next, 400), keepToken: socket.data.token });
       if (!res.ok) return done({ error: res.error });
+      passwordChanged(account.id);
       // As outras sessões dessa conta caíram (a senha mudou).
       for (const s of socketsOf(account.id)) {
         if (s === socket) continue;
@@ -78,7 +85,8 @@ function createAccountAuth({ io, accounts, users, removeUser, logEvent = () => {
         setAccount(s, null, null);
         s.emit('auth:expired', { reason: say(s, 'A senha da sua conta foi trocada.') });
       }
-      setAccount(socket, res.account);
+      // Entrou em outra conta enquanto a senha era conferida: fica na nova.
+      if (accountOf(socket)?.id === account.id) setAccount(socket, res.account);
       logEvent(`${res.account.nick} trocou a senha`);
       done({ ok: true, account: selfInfo(res.account) });
     });
@@ -182,7 +190,7 @@ function createAccountAuth({ io, accounts, users, removeUser, logEvent = () => {
     return { ok: true };
   }
 
-  return { attach, accountOf, refreshAccount, list, create, update, rename, remove, password };
+  return { onPasswordChanged: (fn) => { passwordChanged = fn; }, attach, accountOf, refreshAccount, list, create, update, rename, remove, password };
 }
 
 module.exports = { createAccountAuth };
