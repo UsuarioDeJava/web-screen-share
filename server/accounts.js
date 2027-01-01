@@ -308,7 +308,12 @@ function createAccounts({ file, log = console.log, now = Date.now, sessionDays =
   const obsKeyOf = (id) => (byId(id) || {}).obsKey || null;
   const byObsKey = (key) => {
     if (typeof key !== 'string' || !key) return null;
-    const account = accounts.find((a) => a.obsKey && a.obsKey.length === key.length && crypto.timingSafeEqual(Buffer.from(a.obsKey), Buffer.from(key)));
+    // O tamanho em bytes: com acentos, o mesmo número de letras ocupa mais, e a comparação falharia.
+    const given = Buffer.from(key);
+    const account = accounts.find((a) => {
+      const own = Buffer.from(a.obsKey || '');
+      return own.length === given.length && crypto.timingSafeEqual(own, given);
+    });
     return account ? publicAccount(account) : null;
   };
 
