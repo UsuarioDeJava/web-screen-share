@@ -662,7 +662,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 16px;
+  padding: 0 10px 0 16px;
   border-bottom: 1px solid var(--border);
   font-size: 15px;
   font-weight: 700;
@@ -1695,7 +1695,7 @@ body.is-tile-dragging, body.is-tile-dragging * { cursor: move !important; user-s
 }
 .notice-icon svg { width: 16px; height: 16px; }
 .notice-body { min-width: 0; padding-top: 4px; }
-.notice-title { display: block; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.notice-title { display: -webkit-box; margin-bottom: 2px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-weight: 700; }
 .notice-text { margin: 0; overflow-wrap: anywhere; color: var(--text-soft); font-variant-numeric: tabular-nums; }
 .notice-title[hidden] + .notice-text { color: var(--text); }
 .notice-lines { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 0; padding: 0; list-style: none; color: var(--text-soft); }
@@ -2170,7 +2170,7 @@ kbd {
 .sharing-person .control-devices { margin:12px 0; gap:18px; }.sharing-person-actions .btn { min-height:34px; }
 /* O pé da janela: o limite de gamepads, revogar todos e o atalho de emergência. */
 .sharing-foot { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; padding-top:14px; border-top:1px solid var(--border); }
-.sharing-limit { display:flex; gap:10px; align-items:center; margin:0; color:var(--text-soft); font-size:13.5px; }.sharing-limit select { min-width:70px; }
+.sharing-limit { display:flex; gap:10px; align-items:center; margin:0; color:var(--text-soft); font-size:13.5px; }.sharing-limit select { min-width:70px; height:36px; padding:0 10px; border:1px solid var(--border-strong); border-radius:calc(8px * var(--radius-scale)); background:var(--panel); color:var(--text); font:inherit; }
 .sharing-foot .sharing-hint { flex-basis:100%; margin:0; }
 .sharing-hint kbd { padding:1px 6px; border:1px solid var(--border-strong); border-radius:5px; background:rgb(var(--ink-rgb) / 0.06); font:inherit; font-size:12px; }
 @media(max-width:540px) { .sharing-stats { grid-template-columns:1fr; }.sharing-stats>div { flex-direction:row; align-items:center; gap:14px; }.sharing-tabs button { font-size:12px; } }
@@ -2547,7 +2547,7 @@ kbd {
 
   .me {
     gap: 4px;
-    padding: 8px 8px 8px 0;
+    padding: 8px 8px 8px 6px;
     border-top: 0;
     background: transparent;
   }
@@ -2868,7 +2868,7 @@ button.room-head:focus-visible { outline: 2px solid rgb(var(--accent-rgb) / 0.7)
   }
   .rooms .room-line { flex: none; padding: 0; }
   .rooms .room-chat, .rooms .room-line > .room-count { display: none; }
-  .rooms .user-list { flex: 1; min-width: 0; }
+  .rooms .user-list { flex: 1; min-width: 0; padding: 4px 28px 4px 8px; overflow-x: auto; overflow-y: hidden; }
 }
 .room-new .btn { flex: none; padding: 6px 12px; font-size: 13px; }
 /* O nome do servidor em cima da lista: numa linha só. */

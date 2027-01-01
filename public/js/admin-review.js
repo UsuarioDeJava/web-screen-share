@@ -3,7 +3,7 @@ window.WssAdminReview=function({panels,card,table,el,button,ask,when,refresh,fmt
   comp.append(el('p','admin-hint',__('Sessões observadas por cliente, versão, perfil, codec e captura nativa. Uma sessão pode aparecer em mais de uma configuração.')),totals);
   const changes=card(panels.room,__('Histórico de configurações')), audit=el('div');
   changes.append(audit);
-  const health=card(panels.server,__('Estado dos serviços')), healthRows=el('div');
+  const health=card(panels.server,__('Estado dos serviços')), healthRows=el('div','admin-health');
   const getIce=createIceServers({fetch:window.fetch.bind(window)});
   async function testRelay() {
     // Valores do protocolo (o servidor confere e traduz ao mostrar). i18n-ok
@@ -29,7 +29,7 @@ window.WssAdminReview=function({panels,card,table,el,button,ask,when,refresh,fmt
     const relay=await testRelay().catch(()=>'indisponível'); // i18n-ok
     const res=await ask('services',{relay});if(res.error) alert(res.error);await refresh();
   }),healthRows);
-  const guided=card(panels.streams,__('Teste entre dois PCs')), sender=el('select','admin-input'), viewer=el('select','admin-input'), progress=el('div');
+  const guided=card(panels.streams,__('Teste entre dois PCs')), sender=el('select','admin-input'), viewer=el('select','admin-input'), progress=el('div'); guided.classList.add('admin-guided');
   const label=(name,node)=>{const l=el('label',null,name+' ');l.append(node);return l;};
   guided.append(label(__('Transmissor'),sender),label(__('Espectador'),viewer),button(__('Convidar para teste'),'btn',async()=>{
     const result=await ask('guided',{sender:sender.value,viewer:viewer.value});

@@ -20,7 +20,7 @@ body.closing .sheet { animation: settings-pop-out 0.14s ease-in forwards; }
 @media (prefers-reduced-motion: reduce) { body, .sheet, body.closing, body.closing .sheet { animation: none; } }
 @media (max-width: 600px), (max-height: 560px) { .sheet { width: calc(100vw - 16px); height: calc(100vh - 16px); border-radius: 12px; } }
 header { flex: none; }
-header { display: flex; align-items: center; justify-content: space-between; padding: 20px 26px 16px 30px; border-bottom: 1px solid var(--line); }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 26px 16px 30px; border-bottom: 1px solid var(--line); }
 header .hint { margin: 6px 0 0; }
 /* A aba aberta, embaixo do título: com a lista só de ícones, é o que diz onde você está. */
 .settings-section { margin: 4px 0 0; color: var(--muted); font-size: 14px; font-weight: 600; }
@@ -72,23 +72,26 @@ main { flex: 1; min-height: 0; overflow: auto; padding: 22px 30px 24px; }
 }
 .card { padding: 22px; border: 1px solid var(--line); border-radius: calc(14px * var(--radius-scale)); background: var(--card-bg); margin-bottom: 16px; }
 label { display: block; margin: 10px 0 8px; color: var(--text-soft); }
-input:not([type="checkbox"]), select, #camera-frames { box-sizing: border-box; width: 100%; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--field-line); background: var(--field-bg); border-radius: 8px; color: var(--text); font: inherit; }
-#camera-frames { min-height: 5em; padding: 8px 12px; resize: vertical; }
+input:not([type="checkbox"]), select, #camera-frames, #report-description { box-sizing: border-box; width: 100%; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--field-line); background: var(--field-bg); border-radius: 8px; color: var(--text); font: inherit; }
+select { text-overflow: ellipsis; }
+#camera-frames, #report-description { min-height: 5em; padding: 8px 12px; resize: vertical; }
+input[type="range"] { display: block; height: 16px; margin: 0 0 14px; padding: 0; border: 0; background: none; accent-color: var(--accent); }
 input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; flex: none; }
 .check { display: flex; align-items: center; gap: 10px; }
 .hint { color: var(--muted); font-size: 12px; line-height: 1.6; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 14px 0; }
 .shortcut-list dd.error { color: var(--live-text); }
-.toolbar { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 8px; margin: 20px 0; }
+.toolbar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 20px 0 14px; }
+.toolbar #search { grid-column: 1 / -1; }
 .info { margin-top: 22px; } pre { color: var(--text-soft); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.7; }
-.log-wrap { overflow: auto; max-height: calc(min(820px, 100vh - 48px) - 330px); min-height: 180px; border: 1px solid var(--line); border-radius: 12px; }
+.log-wrap { overflow: auto; max-height: calc(min(820px, 100vh - 48px) - 330px); min-height: 180px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 12px; }
 table { width: 100%; border-collapse: collapse; font: 12px/1.5 Consolas, monospace; }
 th { position: sticky; top: 0; background: var(--panel); text-align: left; color: var(--text-soft); }
 th, td { padding: 10px 12px; vertical-align: top; border-bottom: 1px solid var(--border); }
 td:last-child { min-width: 230px; overflow-wrap: anywhere; white-space: pre-wrap; }
 td:first-child { white-space: nowrap; color: var(--muted); } tr[data-level="warn"] { color: var(--warn-text); } tr[data-level="error"] { color: var(--live-text); }
 .empty { text-align: center; color: var(--faint); margin: 45px 12px; } #status { margin: 0; color: var(--accent-text); } #status.error { color: var(--live-text); }
-@media (max-width: 760px) { header, main, .sheet-foot { padding-left: 16px; padding-right: 16px; } .toolbar { grid-template-columns: 1fr 1fr; } h1 { font-size: 20px; } }
+@media (max-width: 760px) { header, main, .sheet-foot { padding-left: 16px; padding-right: 16px; } h1 { font-size: 20px; } }
 .user-preview { position: relative; display: flex; align-items: center; gap: 18px; }
 /* Conta: a senha (com contas no servidor). */
 .account-fields { display: flex; flex-direction: column; gap: 8px; max-width: 420px; }
@@ -157,7 +160,6 @@ td:first-child { white-space: nowrap; color: var(--muted); } tr[data-level="warn
 #gamepad-config > select { width: 100%; max-width: 100%; }
 .control-person .active { color: var(--ok-text); }
 button:disabled { opacity: .5; cursor: not-allowed; }
-#problem-report textarea { width: 100%; box-sizing: border-box; margin: 6px 0 12px; resize: vertical; }
 #report-send { margin-top: 12px; }
 
 /* Perfil: a foto e a cor lado a lado; nick, moldura e mouse no cartão de personalização. */
@@ -177,7 +179,8 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .log-options > summary { cursor:pointer; font-weight:700; }
 .log-options[open] > summary { margin-bottom:14px; }
 /* Atualizações: o switch e o botão na mesma linha. */
-.update-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.update-controls { display: flex; align-items: center; gap: 12px 10px; flex-wrap: wrap; }
+.update-controls .switch { margin-right: auto; }
 .update-card #update-status { margin: 10px 0 0; }
 .update-card #update-status:empty { display: none; }
 .switch { position: relative; display: inline-flex; align-items: center; gap: 12px; margin: 0; cursor: pointer; color: var(--text); }
@@ -291,6 +294,7 @@ button.look-avatar:focus-visible { outline: 2px solid var(--accent-2); outline-o
 /* Tema: uma miniatura de cada um (fundo, painel, texto e o destaque) e o nome. */
 .theme-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .theme-item { position: relative; }
+.theme-item > .theme-option { height: 100%; }
 .theme-option { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; padding: 8px 8px 10px; border: 1px solid var(--line); border-radius: calc(12px * var(--radius-scale)); background: var(--field-bg); color: var(--text); text-align: left; transition: border-color .15s, background .15s; }
 .theme-option:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover-bg); }
 .theme-option[aria-checked="true"] { border-color: var(--accent-2); box-shadow: inset 0 0 0 1px var(--accent-2); background: rgb(var(--accent-2-rgb) / .08); }
@@ -358,12 +362,11 @@ button.look-avatar:focus-visible { outline: 2px solid var(--accent-2); outline-o
 @media (max-width: 760px) { .field-grid { grid-template-columns: 1fr; } }
 .voice-mode-title { margin-top: 18px !important; }
 /* Voz: os filtros com respiro do campo de cima. */
-#voice-filters, #sound-details, #login-options + .switch { margin-top: 16px; }
+#voice-filters, #sound-details { margin-top: 16px; }
 #voice-filters .look-title, #sound-details .look-title { margin-top: 16px; }
 #voice-filters .look-title:first-child { margin-top: 0; }
 /* Pastas: a opção da pasta do jogo embaixo da linha dos clipes. */
 #clip-game-folder-field { padding: 12px 0; border-bottom: 1px solid var(--border); }
-#mouse-sens { width: 100%; height: auto; padding: 0; border: 0; background: none; accent-color: var(--accent); }
 #mouse-sens-value { margin-left: 6px; color: var(--text); font-variant-numeric: tabular-nums; }
 
 /* Wallpaper (só no app): as miniaturas da pasta, como os temas. */
@@ -451,7 +454,14 @@ button.look-avatar:focus-visible { outline: 2px solid var(--accent-2); outline-o
 .emoji-all { display: flex; flex-wrap: wrap; gap: 2px; max-height: 210px; overflow-y: auto; }
 .emoji-all .emoji-btn { width: 36px; height: 36px; background: transparent; }
 .emoji-pick input { margin-top: 10px; }
-.field-grid + .switch-list, .switch-list + [data-pref], .switch-list + label { margin-top: 18px; }
+/* O respiro entre os campos não depende da linha de cima, que pode estar escondida. */
+#clip-voice-field, #save-notify-field, .hardware-row { margin-top: 16px; }
+.card > :is(input, select, textarea) + .btn { margin-top: 14px; }
+:is(h2, .look-title) + .field-grid { margin-top: -10px; }
+/* Uma linha de estado vazia não deixa um vão no fim do cartão. */
+.hint:empty { margin: 0; }
+.card > :not(:has(~ :not([hidden], .hint:empty, .theme-status:empty))), .card > :not(:has(~ :not([hidden], .hint:empty, .theme-status:empty))) > .hint:last-child { margin-bottom: 0; }
+.switch-list + div > label:first-child, .field-grid + .switch-list, .switch-list + [data-pref], .card > .switch-list + label { margin-top: 18px; }
 /* A escolha do evento festivo aparecendo. */
 #festival-field.is-found { animation: festival-found 1.6s cubic-bezier(.2, .8, .2, 1); }
 @keyframes festival-found { from { opacity: 0; transform: translateY(-8px) scale(.98); } 25% { opacity: 1; transform: none; } 40% { filter: drop-shadow(0 0 14px #ffe27a); } }
