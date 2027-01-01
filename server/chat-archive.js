@@ -184,8 +184,9 @@ function createChatArchive({ dir, chunkSize = 500, cacheChunks = 6, writeDelayMs
       });
     },
 
-    // Muda uma mensagem antiga (editar, reagir): mutate(m) devolve true se mudou.
-    update(room, id, mutate) {
+    // Muda uma mensagem antiga (editar, reagir): mutate(m) devolve true se mudou. requote(resposta, m)
+    // refaz o trecho dela nas respostas que também estão aqui.
+    update(room, id, mutate, requote = null) {
       return serial(room, async () => {
         const s = rooms.get(room);
         const chunk = s && Number.isFinite(id) ? chunkFor(s, id) : null;
@@ -195,7 +196,15 @@ function createChatArchive({ dir, chunkSize = 500, cacheChunks = 6, writeDelayMs
         if (!m) return null;
         if (!mutate(m)) return m;
         if (chunk === s.open) touchOpen(room);
-        else await write(room, chunk.file, list);
+        else if (!requote) await write(room, chunk.file, list);
+        if (!requote) return m;
+        for (const block of blocksOf(s)) {
+          if (block.last < id) continue;
+          const later = block === chunk ? list : block.messages || await load(room, block);
+          const replies = later.filter((x) => x.replyTo && x.replyTo.id === id);
+          for (const x of replies) requote(x.replyTo, m);
+          if (replies.length || block === chunk) await store(room, s, block, later);
+        }
         return m;
       });
     },

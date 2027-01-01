@@ -20,18 +20,18 @@
   const feast = (people) => 14 + 6 * Math.min(5, Math.max(0, people - 1));
 
   const lit = (light, x, y) => clamp(1.15 - Math.hypot(x - light.x, y - light.y) / REACH, 0, 1);
-  // O passeio de um fantasma, igual aqui e nas telas; assustado, ele corre e sobe.
+  // O passeio de um fantasma, igual aqui e nas telas; assustado, ele corre e sobe só pelo tempo do susto, de quanto em quanto for a conta.
   function drift(q, dt, t) {
     if (q.gone > 0) { q.gone = Math.max(0, q.gone - dt); return; }
-    const run = q.scare > 0 ? 11 : 1; q.scare = Math.max(0, q.scare - dt);
-    q.x += q.v * run * dt; q.y = clamp(q.y + Math.sin(t * 1.3 + q.p) * 13 * dt - (run > 1 ? 34 * dt : 0), 300, 830);
+    const run = Math.min(q.scare, dt); q.scare = Math.max(0, q.scare - dt);
+    q.x += q.v * (dt + 10 * run); q.y = clamp(q.y + Math.sin(t * 1.3 + q.p) * 13 * dt - 34 * run, 300, 830);
     if (q.x < -70) q.x = W + 60; else if (q.x > W + 70) q.x = -60;
   }
 
   function create({ send = () => {}, now = Date.now } = {}) {
     const lights = new Map(), ghosts = new Map(), meals = []; // meals: quando cada punhado de doces chega
     let last = 0, before = 0, nextAll = 0, fed = 0, shown = 0, ballEnd = -1, caught = 0, lamps = new Set(), moved = new Set();
-    const tenth = (v) => Math.round(v * 10) / 10, wire = (q) => [q.id, Math.round(q.x), Math.round(q.y), tenth(q.v), tenth(q.scare), tenth(q.gone), q.size, q.p];
+    const tenth = (v) => Math.round(v * 10) / 10, cent = (v) => Math.round(v * 100) / 100, wire = (q) => [q.id, Math.round(q.x), Math.round(q.y), tenth(q.v), cent(q.scare), tenth(q.gone), q.size, q.p];
     const wireLight = ([id, l]) => [id, l.x, l.y], ball = () => crowd.clock() < ballEnd;
     const crowd = Crowd.create({ f: 'halloween', send, now, to: STAND, shots: 7, reload: 5, about: () => ({ g: [...ghosts.values()].map(wire), l: [...lights].map(wireLight), h: shown, ...(ball() ? { d: tenth(ballEnd - crowd.clock()) } : {}) }) });
 

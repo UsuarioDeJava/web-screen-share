@@ -82,8 +82,12 @@ function createAdminSessions({ password, secure = true, ttlMs = 8 * 60 * 60 * 10
   }
   return { enabled: Boolean(credential), authenticate, start, valid: header => Boolean(find(header)),
     subject: header => find(header)?.subject || null,
-    // Uma conta perdeu a administração (ou foi apagada): as sessões dela no painel acabam.
-    revokeSubject(subject) { for (const entry of [...sessions.values()]) if (entry.subject === subject) revoke(entry); },
+    // Uma conta perdeu a administração, trocou a senha ou foi apagada: as sessões dela no painel
+    // acabam (menos a deste cookie, se vier: a de quem está trocando a própria senha).
+    revokeSubject(subject, keepCookie = null) {
+      const keep = keepCookie && find(keepCookie);
+      for (const entry of [...sessions.values()]) if (entry.subject === subject && entry !== keep) revoke(entry);
+    },
     logout(header) { revoke(find(header)); return cookie('', 0); },
   };
 }

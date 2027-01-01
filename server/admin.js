@@ -67,6 +67,7 @@ function createAdmin({ router, password, io, users, config, diagnostics, monitor
     if (!account || !account.admin) return res.status(401).json({ error: __('Entre de novo com o seu nick e a senha provisória.') });
     const result = await accounts.changePassword(account.id, { next: typeof req.body?.next === 'string' ? req.body.next.slice(0, 400) : '' });
     if (!result.ok) return res.status(400).json({ error: result.error });
+    sessions.revokeSubject(account.id);
     logEvent(`${account.nick} criou a senha e abriu a administração`);
     sendSession(res, startFor(req, result.account));
   });
@@ -308,9 +309,10 @@ function createAdmin({ router, password, io, users, config, diagnostics, monitor
 
   // ---------- contas (ACCOUNTS=on) ----------
   if (accounts) {
+    accountAuth.onPasswordChanged((id) => sessions.revokeSubject(id)); // trocada pela sala
     const accountRoute = (name, handler) => router.post(`/api/${name}`, async (req, res) => {
       try {
-        const result = await handler(req.by, req.body || {});
+        const result = await handler(req.by, req.body || {}, req);
         res.status(result && result.error ? 400 : 200).json(result || { ok: true });
       } catch (err) {
         logEvent(`ERRO no painel: ${err.message}`);
@@ -318,10 +320,10 @@ function createAdmin({ router, password, io, users, config, diagnostics, monitor
       }
     });
     accountRoute('account-create', (by, msg) => accountAuth.create(by, msg));
-    accountRoute('account-update', async (by, msg) => {
+    accountRoute('account-update', async (by, msg, req) => {
       const result = await accountAuth.update(by, msg);
       // Perdeu a administração ou ganhou senha nova: as sessões dela no painel acabam.
-      if (result.ok && (msg.admin === false || typeof msg.password === 'string') && msg.id !== by.id) sessions.revokeSubject(msg.id);
+      if (result.ok && (msg.admin === false || typeof msg.password === 'string')) sessions.revokeSubject(msg.id, msg.id === by.id ? req.headers.cookie : null);
       return result;
     });
     accountRoute('account-rename', (by, msg) => accountAuth.rename(by, msg));
@@ -330,7 +332,12 @@ function createAdmin({ router, password, io, users, config, diagnostics, monitor
       if (result.ok) sessions.revokeSubject(msg.id);
       return result;
     });
-    accountRoute('password', (by, msg) => accountAuth.password(by, msg));
+    // A própria senha: as outras sessões dela no painel acabam, a deste navegador fica.
+    accountRoute('password', async (by, msg, req) => {
+      const result = await accountAuth.password(by, msg);
+      if (result.ok) sessions.revokeSubject(by.id, req.headers.cookie);
+      return result;
+    });
   }
 }
 module.exports = { createAdmin };

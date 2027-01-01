@@ -1,3 +1,12 @@
+## 5.8.0
+
+- **YouTube zusammen:** Bei einem bereits begonnenen Video wirst du gefragt, ob es an der letzten Stelle weitergehen soll.
+- **YouTube zusammen:** Warteschlangen werden für jede Person gespeichert. Gib einer einen Namen, um sie zu behalten, oder setze eine der letzten fort.
+- **Chat:** Beim Bearbeiten einer Nachricht wird ein Anhang im Feld nicht mehr gesendet. Er wartet auf die nächste Nachricht.
+- **Chat:** Antworten übernehmen Änderungen an der zitierten Nachricht, auch bei alten.
+- **Mäuse aller:** Die Mäuse des vorherigen Raums verschwinden beim Raumwechsel.
+- **Konten:** Ein Passwortwechsel beendet deine anderen Sitzungen in der Verwaltung.
+
 ## 5.7.2
 
 - **Streams:** Sie enden nicht mehr, wenn das Spiel oder der PC kurz einfriert. Zuschauer sehen das letzte Bild, bis es weitergeht.

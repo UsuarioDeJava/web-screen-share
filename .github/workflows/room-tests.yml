@@ -114,7 +114,7 @@ jobs:
           - name: transmissão
             tests: self-preview stage-column grid-steady tile-order quick-menu scene-crop scene-print code-lens
           - name: atividades e línguas
-            tests: youtube youtube-add youtube-marks jellyfin space-key gamepad-panel own-cursor-fx fx-editor mouse-game i18n
+            tests: youtube youtube-add youtube-marks youtube-saved jellyfin space-key gamepad-panel own-cursor-fx fx-editor mouse-game i18n
           - name: datas festivas
             tests: snow snow-elf fest-shared fest-elf fest-beach fest-street fest-garden fest-roof fest-bonfire fest-haunt festive-scenes konami
     steps:

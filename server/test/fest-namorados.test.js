@@ -1,7 +1,7 @@
 // O Dia dos Namorados de todos (public/js/fest/namorados.js): os mesmos balões e flechas, e os gatos juntos.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { create, where, flight, KISS, GIFT } = require('../../public/js/fest/namorados.js');
+const { create, where, flight, bond, KISS, GIFT } = require('../../public/js/fest/namorados.js');
 const { fakeWorld } = require('./fest-helper');
 
 // Um balão que dá para acertar, e o tiro nele.
@@ -38,7 +38,14 @@ test('com balões bastantes, os gatos se beijam, e depois voltam cada um para o 
   const t = fakeWorld(create), { w, run, last } = t; w.join('ana'); w.join('bia');
   for (let i = 0; i < 200 && w.state().kiss < 0; i += 1) { hit(t, i % 2 ? 'ana' : 'bia'); run(0.6); }
   assert.ok(w.state().kiss >= 0, 'beijo'); assert.equal(w.state().kisses, 1); assert.ok(last('bia', 'l')[2] >= 0);
-  run(KISS + 0.5); assert.equal(w.state().kiss, -1); assert.equal(last('bia', 'l')[2], -1); run(8); assert.ok(w.state().near < 0.4);
+  run(KISS + 0.5); assert.equal(w.state().kiss, -1); assert.equal(last('bia', 'l')[2], -1); run(8);
+  // O Cupido também atira: os corações dele podem juntar os gatos de novo, mas nunca além do carinho.
+  const { near, love } = w.state(); assert.ok(near <= love + 0.001, `perto ${near}, carinho ${love}`);
+});
+
+test('depois do beijo, sem mais corações, cada gato volta para o seu canto', () => {
+  const cats = { love: 1, near: 1, kiss: 0 }, run = (seconds) => { const turns = []; for (let i = 0; i < seconds * 20; i += 1) { const turn = bond(cats, 0.05); if (turn) turns.push(turn); } return turns; };
+  assert.deepEqual(run(KISS + 0.5), ['end']); assert.equal(cats.kiss, -1); assert.deepEqual(run(8), []); assert.ok(cats.near < 0.1, `perto ${cats.near}`);
 });
 
 test('o carinho chega quando o coração chega, e um coração vai de uma pessoa para outra', () => {

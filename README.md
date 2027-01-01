@@ -990,6 +990,13 @@ o servidor guarda só o vídeo, a posição e a fila.
   **Quem controla** junto, no menu do quadro.
 - **Fila**: links colados nela tocam depois do vídeo atual, na ordem. Vendo um YouTube que
   você controla, **Ctrl+V** com um link em qualquer lugar da sala também põe na fila.
+- **Continuar de onde parou**: pondo um vídeo que você já tinha começado a ver, um cartão pergunta
+  **Continuar assistindo de 12:34?**. Só você vê a pergunta; **Continuar** leva a sala toda ao ponto.
+  Vale a partir de 30 segundos, e um vídeo visto até o fim não pergunta. Link com o momento (`t=`) toca dele.
+- **Filas salvas**: as 5 últimas filas que você abriu ficam guardadas sozinhas, com o vídeo e o ponto em
+  que pararam, e somem quando terminam. O marcador no alto da fila salva com um nome, até você apagar
+  (até 30). Elas ficam na aba **Salvas** e, num YouTube sem vídeo, embaixo do campo do link. Cada pessoa
+  só vê as suas: com contas, valem em qualquer aparelho; sem contas, no mesmo navegador ou app.
 - **Arrastar**: um vídeo arrastado do site do YouTube e largado na sala vai para a fila. Sem
   um YouTube que você controla na tela, abre um seu com ele.
 - **No chat**, passar o mouse num link do YouTube (ou tocar nele) mostra **Assistir agora**

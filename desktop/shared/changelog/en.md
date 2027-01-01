@@ -1,3 +1,12 @@
+## 5.8.0
+
+- **YouTube together:** a video you already started asks whether to continue from where you stopped.
+- **YouTube together:** queues are saved for each person. Name one to keep it, or continue one of the latest.
+- **Chat:** editing a message with an attachment in the field no longer sends the attachment. It waits for the next message.
+- **Chat:** replies follow edits to the quoted message, including old ones.
+- **Everyone's mouse:** mice from the previous room disappear when you switch rooms.
+- **Accounts:** changing your password ends your other administration sessions.
+
 ## 5.7.2
 
 - **Streams:** they no longer end when the game or the PC freezes for a moment. Viewers stay on the last image until it comes back.

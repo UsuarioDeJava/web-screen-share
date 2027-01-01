@@ -1,3 +1,12 @@
+## 5.8.0
+
+- **YouTube ensemble :** une vidéo déjà commencée propose de reprendre là où vous vous êtes arrêté.
+- **YouTube ensemble :** les files d’attente sont enregistrées pour chaque personne. Nommez-en une pour la garder ou reprenez l’une des dernières.
+- **Chat :** modifier un message avec une pièce jointe dans le champ n’envoie plus la pièce jointe. Elle attend le prochain message.
+- **Chat :** les réponses suivent la modification du message cité, même ancien.
+- **Souris de tous :** les souris du salon précédent disparaissent quand vous changez de salon.
+- **Comptes :** changer le mot de passe ferme vos autres sessions d’administration.
+
 ## 5.7.2
 
 - **Streams :** ils ne s’arrêtent plus quand le jeu ou le PC se fige un instant. Les spectateurs restent sur la dernière image jusqu’à son retour.

@@ -65,3 +65,17 @@ test('mensagem estranha é ignorada, e a posição fica no limite', () => {
   const { here, add, take } = setup(), ana = add('ana'), bia = add('bia');
   here.views(bia, 'sala'); here.views(bia, [1, null, 'sala', ...Array(40).fill('config')]); here.move(ana, at('sala')); assert.equal(take().length, 1);
 });
+
+test('na tela: trocar de sala tira os mouses da antiga, e os da nova aparecem', () => {
+  const window = {}, on = {}, got = [];
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../shared/here.js'), 'utf8'), { window, setTimeout: () => 1, clearTimeout() {} });
+  const people = new Map([['bia', { name: 'Bia' }]]);
+  const hub = window.WssHere.hub({ socket: { on: (name, fn) => { on[name] = fn; }, emit() {} }, who: (id) => people.get(id) || null, prefs: () => ({ share: true, see: true }) });
+  hub.port('room', (msg) => got.push([msg.t, msg.id])).post({ t: 'views', list: ['sala'] });
+  on.here({ id: 'bia', ...at('sala') });
+  people.clear(); people.set('caio', { name: 'Caio' });
+  on['room:moved']({});
+  on.here({ id: 'caio', ...at('sala') });
+  assert.deepEqual(got, [['mouse', 'bia'], ['gone', 'bia'], ['mouse', 'caio']]);
+  assert.deepEqual([...hub.state().mice].map((m) => m.id), ['caio']);
+});
