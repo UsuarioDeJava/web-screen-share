@@ -40,7 +40,13 @@ test('histórico em blocos: página, mais antigas, editar, reabrir e apagar', as
     assert.equal(await a.get('f_aaaaaaaaaaaa', 999), null);
     await a.update('f_aaaaaaaaaaaa', 1050, (m) => { m.text = 'editada'; return true; });
     await a.update('f_aaaaaaaaaaaa', 1240, (m) => { m.reactions = [{ emoji: '🔥', names: ['Bia'] }]; return true; });
+    // A citação acompanha a edição, no mesmo bloco e nos de depois (fechado e aberto).
+    const quote = { replyTo: { id: 2010, name: 'Ana', text: 'antes' } };
+    a.append('f_cccccccccccc', Array.from({ length: 250 }, (_, i) => msg(2000 + i, [20, 150, 240].includes(i) ? structuredClone(quote) : {})));
+    await a.update('f_cccccccccccc', 2010, (m) => { m.text = 'depois'; return true; }, (reply, m) => { reply.text = m.text; });
     await a.flush();
+    const quoted = createChatArchive({ dir, chunkSize: 100 });
+    for (const id of [2020, 2150, 2240]) assert.equal((await quoted.get('f_cccccccccccc', id)).replyTo.text, 'depois', String(id));
 
     const b = createChatArchive({ dir, chunkSize: 100 });
     assert.equal(b.count('f_aaaaaaaaaaaa'), 250);
@@ -123,10 +129,18 @@ test('canal de texto no servidor: ninguém entra, chat para todos, carregar mais
   fs.writeFileSync(path.join(dataDir, 'rooms.json'), JSON.stringify({ rooms: [{ id: 'sala', name: 'Geral' }, { id: roomId, name: 'memes', kind: 'text' }] }));
   const t0 = Date.now() - 1e6;
   const old = Array.from({ length: 260 }, (_, i) => msg(t0 + i, { name: i % 2 ? 'Bia' : 'Ana', author: i % 2 ? 'n:bia' : 'n:ana' }));
+  old[3].replyTo = { id: t0, name: 'Ana', text: `m${t0}` }; // resposta que também já está no arquivo
   const seed = createChatArchive({ dir: path.join(dataDir, 'hd', 'arquivo') });
   seed.append(roomId, old);
   await seed.flush();
   const recent = Array.from({ length: 100 }, (_, i) => msg(t0 + 1000 + i));
+  recent[9].replyTo = { id: t0, name: 'Ana', text: `m${t0}` }; // e uma nas recentes
+  // Uma mensagem só com imagem, e a resposta a ela.
+  const image = { url: `/chat-image/${'a'.repeat(32)}.png`, width: 10, height: 10 };
+  fs.mkdirSync(path.join(dataDir, 'chat-images'), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'chat-images', `${'a'.repeat(32)}.png`), 'x');
+  Object.assign(recent[10], { text: '', image });
+  recent[11].replyTo = { id: recent[10].id, name: 'Ana', text: 'Imagem', media: { kind: 'image' } };
   fs.writeFileSync(path.join(dataDir, 'chat.json'), JSON.stringify({ v: 2, rooms: { [roomId]: recent } }));
   await start();
 
@@ -156,6 +170,7 @@ test('canal de texto no servidor: ninguém entra, chat para todos, carregar mais
   const edit = await ask(ana, 'chat:edit', { room: roomId, id: t0, text: 'primeira editada' });
   assert.deepEqual(edit, { ok: true });
   assert.equal((await ask(ana, 'chat:edit', { room: roomId, id: t0 + 1, text: 'não é minha' })).error, 'Você só pode editar as suas mensagens.');
+  assert.deepEqual(await ask(ana, 'chat:edit', { room: roomId, id: recent[10].id, text: 'agora com legenda' }), { ok: true });
   const bia = await join('Bia');
   assert.deepEqual(await ask(bia, 'chat:react', { room: roomId, id: t0 + 5, emoji: '🔥' }), { ok: true, on: true });
   const reaction = await until(() => got(ana, 'chat:reaction').find((r) => r.id === t0 + 5), 'a Ana vê a reação');
@@ -175,6 +190,10 @@ test('canal de texto no servidor: ninguém entra, chat para todos, carregar mais
   const first = await ask(cleo, 'chat:history', { room: roomId, before: t0 + 2 });
   assert.deepEqual(first.chat.map((m) => m.text), ['primeira editada', 'm' + (t0 + 1)]);
   assert.equal(first.more, false);
+  // As respostas guardam o trecho novo: no arquivo, nas recentes e na que citava a imagem.
+  const quoteOf = async (id) => (await ask(cleo, 'chat:history', { room: roomId, before: id + 1 })).chat.at(-1).replyTo;
+  for (const id of [old[3].id, recent[9].id]) assert.deepEqual(await quoteOf(id), { id: t0, name: 'Ana', text: 'primeira editada' });
+  assert.deepEqual(await quoteOf(recent[11].id), { id: recent[10].id, name: 'Ana', text: 'agora com legenda' });
   const latest = await ask(cleo, 'chat:history', { room: roomId });
   assert.deepEqual(latest.chat.slice(-5).map((m) => m.text), ['lembro disso', 'nova 0', 'nova 1', 'nova 2', 'nova 3']);
   const reacted = (await ask(cleo, 'chat:history', { room: roomId, before: t0 + 6 })).chat.at(-1);
