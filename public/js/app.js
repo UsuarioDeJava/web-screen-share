@@ -30,6 +30,9 @@
     info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
     youtube: '<rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/>',
+    jellyfin: '<path d="M12 3c-2.6 0-9.6 12.6-8.3 15.2 1.3 2.5 15.3 2.5 16.6 0C21.6 15.6 14.6 3 12 3z"/><path d="M12 10c-.9 0-3.3 4.3-2.8 5.2.4.9 5.2.9 5.6 0 .5-.9-1.9-5.2-2.8-5.2z"/>',
+    library: '<path d="M4 4v16M9 4v16M14 4.5l5.5 15"/>',
+    back: '<path d="m15 18-6-6 6-6"/>',
     play: '<path d="M7 4.5v15l12.5-7.5z"/>',
     pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -214,6 +217,8 @@
   const streams = new Map(); // broadcasterId -> estado do tile de quem está transmitindo
   const extraTiles = new Set(); // quadros que não são transmissão (o YouTube juntos): fixam e entram na grade
   let youtubeTogether = null; // youtube-together.js (criado mais abaixo)
+  let jellyfinTogether = null; // jellyfin-together.js, com a biblioteca do Jellyfin do servidor
+  let jellyfinOn = false; // o servidor tem um Jellyfin ligado
   let sidCounter = 0;
   const signalQueue = WssSignaling.createQueue({
     handle: ({ from, data, address }) => handleSignal(from, data, address),
@@ -634,6 +639,7 @@
     $('login-notice').textContent = roomSettings.notice;
     $('login-notice').hidden = !roomSettings.notice;
     if (typeof next.obs === 'boolean') obsOn = next.obs;
+    jellyfinOn = next.jellyfin === true;
   }
   const shareAllowed = () => roomSettings.sharing !== 'admins' || Boolean(me && me.admin);
 
@@ -1593,6 +1599,12 @@
         line.append(icon('youtube'), el('span', null, yt.title ? `YouTube: ${yt.title}` : 'YouTube'));
         label.append(line);
       }
+      const jf = jellyfinTogether?.ofUser(u.id);
+      if (jf) {
+        const line = el('span', 'user-playing user-yt');
+        line.append(icon('jellyfin'), el('span', null, jf.title ? `Jellyfin: ${jf.title}` : 'Jellyfin'));
+        label.append(line);
+      }
       const tags = [];
       if (u.id === myId) tags.push(el('span', 'user-you', __('você')));
       if (u.bot || entry.botStream) tags.push(el('span', 'tag tag-bot', 'BOT'));
@@ -1608,6 +1620,14 @@
         btn.setAttribute('aria-label', __('Assistir o YouTube de {name}', { name: u.name }));
         btn.append(icon('eye'), __('Assistir'));
         btn.addEventListener('click', (e) => { e.stopPropagation(); youtubeTogether.show(yt.id); });
+        tags.push(btn);
+      }
+      if (jf?.hidden) {
+        const btn = el('button', 'watch-btn');
+        btn.type = 'button';
+        btn.setAttribute('aria-label', __('Assistir o Jellyfin de {name}', { name: u.name }));
+        btn.append(icon('eye'), __('Assistir'));
+        btn.addEventListener('click', (e) => { e.stopPropagation(); jellyfinTogether.show(jf.id); });
         tags.push(btn);
       }
       if (unwatched.length || selfHidden) {
@@ -1889,16 +1909,21 @@
     measure();
     botLag.timer = setInterval(measure, 2000);
   }
+  // O YouTube ou o Jellyfin juntos na tela: o que está tocando, ou o YouTube.
+  function togetherMedia() {
+    const list = [youtubeTogether, jellyfinTogether].map((from) => ({ from, media: from?.media() || null })).filter((x) => x.media);
+    return list.find((x) => !x.media.paused) || list[0] || { from: null, media: null };
+  }
   function syncMediaSession() {
     if (!window.WssMediaSession) return;
-    // Um YouTube na tela é dono da tecla de mídia: ela pausa e continua para a sala. Pausado, a música
+    // Um YouTube (ou Jellyfin) na tela é dono da tecla de mídia: ela pausa e continua para a sala. Pausado, a música
     // do bot (se houver) volta a aparecer no Windows, e a tecla continua sendo do YouTube.
-    const yt = me ? youtubeTogether?.media() || null : null;
+    const { media: yt, from: together } = me ? togetherMedia() : {};
     let bot = null;
     let shownMedia = yt; // o que o Windows mostra
     window.WssMediaSession.control(yt ? (action) => {
-      const now = youtubeTogether.media();
-      if (now && (shownMedia !== yt || (action === 'play') === now.paused)) youtubeTogether.toggleMedia();
+      const now = together.media();
+      if (now && (shownMedia !== yt || (action === 'play') === now.paused)) together.toggleMedia();
     } : null);
     if (!window.wssDesktop) { window.WssMediaSession.update(yt); return; }
     if (me && voice.joined && !voice.deafened) {
@@ -2436,6 +2461,8 @@
       { sep: true },
       watching ? { label: __('Encerrar o YouTube'), iconEl: icon('youtube'), run: () => youtubeTogether.stop() }
         : { label: __('Assistir YouTube'), iconEl: icon('youtube'), run: () => youtubeTogether?.start() },
+      ...(jellyfinTogether?.mine() ? [{ label: __('Encerrar o Jellyfin'), iconEl: icon('jellyfin'), run: () => jellyfinTogether.stop() }]
+        : jellyfinOn ? [{ label: __('Assistir Jellyfin'), iconEl: icon('jellyfin'), run: () => jellyfinTogether?.start() }] : []),
       ...(obs ? [{ label: __('Transmitir pelo OBS'), iconEl: icon('broadcast'), run: () => openSettings('obs') }] : []),
       ...(sharing ? [{ sep: true }, { label: __('Parar transmissão'), iconEl: icon('stop'), danger: true, run: stopShare }] : []),
     ];
@@ -2453,7 +2480,7 @@
   btnShareMore.addEventListener('click', openShareMenu);
 
   // ---------- YouTube juntos (youtube-together.js): um quadro como o de uma transmissão ----------
-  youtubeTogether = window.WssYouTube?.create({
+  const togetherDeps = {
     socket, el, icon, iconButton, setIcon, avatar, createTile, setStatus,
     me: () => me,
     people: () => [...users.values()],
@@ -2471,12 +2498,16 @@
     autoOpen: () => userPrefs.autoYoutube,
     // No menu do quadro: reagir, quando o botão não cabe na barra, e o seu mouse.
     markItems: (v) => {
-      const s = ytMarks.get(`yt:${v.id}`), on = cursorOnFor(s);
+      const s = ytMarks.get(v.key), on = cursorOnFor(s);
       return [...(s.btnReact.getClientRects().length ? [] : [{ label: __('Reagir'), iconEl: icon('smile'), run: () => toggleReactions(s) }]),
         ...(userPrefs.mouseShare ? [{ label: __('Meu ponteiro nesta transmissão'), iconEl: icon('pointer'), checked: on, run: () => setCursorFor(s, !on) }] : [])];
     },
     changed: () => { renderUsers(); fillLinkPop(); syncMediaSession(); },
-  }) || null;
+    sound: (video) => applySink(video),
+  };
+  youtubeTogether = window.WssYouTube?.create(togetherDeps) || null;
+  // ---------- Jellyfin juntos (jellyfin-together.js): o mesmo quadro, com a biblioteca da casa ----------
+  jellyfinTogether = window.WssJellyfin?.create(togetherDeps) || null;
   // Controlando o PC de alguém, o Ctrl+V vai para lá.
   document.addEventListener('paste', (e) => { if (me && !controlling) youtubeTogether?.paste(e); });
 
@@ -4534,17 +4565,17 @@
 
   // ---------- reações, "olha aqui", print e picture-in-picture ----------
 
-  // Onde dá para marcar: as transmissões e o YouTube juntos (yt:<id>), que entra com o que as
-  // marcações usam de uma transmissão (addYoutubeMarks).
+  // Onde dá para marcar: as transmissões, o YouTube (yt:<id>) e o Jellyfin juntos (jf:<id>), que
+  // entram com o que as marcações usam de uma transmissão (addYoutubeMarks).
   const ytMarks = new Map();
   const markTile = (id) => streams.get(id) || ytMarks.get(id) || null;
   const markTiles = () => [...streams.values(), ...ytMarks.values()];
   function addYoutubeMarks(v) {
-    const id = `yt:${v.id}`;
-    const s = { id, name: `yt:${v.state.ownerName}`, youtube: true, over: false, tile: v.tile, media: v.media, fx: v.fx,
+    const id = v.key;
+    const s = { id, name: `${id.slice(0, 2)}:${v.state.ownerName}`, youtube: true, over: false, tile: v.tile, media: v.media, fx: v.fx,
       get watching() { return !v.tile.hidden && Boolean(v.state.video); },
       // O player é um iframe: a imagem fica no meio dele, no formato que o servidor descobriu.
-      video: { get videoWidth() { return (v.state.video?.ratio || 16 / 9) * 1000; }, videoHeight: 1000, getBoundingClientRect: () => v.frame.getBoundingClientRect() } };
+      video: v.video || { get videoWidth() { return (v.state.video?.ratio || 16 / 9) * 1000; }, videoHeight: 1000, getBoundingClientRect: () => v.frame.getBoundingClientRect() } };
     s.btnReact = iconButton('smile', __('Reagir'));
     s.btnReact.classList.add('react-btn');
     s.btnReact.addEventListener('click', () => toggleReactions(s));
@@ -4558,7 +4589,7 @@
     enableCursorShare(s);
   }
   function removeYoutubeMarks(v) {
-    const s = ytMarks.get(`yt:${v.id}`);
+    const s = ytMarks.get(v.key);
     if (!s) return;
     ytMarks.delete(s.id);
     s.cursorShare.close();
@@ -5035,7 +5066,7 @@
   function enableMarkup(target, streamId, onMark = () => {}) {
     const { media, video } = target;
     let gesture = null;
-    const outside = (node) => node.closest('.tile-bar, .tile-stats, .yt-queue, .yt-progress, .yt-empty, .yt-blocked');
+    const outside = (node) => node.closest('.tile-bar, .tile-stats, .jf-library, .yt-queue, .yt-progress, .yt-empty, .yt-blocked');
     const ping = (clientX, clientY) => {
       const point = videoPoint(video, clientX, clientY);
       const id = streamId();
@@ -9236,7 +9267,9 @@
     if (at.closest?.('textarea, select, [contenteditable="true"], .img-menu, input:not([type=range], [type=checkbox], [type=radio], [type=button], [type=submit])')) return;
     if (at.closest?.('button, a, summary, [role=button], [role=tab], input:not([type=range])') && !window.WssSpace?.fromMouse()) return; // i18n-ok
     if (ROOM_KEYS.some((k) => bindingOf(k.id) === 'Space')) return;
-    if (e.repeat ? youtubeTogether?.canToggle() : youtubeTogether?.toggle()) e.preventDefault();
+    // Com um YouTube e um Jellyfin na tela: o que está debaixo do mouse ou em tela cheia.
+    const together = jellyfinTogether?.hovered() || !youtubeTogether?.canToggle() ? jellyfinTogether : youtubeTogether;
+    if (e.repeat ? together?.canToggle() : together?.toggle()) e.preventDefault();
   });
 
   const btnSettings = $('btn-settings');
@@ -10304,7 +10337,7 @@
       for (const [name, on] of Object.entries(saved)) if (typeof on === 'boolean') cursorPrefs[name] = on;
     }
   } catch {}
-  const TILE_CONTROLS = '.tile-bar, .tile-audio, .tile-stats, .cursor-hint, .yt-queue, .yt-progress, button, select, input';
+  const TILE_CONTROLS = '.tile-bar, .tile-audio, .tile-stats, .cursor-hint, .jf-library, .yt-queue, .yt-progress, button, select, input';
   const cursorOnFor = (s) => (typeof cursorPrefs[s.name] === 'boolean' ? cursorPrefs[s.name] : cursorDefault);
   // No YouTube o clique é do player: o seu mouse aparece só de passar por cima do vídeo.
   const cursorLive = (s) => (s.youtube ? s.over && userPrefs.mouseShare : activeStream === s.id) && cursorOnFor(s) && controlling !== s.id && s.watching;

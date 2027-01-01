@@ -8,7 +8,8 @@
     "imagem",
     "parou",
     "print",
-    "teste"
+    "teste",
+    "Jellyfin"
   ],
   "public/js/code-actions.js": [
     "Pix"
@@ -112,5 +113,38 @@
     "Right",
     "Scrolllock",
     "Up"
+  ],
+  "public/js/admin-jellyfin.js": [
+    "Jellyfin"
+  ],
+  "public/js/jellyfin-together.js": [
+    "Jellyfin"
+  ],
+  "server/admin.js": [
+    "conectou o Jellyfin.",
+    "mudou as opções do Jellyfin.",
+    "desconectou o Jellyfin."
+  ],
+  "server/jellyfin-client.js": [
+    "sem resposta",
+    "resposta grande demais"
+  ],
+  "server/jellyfin.js": [
+    "Movie",
+    "Episode",
+    "Video",
+    "Series",
+    "Primary",
+    "Thumb",
+    "Backdrop",
+    "Streaming",
+    "Equals",
+    "External",
+    "Ascending",
+    "Descending",
+    "sem arquivo",
+    "sem reprodução",
+    "sem lista",
+    "sem trechos"
   ]
 }

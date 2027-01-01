@@ -137,3 +137,4 @@ select.admin-input-small { height: 32px; padding: 0 8px; font-size: 12px; font-w
 .monitor-get { color: var(--text); text-decoration: none; }
 .monitor-verdict { font-size: 13px; line-height: 1.45; }
 @media (max-width: 640px) { .monitor-start { grid-template-columns: 1fr; } }
+.admin-jellyfin .admin-msg { margin-bottom: 14px; }

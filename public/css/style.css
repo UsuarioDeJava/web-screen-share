@@ -3698,3 +3698,42 @@ html.wp-on body::before {
 @container (max-width: 520px) { .yt-time { display: none; } }
 @container (max-width: 420px) { .yt-empty-title { font-size: 13.5px; } .yt-empty-mark { width: 44px; height: 44px; border-radius: 12px; } }
 @media (prefers-reduced-motion: reduce) { .yt-queue, .yt-notice.is-on { animation: none; } .yt-progress-fill { transition: none; } }
+
+/* ---------- Jellyfin juntos (jellyfin-together.js) ----------
+   O mesmo quadro do YouTube juntos, com as cores do Jellyfin e a biblioteca por cima do vídeo. */
+.tag-jf { background: rgb(0 164 220 / 0.16); color: #45c4f0; }
+.tile-jf .yt-progress-fill, .tile-jf .yt-progress-knob { background: #00a4dc; }
+.tile-jf .yt-empty-mark { background: linear-gradient(135deg, #aa5cc3, #00a4dc); box-shadow: 0 10px 30px -8px rgb(0 164 220 / 0.6); }
+.jf-video::cue { background: rgb(0 0 0 / 0.55); color: #fff; }
+.jf-spinner { position: absolute; top: 50%; left: 50%; z-index: 2; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 3px solid rgb(255 255 255 / 0.25); border-top-color: #fff; border-radius: 50%; pointer-events: none; animation: jf-spin 0.9s linear infinite; }
+.jf-spinner[hidden] { display: none; }
+@keyframes jf-spin { to { transform: rotate(360deg); } }
+.jf-library { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; background: rgb(var(--surface-rgb) / 0.97); text-align: left; }
+.jf-library[hidden] { display: none; }
+.jf-lib-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.jf-lib-head .icon-btn { flex: none; width: 32px; height: 32px; }
+.jf-lib-title { flex: 1; min-width: 0; overflow: hidden; padding-left: 2px; font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
+.jf-lib-search { flex: 0 1 280px; min-width: 110px; height: 34px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: calc(10px * var(--radius-scale)); background: rgb(var(--shade-rgb) / 0.45); color: var(--text); }
+.jf-lib-search:focus { outline: none; border-color: var(--accent-2); box-shadow: 0 0 0 3px rgb(var(--accent-2-rgb) / 0.18); }
+.jf-lib-body { flex: 1; min-height: 0; padding: 12px; overflow-y: auto; overscroll-behavior: contain; transition: opacity 0.15s ease; }
+.jf-lib-body.is-loading { opacity: 0.55; }
+.jf-lib-note { margin: 24px 0 12px; color: var(--muted); font-size: 13.5px; text-align: center; }
+.jf-lib-note + .btn { display: block; margin: 0 auto; }
+.jf-libraries { display: flex; flex-wrap: wrap; gap: 8px; }
+.jf-lib-section { margin: 16px 0 8px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.jf-grid { display: flex; flex-wrap: wrap; gap: 14px 12px; }
+.jf-card { display: grid; align-content: start; gap: 2px; width: 112px; padding: 0; border: 0; border-radius: calc(10px * var(--radius-scale)); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.jf-card.is-wide { width: 176px; }
+.jf-card:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; }
+.jf-cover { position: relative; display: grid; place-items: center; aspect-ratio: 2 / 3; margin-bottom: 4px; overflow: hidden; border-radius: calc(8px * var(--radius-scale)); background: rgb(var(--ink-rgb) / 0.07); color: var(--muted); }
+.is-wide .jf-cover { aspect-ratio: 16 / 9; }
+.jf-cover .icon, .jf-cover svg { width: 26px; height: 26px; }
+.jf-cover img { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; transition: transform 0.2s var(--motion-out, ease-out); }
+.jf-cover img.is-missing { display: none; }
+.jf-card:hover .jf-cover img { transform: scale(1.04); }
+.jf-card-name { display: -webkit-box; overflow: hidden; font-size: 12.5px; font-weight: 600; line-height: 1.3; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.jf-card small { color: var(--muted); font-size: 11.5px; }
+.jf-more { height: 1px; }
+.tile-jf .yt-queue > .btn { flex: none; }
+@container (max-width: 420px) { .jf-card { width: 88px; } .jf-card.is-wide { width: 138px; } .jf-lib-title { display: none; } .jf-lib-search { flex: 1; } }
+@media (prefers-reduced-motion: reduce) { .jf-cover img { transition: none; } .jf-spinner { animation-duration: 2.4s; } }

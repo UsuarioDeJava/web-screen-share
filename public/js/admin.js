@@ -900,6 +900,7 @@
       buildOnline(ui.panels.online, view, me),
       buildRooms(ui.panels.rooms, view),
       buildRoom(ui.panels.room, view, me),
+      window.WssAdminJellyfin({ panel: ui.panels.room, el, button, input, holdButton, ask, message }),
       buildBots(ui.panels.bots, view),
       buildServer(ui.panels.server),
       window.WssAdminMonitor({ panel: ui.panels.monitor, el, button, holdButton, ask, when, message }),
