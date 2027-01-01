@@ -7,10 +7,18 @@
 // Quem é quem: com contas, a conta (a:<id>); sem, o nick (n:<nick em minúsculas>). Uma
 // atividade por pessoa. Ela acaba quando o dono encerra, troca de sala ou sai; se a conexão
 // dele cair, espera um pouco a volta (graceMs) e continua tocando para os outros.
+//
+// Cada pessoa continua de onde parou (youtube-saved.js): quem está vendo avisa de tempos em tempos
+// (yt:seen) e o ponto do vídeo fica guardado para ela. Pondo um vídeo que já começou a ver, a
+// resposta traz o ponto (resume) e a página pergunta se é para continuar dele (yt:resume). A fila de
+// quem abriu fica guardada sozinha; com nome, na lista de quem salvou (yt:save).
 require('./lang'); // __ na língua de quem pediu
 const crypto = require('crypto');
 
 const { parseVideo, parseTime } = require('../public/js/youtube-link');
+const { createYouTubeSaved } = require('./youtube-saved');
+
+const FRESH = 75000; // sem notícia por mais que isso, a pessoa não está mais vendo
 
 // O oEmbed arredonda (16:9 vem como 200 × 113): perto dos formatos comuns, vale o exato.
 function cleanRatio(raw) {
@@ -20,9 +28,10 @@ function cleanRatio(raw) {
 const cleanTitle = (raw) => (typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200) : '');
 
 function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStart = () => null, fetchTitle = async () => null,
-  now = Date.now, graceMs = 30000, maxPerRoom = 4, queueMax = 50 }) {
+  now = Date.now, graceMs = 30000, maxPerRoom = 4, queueMax = 50, saved = createYouTubeSaved({ now }), personKey = null }) {
   const sessions = new Map(); // id -> atividade
   const keyOf = (user) => (user.account ? `a:${user.account}` : `n:${String(user.name).toLowerCase()}`);
+  const saveKey = personKey || keyOf; // de quem é o que fica guardado
   const toRoom = (room) => io.to(roomKey(room));
   const people = (room) => [...users.values()].filter((u) => u.room === room && u.kind !== 'obs' && !u.bot);
   const ownedBy = (user) => [...sessions.values()].find((s) => s.owner.key === keyOf(user)) || null;
@@ -41,16 +50,67 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
       owner: s.away ? null : s.owner.id, ownerName: s.owner.name, away: Boolean(s.away),
       controllers: here.filter((u) => s.controllers.has(keyOf(u)) && u.id !== s.owner.id).map((u) => u.id),
       openQueue: s.openQueue,
-      video: s.video ? { id: s.video.id, title: s.video.title || '', duration: s.video.duration || 0, ...(s.video.ratio ? { ratio: s.video.ratio } : {}) } : null,
+      video: s.video ? { uid: s.video.uid, id: s.video.id, title: s.video.title || '', duration: s.video.duration || 0, ...(s.video.ratio ? { ratio: s.video.ratio } : {}) } : null,
       playing: s.playing, pos: Math.round(s.pos * 1000) / 1000, at: s.at,
-      queue: s.queue.map((q) => ({ uid: q.uid, id: q.id, title: q.title || '' })),
+      queue: s.queue.map((q) => ({ uid: q.uid, id: q.id, title: q.title || '', ...(q.start ? { start: q.start } : {}) })),
       last: s.last,
     };
   }
-  const broadcast = (s) => toRoom(s.room).emit('yt:state', publicState(s));
+  const broadcast = (s) => { keepQueues(s); toRoom(s.room).emit('yt:state', publicState(s)); };
+  // O último da fila já terminou: não há o que esperar.
+  const isOver = (s) => Boolean(s.video && !s.playing && s.video.duration && !s.queue.length && s.pos >= s.video.duration - 0.5);
+
+  // ---------- o que fica guardado de cada pessoa ----------
+  const watching = (s, key) => { const w = s.viewers.get(key); return Boolean(w && now() - w.at < FRESH); };
+  // O ponto do vídeo atual, para quem está vendo (ou só para uma pessoa).
+  function keepPoints(s, only = null) {
+    if (!s.video) return;
+    const pos = position(s);
+    for (const [key, w] of s.viewers) {
+      if ((!only || key === only) && w.uid === s.video.uid && watching(s, key)) saved.watched(key, s.video.id, { pos, duration: s.video.duration || 0, seconds: w.seconds });
+    }
+  }
+  // A fila inteira (o que já tocou, o atual e o que falta), na lista de quem abriu e de quem salvou.
+  function wholeQueue(s) {
+    const over = isOver(s);
+    const items = [...s.done, s.video, ...s.queue].map(({ id, title, start }) => ({ id, title, start }));
+    return { items, index: over ? items.length : s.done.length, pos: over ? 0 : position(s) };
+  }
+  function keepQueues(s) {
+    if (!s.video) return;
+    const state = wholeQueue(s);
+    const owner = s.owner.saveKey;
+    if (!s.away && !s.saves.has(owner) && state.index < state.items.length && (state.items.length > 1 || state.pos >= 30)) s.saves.set(owner, null);
+    for (const [key, id] of [...s.saves]) {
+      if (key === owner ? s.away : !watching(s, key)) continue;
+      const kept = saved.keep(key, id, state);
+      if (kept) s.saves.set(key, kept); else s.saves.delete(key);
+    }
+  }
+  // Saiu da sala: o ponto fica onde estava.
+  function forgetViewer(user, room) {
+    const key = saveKey(user);
+    for (const s of sessions.values()) {
+      if (s.room !== room || !s.viewers.has(key)) continue;
+      keepPoints(s, key);
+      keepQueues(s);
+      s.viewers.delete(key);
+    }
+  }
+  // O vídeo que a pessoa pôs e já tinha começado a ver: o ponto vai na resposta, só para ela.
+  function offer(s, user, item, linkStart) {
+    const key = saveKey(user);
+    const found = linkStart || (item !== s.video && s.video?.id === item.id) ? null : saved.point(key, item.id);
+    if (!found) return {};
+    item.offer = { key, pos: found.pos };
+    return { resume: { uid: item.uid, pos: found.pos } };
+  }
 
   function end(s, why = '') {
-    if (!sessions.delete(s.id)) return;
+    if (!sessions.has(s.id)) return;
+    keepPoints(s);
+    keepQueues(s);
+    sessions.delete(s.id);
     clearTimeout(s.graceTimer);
     toRoom(s.room).emit('yt:closed', { id: s.id });
     logEvent(`YouTube de ${s.owner.name} encerrado${why ? ` (${why})` : ''}`);
@@ -69,7 +129,12 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     }).catch(() => {});
   }
   function play(s, item) {
-    s.video = { id: item.id, title: item.title || '', duration: 0, ratio: item.ratio || 0 };
+    if (s.video) {
+      keepPoints(s);
+      if (s.video.id !== item.id) s.done.push({ id: s.video.id, title: s.video.title });
+      if (s.done.length > queueMax) s.done.shift();
+    }
+    s.video = { uid: item.uid || uid(), id: item.id, title: item.title || '', duration: 0, ratio: item.ratio || 0, offer: item.offer || null };
     s.pos = item.start || 0;
     s.at = now();
     s.playing = true;
@@ -79,7 +144,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
   function advance(s) {
     const next = s.queue.shift();
     if (next) play(s, next);
-    else { s.pos = position(s); s.at = now(); s.playing = false; }
+    else { s.pos = position(s); s.at = now(); s.playing = false; keepPoints(s); }
     broadcast(s);
   }
 
@@ -110,13 +175,15 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
       if ([...sessions.values()].filter((s) => s.room === user.room).length >= maxPerRoom) return reply({ error: __('A sala já tem {maxPerRoom} YouTubes abertos.', { maxPerRoom }) });
       const first = msg.url !== undefined ? parseVideo(msg.url) : null;
       if (msg.url !== undefined && !first) return reply({ error: __('Esse não é um link de vídeo do YouTube.') });
-      const s = { id: uid(), room: user.room, since: now(), owner: { id: user.id, key: keyOf(user), name: user.name },
-        controllers: new Set(), openQueue: msg.openQueue === true, video: null, playing: false, pos: 0, at: now(), queue: [], away: false, graceTimer: null, last: null };
+      const s = { id: uid(), room: user.room, since: now(), owner: { id: user.id, key: keyOf(user), saveKey: saveKey(user), name: user.name },
+        controllers: new Set(), openQueue: msg.openQueue === true, video: null, playing: false, pos: 0, at: now(), queue: [], away: false, graceTimer: null, last: null,
+        done: [], viewers: new Map(), saves: new Map() }; // já tocaram; quem está vendo; as filas guardadas (pessoa -> fila)
       sessions.set(s.id, s);
       if (first) play(s, first);
       logEvent(`${user.name} abriu o YouTube`);
+      const resume = first ? offer(s, user, s.video, first.start) : {};
       broadcast(s);
-      reply({ ok: true, id: s.id });
+      reply({ ok: true, id: s.id, ...resume });
     });
     on('yt:stop', (user, msg, reply, s) => {
       if (!isOwner(user, s)) return reply({ error: __('Só quem abriu o YouTube encerra.') });
@@ -129,17 +196,90 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
       if (!canControl(user, s) && !(s.openQueue && msg.queue === true)) return denied(reply);
       const item = parseVideo(msg.url);
       if (!item) return reply({ error: __('Esse não é um link de vídeo do YouTube.') });
-      // O último da fila já terminou: não há o que esperar.
-      const over = Boolean(s.video && !s.playing && s.video.duration && !s.queue.length && s.pos >= s.video.duration - 0.5);
-      if (msg.queue === true && s.video && !over) {
+      let resume;
+      if (msg.queue === true && s.video && !isOver(s)) {
         if (s.queue.length >= queueMax) return reply({ error: __('A fila tem no máximo {queueMax} vídeos.', { queueMax }) });
         const queued = { uid: uid(), id: item.id, start: item.start, title: '' };
         s.queue.push(queued);
         lookupTitle(s, queued);
         did(s, user, 'queue');
-      } else { play(s, item); did(s, user, 'load'); }
+        resume = offer(s, user, queued, item.start);
+      } else {
+        play(s, item);
+        did(s, user, 'load');
+        resume = offer(s, user, s.video, item.start);
+      }
+      broadcast(s);
+      reply({ ok: true, ...resume });
+    });
+    // Continuar de onde a pessoa parou, no vídeo que ela pôs: { uid }. Vale tocando ou na fila.
+    on('yt:resume', (user, msg, reply, s) => {
+      const item = s.video && s.video.uid === msg.uid ? s.video : s.queue.find((q) => q.uid === msg.uid);
+      if (!item?.offer || item.offer.key !== saveKey(user)) return reply({ error: __('Esse vídeo não está mais na fila.') });
+      const { pos } = item.offer;
+      item.offer = null;
+      if (item === s.video) {
+        s.pos = item.duration ? Math.min(pos, item.duration) : pos;
+        s.at = now();
+        did(s, user, 'seek');
+      } else item.start = pos;
       broadcast(s);
       reply({ ok: true });
+    });
+    // Quem está com o quadro aberto avisa de tempos em tempos qual vídeo está vendo: { video: uid };
+    // fechando o quadro, { gone: true }.
+    on('yt:seen', (user, msg, reply, s) => {
+      const key = saveKey(user), t = now(), before = s.viewers.get(key);
+      if (msg.gone === true) {
+        keepPoints(s, key);
+        keepQueues(s);
+        s.viewers.delete(key);
+      } else if (s.video && msg.video === s.video.uid) {
+        const same = before && before.uid === s.video.uid;
+        s.viewers.set(key, { uid: s.video.uid, at: t, seconds: same ? before.seconds + (s.playing ? Math.min(70, (t - before.at) / 1000) : 0) : 0 });
+        keepPoints(s, key);
+        keepQueues(s);
+      }
+      reply({ ok: true });
+    });
+    // As filas guardadas de quem pergunta; current: a que está tocando aqui.
+    const mine = (user, s) => ({ ok: true, queues: saved.list(saveKey(user)), current: s.saves.get(saveKey(user)) || null });
+    on('yt:saved', (user, msg, reply, s) => { keepQueues(s); reply(mine(user, s)); });
+    // Salvar a fila de agora com um nome: { name }. Já salva, muda o nome.
+    on('yt:save', (user, msg, reply, s) => {
+      const key = saveKey(user), name = cleanTitle(msg.name).slice(0, 60).trim();
+      if (!s.video) return reply({ error: __('Escolha um vídeo primeiro.') });
+      if (!name) return reply({ error: __('Dê um nome à fila.') });
+      const id = s.saves.get(key) || null, linked = id && saved.queue(key, id);
+      if (!linked?.name && saved.full(key)) return reply({ error: __('Você já tem {max} filas salvas. Apague uma para salvar outra.', { max: saved.maxQueues }) });
+      s.saves.set(key, saved.keep(key, linked ? id : null, { ...wholeQueue(s), name }));
+      reply(mine(user, s));
+    });
+    on('yt:saved-remove', (user, msg, reply, s) => {
+      const key = saveKey(user);
+      if (!saved.removeQueue(key, msg.saved)) return reply({ error: __('Essa fila não existe mais.') });
+      for (const x of sessions.values()) if (x.saves.get(key) === msg.saved) x.saves.delete(key);
+      reply(mine(user, s));
+    });
+    // Continuar uma fila guardada, no lugar da que está aqui (que fica na lista de quem abriu).
+    on('yt:saved-play', (user, msg, reply, s) => {
+      if (!canControl(user, s)) return denied(reply);
+      const key = saveKey(user);
+      keepPoints(s);
+      keepQueues(s);
+      const q = saved.queue(key, msg.saved);
+      if (!q) return reply({ error: __('Essa fila não existe mais.') });
+      const at = q.index < q.items.length ? q.index : 0;
+      s.video = null;
+      s.saves.clear();
+      s.saves.set(key, q.id);
+      s.done = q.items.slice(0, at).slice(-queueMax);
+      s.queue = q.items.slice(at + 1).slice(0, queueMax).map((i) => ({ uid: uid(), id: i.id, title: i.title, start: i.start || 0 }));
+      play(s, { ...q.items[at], start: q.index < q.items.length ? q.pos || q.items[at].start || 0 : 0 });
+      for (const item of s.queue) if (!item.title) lookupTitle(s, item);
+      did(s, user, 'saved');
+      broadcast(s);
+      reply(mine(user, s));
     });
     on('yt:play', (user, msg, reply, s) => {
       if (!s.video) return reply({ error: __('Escolha um vídeo primeiro.') });
@@ -161,6 +301,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
         s.pos = Number.isFinite(theirs) && theirs >= 0 && Math.abs(theirs - expected) < 5 ? theirs : expected;
         s.at = t;
         s.playing = false;
+        keepPoints(s);
         did(s, user, 'pause');
         broadcast(s);
       }
@@ -246,6 +387,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
   }
   // Saiu. Com a conexão caída (dropped), a dele espera graceMs pela volta.
   function onLeave(user, { dropped = false } = {}) {
+    forgetViewer(user, user.room);
     const mine = [...sessions.values()].find((s) => s.owner.id === user.id && !s.away);
     if (mine) {
       if (dropped && graceMs > 0) {
@@ -264,6 +406,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     return Boolean(mine);
   }
   function onMove(socket, user, from) {
+    forgetViewer(user, from);
     const mine = [...sessions.values()].find((s) => s.owner.id === user.id && s.room === from);
     if (mine) end(mine, 'trocou de sala' /* log, i18n-ok */);
     tidy(from);
