@@ -48,7 +48,9 @@
       if (msg.gone) mice.delete(msg.id); else mice.set(msg.id, msg);
       for (const port of ports) tell(port, msg.id);
     });
-    // A conexão voltou, ou trocou de sala: o servidor precisa saber de novo.
+    // Trocou de sala: os mouses da antiga somem; os da nova chegam logo depois.
+    socket.on('room:moved', () => { mice.clear(); tellAll(); });
+    // A conexão caiu: o servidor precisa saber de novo.
     socket.on('disconnect', () => { mice.clear(); sent = '\0'; active = null; tellAll(); });
     return {
       port(kind, listen) {
