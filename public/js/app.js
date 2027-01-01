@@ -70,6 +70,7 @@
     room: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     ban: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
+    bookmark: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
     trash: '<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/>',
     hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
     hourglass: '<path d="M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
@@ -7556,8 +7557,9 @@
   function sendChat(input) {
     const text = input.value.trim();
     if (!me) return;
-    if (input === chatInput && chatAttachments.length) { sendChatImage(text); return; }
     const mode = input === chatInput ? compose : null;
+    // Editando, os anexos da bandeja esperam a próxima mensagem.
+    if (input === chatInput && chatAttachments.length && mode?.mode !== 'edit') { sendChatImage(text); return; }
     if (mode && mode.mode === 'edit') {
       if (!text) return;
       setCompose(null);

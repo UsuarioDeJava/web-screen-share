@@ -1,3 +1,12 @@
+## 5.8.0
+
+- **YouTube insieme:** un video già iniziato chiede se continuare da dove eri rimasto.
+- **YouTube insieme:** le code restano salvate per ogni persona. Dai un nome a una per conservarla o continua una delle ultime.
+- **Chat:** modificare un messaggio con un allegato nel campo non invia più l’allegato. Aspetta il messaggio successivo.
+- **Chat:** le risposte seguono la modifica del messaggio citato, anche se vecchio.
+- **Mouse di tutti:** i mouse della stanza precedente spariscono quando cambi stanza.
+- **Account:** cambiare la password chiude le tue altre sessioni nell’amministrazione.
+
 ## 5.7.2
 
 - **Trasmissioni:** non terminano più quando il gioco o il PC si blocca per un momento. Chi guarda resta sull’ultima immagine finché non torna.

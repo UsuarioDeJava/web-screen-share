@@ -11,8 +11,13 @@
 //     canQueue() (está vendo um que você controla), watch(url), queue(url), paste(evento) }
 // Um vídeo entra pelo campo do quadro, colado em qualquer lugar da sala (Ctrl+V), largado nela
 // (arrastado do site do YouTube), pelos botões do link no chat e pelos de um código QR.
+//
+// Um vídeo que você já tinha começado a ver pergunta se é para continuar de onde parou. As filas
+// ficam guardadas no servidor, para você: as últimas que abriu e as que salvou com um nome.
 (() => {
   const ORIGIN = 'https://www.youtube-nocookie.com';
+  const SEEN_EVERY = 10000; // de quanto em quanto tempo conta ao servidor que está vendo
+  const RESUME_MS = 30000; // a pergunta de continuar some sozinha
   const DRIFT = 1.2; // segundos de diferença tolerados tocando (parado: 0.4)
   const AUDIO_KEY = 'wss-yt-audio';
   const HIDDEN_KEY = 'wss-yt-hidden';
@@ -152,8 +157,10 @@
       const empty = el('div', 'yt-empty');
       const queuePanel = el('div', 'yt-queue');
       queuePanel.hidden = true;
+      const resume = el('div', 'yt-resume');
+      resume.hidden = true;
       media.prepend(frame);
-      media.append(shield, top, flash, notice, blocked, progress, empty, queuePanel);
+      media.append(shield, top, flash, notice, blocked, progress, empty, queuePanel, resume);
 
       const btnPlay = iconButton('play', __('Reproduzir'));
       btnPlay.classList.add('yt-play-btn');
@@ -187,10 +194,11 @@
       end.append(btnPin, btnFull, btnMore, btnClose);
       bar.append(actions, audioBox, end);
 
-      const v = { id: st.id, state: st, tile, media, fx: base.fx, bar, actions, status: base.status, frame, shield, title, flash, notice, blocked, progress, loaded, fill, knob, empty, queuePanel,
+      const v = { id: st.id, state: st, tile, media, fx: base.fx, bar, actions, status: base.status, frame, shield, title, flash, notice, blocked, progress, loaded, fill, knob, empty, queuePanel, resume,
         btnPlay, time, btnNext, btnQueue, queueCount, btnMute, slider, btnPin, btnFull, btnMore, btnClose, awayTag,
         key: `yt:${st.id}`, pinShown: null, player: null, info: { at: 0 }, loadedId: null, seekedAt: 0, playAskedAt: 0,
-        metaSent: null, endedSent: null, lastSeen: null, dragging: null, emptyKind: null, failed: false };
+        metaSent: null, endedSent: null, lastSeen: null, dragging: null, emptyKind: null, failed: false,
+        offers: [], seenAt: 0, seenVideo: null, saved: { queues: [], current: null }, queueTab: 'queue', naming: false };
 
       // Pausar e retomar: qualquer pessoa.
       const toggle = () => {
@@ -357,7 +365,106 @@
       v.queuePanel.hidden = !open;
       v.btnQueue.setAttribute('aria-expanded', String(open));
       v.btnQueue.classList.toggle('active', open);
-      if (open) { renderQueue(v); v.queuePanel.querySelector('input')?.focus({ preventScroll: true }); }
+      v.naming = false;
+      if (open) { v.queueTab = 'queue'; renderQueue(v); loadSaved(v); v.queuePanel.querySelector('input')?.focus({ preventScroll: true }); }
+    }
+
+    // ---------- continuar de onde parou ----------
+    // Pôr um vídeo: a resposta traz o ponto em que você parou nele, se já tinha começado a ver.
+    async function load(v, url, queue) {
+      const res = await ask('yt:load', { id: v.id, url, queue });
+      offerResume(v, res.resume);
+      return res;
+    }
+    function offerResume(v, resume) {
+      if (!resume?.uid || !v) return;
+      v.offers.push(resume);
+      renderResume(v);
+    }
+    const offered = (v, offer) => (v.state.video?.uid === offer.uid ? v.state.video : v.state.queue.find((q) => q.uid === offer.uid)) || null;
+    function renderResume(v) {
+      v.offers = v.offers.filter((o) => offered(v, o)); // saiu da fila ou já passou
+      const offer = v.offers[0];
+      if (!offer) { clearTimeout(v.resumeTimer); v.resume.hidden = true; v.resumeShown = null; return; }
+      const item = offered(v, offer);
+      const title = item === v.state.video ? '' : item.title || '';
+      if (v.resumeShown !== offer.uid) {
+        v.resumeShown = offer.uid;
+        const answer = (yes) => {
+          v.offers = v.offers.filter((o) => o !== offer);
+          renderResume(v);
+          if (yes) ask('yt:resume', { id: v.id, uid: offer.uid }).then(fail);
+        };
+        const go = el('button', 'btn btn-primary btn-small', __('Continuar'));
+        go.type = 'button';
+        go.addEventListener('click', () => answer(true));
+        const no = el('button', 'btn btn-small', __('Do começo'));
+        no.type = 'button';
+        no.addEventListener('click', () => answer(false));
+        const text = el('div', 'yt-resume-text');
+        text.append(el('small'), el('b', null, __('Continuar assistindo de {time}?', { time: clock(offer.pos) })));
+        const buttons = el('div', 'yt-resume-actions');
+        buttons.append(go, no);
+        v.resume.replaceChildren(text, buttons);
+        v.resume.hidden = false;
+        clearTimeout(v.resumeTimer);
+        v.resumeTimer = setTimeout(() => answer(false), RESUME_MS);
+      }
+      v.resume.querySelector('small').textContent = title;
+    }
+    // Está vendo: o servidor guarda o ponto do vídeo para você. Com a pergunta aberta, ainda não.
+    function tellSeen(v) {
+      const video = v.state.video;
+      const state = v.info.playerState;
+      if (!video || !v.player?.ready || v.loadedId !== video.id || v.offers.some((o) => o.uid === video.uid)) return;
+      if (v.state.playing ? state !== 1 && state !== 3 : state !== 2) return;
+      if (v.seenVideo === video.uid && performance.now() - v.seenAt < SEEN_EVERY) return;
+      v.seenVideo = video.uid;
+      v.seenAt = performance.now();
+      socket.emit('yt:seen', { id: v.id, video: video.uid });
+    }
+
+    // ---------- as filas guardadas ----------
+    async function savedAsk(v, event, msg = {}) {
+      const res = await ask(event, { id: v.id, ...msg });
+      if (res.ok) { v.saved = { queues: res.queues || [], current: res.current || null }; renderQueue(v); renderContinue(v); }
+      return res;
+    }
+    const loadSaved = (v) => savedAsk(v, 'yt:saved');
+    const currentSaved = (v) => v.saved.queues.find((q) => q.id === v.saved.current) || null;
+    // As que dá para continuar: a recente que está tocando aqui é a própria fila da tela.
+    const otherSaved = (v) => v.saved.queues.filter((q) => q.id !== v.saved.current);
+    async function playSaved(v, q) {
+      const res = await savedAsk(v, 'yt:saved-play', { saved: q.id });
+      if (fail(res)) { v.offers = []; renderResume(v); setTab(v, 'queue'); }
+    }
+    function setTab(v, tab) { v.queueTab = tab; v.naming = false; renderQueue(v); }
+
+    function thumbOf(id) {
+      const thumb = el('img');
+      thumb.alt = '';
+      thumb.loading = 'lazy';
+      thumb.referrerPolicy = 'no-referrer';
+      thumb.addEventListener('error', () => thumb.classList.add('is-missing'), { once: true });
+      thumb.src = `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;
+      return thumb;
+    }
+    // Uma fila guardada: a imagem do vídeo em que parou, o nome e onde ficou.
+    function savedText(q) {
+      const over = q.index >= q.total;
+      const where = [];
+      if (q.total > 1) where.push(over ? __n(q.total, '{n} vídeo', '{n} vídeos', { n: q.total }) : __('Vídeo {n} de {total}', { n: q.index + 1, total: q.total }));
+      if (!over && q.pos >= 1) where.push(q.duration && q.total === 1 ? `${clock(q.pos)} / ${clock(q.duration)}` : clock(q.pos));
+      const text = el('span', 'yt-queue-text');
+      text.append(el('span', 'yt-queue-name', q.name || q.title || __('Vídeo do YouTube')), el('small', null, where.join(' · ')));
+      const shot = el('span', 'yt-queue-shot');
+      shot.append(thumbOf(q.video));
+      if (q.duration && q.pos) {
+        const line = el('i');
+        line.style.width = `${Math.min(100, (q.pos / q.duration) * 100)}%`;
+        shot.append(line);
+      }
+      return [shot, text];
     }
 
     // O formulário de link: no vazio (tocar agora) e na fila (adicionar).
@@ -377,7 +484,7 @@
         const url = input.value.trim();
         if (!url) { input.focus(); return; }
         go.disabled = true;
-        const res = await ask('yt:load', { id: v.id, url, queue });
+        const res = await load(v, url, queue);
         go.disabled = false;
         if (!fail(res)) { input.select(); return; }
         input.value = '';
@@ -400,9 +507,80 @@
       if (kind !== 'wait') {
         v.empty.replaceChildren(mark, el('p', 'yt-empty-title', __('O que vamos assistir?')),
           linkForm(v, { queue: kind === 'add', placeholder: __('Cole o link de um vídeo do YouTube'), button: __('Assistir') }));
+        if (kind === 'control') loadSaved(v);
       } else {
         v.empty.replaceChildren(mark, el('p', 'yt-empty-title', __('Esperando {ownerName} escolher um vídeo', { ownerName: st.ownerName })));
       }
+    }
+
+    // Sem vídeo ainda: as filas que você pode continuar, embaixo do campo do link.
+    function renderContinue(v) {
+      v.empty.querySelector('.yt-continue')?.remove();
+      const list = otherSaved(v).slice(0, 6);
+      if (v.emptyKind !== 'control' || !list.length) return;
+      const box = el('div', 'yt-continue');
+      box.append(el('p', 'yt-continue-title', __('Continuar assistindo')));
+      for (const q of list) {
+        const row = el('button', 'yt-queue-item');
+        row.type = 'button';
+        row.append(...savedText(q));
+        row.addEventListener('click', () => playSaved(v, q));
+        box.append(row);
+      }
+      v.empty.append(box);
+    }
+
+    // A aba Salvas: as com nome e, embaixo, as últimas que você abriu.
+    function savedList(v) {
+      const list = el('ol', 'yt-queue-list');
+      const all = v.saved.queues.filter((q) => q.name || q.id !== v.saved.current);
+      const row = (q) => {
+        const li = el('li', q.id === v.saved.current ? 'yt-queue-item is-now' : 'yt-queue-item');
+        li.append(...savedText(q));
+        if (q.id !== v.saved.current) {
+          const go = iconButton('play', __('Continuar'));
+          go.addEventListener('click', () => playSaved(v, q));
+          li.append(go);
+        }
+        const remove = iconButton('trash', __('Apagar'));
+        const run = () => savedAsk(v, 'yt:saved-remove', { saved: q.id }).then(fail);
+        if (window.WssMotion?.hold) window.WssMotion.hold(remove, { ms: 900, hint: __('Segure para apagar'), onConfirm: run });
+        else remove.addEventListener('click', run);
+        li.append(remove);
+        return li;
+      };
+      const named = all.filter((q) => q.name), recent = all.filter((q) => !q.name);
+      list.append(...named.map(row));
+      if (recent.length) list.append(el('li', 'yt-queue-sub', __('Recentes')), ...recent.map(row));
+      return { list, empty: !all.length };
+    }
+    // Dar um nome à fila: fica na sua lista até você apagar.
+    function nameForm(v) {
+      const form = el('form', 'yt-link yt-queue-naming');
+      const input = el('input');
+      input.type = 'text';
+      input.maxLength = 60;
+      input.placeholder = __('Nome da fila');
+      input.setAttribute('aria-label', __('Nome da fila'));
+      input.autocomplete = 'off';
+      input.value = currentSaved(v)?.name || '';
+      const go = el('button', 'btn btn-primary', __('Salvar'));
+      go.type = 'submit';
+      form.append(input, go);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); v.naming = false; renderQueue(v); } });
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!input.value.trim()) { input.focus(); return; }
+        go.disabled = true;
+        const res = await ask('yt:save', { id: v.id, name: input.value });
+        go.disabled = false;
+        if (!fail(res)) return;
+        v.naming = false;
+        v.saved = { queues: res.queues || [], current: res.current || null };
+        renderQueue(v);
+        showNotice(v, __('Fila salva.')); // no quadro: um aviso da sala cobriria as abas
+      });
+      return form;
     }
 
     function renderQueue(v) {
@@ -411,24 +589,47 @@
       const control = canControl(st), add = canAdd(st);
       // O campo de adicionar fica o mesmo (não perde o que está sendo digitado).
       if (add && !v.queueForm) v.queueForm = linkForm(v, { queue: true, placeholder: __('Cole um link do YouTube'), button: __('Adicionar') });
+      if (!control) v.queueTab = 'queue';
       const head = el('div', 'yt-queue-head');
-      head.append(el('b', null, __('Fila')));
+      const tabs = el('div', 'yt-queue-tabs');
+      tabs.setAttribute('role', 'tablist');
+      for (const [tab, label] of [['queue', __('Fila')], ...(control ? [['saved', __('Salvas')]] : [])]) {
+        const b = el('button', 'yt-queue-tab', label);
+        b.type = 'button';
+        b.setAttribute('role', 'tab');
+        b.setAttribute('aria-selected', String(v.queueTab === tab));
+        b.addEventListener('click', () => { setTab(v, tab); if (tab === 'saved') loadSaved(v); });
+        tabs.append(b);
+      }
+      head.append(tabs);
+      const mineNow = currentSaved(v);
+      if (st.video && v.queueTab === 'queue') {
+        const save = iconButton('bookmark', mineNow?.name ? __('Salva como {name}', { name: mineNow.name }) : __('Salvar fila'));
+        save.classList.add('yt-queue-save');
+        save.classList.toggle('is-saved', Boolean(mineNow?.name));
+        save.addEventListener('click', () => { v.naming = !v.naming; renderQueue(v); v.queuePanel.querySelector('.yt-queue-naming input')?.select(); });
+        head.append(save);
+      }
       const close = iconButton('close', __('Fechar a fila'));
       close.addEventListener('click', () => setQueueOpen(v, false));
       head.append(close);
+      if (v.queueTab === 'saved') {
+        const { list, empty } = savedList(v);
+        for (const node of [...v.queuePanel.children]) node.remove();
+        v.queuePanel.append(head, list);
+        if (empty) v.queuePanel.append(el('p', 'yt-queue-empty', __('Nenhuma fila salva.')));
+        return;
+      }
+      // O campo do nome também fica o mesmo enquanto a pessoa digita.
+      if (!v.naming || !st.video) { v.naming = false; v.nameForm = null; } else v.nameForm ||= nameForm(v);
       const list = el('ol', 'yt-queue-list');
       const item = (entry, { now = false } = {}) => {
         const li = el('li', now ? 'yt-queue-item is-now' : 'yt-queue-item');
-        const thumb = el('img');
-        thumb.alt = '';
-        thumb.loading = 'lazy';
-        thumb.referrerPolicy = 'no-referrer';
-        thumb.addEventListener('error', () => thumb.classList.add('is-missing'), { once: true });
-        thumb.src = `https://i.ytimg.com/vi/${encodeURIComponent(entry.id)}/mqdefault.jpg`;
         const text = el('span', 'yt-queue-text');
         text.append(el('span', 'yt-queue-name', entry.title || __('Vídeo do YouTube')));
         if (now) text.append(el('small', null, __('Tocando agora')));
-        li.append(thumb, text);
+        else if (entry.start) text.append(el('small', null, __('A partir de {time}', { time: clock(entry.start) })));
+        li.append(thumbOf(entry.id), text);
         if (!now && control) {
           const playNow = iconButton('play', __('Tocar agora'));
           playNow.addEventListener('click', () => ask('yt:queue', { id: v.id, op: 'play', uid: entry.uid }).then(fail));
@@ -442,8 +643,10 @@
       for (const entry of st.queue) list.append(item(entry));
       const parts = [head, list];
       if (!st.queue.length) parts.push(el('p', 'yt-queue-empty', add ? __('Nada na fila. Cole um link para tocar depois deste.') : __('Nada na fila.')));
-      for (const node of [...v.queuePanel.children]) if (node !== v.queueForm) node.remove();
-      v.queuePanel.prepend(...parts);
+      for (const node of [...v.queuePanel.children]) if (node !== v.queueForm && node !== v.nameForm) node.remove();
+      // Sem tirar do lugar o campo que está com o foco.
+      if (v.nameForm && v.nameForm.parentNode !== v.queuePanel) v.queuePanel.prepend(v.nameForm);
+      if (v.nameForm) { v.nameForm.before(head); v.nameForm.after(...parts.slice(1)); } else v.queuePanel.prepend(...parts);
       if (add && v.queueForm.parentNode !== v.queuePanel) v.queuePanel.append(v.queueForm);
       if (!add && v.queueForm) { v.queueForm.remove(); v.queueForm = null; }
     }
@@ -480,7 +683,8 @@
         v.lastSeen = st.last.at;
         const name = st.last.name;
         const what = { play: __('{name} retomou', { name }), pause: __('{name} pausou', { name }), seek: __('{name} mudou a posição', { name }), load: __('{name} trocou o vídeo', { name }),
-          next: __('{name} pulou para o próximo', { name }), queue: __('{name} pôs um vídeo na fila', { name }) }[st.last.what];
+          next: __('{name} pulou para o próximo', { name }), queue: __('{name} pôs um vídeo na fila', { name }), saved: __('{name} abriu uma fila salva', { name }) }[st.last.what];
+        if (!first && st.last.what === 'saved' && !v.queuePanel.hidden) loadSaved(v);
         if (!first && what && st.last.by !== myId()) {
           showNotice(v, what);
           if (st.last.what === 'play' || st.last.what === 'pause') showFlash(v, st.last.what);
@@ -488,6 +692,7 @@
       }
       renderEmpty(v);
       renderQueue(v);
+      renderResume(v);
       paintProgress(v);
       applyAudio(v);
     }
@@ -603,6 +808,7 @@
       for (const v of views.values()) {
         if (v.tile.hidden) continue;
         sync(v);
+        tellSeen(v);
         const st = v.state;
         const state = v.info.playerState;
         if (st.video && st.playing && v.player?.ready && v.blocked.hidden && performance.now() - v.playAskedAt > 3500
@@ -687,6 +893,7 @@
       if (document.fullscreenElement === v.tile) document.exitFullscreen().catch(() => {});
       v.player?.destroy();
       clearTimeout(v.noticeTimer);
+      clearTimeout(v.resumeTimer);
       deps.unregister(v);
       deps.remove(v.tile);
       deps.changed();
@@ -698,6 +905,8 @@
       saveJson(HIDDEN_KEY, [...hidden]);
       if (opened.delete(id)) saveJson(OPENED_KEY, [...opened]);
       if (document.fullscreenElement === v.tile) document.exitFullscreen().catch(() => {});
+      socket.emit('yt:seen', { id, gone: true });
+      v.seenVideo = null;
       v.player?.destroy();
       v.player = null;
       v.loadedId = null;
@@ -745,6 +954,7 @@
       const v = views.get(res.id);
       if (!v) return;
       show(v.id);
+      offerResume(v, res.resume);
       if (url) return;
       // O campo do link com o foco: a grade pode estar aparecendo (o chat saindo do meio da
       // tela), então tenta algumas vezes, enquanto a pessoa não clicou em outra coisa.
@@ -813,14 +1023,14 @@
     function watch(url) {
       const list = targets();
       if (!list.length) { start(url); return; }
-      choose(list, __('Assistir em qual?'), (v) => ask('yt:load', { id: v.id, url, queue: false }).then((res) => { if (fail(res)) deps.focus(v.tile); }));
+      choose(list, __('Assistir em qual?'), (v) => load(v, url, false).then((res) => { if (fail(res)) deps.focus(v.tile); }));
     }
     function queue(url) {
       const list = queues();
       if (!list.length) { toast(__('Só quem abriu o YouTube e quem ele escolheu controlam isso.')); return; }
       choose(list, __('Adicionar em qual fila?'), async (v) => {
         const waiting = Boolean(v.state.video);
-        if (fail(await ask('yt:load', { id: v.id, url, queue: true })) && waiting) toast(__('Vídeo adicionado à fila.'));
+        if (fail(await load(v, url, true)) && waiting) toast(__('Vídeo adicionado à fila.'));
       });
     }
     // Ctrl+V fora de um campo de texto, com um link do YouTube: vai para a fila.

@@ -38,8 +38,10 @@ test('todos achados: a coroa é de quem achou mais, a festa acaba e ele esconde 
 
 test('o coelho: cada pulo começa onde o outro acabou, igual para todos, e carinho dá um ovo de vez em quando', () => {
   const { w, run, events } = fakeWorld(create);
-  w.join('ana'); w.join('bia'); run(40);
-  const hops = events('ana').filter((r) => r[0] === 'hop'); assert.ok(hops.length > 5); assert.deepEqual(hops, events('bia').filter((r) => r[0] === 'hop'));
+  w.join('ana'); w.join('bia');
+  // Ele para e anda quando quer: espera os pulos, sem contar com a sorte.
+  const seen = () => events('ana').filter((r) => r[0] === 'hop'); for (let i = 0; i < 60 && seen().length < 6; i += 1) run(5);
+  const hops = seen(); assert.ok(hops.length > 5); assert.deepEqual(hops, events('bia').filter((r) => r[0] === 'hop'));
   for (let i = 1; i < hops.length; i += 1) assert.equal(hops[i][1], hops[i - 1][1] + hops[i - 1][2]);
   const n = w.state().eggs.length; run(1); for (let i = 0; i < 8; i += 1) { w.act('ana', { t: 'pet' }); run(0.5); }
   assert.equal(w.state().eggs.length, n + 1);
