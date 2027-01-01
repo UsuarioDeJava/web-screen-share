@@ -46,6 +46,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const result = await changeAll(frame, () => prefs(ana), { web: true });
     check(!result.wrongTab.length, `cada opção na aba certa (${FIELDS.length}) ${result.wrongTab.join(', ')}`);
     check(!result.failed.length, `${result.tried} valores mudados sem erro ${result.failed.join(', ')}`);
+    // Nenhum campo ou botão colado no de cima, com e sem as linhas da qualidade do Replay (o servidor
+    // que grava o replay esconde elas).
+    const glued = [];
+    for (const tab of ['appearance', 'voice', 'notifications', 'stream', 'watch', 'control', 'clips', 'connection', 'log']) {
+      await frame.click(`#tab-${tab}`); await sleep(150);
+      for (const server of tab === 'clips' ? [false, true] : [false]) glued.push(...await frame.evaluate(([t, off]) => {
+        if (t === 'clips') { document.getElementById('clip-settings-card').hidden = false; for (const n of document.querySelectorAll('#clip-quality, [for=clip-quality], #clip-memory')) n.hidden = off; }
+        const nodes = [...document.querySelectorAll(`#panel-${t} :is(select, textarea, .switch, .btn, .card, input:not([type=checkbox]))`)].filter((n) => n.getClientRects().length);
+        const out = [];
+        for (const a of nodes) for (const b of nodes) {
+          if (a === b || a.contains(b) || b.contains(a)) continue;
+          const A = a.getBoundingClientRect(), B = b.getBoundingClientRect(), gap = B.top - A.bottom;
+          if (Math.min(A.right, B.right) - Math.max(A.left, B.left) > 2 && gap > -2 && gap < 6) out.push(`${t}: ${a.id || a.textContent.trim().slice(0, 20)} e ${b.id || b.textContent.trim().slice(0, 20)} (${gap.toFixed(1)} px)`);
+        }
+        return out;
+      }, [tab, server]));
+    }
+    check(!glued.length, `nada colado nas Configurações ${glued.join(' | ')}`);
     await closeWebSettings(ana);
     await ana.evaluate(() => { localStorage.removeItem('wss-prefs'); });
     await ana.reload(); await ana.fill('#nick', 'Ana').catch(() => {}); await ana.click('#login-btn').catch(() => {}); await ana.waitForSelector('#app:not([hidden])');
