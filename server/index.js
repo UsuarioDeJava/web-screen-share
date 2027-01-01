@@ -1430,7 +1430,7 @@ async function sendChat(socket, raw, ack) {
   if (Number.isInteger(user.hue)) message.hue = user.hue; // a cor fica no histórico
   if (user.color) message.color = user.color;
   if (user.bot) message.bot = true;
-  if (original) message.replyTo = { id: original.id, name: original.name, text: replyExcerpt(original.text || mediaLabel(original)), ...(original.text ? {} : { media: mediaOf(original) }) };
+  if (original) message.replyTo = { id: original.id, name: original.name, ...quoteOf(original) };
   chatAuthors.set(message, authorOf(user));
   keepChat(room, message);
   chatChanged(room);
@@ -1507,6 +1507,10 @@ function chatRoomFor(user, raw) {
   return typeof raw.room === 'string' && rooms.has(raw.room) ? raw.room : null;
 }
 
+// O trecho citado de uma mensagem: o texto ou, sem ele, a imagem, o cartão ou os arquivos.
+const quoteOf = (m) => ({ text: replyExcerpt(m.text || mediaLabel(m)), ...(m.text ? {} : { media: mediaOf(m) }) });
+const requote = (reply, message) => { delete reply.media; Object.assign(reply, quoteOf(message)); };
+
 // Editar a própria mensagem: { id, text }. A sala recebe chat:edited { id, text, edited }.
 async function editChat(socket, raw, ack) {
   const reply = typeof ack === 'function' ? ack : () => {};
@@ -1524,7 +1528,7 @@ async function editChat(socket, raw, ack) {
   if (!allow(socket, 'chat-edit', 5, 5000)) return reply({ error: __('Aguarde um instante para editar de novo.') });
   message.text = text;
   message.edited = Date.now();
-  for (const m of chatOf(room)) if (m.replyTo && m.replyTo.id === message.id) m.replyTo.text = replyExcerpt(text);
+  for (const m of chatOf(room)) if (m.replyTo && m.replyTo.id === message.id) requote(m.replyTo, message);
   chatChanged(room);
   emitChat(room, 'chat:edited', { id: message.id, text, edited: message.edited });
   reply({ ok: true });
@@ -1540,8 +1544,11 @@ async function editArchived(socket, user, room, raw, reply) {
   if (text === found.text) return reply({ ok: true });
   if (!allow(socket, 'chat-edit', 5, 5000)) return reply({ error: __('Aguarde um instante para editar de novo.') });
   const edited = Date.now();
-  const saved = await chatArchive.update(room, found.id, (m) => { m.text = text; m.edited = edited; return true; });
+  const saved = await chatArchive.update(room, found.id, (m) => { m.text = text; m.edited = edited; return true; }, requote);
   if (!saved) return reply({ error: __('Essa mensagem não está mais no chat.') });
+  // As respostas a ela que ainda estão nas últimas.
+  for (const m of chatOf(room)) if (m.replyTo && m.replyTo.id === found.id) requote(m.replyTo, saved);
+  chatChanged(room);
   emitChat(room, 'chat:edited', { id: found.id, text, edited });
   reply({ ok: true });
 }

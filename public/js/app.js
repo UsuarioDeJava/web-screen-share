@@ -7556,8 +7556,9 @@
   function sendChat(input) {
     const text = input.value.trim();
     if (!me) return;
-    if (input === chatInput && chatAttachments.length) { sendChatImage(text); return; }
     const mode = input === chatInput ? compose : null;
+    // Editando, os anexos da bandeja esperam a próxima mensagem.
+    if (input === chatInput && chatAttachments.length && mode?.mode !== 'edit') { sendChatImage(text); return; }
     if (mode && mode.mode === 'edit') {
       if (!text) return;
       setCompose(null);
