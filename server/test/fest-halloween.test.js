@@ -7,9 +7,15 @@ const { fakeWorld } = require('./fest-helper');
 test('quem chega vê os mesmos fantasmas e as lanternas de quem já está', () => {
   const { w, run, got } = fakeWorld(create); w.join('ana'); w.act('ana', { t: 'light', x: 500, y: 600 }); run(3); w.join('bia');
   const full = got.get('bia')[0]; assert.equal(full.f, 'halloween'); assert.ok(full.g.length >= 5); assert.deepEqual(full.l, [['ana', 500, 600]]);
-  // Entre um aviso e outro, a conta da tela dá no mesmo lugar do servidor.
-  const [id, x, y, v, scare, gone, , p] = full.g.find((g) => !g[5]), q = { x, y, v, scare, gone, p }; let t = full.c; for (let i = 0; i < 12; i += 1) { t += 0.05; drift(q, 0.05, t); } run(0.6);
+  w.act('ana', { t: 'light', x: 20, y: 20 }); // longe de todos: um susto novo só chega no próximo aviso
+  // Entre um aviso e outro, a conta da tela dá no mesmo lugar do servidor; na borda, onde ele dá a volta, não se mede.
+  const [id, x, y, v, scare, gone, , p] = full.g.find((g) => !g[5] && g[1] > 150 && g[1] < 1450), q = { x, y, v, scare, gone, p }; let t = full.c; for (let i = 0; i < 12; i += 1) { t += 0.05; drift(q, 0.05, t); } run(0.6);
   const real = w.state().ghosts.find((o) => o.id === id); assert.ok(Math.hypot(real.x - q.x, real.y - q.y) < 3, `${real.x},${real.y} e ${q.x},${q.y}`);
+});
+
+test('a fuga acaba no mesmo lugar em toda tela, rápida ou lenta', () => {
+  const end = (dt, steps) => { const q = { x: 800, y: 700, v: 20, scare: 0.52, gone: 0, p: 1 }; for (let i = 1; i <= steps; i += 1) drift(q, dt, i * dt); return q; };
+  const slow = end(0.05, 20), fast = end(1 / 144, 144); assert.ok(Math.hypot(slow.x - fast.x, slow.y - fast.y) < 1, `${slow.x},${slow.y} e ${fast.x},${fast.y}`);
 });
 
 test('a lanterna de um chega aos outros, e o fantasma foge da luz', () => {
