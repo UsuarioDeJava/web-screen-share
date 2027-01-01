@@ -988,6 +988,11 @@ o servidor guarda só o vídeo, a posição e a fila.
   mouse ou o último em que você clicou.
 - **Quem abriu** escolhe o vídeo, avança pela barra vermelha, mexe na fila e escolhe
   **Quem controla** junto, no menu do quadro.
+- **Passar o controle**: no mesmo menu, quem abriu passa o YouTube para outra pessoa. Se só fechar o
+  quadro, trocar de sala ou sair, ele passa sozinho para quem está assistindo há mais tempo; se a
+  conexão cair, isso acontece depois de 30 segundos sem voltar. Quem assume recebe um aviso, também no
+  Windows se o app estiver atrás de outra janela. Sem ninguém assistindo, o YouTube acaba.
+  **Encerrar para todos** fica no menu.
 - **Fila**: links colados nela tocam depois do vídeo atual, na ordem. Vendo um YouTube que
   você controla, **Ctrl+V** com um link em qualquer lugar da sala também põe na fila.
 - **Continuar de onde parou**: pondo um vídeo que você já tinha começado a ver, um cartão pergunta

@@ -5,8 +5,10 @@
 // a fila), que vai para a sala a cada mudança. Cada página acerta o seu player por ele.
 //
 // Quem é quem: com contas, a conta (a:<id>); sem, o nick (n:<nick em minúsculas>). Uma
-// atividade por pessoa. Ela acaba quando o dono encerra, troca de sala ou sai; se a conexão
-// dele cair, espera um pouco a volta (graceMs) e continua tocando para os outros.
+// atividade por pessoa. O dono passa o lugar para alguém (yt:pass); fechando o quadro (yt:leave),
+// trocando de sala ou saindo, ele vai sozinho para quem está assistindo há mais tempo, e acaba se não
+// tem ninguém. Se a conexão do dono cair, espera um pouco a volta (graceMs) antes de passar, tocando
+// para os outros. Quem assume recebe yt:host. Encerrar (yt:stop) acaba para todos.
 //
 // Cada pessoa continua de onde parou (youtube-saved.js): quem está vendo avisa de tempos em tempos
 // (yt:seen) e o ponto do vídeo fica guardado para ela. Pondo um vídeo que já começou a ver, a
@@ -106,6 +108,32 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     return { resume: { uid: item.uid, pos: found.pos } };
   }
 
+  // ---------- o dono ----------
+  // Por que essa pessoa não pode ser a dona, ou null.
+  const cannotHost = (s, user) => canStart(user) || ([...sessions.values()].some((x) => x !== s && x.owner.key === keyOf(user)) ? __('{name} já tem um YouTube aberto.', { name: user.name }) : null);
+  function passTo(s, user, auto) {
+    const from = s.owner.name;
+    keepPoints(s);
+    keepQueues(s);
+    clearTimeout(s.graceTimer);
+    s.graceTimer = null;
+    s.away = false;
+    s.owner = { id: user.id, key: keyOf(user), saveKey: saveKey(user), name: user.name };
+    s.controllers.delete(s.owner.key);
+    s.last = { by: user.id, name: user.name, what: 'host', at: now() };
+    logEvent(`YouTube de ${from} passou para ${user.name}`);
+    broadcast(s);
+    io.to(user.id).emit('yt:host', { id: s.id, from, auto });
+  }
+  // O dono saiu: passa para quem está assistindo há mais tempo. Sem ninguém, acaba.
+  function release(s, why = '') {
+    const since = (u) => s.viewers.get(saveKey(u)).since;
+    const next = people(s.room).filter((u) => u.id !== s.owner.id && keyOf(u) !== s.owner.key && watching(s, saveKey(u)) && !cannotHost(s, u))
+      .sort((a, b) => since(a) - since(b))[0];
+    if (next) passTo(s, next, true); else end(s, why);
+    return Boolean(next);
+  }
+
   function end(s, why = '') {
     if (!sessions.has(s.id)) return;
     keepPoints(s);
@@ -169,7 +197,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     on('yt:start', (user, msg, reply) => {
       const mine = ownedBy(user);
       if (mine && mine.room === user.room) return reply({ ok: true, id: mine.id });
-      if (mine) end(mine, 'abriu em outra sala' /* log, i18n-ok */);
+      if (mine) release(mine, 'abriu em outra sala' /* log, i18n-ok */);
       const refused = canStart(user);
       if (refused) return reply({ error: refused });
       if ([...sessions.values()].filter((s) => s.room === user.room).length >= maxPerRoom) return reply({ error: __('A sala já tem {maxPerRoom} YouTubes abertos.', { maxPerRoom }) });
@@ -188,6 +216,21 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     on('yt:stop', (user, msg, reply, s) => {
       if (!isOwner(user, s)) return reply({ error: __('Só quem abriu o YouTube encerra.') });
       end(s);
+      reply({ ok: true });
+    });
+    // O dono fechou o quadro: passa para quem está assistindo, ou acaba.
+    on('yt:leave', (user, msg, reply, s) => {
+      if (!isOwner(user, s)) return reply({ error: __('Só quem abriu o YouTube encerra.') });
+      reply({ ok: true, passed: release(s) });
+    });
+    // Passar o lugar de dono: { user: id de alguém da sala }.
+    on('yt:pass', (user, msg, reply, s) => {
+      if (!isOwner(user, s)) return reply({ error: __('Só quem abriu o YouTube escolhe quem controla.') });
+      const who = users.get(msg.user);
+      if (!who || who.room !== s.room || who.bot || who.kind === 'obs' || who.id === user.id) return reply({ error: __('Essa pessoa não está na sala.') });
+      const refused = cannotHost(s, who);
+      if (refused) return reply({ error: refused });
+      passTo(s, who, false);
       reply({ ok: true });
     });
     // Um vídeo: toca agora ou, com { queue: true } e algo tocando, vai para o fim da fila. Com a
@@ -236,7 +279,8 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
         s.viewers.delete(key);
       } else if (s.video && msg.video === s.video.uid) {
         const same = before && before.uid === s.video.uid;
-        s.viewers.set(key, { uid: s.video.uid, at: t, seconds: same ? before.seconds + (s.playing ? Math.min(70, (t - before.at) / 1000) : 0) : 0 });
+        // since: desde quando assiste junto, sem contar o que fechou ou caiu no meio.
+        s.viewers.set(key, { uid: s.video.uid, at: t, since: before && t - before.at < FRESH ? before.since : t, seconds: same ? before.seconds + (s.playing ? Math.min(70, (t - before.at) / 1000) : 0) : 0 });
         keepPoints(s, key);
         keepQueues(s);
       }
@@ -392,10 +436,10 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
     if (mine) {
       if (dropped && graceMs > 0) {
         mine.away = true;
-        mine.graceTimer = setTimeout(() => end(mine, 'o dono não voltou' /* log, i18n-ok */), graceMs);
+        mine.graceTimer = setTimeout(() => release(mine, 'o dono não voltou' /* log, i18n-ok */), graceMs);
         mine.graceTimer.unref?.();
         broadcast(mine);
-      } else end(mine);
+      } else release(mine);
     }
     tidy(user.room);
   }
@@ -408,7 +452,7 @@ function createYouTube({ io, users, roomKey, allow, logEvent = () => {}, canStar
   function onMove(socket, user, from) {
     forgetViewer(user, from);
     const mine = [...sessions.values()].find((s) => s.owner.id === user.id && s.room === from);
-    if (mine) end(mine, 'trocou de sala' /* log, i18n-ok */);
+    if (mine) release(mine, 'trocou de sala' /* log, i18n-ok */);
     tidy(from);
     for (const s of sessions.values()) if (s.room === from && s.controllers.has(keyOf(user))) broadcast(s);
     socket.emit('yt:list', { sessions: listFor(user.room) });
