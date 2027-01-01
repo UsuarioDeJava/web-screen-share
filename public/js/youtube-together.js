@@ -578,7 +578,7 @@
         v.naming = false;
         v.saved = { queues: res.queues || [], current: res.current || null };
         renderQueue(v);
-        toast(__('Fila salva.'));
+        showNotice(v, __('Fila salva.')); // no quadro: um aviso da sala cobriria as abas
       });
       return form;
     }
