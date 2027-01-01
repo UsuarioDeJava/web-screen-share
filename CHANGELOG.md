@@ -5,6 +5,15 @@ navegador e no app) chega com a atualização do servidor; o que é do app (sele
 tela, marcações na tela de verdade, controle remoto, Configurações) chega com a versão
 nova do app. As notas de cada release no GitHub vêm daqui.
 
+## 5.8.0 — 2027-01-01
+
+- **YouTube juntos:** um vídeo que você já começou pergunta se é para continuar de onde parou.
+- **YouTube juntos:** as filas ficam salvas para cada pessoa. Dê um nome para guardar ou continue uma das últimas.
+- **Chat:** editar uma mensagem com um anexo no campo não manda mais o anexo. Ele espera a próxima mensagem.
+- **Chat:** as respostas acompanham a edição da mensagem citada, também nas antigas.
+- **Mouse de todos:** os mouses da sala anterior somem quando você troca de sala.
+- **Contas:** trocar a senha encerra as suas outras sessões na administração.
+
 ## 5.7.2 — 2026-12-31
 
 - **Transmissão:** não encerra mais quando o jogo ou o PC trava por um momento. Quem assiste fica na última imagem até ela voltar.

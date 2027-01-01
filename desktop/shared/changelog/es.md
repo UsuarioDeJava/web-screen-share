@@ -1,3 +1,12 @@
+## 5.8.0
+
+- **YouTube juntos:** un vídeo que ya empezaste pregunta si quieres seguir desde donde lo dejaste.
+- **YouTube juntos:** las colas se guardan para cada persona. Ponle nombre a una para conservarla o continúa una de las últimas.
+- **Chat:** editar un mensaje con un adjunto en el campo ya no envía el adjunto. Espera al próximo mensaje.
+- **Chat:** las respuestas siguen la edición del mensaje citado, también en los antiguos.
+- **Ratón de todos:** los ratones de la sala anterior desaparecen al cambiar de sala.
+- **Cuentas:** cambiar la contraseña cierra tus otras sesiones en la administración.
+
 ## 5.7.2
 
 - **Transmisiones:** ya no terminan cuando el juego o el PC se congela por un momento. Quien mira se queda en la última imagen hasta que vuelva.
