@@ -51,7 +51,7 @@ window.WssAdminDiagnostics = function ({panels, el, button, ask, when, refresh})
   const live=card(panels.streams,__('Conexões de vídeo')), links=el('div');
   live.append(el('p','admin-hint',__('Métricas enviadas pelos participantes que ativaram a análise. Atualização a cada 10 segundos.')),links);
   const errors=card(panels.errors,__('Ocorrências por tipo e versão')), groups=el('div'), detail=el('div');
-  const filter=el('input','admin-input'); filter.type='search'; filter.placeholder=__('Filtrar por erro, cliente ou versão'); filter.setAttribute('aria-label',filter.placeholder);
+  const filter=el('input','admin-input admin-filter'); filter.type='search'; filter.placeholder=__('Filtrar por erro, cliente ou versão'); filter.setAttribute('aria-label',filter.placeholder);
   errors.append(filter,groups,detail);
   const management=card(panels.errors,__('Histórico de relatos')), retention=el('select','admin-input'), feedback=el('p','admin-hint');
   const label=el('label'); label.append(...WssI18n.nodes('Guardar por {retention}',{retention}));

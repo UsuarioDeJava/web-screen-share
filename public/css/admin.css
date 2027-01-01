@@ -8,11 +8,11 @@
   overflow-y: auto;
 }
 .admin[hidden] { display: none; }
-.admin-wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.admin-wrap { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
 .admin-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .admin-title { margin: 0; font-size: 24px; letter-spacing: -0.01em; }
 .admin-sub { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
-.admin-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.admin-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 /* Abas numa linha só (no celular, rolam de lado em vez de quebrar). */
 .admin-tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border-strong); }
 .admin-tabs::-webkit-scrollbar { display: none; }
@@ -40,6 +40,16 @@
 select.admin-input { padding-right: 8px; }
 .admin-create { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-bottom: 10px; }
 .admin-create-bot { grid-template-columns: 1fr auto; max-width: 480px; }
+.admin-create-room { grid-template-columns: 160px 1fr auto; max-width: 560px; }
+.admin-create select.admin-input-small { height: 38px; font-size: 13px; }
+/* Teste entre dois PCs e estado dos serviços: os controles e o que vem embaixo com respiro. */
+.admin-head-actions > .admin-hint { margin: 0; }
+.admin-guided { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.admin-guided > :is(h2, p, div) { flex-basis: 100%; margin: 0; }
+.admin-guided label { display: flex; align-items: center; gap: 8px; }
+.admin-guided select { min-width: 150px; }
+.admin-health { margin-top: 12px; }
+.admin-filter { width: min(100%, 320px); }
 .admin-token { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding: 12px; border: 1px solid rgb(var(--accent-rgb) / 0.4); border-radius: calc(10px * var(--radius-scale)); background: rgb(var(--accent-rgb) / 0.08); }
 .admin-token .admin-hint { flex-basis: 100%; margin: 0; }
 .admin-token-value { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 12px/1.5 Consolas, ui-monospace, monospace; user-select: all; }

@@ -540,7 +540,7 @@
     const card = el('div', 'admin-card');
     card.append(el('h2', null, __('Criar sala')));
     card.append(el('p', 'admin-hint', __('Salas de voz têm transmissões, voz e chat; quem entra começa na primeira. Canais de texto têm só o chat e guardam todas as mensagens.')));
-    const row = el('div', 'admin-create admin-create-bot');
+    const row = el('div', 'admin-create admin-create-room');
     const kind = el('select', 'admin-input admin-input-small');
     kind.setAttribute('aria-label', __('Tipo'));
     for (const [value, label] of [['voice', __('Sala de voz')], ['text', __('Canal de texto')]]) {
